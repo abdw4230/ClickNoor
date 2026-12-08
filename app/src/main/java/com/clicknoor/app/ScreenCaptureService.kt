@@ -242,7 +242,7 @@ class ScreenCaptureService : Service() {
                                 abs(Color.green(a) - Color.green(b)) +
                                 abs(Color.blue(a) - Color.blue(b))
                             samples++
-                            if (diff > samples * 765L * 0.20L) {
+                            if (diff.toDouble() > samples * 765.0 * 0.20) {
                                 stopEarly = true
                                 break
                             }
