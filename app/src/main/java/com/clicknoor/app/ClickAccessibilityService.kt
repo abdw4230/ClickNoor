@@ -41,17 +41,12 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun showControlPanel(){
   if(!Settings.canDrawOverlays(this)) return
   val wm=getSystemService(WINDOW_SERVICE) as WindowManager
-  try { bubble?.let{wm.removeView(it)} } catch(_:Exception){}
-  val panel=LinearLayout(this).apply{
+  try { bubble?.let{overlayManager?.removeView(it)} } catch(_:Exception){}
+  val root=LinearLayout(this).apply{
    orientation=LinearLayout.VERTICAL
-   setPadding(dp(7),dp(7),dp(7),dp(7))
-   background=GradientDrawable().apply{
-    setColor(Color.rgb(17,27,43))
-    cornerRadius=dp(13).toFloat()
-    setStroke(dp(1),Color.rgb(52,91,116))
-   }
-   elevation=dp(8).toFloat()
-   layoutDirection=View.LAYOUT_DIRECTION_RTL
+   gravity=Gravity.CENTER_HORIZONTAL
+   setPadding(dp(3),dp(3),dp(3),dp(3))
+   background=GradientDrawable().apply{setColor(Color.TRANSPARENT);cornerRadius=dp(16).toFloat()}
   }
   val params=WindowManager.LayoutParams(
    -2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -59,69 +54,107 @@ class ClickAccessibilityService: AccessibilityService() {
   ).apply{gravity=Gravity.TOP or Gravity.END;x=8;y=110}
   overlayManager=wm;overlayParams=params
 
-  val header=LinearLayout(this).apply{
-   orientation=LinearLayout.HORIZONTAL
-   gravity=Gravity.CENTER_VERTICAL
-   setPadding(dp(7),dp(4),dp(5),dp(4))
+  val bubbleButton=TextView(this).apply{
+   text="✦"
+   textSize=19f
+   gravity=Gravity.CENTER
+   setTextColor(Color.WHITE)
+   typeface=android.graphics.Typeface.DEFAULT_BOLD
+   background=GradientDrawable(
+    GradientDrawable.Orientation.TL_BR,
+    intArrayOf(Color.rgb(116,78,190),Color.rgb(28,145,157))
+   ).apply{shape=GradientDrawable.OVAL;setStroke(dp(1),Color.rgb(190,220,255))}
+   elevation=dp(7).toFloat()
+  }
+  root.addView(bubbleButton,LinearLayout.LayoutParams(dp(38),dp(38)))
+
+  val menu=LinearLayout(this).apply{
+   orientation=LinearLayout.VERTICAL
+   visibility=View.GONE
+   setPadding(dp(8),dp(8),dp(8),dp(8))
    background=GradientDrawable().apply{
-    setColor(Color.rgb(28,75,91));cornerRadius=dp(9).toFloat()
+    setColor(Color.rgb(17,27,43));cornerRadius=dp(14).toFloat()
+    setStroke(dp(1),Color.rgb(52,91,116))
+   }
+   elevation=dp(9).toFloat()
+   layoutDirection=View.LAYOUT_DIRECTION_RTL
+  }
+  val menuParams=LinearLayout.LayoutParams(dp(190),-2).apply{topMargin=dp(6)}
+  root.addView(menu,menuParams)
+  val header=TextView(this).apply{
+   text="✦ Noor AI"
+   textSize=12f
+   typeface=android.graphics.Typeface.DEFAULT_BOLD
+   setTextColor(Color.WHITE);gravity=Gravity.CENTER
+   setPadding(dp(4),dp(5),dp(4),dp(7))
+  }
+  menu.addView(header,LinearLayout.LayoutParams(-1,-2))
+  statusLabel=TextView(this).apply{
+   text="جاهز — اختر أمرًا"
+   textSize=9f;setTextColor(Color.LTGRAY);gravity=Gravity.CENTER
+   setPadding(dp(3),0,dp(3),dp(6))
+  }
+  menu.addView(statusLabel,LinearLayout.LayoutParams(-1,-2))
+
+  fun addMenuButton(label:String, color:Int, action:()->Unit){
+   val b=TextView(this).apply{
+    text=label;textSize=11f;gravity=Gravity.CENTER
+    typeface=android.graphics.Typeface.DEFAULT_BOLD
+    setTextColor(Color.WHITE);setPadding(dp(8),dp(9),dp(8),dp(9))
+    background=GradientDrawable().apply{setColor(color);cornerRadius=dp(9).toFloat()}
+    setOnClickListener{action()}
+   }
+   val lp=LinearLayout.LayoutParams(-1,dp(38)).apply{topMargin=dp(4)}
+   menu.addView(b,lp)
+  }
+  addMenuButton("＋ تسجيل الخطوة التالية",Color.rgb(92,75,157)){
+   statusLabel?.text="حدد موضع الخطوة التالية"
+   startAiTapSelection("حدد موضع الخطوة التالية على الشاشة")
+  }
+  addMenuButton("⏭ تشغيل آخر خطوة",Color.rgb(53,118,166)){
+   val raw=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty()
+   val steps=try{org.json.JSONArray(raw)}catch(_:Exception){org.json.JSONArray()}
+   if(steps.length()==0){
+    statusLabel?.text="لا توجد خطوات محفوظة"
+    android.widget.Toast.makeText(this,"لا توجد خطوة لتشغيلها",android.widget.Toast.LENGTH_SHORT).show()
+   }else{
+    val one=org.json.JSONArray().put(steps.getJSONObject(steps.length()-1))
+    statusLabel?.text="جارٍ تشغيل آخر خطوة"
+    executeAiPlan(one.toString(),1)
    }
   }
-  val title=TextView(this).apply{
-   text="✦ Noor AI"
-   setTextColor(Color.WHITE);textSize=12f
-   typeface=android.graphics.Typeface.DEFAULT_BOLD
-   gravity=Gravity.CENTER_VERTICAL
+  addMenuButton("▶ تشغيل المسار بالكامل",Color.rgb(26,135,116)){
+   val raw=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty()
+   val steps=try{org.json.JSONArray(raw)}catch(_:Exception){org.json.JSONArray()}
+   if(steps.length()==0){
+    statusLabel?.text="سجّل خطوات المسار أولاً"
+    android.widget.Toast.makeText(this,"لا توجد خطوات لتشغيلها",android.widget.Toast.LENGTH_SHORT).show()
+   }else{
+    val cycles=getSharedPreferences("clicknoor_ai",MODE_PRIVATE).getInt("repeatCount",1).coerceIn(1,100000)
+    statusLabel?.text="تشغيل "+steps.length()+" خطوة × "+cycles
+    executeAiPlan(steps.toString(),cycles)
+   }
   }
-  header.addView(title,LinearLayout.LayoutParams(0,dp(30),1f))
-  val close=TextView(this).apply{
-   text="×";textSize=20f;gravity=Gravity.CENTER
-   setTextColor(Color.WHITE)
-   setPadding(dp(8),0,dp(8),0)
-   setOnClickListener{hideControlPanel()}
+  addMenuButton("＋ بدء مسار جديد",Color.rgb(83,91,111)){
+   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).apply()
+   statusLabel?.text="بدأ مسار جديد"
+   android.widget.Toast.makeText(this,"بدأ مسار تعلم جديد",android.widget.Toast.LENGTH_SHORT).show()
   }
-  header.addView(close,LinearLayout.LayoutParams(dp(30),dp(30)))
-  var downX=0f;var downY=0f;var startX=0;var startY=0
-  header.setOnTouchListener{_,e->when(e.action){
-   MotionEvent.ACTION_DOWN->{downX=e.rawX;downY=e.rawY;startX=params.x;startY=params.y;true}
+  addMenuButton("إغلاق القائمة",Color.rgb(75,86,101)){menu.visibility=View.GONE}
+
+  var downX=0f;var downY=0f;var startX=0;var startY=0;var dragged=false
+  bubbleButton.setOnTouchListener{_,e->when(e.actionMasked){
+   MotionEvent.ACTION_DOWN->{downX=e.rawX;downY=e.rawY;startX=params.x;startY=params.y;dragged=false;true}
    MotionEvent.ACTION_MOVE->{
-    params.x=(startX-(e.rawX-downX)).toInt()
-    params.y=(startY+(e.rawY-downY)).toInt()
-    try{wm.updateViewLayout(panel,params)}catch(_:Exception){}
+    val dx=e.rawX-downX;val dy=e.rawY-downY
+    if(kotlin.math.abs(dx)>dp(4)||kotlin.math.abs(dy)>dp(4))dragged=true
+    if(dragged){params.x=(startX-dx).toInt().coerceAtLeast(0);params.y=(startY+dy).toInt().coerceAtLeast(0);try{wm.updateViewLayout(root,params)}catch(_:Exception){}}
     true
    }
+   MotionEvent.ACTION_UP->{if(!dragged)menu.visibility=if(menu.visibility==View.VISIBLE)View.GONE else View.VISIBLE;true}
    else->true
   }}
-  panel.addView(header,LinearLayout.LayoutParams(-1,-2))
-
-  statusLabel=TextView(this).apply{
-   text="جاهز لتسجيل خطوة بالذكاء الاصطناعي"
-   textSize=9f;setTextColor(Color.LTGRAY)
-   gravity=Gravity.CENTER
-   setPadding(dp(3),dp(4),dp(3),dp(3))
-  }
-  panel.addView(statusLabel,LinearLayout.LayoutParams(-1,-2))
-
-  val aiButton=TextView(this).apply{
-   text="＋ تسجيل خطوة AI"
-   textSize=11f;gravity=Gravity.CENTER
-   typeface=android.graphics.Typeface.DEFAULT_BOLD
-   setTextColor(Color.WHITE)
-   setPadding(dp(10),dp(9),dp(10),dp(9))
-   background=GradientDrawable(
-    GradientDrawable.Orientation.LEFT_RIGHT,
-    intArrayOf(Color.rgb(100,75,166),Color.rgb(47,111,151))
-   ).apply{cornerRadius=dp(10).toFloat()}
-   setOnClickListener{
-    statusLabel?.text="حدد موضع الخطوة التالية"
-    startAiTapSelection("حدد موضع الخطوة التالية على الشاشة")
-   }
-  }
-  val aiParams=LinearLayout.LayoutParams(-1,dp(38))
-  aiParams.topMargin=dp(3)
-  panel.addView(aiButton,aiParams)
-
-  try{wm.addView(panel,params);bubble=panel}catch(_:Exception){}
+  try{wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
  private fun updateStatus(){statusLabel?.text=when{active&&recording->"الحالة: نقر تلقائي + تسجيل";active->"الحالة: قيد التشغيل";recording->"الحالة: جاري التسجيل";else->"الحالة: متوقف"}}
  private fun hideControlPanel(){try{bubble?.let{overlayManager?.removeView(it)}}catch(_:Exception){};bubble=null;statusLabel=null}
