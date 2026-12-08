@@ -124,13 +124,11 @@ class ClickAccessibilityService: AccessibilityService() {
    if(source!=null){
     if(label.isBlank()) label=source.text?.toString()?.trim().orEmpty()
     if(label.isBlank()) label=source.contentDescription?.toString()?.trim().orEmpty()
+    if(label.isBlank()) label=source.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
     source.getBoundsInScreen(boundsForEvent)
     if(!boundsForEvent.isEmpty){x=boundsForEvent.centerX();y=boundsForEvent.centerY()}
    }
   } finally { source?.recycle() }
-  if(label.isBlank() && source != null) {
-   label = source.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
-  }
   label=label.replace("|"," ").replace("\n"," ").take(160)
   val cls=event.className?.toString()?.substringAfterLast(".") ?: "View"
   // Save the click before its screenshot is ready; attach the image by event ID.
