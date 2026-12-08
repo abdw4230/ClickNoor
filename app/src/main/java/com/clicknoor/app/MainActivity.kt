@@ -304,6 +304,18 @@ class MainActivity : Activity() {
             setSingleLine(true)
             textSize = 15f
         }
+        val xInput = EditText(this).apply {
+            hint = "X (اختياري)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            textSize = 14f
+        }
+        val yInput = EditText(this).apply {
+            hint = "Y (اختياري)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            textSize = 14f
+        }
         val imageStatus = TextView(this).apply {
             text = "لم يتم اختيار صورة للعنصر"
             setTextColor(textMuted)
@@ -316,6 +328,20 @@ class MainActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(nameInput, matchWrap())
+            val coordinates = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                addView(xInput, weighted())
+                addView(spaceWidth(8))
+                addView(yInput, weighted())
+            }
+            addView(coordinates, matchWrap())
+            addView(TextView(this@MainActivity).apply {
+                text = "الإحداثيات اختيارية، وتُستخدم كنقرة احتياطية إذا لم تنجح مطابقة الصورة أو الاسم."
+                textSize = 11f
+                setTextColor(textMuted)
+                setPadding(0, dp(5), 0, dp(5))
+            }, matchWrap())
             addView(actionButton("اختيار صورة العنصر", surface2) {
                 val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -346,16 +372,28 @@ class MainActivity : Activity() {
                     toast("اختر صورة العنصر أولاً")
                     return@setOnClickListener
                 }
+                val xText = xInput.text.toString().trim()
+                val yText = yInput.text.toString().trim()
+                if (xText.isNotBlank() != yText.isNotBlank()) {
+                    toast("أدخل إحداثيي X وY معًا أو اتركهما فارغين")
+                    return@setOnClickListener
+                }
+                val x = if (xText.isBlank()) 0 else xText.toIntOrNull()
+                val y = if (yText.isBlank()) 0 else yText.toIntOrNull()
+                if (x == null || y == null || x < 0 || y < 0) {
+                    toast("الإحداثيات يجب أن تكون أرقامًا صحيحة موجبة")
+                    return@setOnClickListener
+                }
                 val safeName = name.replace("|", " ").replace("\n", " ").take(160)
                 val id = java.util.UUID.randomUUID().toString()
                 val timestamp = android.os.SystemClock.uptimeMillis()
                 val prefs = getSharedPreferences("clicknoor_recording", MODE_PRIVATE)
                 val old = prefs.getString("events", "").orEmpty()
                 prefs.edit()
-                    .putString("events", old + "CLICK|MANUAL|" + safeName + "|0|0|" + path + "|" + id + "|" + timestamp + "\n")
+                    .putString("events", old + "CLICK|MANUAL|" + safeName + "|" + x + "|" + y + "|" + path + "|" + id + "|" + timestamp + "\n")
                     .remove("pending_manual_click_image")
                     .apply()
-                toast("تمت إضافة النقرة التالية بالاسم والصورة")
+                toast(if (x > 0 && y > 0) "تمت إضافة النقرة بالاسم والصورة والإحداثيات الاحتياطية" else "تمت إضافة النقرة بالاسم والصورة")
                 dialog.dismiss()
             }
         }
