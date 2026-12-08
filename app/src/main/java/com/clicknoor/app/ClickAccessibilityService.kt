@@ -544,9 +544,10 @@ class ClickAccessibilityService: AccessibilityService() {
   val text=step.optString("text")
   val signatureBefore=aiWindowSignature()
   val requireScreenChange=type in setOf("tap_text","tap","scroll","back","press_enter","launch_app")
+  var retryAction:(()->Unit)?=null
   var wait=450L
   when(type){
-   "tap_text"->{clickText(text)}
+   "tap_text"->{clickText(text);retryAction={clickText(text)}}
    "type"->{
     val root=rootInActiveWindow
     try{
@@ -562,7 +563,7 @@ class ClickAccessibilityService: AccessibilityService() {
     }finally{root?.recycle()}
     wait=350L
    }
-   "tap"->{val label=step.optString("text");val clicked=if(label.isNotBlank())clickText(label) else false;val x=step.optDouble("x",-1.0).toFloat();val y=step.optDouble("y",-1.0).toFloat();if(!clicked&&x>=0f&&y>=0f)tap(x,y)}
+   "tap"->{val label=step.optString("text");val clicked=if(label.isNotBlank())clickText(label) else false;val x=step.optDouble("x",-1.0).toFloat();val y=step.optDouble("y",-1.0).toFloat();if(!clicked&&x>=0f&&y>=0f){tap(x,y);retryAction={tap(x,y)}}else if(label.isNotBlank())retryAction={clickText(label)}}
    "scroll"->{
     val moved=if(text=="up")scrollBackward() else scrollForward()
     if(!moved)swipeScreen(text=="up")
@@ -588,7 +589,7 @@ class ClickAccessibilityService: AccessibilityService() {
    "wait"->{wait=step.optLong("value",1000L).coerceIn(250L,10000L)}
    "launch_app"->{launchAppByName(text);wait=1800L}
   }
-  waitForUiSettled(signatureBefore,requireScreenChange) {
+  waitForUiSettled(signatureBefore,requireScreenChange,retryAction) {
    if(aiPlanRunning) runAiStep(steps,index+1)
   }
  }
@@ -614,11 +615,12 @@ class ClickAccessibilityService: AccessibilityService() {
    if(out.length>7000)break
   }
  }
- private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,onReady:()->Unit){
-  val started=android.os.SystemClock.uptimeMillis()
+ private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,onReady:()->Unit){
   var previous=aiWindowSignature()
   var stablePolls=0
   var screenChanged=previous!=signatureBefore
+  var lastRetryAt=android.os.SystemClock.uptimeMillis()
+  var retryCount=0
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
@@ -626,15 +628,22 @@ class ClickAccessibilityService: AccessibilityService() {
     if(current!=signatureBefore)screenChanged=true
     if(current==previous)stablePolls++ else stablePolls=0
     previous=current
-    val elapsed=android.os.SystemClock.uptimeMillis()-started
-    if(elapsed>=700L && stablePolls>=3 && (!requireScreenChange || screenChanged)){onReady();return}
-    if(elapsed>=10000L){
-     aiPlanRunning=false
-     statusLabel?.text=if(requireScreenChange && !screenChanged)"توقف التنفيذ: لم تتغير الشاشة" else "توقف التنفيذ: الشاشة لم تستقر"
-     val reason=if(requireScreenChange && !screenChanged)"لم تتغير الشاشة بعد الخطوة. أوقفت بقية النقرات حتى لا تضغط على عنصر غير مقصود." else "الشاشة لم تستقر. أوقفت بقية الخطوات لتجنب نقرات غير مقصودة."
-     android.widget.Toast.makeText(this@ClickAccessibilityService,reason,android.widget.Toast.LENGTH_LONG).show()
+    val now=android.os.SystemClock.uptimeMillis()
+    // If a tap produced no accessibility-visible response, retry carefully.
+    // Never resend once a screen transition has started.
+    if(requireScreenChange && !screenChanged && retryAction!=null &&
+       retryCount<3 && now-lastRetryAt>=12000L){
+     retryCount++
+     lastRetryAt=now
+     stablePolls=0
+     statusLabel?.text="لم يتم رصد استجابة — إعادة المحاولة "+retryCount+"/3"
+     retryAction.invoke()
+    }
+    if(stablePolls>=3 && (!requireScreenChange || screenChanged) && now-lastRetryAt>=700L){
+     onReady()
      return
     }
+    // No fixed timeout: wait through slow networks or long page transitions.
     h.postDelayed(this,250L)
    }
   }
