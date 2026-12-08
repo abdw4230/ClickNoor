@@ -140,6 +140,21 @@ class ClickAccessibilityService: AccessibilityService() {
    statusLabel?.text="بدأ مسار جديد"
    android.widget.Toast.makeText(this,"بدأ مسار تعلم جديد",android.widget.Toast.LENGTH_SHORT).show()
   }
+  addMenuButton("⌂ الرئيسية",Color.rgb(58,91,130)){
+   menu.visibility=View.GONE
+   aiPlanRunning=false
+   performGlobalAction(GLOBAL_ACTION_HOME)
+  }
+  addMenuButton("‹ رجوع",Color.rgb(58,91,130)){
+   menu.visibility=View.GONE
+   aiPlanRunning=false
+   performGlobalAction(GLOBAL_ACTION_BACK)
+  }
+  addMenuButton("▣ التطبيقات الأخيرة",Color.rgb(58,91,130)){
+   menu.visibility=View.GONE
+   aiPlanRunning=false
+   performGlobalAction(GLOBAL_ACTION_RECENTS)
+  }
   addMenuButton("إغلاق القائمة",Color.rgb(75,86,101)){menu.visibility=View.GONE}
 
   var downX=0f;var downY=0f;var startX=0;var startY=0;var dragged=false
@@ -571,7 +586,54 @@ class ClickAccessibilityService: AccessibilityService() {
    "wait"->{wait=step.optLong("value",1000L).coerceIn(250L,10000L)}
    "launch_app"->{launchAppByName(text);wait=1800L}
   }
-  h.postDelayed({runAiStep(steps,index+1)},wait)
+  waitForUiSettled {
+   if(aiPlanRunning) runAiStep(steps,index+1)
+  }
+ }
+ private fun aiWindowSignature():String {
+  val root=rootInActiveWindow?:return ""
+  val out=StringBuilder()
+  try{collectAiSignature(root,out,0)}finally{root.recycle()}
+  return out.toString()
+ }
+ private fun collectAiSignature(node:AccessibilityNodeInfo,out:StringBuilder,depth:Int){
+  if(depth>9 || out.length>7000)return
+  if(node.isVisibleToUser){
+   val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim()
+   if(label.isNotEmpty() || node.isClickable || node.isEditable){
+    val b=android.graphics.Rect();node.getBoundsInScreen(b)
+    out.append(node.className).append(':').append(label.take(90)).append('@')
+     .append(b.left).append(',').append(b.top).append(',').append(b.right).append(',').append(b.bottom).append(';')
+   }
+  }
+  for(i in 0 until node.childCount){
+   val child=node.getChild(i)?:continue
+   try{collectAiSignature(child,out,depth+1)}finally{child.recycle()}
+   if(out.length>7000)break
+  }
+ }
+ private fun waitForUiSettled(onReady:()->Unit){
+  val started=android.os.SystemClock.uptimeMillis()
+  var previous=aiWindowSignature()
+  var stablePolls=0
+  val poll=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning)return
+    val current=aiWindowSignature()
+    if(current==previous)stablePolls++ else stablePolls=0
+    previous=current
+    val elapsed=android.os.SystemClock.uptimeMillis()-started
+    if(elapsed>=700L && stablePolls>=3){onReady();return}
+    if(elapsed>=10000L){
+     aiPlanRunning=false
+     statusLabel?.text="توقف التنفيذ: الشاشة لم تستقر"
+     android.widget.Toast.makeText(this@ClickAccessibilityService,"توقفت الخطة بأمان لأن الشاشة لم تستقر. لن أنفذ نقرة عشوائية.",android.widget.Toast.LENGTH_LONG).show()
+     return
+    }
+    h.postDelayed(this,250L)
+   }
+  }
+  h.postDelayed(poll,250L)
  }
  private fun launchAppByName(name:String):Boolean{
   if(name.isBlank())return false
