@@ -4,6 +4,7 @@ import android.accessibilityservice.GestureDescription
 import android.content.*
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.provider.Settings
 import android.os.Handler
 import android.os.Looper
 import android.view.*
