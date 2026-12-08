@@ -27,7 +27,7 @@ class MainActivity : Activity() {
     private lateinit var imageTargetLabel: TextView
     private var targetImageUri: Uri? = null
     private var pendingDelay = 1000L
-    companion object { private const val REQUEST_TARGET_IMAGE = 4101; private const val REQUEST_SCREEN_CAPTURE = 4102 }
+    companion object { private const val REQUEST_TARGET_IMAGE = 4101; private const val REQUEST_SCREEN_CAPTURE = 4102; private const val REQUEST_RECORD_CAPTURE = 4103 }
     private lateinit var macroSpinner: Spinner
     private lateinit var macroNames: MutableList<String>
     private lateinit var macroAdapter: ArrayAdapter<String>
@@ -223,9 +223,14 @@ class MainActivity : Activity() {
             setTextColor(textMuted)
             setPadding(0, 0, 0, dp(12))
         })
-        recordCard.addView(actionButton("●   بدء التسجيل", Color.rgb(40, 133, 105)) {
-            sendBroadcast(Intent(ClickAccessibilityService.REC_START).setPackage(packageName))
-            toast("بدأ تسجيل أحداث الواجهة")
+        recordCard.addView(actionButton("●   بدء التسجيل بالاسم والصورة", Color.rgb(40, 133, 105)) {
+            if (!ScreenCaptureService.running) {
+                val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_RECORD_CAPTURE)
+            } else {
+                sendBroadcast(Intent(ClickAccessibilityService.REC_START).setPackage(packageName))
+                toast("بدأ تسجيل أسماء العناصر وصورها")
+            }
         }, fullButton())
         recordCard.addView(space(8))
         recordCard.addView(actionButton("إيقاف التسجيل", surface2) {
@@ -336,6 +341,19 @@ class MainActivity : Activity() {
                 })
             }
             toast("تم حفظ صورة الهدف")
+        } else if (requestCode == REQUEST_RECORD_CAPTURE) {
+            if (resultCode != RESULT_OK || data == null) {
+                toast("يلزم السماح بالتقاط الشاشة لتسجيل صور الأزرار")
+                return
+            }
+            val capture = Intent(this, ScreenCaptureService::class.java).apply {
+                action = ScreenCaptureService.ACTION_START
+                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(ScreenCaptureService.EXTRA_DATA, data)
+            }
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(capture) else startService(capture)
+            sendBroadcast(Intent(ClickAccessibilityService.REC_START).setPackage(packageName))
+            toast("بدأ تسجيل الأسماء والصور — استخدم التطبيق الذي تريد تسجيله")
         } else if (requestCode == REQUEST_SCREEN_CAPTURE) {
             if (resultCode != RESULT_OK || data == null) {
                 toast("لم يتم منح إذن التقاط الشاشة؛ سيعمل التعرف بالاسم فقط")
