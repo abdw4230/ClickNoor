@@ -18,9 +18,9 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 
 class ClickAccessibilityService: AccessibilityService() {
- companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED" }
+ companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE" }
  private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;pendingPlaybackEvent=null;tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty())}; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;pendingPlaybackEvent=null;tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
   if(maxCycles>0 && cycles>=maxCycles){stop();return}
@@ -35,7 +35,7 @@ class ClickAccessibilityService: AccessibilityService() {
   finishCycle()
  } }
  private fun finishCycle(){cycles++;waitingForImage=false;if(maxCycles>0&&cycles>=maxCycles){stop()}else if(active){h.removeCallbacks(task);h.postDelayed(task,delay)}}
- override fun onServiceConnected(){ super.onServiceConnected(); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
+ override fun onServiceConnected(){ super.onServiceConnected(); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
  private fun stop(){ stopRelayCapture(); active=false; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
  private fun showControlPanel(){
@@ -311,6 +311,107 @@ class ClickAccessibilityService: AccessibilityService() {
   for(i in 0 until node.childCount){ val child=node.getChild(i)?:continue; val found=try{findScrollable(child)}finally{child.recycle()}; if(found!=null)return found }
   return null
  }
+
+ private fun broadcastAiContext(){
+  val root=rootInActiveWindow
+  val lines=StringBuilder()
+  try{
+   if(root!=null) collectAiNodes(root,lines,0)
+  }finally{root?.recycle()}
+  sendBroadcast(Intent(AI_CONTEXT_RESULT).setPackage(packageName).putExtra("context",lines.toString().take(12000)))
+ }
+ private fun collectAiNodes(node:AccessibilityNodeInfo,out:StringBuilder,depth:Int){
+  if(depth>12 || out.length>12000)return
+  if(node.isVisibleToUser){
+   val label=(node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
+   if(label.isNotBlank() || node.isClickable || node.isEditable){
+    val b=android.graphics.Rect();node.getBoundsInScreen(b)
+    out.append("  ".repeat(depth.coerceAtMost(8)))
+     .append(if(node.isClickable)"[BUTTON] " else if(node.isEditable)"[INPUT] " else "")
+     .append(label.take(140))
+     .append(" {").append(b.centerX()).append(",").append(b.centerY()).append("}")
+     .append("\\n")
+   }
+  }
+  for(index in 0 until node.childCount){
+   val child=node.getChild(index)?:continue
+   try{collectAiNodes(child,out,depth+1)}finally{child.recycle()}
+   if(out.length>12000)break
+  }
+ }
+ private fun executeAiPlan(raw:String){
+  try{
+   val steps=org.json.JSONArray(raw)
+   if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
+   runAiStep(steps,0)
+  }catch(_:Exception){
+   android.widget.Toast.makeText(this,"تعذر قراءة خطة الذكاء الاصطناعي",android.widget.Toast.LENGTH_SHORT).show()
+  }
+ }
+ private fun runAiStep(steps:org.json.JSONArray,index:Int){
+  if(index>=steps.length())return
+  val step=steps.optJSONObject(index)?:run{h.post{runAiStep(steps,index+1)};return}
+  val type=step.optString("type")
+  val text=step.optString("text")
+  var wait=450L
+  when(type){
+   "tap_text"->{clickText(text)}
+   "type"->{
+    val root=rootInActiveWindow
+    try{
+     val focused=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+     try{
+      if(focused!=null){
+       val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text)}
+       focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+      }
+     }finally{focused?.recycle()}
+    }finally{root?.recycle()}
+    wait=350L
+   }
+   "tap"->{val x=step.optDouble("x",-1.0).toFloat();val y=step.optDouble("y",-1.0).toFloat();if(x>=0f&&y>=0f)tap(x,y)}
+   "scroll"->{
+    val moved=if(text=="up")scrollBackward() else scrollForward()
+    if(!moved)swipeScreen(text=="up")
+    wait=800L
+   }
+   "back"->{performGlobalAction(GLOBAL_ACTION_BACK);wait=600L}
+   "press_enter"->{
+    val root=rootInActiveWindow
+    try{val focused=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);try{focused?.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)}finally{focused?.recycle()}}finally{root?.recycle()}
+    wait=700L
+   }
+   "wait"->{wait=step.optLong("value",1000L).coerceIn(250L,10000L)}
+   "launch_app"->{launchAppByName(text);wait=1800L}
+  }
+  h.postDelayed({runAiStep(steps,index+1)},wait)
+ }
+ private fun launchAppByName(name:String):Boolean{
+  if(name.isBlank())return false
+  return try{
+   val apps=packageManager.getInstalledApplications(0)
+   val app=apps.firstOrNull{packageManager.getApplicationLabel(it).toString().equals(name,true)}
+    ?:apps.firstOrNull{packageManager.getApplicationLabel(it).toString().contains(name,true)}
+   val intent=app?.let{packageManager.getLaunchIntentForPackage(it.packageName)}
+   if(intent!=null){intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent);true}else false
+  }catch(_:Exception){false}
+ }
+ private fun scrollForward():Boolean{
+  val root=rootInActiveWindow?:return false
+  var node:AccessibilityNodeInfo?=null
+  return try{node=findScrollable(root);node?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)==true}
+  finally{node?.recycle();root.recycle()}
+ }
+ private fun swipeScreen(up:Boolean){
+  val metrics=resources.displayMetrics
+  val x=metrics.widthPixels/2f
+  val startY=if(up)metrics.heightPixels*0.72f else metrics.heightPixels*0.32f
+  val endY=if(up)metrics.heightPixels*0.30f else metrics.heightPixels*0.74f
+  val path=Path().apply{moveTo(x,startY);lineTo(x,endY)}
+  val gesture=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,450)).build()
+  dispatchGesture(gesture,null,null)
+ }
+
  override fun onAccessibilityEvent(event:AccessibilityEvent?){
   if(!recording || event==null) return
   if(relayRecordingActive) return
