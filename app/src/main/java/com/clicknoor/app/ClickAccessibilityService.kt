@@ -186,7 +186,7 @@ class ClickAccessibilityService: AccessibilityService() {
     .build()
   }catch(_:Exception){return}
   val eventId=java.util.UUID.randomUUID().toString()
-  val encodedPoints=points.joinToString(";"){ "\${it.first},\${it.second}" }
+  val encodedPoints=points.joinToString(";"){ "${it.first},${it.second}" }
   appendRecordedEvent("TOUCH|$safeDuration|$encodedPoints|$eventId||$eventTime")
   val centerX=points.map{it.first}.average().toInt()
   val centerY=points.map{it.second}.average().toInt()
