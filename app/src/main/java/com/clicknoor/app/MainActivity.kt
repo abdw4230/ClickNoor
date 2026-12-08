@@ -5,6 +5,10 @@ import android.app.AlertDialog
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -26,6 +30,10 @@ class MainActivity : Activity() {
     private lateinit var targetField: EditText
     private lateinit var imageTargetLabel: TextView
     private var targetImageUri: Uri? = null
+    private lateinit var aiCommandField: EditText
+    private lateinit var aiEndpointField: EditText
+    private lateinit var aiKeyField: EditText
+    private lateinit var aiStatusLabel: TextView
     private var pendingDelay = 1000L
     private var manualClickImageStatus: TextView? = null
     companion object { private const val REQUEST_TARGET_IMAGE = 4101; private const val REQUEST_SCREEN_CAPTURE = 4102; private const val REQUEST_RECORD_CAPTURE = 4103; private const val REQUEST_MANUAL_CLICK_IMAGE = 4104 }
@@ -216,6 +224,51 @@ class MainActivity : Activity() {
         page.addView(runCard)
         page.addView(space(14))
 
+
+        val aiCard = card()
+        aiCard.addView(sectionTitle("✦ ClickNoor AI — المساعد الذكي"))
+        aiCard.addView(TextView(this).apply {
+            text = "اكتب المهمة بالعربية، وسيحلل ClickNoor الشاشة المتاحة ثم يخطط للخطوات وينفذها تلقائيًا."
+            textSize = 12f
+            setTextColor(textMuted)
+            setPadding(0, 0, 0, dp(10))
+        })
+        aiCommandField = field("مثال: افتح واتساب ثم ابحث عن أحمد واكتب مرحبًا").apply {
+            minLines = 3
+            maxLines = 5
+            gravity = Gravity.TOP or Gravity.RIGHT
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        addField(aiCard, "ما المهمة التي تريد تنفيذها؟", aiCommandField)
+        aiEndpointField = field("https://api.openai.com/v1/chat/completions").apply {
+            setText(getSharedPreferences("clicknoor_ai", MODE_PRIVATE).getString("endpoint", "https://api.openai.com/v1/chat/completions"))
+        }
+        addField(aiCard, "عنوان واجهة الذكاء الاصطناعي المتوافقة مع OpenAI", aiEndpointField)
+        aiKeyField = field("مفتاح API (اختياري — للتخطيط السحابي)").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(getSharedPreferences("clicknoor_ai", MODE_PRIVATE).getString("apiKey", ""))
+        }
+        addField(aiCard, "مفتاح الاتصال", aiKeyField)
+        aiStatusLabel = TextView(this).apply {
+            text = "الوضع الهجين: يستخدم التخطيط المحلي عند عدم إدخال مفتاح API."
+            textSize = 12f
+            setTextColor(textMuted)
+            setPadding(0, dp(4), 0, dp(10))
+        }
+        aiCard.addView(aiStatusLabel)
+        aiCard.addView(actionButton("✦  فهم المهمة وتنفيذها تلقائيًا", accent) {
+            runAiTask()
+        }, fullButton())
+        aiCard.addView(space(6))
+        aiCard.addView(actionButton("حفظ إعدادات الاتصال", surface2) {
+            getSharedPreferences("clicknoor_ai", MODE_PRIVATE).edit()
+                .putString("endpoint", aiEndpointField.text.toString().trim())
+                .putString("apiKey", aiKeyField.text.toString().trim()).apply()
+            toast("تم حفظ إعدادات الذكاء الاصطناعي على الهاتف")
+        }, fullButton())
+        page.addView(aiCard)
+        page.addView(space(14))
+
         val recordCard = card()
         recordCard.addView(sectionTitle("مسجل الأحداث"))
         recordCard.addView(TextView(this).apply {
@@ -300,6 +353,80 @@ class MainActivity : Activity() {
         })
     }
 
+
+
+    private fun runAiTask() {
+        val command = aiCommandField.text.toString().trim()
+        if (command.isBlank()) {
+            toast("اكتب المهمة أولاً")
+            return
+        }
+        getSharedPreferences("clicknoor_ai", MODE_PRIVATE).edit()
+            .putString("endpoint", aiEndpointField.text.toString().trim())
+            .putString("apiKey", aiKeyField.text.toString().trim()).apply()
+        aiStatusLabel.text = "جاري قراءة عناصر الشاشة وتحليل المهمة..."
+        val handler = Handler(Looper.getMainLooper())
+        var completed = false
+        var screenContext = ""
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                if (completed) return
+                completed = true
+                screenContext = intent?.getStringExtra("context").orEmpty()
+                try { unregisterReceiver(this) } catch (_: Exception) {}
+                createAiPlan(command, screenContext)
+            }
+        }
+        try {
+            val filter = IntentFilter(ClickAccessibilityService.AI_CONTEXT_RESULT)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+            else @Suppress("DEPRECATION") registerReceiver(receiver, filter)
+            sendBroadcast(Intent(ClickAccessibilityService.AI_GET_CONTEXT).setPackage(packageName))
+            handler.postDelayed({
+                if (!completed) {
+                    completed = true
+                    try { unregisterReceiver(receiver) } catch (_: Exception) {}
+                    createAiPlan(command, "")
+                }
+            }, 900L)
+        } catch (_: Exception) {
+            createAiPlan(command, "")
+        }
+    }
+
+    private fun createAiPlan(command: String, screenContext: String) {
+        val key = aiKeyField.text.toString().trim()
+        val endpoint = aiEndpointField.text.toString().trim()
+        if (key.isNotBlank()) {
+            aiStatusLabel.text = "جاري طلب خطة ذكية مع تحليل عناصر الشاشة..."
+            AiTaskPlanner.planRemote(command, screenContext, endpoint, key) { result ->
+                val remoteSteps = result.getOrNull().orEmpty()
+                if (remoteSteps.isNotEmpty()) {
+                    executeAiSteps(remoteSteps, "خطة الذكاء الاصطناعي السحابي")
+                } else {
+                    val local = AiTaskPlanner.planLocal(command)
+                    if (local.isNotEmpty()) executeAiSteps(local, "الخطة المحلية الاحتياطية")
+                    else aiStatusLabel.text = "لم أتمكن من تكوين خطوات. راجع الأمر أو إعدادات API."
+                    result.exceptionOrNull()?.let { aiStatusLabel.text = "تعذر الاتصال بالسحابة؛ تمت محاولة الخطة المحلية. ${it.message ?: ""}" }
+                }
+            }
+        } else {
+            val local = AiTaskPlanner.planLocal(command)
+            if (local.isEmpty()) {
+                aiStatusLabel.text = "لم أتعرف على صيغة المهمة محليًا. أضف مفتاح API لتفعيل التخطيط اللغوي المتقدم."
+                toast("الأمر يحتاج إلى اتصال ذكاء اصطناعي أو صياغة أبسط")
+            } else executeAiSteps(local, "الخطة المحلية")
+        }
+    }
+
+    private fun executeAiSteps(steps: List<AiStep>, source: String) {
+        val payload = org.json.JSONArray()
+        steps.take(20).forEach { payload.put(it.toJson()) }
+        aiStatusLabel.text = "$source — تنفيذ ${steps.size} خطوة..."
+        sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
+            .putExtra("steps", payload.toString()))
+        toast("تم إرسال خطة التنفيذ إلى ClickNoor")
+    }
 
     private fun showAddManualClickDialog(isIcon: Boolean = false) {
         getSharedPreferences("clicknoor_recording", MODE_PRIVATE).edit().remove("pending_manual_click_image").apply()
