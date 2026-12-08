@@ -37,7 +37,7 @@ object AiTaskPlanner {
                     steps.add(AiStep("wait", value = ms.coerceIn(250, 10000)))
                 }
                 part.startsWith("اكتب ") || part.startsWith("اكتب:") || part.startsWith("أدخل ") ->
-                    steps.add(AiStep("type", text = part.substringAfter(Regex("^(اكتب:?|أدخل)\\s*")).trim()))
+                    steps.add(AiStep("type", text = part.replaceFirst(Regex("^(اكتب:?|أدخل)\\s*"), "").trim()))
                 part.startsWith("ابحث عن ") || part.startsWith("ابحث ") -> {
                     val query = part.removePrefix("ابحث عن ").removePrefix("ابحث ").trim()
                     if (query.isNotBlank()) {
