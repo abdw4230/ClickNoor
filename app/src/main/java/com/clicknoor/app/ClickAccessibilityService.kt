@@ -83,13 +83,15 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun tap(x:Float,y:Float){ val path=Path().apply{moveTo(x,y)}; val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,tapDuration)).build(); dispatchGesture(g,null,null) }
+ private fun longTap(x:Float,y:Float){ val path=Path().apply{moveTo(x,y)}; val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,850L)).build(); dispatchGesture(g,null,null) }
+ private fun longClickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; val ok=node?.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)==true; found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
  private fun clickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; var n=node?.let{AccessibilityNodeInfo.obtain(it)}; while(n!=null&&!n.isClickable){val p=n.parent;n.recycle();n=p}; val ok=n?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true; n?.recycle(); found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
 
  private val playbackTimeout: Runnable = Runnable { if(playbackWaiting){playbackWaiting=false;waitingForImage=false;h.postDelayed(playbackTask,delay)} }
  private val playbackTask: Runnable = object:Runnable { override fun run(){
   if(!active || playbackIndex>=playbackEvents.size){stop();return}
   val parts=playbackEvents[playbackIndex++].split("|")
-  if(parts.size>=3){ if(parts[0]=="CLICK"){ val label=parts[2]; var done=false; if(parts.size>=6 && parts[5].isNotBlank() && ScreenCaptureService.running){ playbackWaiting=true; waitingForImage=true; startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,parts[5])); h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return }; if(parts.size>=5){val x=parts[3].toFloatOrNull();val y=parts[4].toFloatOrNull();if(x!=null&&y!=null&&x>0&&y>0){tap(x,y);done=true}}; if(!done && label.isNotBlank()) clickText(label) }; if(parts[0]=="SCROLL"){ if(parts.getOrNull(1)=="BACKWARD") scrollBackward() else scrollForward() } }
+  if(parts.size>=3){ if(parts[0]=="CLICK" || parts[0]=="LONG_CLICK"){ val label=parts[2]; val isLong=parts[0]=="LONG_CLICK"; var done=false; if(!isLong && parts.size>=6 && parts[5].isNotBlank() && ScreenCaptureService.running){ playbackWaiting=true; waitingForImage=true; startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,parts[5])); h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return }; if(parts.size>=5){val x=parts[3].toFloatOrNull();val y=parts[4].toFloatOrNull();if(x!=null&&y!=null&&x>0&&y>0){if(isLong) longTap(x,y) else tap(x,y);done=true}}; if(!done && label.isNotBlank()) { if(isLong) longClickText(label) else clickText(label) } }; if(parts[0]=="SCROLL"){ if(parts.getOrNull(1)=="BACKWARD") scrollBackward() else scrollForward() } }
   if(playbackIndex<playbackEvents.size) h.postDelayed(this,delay) else h.postDelayed({stop()},250)
  } }
  private fun startPlayback(interval:Long){
@@ -114,7 +116,8 @@ class ClickAccessibilityService: AccessibilityService() {
    recordScrollEvent(event)
    return
   }
-  if(event.eventType!=AccessibilityEvent.TYPE_VIEW_CLICKED) return
+  val isLongClick = event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
+  if(event.eventType!=AccessibilityEvent.TYPE_VIEW_CLICKED && !isLongClick) return
   val source=event.source
   var x=0
   var y=0
@@ -133,7 +136,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val cls=event.className?.toString()?.substringAfterLast(".") ?: "View"
   // Save the click before its screenshot is ready; attach the image by event ID.
   val eventId=java.util.UUID.randomUUID().toString()
-  appendRecordedEvent("CLICK|$cls|$label|$x|$y||$eventId")
+  appendRecordedEvent("${if (isLongClick) "LONG_CLICK" else "CLICK"}|$cls|$label|$x|$y||$eventId")
   if (ScreenCaptureService.running && x > 0 && y > 0) {
    try {
     startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_CAPTURE_EVENT)
