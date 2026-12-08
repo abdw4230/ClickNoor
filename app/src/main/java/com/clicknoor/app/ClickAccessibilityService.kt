@@ -92,8 +92,14 @@ class ClickAccessibilityService: AccessibilityService() {
   if(!active || playbackIndex>=playbackEvents.size){stop();return}
   val parts=playbackEvents[playbackIndex++].split("|")
   if(parts.size>=3){ if(parts[0]=="CLICK" || parts[0]=="LONG_CLICK"){ val label=parts[2]; val isLong=parts[0]=="LONG_CLICK"; var done=false; if(!isLong && parts.size>=6 && parts[5].isNotBlank() && ScreenCaptureService.running){ playbackWaiting=true; waitingForImage=true; startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,parts[5])); h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return }; if(parts.size>=5){val x=parts[3].toFloatOrNull();val y=parts[4].toFloatOrNull();if(x!=null&&y!=null&&x>0&&y>0){if(isLong) longTap(x,y) else tap(x,y);done=true}}; if(!done && label.isNotBlank()) { if(isLong) longClickText(label) else clickText(label) } }; if(parts[0]=="SCROLL"){ if(parts.getOrNull(1)=="BACKWARD") scrollBackward() else scrollForward() } }
-  if(playbackIndex<playbackEvents.size) h.postDelayed(this,delay) else h.postDelayed({stop()},250)
+  if(playbackIndex<playbackEvents.size) h.postDelayed(this,playbackGap(playbackEvents.getOrNull(playbackIndex-1), playbackEvents.getOrNull(playbackIndex))) else h.postDelayed({stop()},250)
  } }
+ private fun playbackGap(current:String?, next:String?):Long {
+  val currentTime=current?.split("|")?.lastOrNull()?.toLongOrNull()
+  val nextTime=next?.split("|")?.lastOrNull()?.toLongOrNull()
+  if(currentTime==null || nextTime==null) return delay
+  return (nextTime-currentTime).coerceIn(80L,60000L)
+ }
  private fun startPlayback(interval:Long){
   val raw=getSharedPreferences("clicknoor_recording",MODE_PRIVATE).getString("events","").orEmpty()
   playbackEvents=raw.lineSequence().filter{it.isNotBlank()}.toList()
@@ -136,7 +142,8 @@ class ClickAccessibilityService: AccessibilityService() {
   val cls=event.className?.toString()?.substringAfterLast(".") ?: "View"
   // Save the click before its screenshot is ready; attach the image by event ID.
   val eventId=java.util.UUID.randomUUID().toString()
-  appendRecordedEvent("${if (isLongClick) "LONG_CLICK" else "CLICK"}|$cls|$label|$x|$y||$eventId")
+  val eventTime = if (event.eventTime > 0L) event.eventTime else android.os.SystemClock.uptimeMillis()
+  appendRecordedEvent("${if (isLongClick) "LONG_CLICK" else "CLICK"}|$cls|$label|$x|$y||$eventId|$eventTime")
   if (ScreenCaptureService.running && x > 0 && y > 0) {
    try {
     startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_CAPTURE_EVENT)
@@ -175,7 +182,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(dx>0) "FORWARD" else "BACKWARD"
   }
   val safeLabel=label.replace("|"," ").replace("\n"," ").take(100)
-  pendingScrollLine="SCROLL|$direction|$safeLabel"
+  pendingScrollLine="SCROLL|$direction|$safeLabel|$dx|$dy|${event.eventTime}"
   h.removeCallbacks(scrollCommit)
   h.postDelayed(scrollCommit,500L)
  }
@@ -190,7 +197,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val prefs=getSharedPreferences("clicknoor_recording",MODE_PRIVATE)
   val lines=prefs.getString("events","").orEmpty().lineSequence().map { line ->
    val p=line.split("|")
-   if(p.size>=7 && p[0]=="CLICK" && p[6]==eventId) p.toMutableList().also{it[5]=path}.joinToString("|") else line
+   if(p.size>=7 && (p[0]=="CLICK" || p[0]=="LONG_CLICK") && p[6]==eventId) p.toMutableList().also{it[5]=path}.joinToString("|") else line
   }.toList()
   prefs.edit().putString("events",lines.filter{it.isNotBlank()}.joinToString("\n",postfix="\n")).apply()
  }; override fun onInterrupt(){stop()}; override fun onDestroy(){flushPendingScroll();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
