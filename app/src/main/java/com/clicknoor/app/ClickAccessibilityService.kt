@@ -331,6 +331,17 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun longTap(x:Float,y:Float){ val path=Path().apply{moveTo(x,y)}; val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,850L)).build(); dispatchGesture(g,null,null) }
  private fun longClickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; val ok=node?.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)==true; found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
  private fun clickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; var n=node?.let{AccessibilityNodeInfo.obtain(it)}; while(n!=null&&!n.isClickable){val p=n.parent;n.recycle();n=p}; val ok=n?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true; n?.recycle(); found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
+ // Re-resolve the intended control from the current accessibility tree on every attempt.
+ // A labelled icon can therefore be clicked at its new bounds instead of stale coordinates.
+ private fun performAiTap(step:org.json.JSONObject):Boolean {
+  val labels=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
+   .map{it.trim()}.filter{it.isNotBlank()}.distinct()
+  for(label in labels)if(clickText(label))return true
+  val x=step.optDouble("x",-1.0).toFloat()
+  val y=step.optDouble("y",-1.0).toFloat()
+  if(labels.isEmpty() && x>=0f && y>=0f){tap(x,y);return true}
+  return false
+ }
 
  private var pendingPlaybackEvent: String? = null
  private val playbackTimeout: Runnable = Runnable {
@@ -547,7 +558,7 @@ class ClickAccessibilityService: AccessibilityService() {
   var retryAction:(()->Unit)?=null
   var wait=450L
   when(type){
-   "tap_text"->{clickText(text);retryAction={clickText(text)}}
+   "tap_text"->{val target=org.json.JSONObject().put("targetLabel",text);performAiTap(target);retryAction={performAiTap(target)}}
    "type"->{
     val root=rootInActiveWindow
     try{
@@ -563,7 +574,7 @@ class ClickAccessibilityService: AccessibilityService() {
     }finally{root?.recycle()}
     wait=350L
    }
-   "tap"->{val label=step.optString("text");val clicked=if(label.isNotBlank())clickText(label) else false;val x=step.optDouble("x",-1.0).toFloat();val y=step.optDouble("y",-1.0).toFloat();if(!clicked&&x>=0f&&y>=0f){tap(x,y);retryAction={tap(x,y)}}else if(label.isNotBlank())retryAction={clickText(label)}}
+   "tap"->{performAiTap(step);retryAction={performAiTap(step)}}
    "scroll"->{
     val moved=if(text=="up")scrollBackward() else scrollForward()
     if(!moved)swipeScreen(text=="up")
