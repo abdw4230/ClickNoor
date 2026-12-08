@@ -260,6 +260,10 @@ class MainActivity : Activity() {
             runAiTask()
         }, fullButton())
         aiCard.addView(space(6))
+        aiCard.addView(actionButton("☝  اطلب مني تحديد مكان النقرة على الشاشة", Color.rgb(44, 105, 155)) {
+            requestAiTapLocation()
+        }, fullButton())
+        aiCard.addView(space(6))
         aiCard.addView(actionButton("حفظ إعدادات الاتصال", surface2) {
             getSharedPreferences("clicknoor_ai", MODE_PRIVATE).edit()
                 .putString("endpoint", aiEndpointField.text.toString().trim())
@@ -357,6 +361,10 @@ class MainActivity : Activity() {
 
     private fun runAiTask() {
         val command = aiCommandField.text.toString().trim()
+        if (command.matches(Regex("(?i).*(اضغط هنا|انقر هنا|حدد مكان النقرة|اختار مكان النقرة).*"))) {
+            requestAiTapLocation()
+            return
+        }
         if (command.isBlank()) {
             toast("اكتب المهمة أولاً")
             return
@@ -391,6 +399,22 @@ class MainActivity : Activity() {
             }, 900L)
         } catch (_: Exception) {
             createAiPlan(command, "")
+        }
+    }
+
+    private fun requestAiTapLocation() {
+        aiStatusLabel.text = "المساعد يسألك: أين تريدني أن أنقر؟ انتقل إلى الشاشة المطلوبة واضغط على المكان."
+        sendBroadcast(Intent(ClickAccessibilityService.AI_SELECT_TAP).setPackage(packageName)
+            .putExtra("prompt", "اضغط مرة واحدة على المكان الذي تريد من ClickNoor النقر عليه"))
+        toast("وضع تحديد مكان النقرة جاهز. اضغط على الهدف المطلوب.")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::aiStatusLabel.isInitialized) {
+            val result = getSharedPreferences("clicknoor_ai", MODE_PRIVATE)
+                .getString("lastInteractiveResult", null)
+            if (!result.isNullOrBlank()) aiStatusLabel.text = result
         }
     }
 
