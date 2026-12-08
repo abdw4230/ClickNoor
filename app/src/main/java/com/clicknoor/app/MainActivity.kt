@@ -28,7 +28,6 @@ class MainActivity : Activity() {
     private var targetImageUri: Uri? = null
     private var pendingDelay = 1000L
     private var manualClickImageStatus: TextView? = null
-    private var manualClickNameInput: EditText? = null
     companion object { private const val REQUEST_TARGET_IMAGE = 4101; private const val REQUEST_SCREEN_CAPTURE = 4102; private const val REQUEST_RECORD_CAPTURE = 4103; private const val REQUEST_MANUAL_CLICK_IMAGE = 4104 }
     private lateinit var macroSpinner: Spinner
     private lateinit var macroNames: MutableList<String>
@@ -311,7 +310,6 @@ class MainActivity : Activity() {
             textSize = 12f
             setPadding(0, dp(8), 0, dp(8))
         }
-        manualClickNameInput = nameInput
         manualClickImageStatus = imageStatus
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -342,19 +340,19 @@ class MainActivity : Activity() {
                     nameInput.error = "اكتب اسم العنصر"
                     return@setOnClickListener
                 }
-                    val path = getSharedPreferences("clicknoor_recording", MODE_PRIVATE)
+                val path = getSharedPreferences("clicknoor_recording", MODE_PRIVATE)
                     .getString("pending_manual_click_image", null)
                 if (path.isNullOrBlank()) {
                     toast("اختر صورة العنصر أولاً")
                     return@setOnClickListener
                 }
-                val safeName = name.replace("|", " ").replace("\\n", " ").take(160)
+                val safeName = name.replace("|", " ").replace("\n", " ").take(160)
                 val id = java.util.UUID.randomUUID().toString()
                 val timestamp = android.os.SystemClock.uptimeMillis()
                 val prefs = getSharedPreferences("clicknoor_recording", MODE_PRIVATE)
                 val old = prefs.getString("events", "").orEmpty()
                 prefs.edit()
-                    .putString("events", old + "CLICK|MANUAL|" + safeName + "|0|0|" + path + "|" + id + "|" + timestamp + "\\n")
+                    .putString("events", old + "CLICK|MANUAL|" + safeName + "|0|0|" + path + "|" + id + "|" + timestamp + "\n")
                     .remove("pending_manual_click_image")
                     .apply()
                 toast("تمت إضافة النقرة التالية بالاسم والصورة")
