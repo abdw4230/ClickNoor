@@ -256,6 +256,7 @@ class ScreenCaptureService : Service() {
             file.outputStream().use { crop.compress(Bitmap.CompressFormat.JPEG, 88, it) }
             crop.recycle()
             sendBroadcast(Intent(ACTION_EVENT_IMAGE_SAVED).setPackage(packageName)
+                .putExtra("eventId", request.getStringExtra("eventId").orEmpty())
                 .putExtra("path", file.absolutePath)
                 .putExtra("label", request.getStringExtra("label").orEmpty())
                 .putExtra("className", request.getStringExtra("className").orEmpty())
