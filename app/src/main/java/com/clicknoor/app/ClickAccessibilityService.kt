@@ -58,6 +58,20 @@ class ClickAccessibilityService: AccessibilityService() {
    else->true
   }}
   panel.addView(header,LinearLayout.LayoutParams(-1,-2))
+  val savedScale=getSharedPreferences("clicknoor_overlay",MODE_PRIVATE).getFloat("scale",1f).coerceIn(0.65f,1.5f)
+  panel.scaleX=savedScale; panel.scaleY=savedScale
+  val sizeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+  fun sizeButton(label:String,delta:Float){
+   val b=TextView(this).apply{text=label;textSize=16f;gravity=Gravity.CENTER;setTextColor(Color.WHITE);setPadding(dp(18),dp(8),dp(18),dp(8));background=GradientDrawable().apply{setColor(Color.rgb(43,62,85));cornerRadius=dp(9).toFloat()};setOnClickListener{
+    val old=getSharedPreferences("clicknoor_overlay",MODE_PRIVATE).getFloat("scale",1f)
+    val next=(old+delta).coerceIn(0.65f,1.5f)
+    getSharedPreferences("clicknoor_overlay",MODE_PRIVATE).edit().putFloat("scale",next).apply()
+    panel.scaleX=next;panel.scaleY=next
+   }}
+   sizeRow.addView(b,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),dp(5),dp(3),dp(5))})
+  }
+  sizeButton("− تصغير",-0.1f);sizeButton("＋ تكبير",0.1f)
+  panel.addView(sizeRow,LinearLayout.LayoutParams(-1,-2))
   statusLabel=TextView(this).apply{textSize=11f;setTextColor(Color.LTGRAY);setPadding(8,8,8,8)}
   panel.addView(statusLabel)
   fun control(label:String,color:Int,action:()->Unit){
