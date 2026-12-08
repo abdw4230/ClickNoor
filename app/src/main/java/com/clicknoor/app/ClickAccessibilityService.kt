@@ -14,15 +14,29 @@ import android.widget.TextView
 import android.widget.LinearLayout
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS" }
- private val h=Handler(Looper.getMainLooper()); private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); updateStatus() }; if(i?.action==REC_STOP){recording=false; updateStatus()}; if(i?.action==STOP) stop(); if(i?.action==START){ delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
- private val task=object:Runnable { override fun run(){ if(!active)return; if(maxCycles>0 && cycles>=maxCycles){stop();return}; val clicked=if(target.isNotBlank()) clickText(target) else false; if(!clicked && pts.isNotEmpty()){ val p=pts[index++%pts.size]; tap(p.first,p.second) }; cycles++; if(maxCycles>0 && cycles>=maxCycles){stop()}else{h.postDelayed(this,delay)} } }
- override fun onServiceConnected(){ super.onServiceConnected(); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
+ private val h=Handler(Looper.getMainLooper()); private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); updateStatus() }; if(i?.action==REC_STOP){recording=false; updateStatus()}; if(i?.action==STOP) stop(); if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;tap(x,y);finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ private val task=object:Runnable { override fun run(){
+  if(!active)return
+  if(maxCycles>0 && cycles>=maxCycles){stop();return}
+  val clicked=if(target.isNotBlank()) clickText(target) else false
+  if(clicked){finishCycle();return}
+  if(!targetImageUri.isNullOrBlank()){
+   waitingForImage=true
+   h.postDelayed(this,delay.coerceAtLeast(500L))
+   return
+  }
+  if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
+  finishCycle()
+ } }
+ private fun finishCycle(){cycles++;waitingForImage=false;if(maxCycles>0&&cycles>=maxCycles){stop()}else if(active){h.removeCallbacks(task);h.postDelayed(task,delay)}}
+ override fun onServiceConnected(){ super.onServiceConnected(); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
- private fun stop(){ active=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); updateStatus() }
+ private fun stop(){ active=false; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{startService(Intent(this,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))}catch(_:Exception){}; updateStatus() }
  private fun showControlPanel(){
   if(!Settings.canDrawOverlays(this)) return
   val wm=getSystemService(WINDOW_SERVICE) as WindowManager
@@ -61,6 +75,8 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun hideControlPanel(){try{bubble?.let{overlayManager?.removeView(it)}}catch(_:Exception){};bubble=null;statusLabel=null}
  private fun startFromSavedSettings(){
   val p=getSharedPreferences("clicknoor_runtime",MODE_PRIVATE)
+  targetImageUri=p.getString("targetImageUri",null)
+  if(!targetImageUri.isNullOrBlank() && !ScreenCaptureService.running){android.widget.Toast.makeText(this,"افتح ClickNoor واضغط بدء التشغيل لمنح إذن التقاط الشاشة",android.widget.Toast.LENGTH_LONG).show();return}
   delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDuration",60L).coerceIn(40,1000);maxCycles=p.getInt("cycles",0).coerceIn(0,100000);cycles=0;target=p.getString("target","").orEmpty()
   pts=p.getString("points","500,900").orEmpty().split(";").mapNotNull{v->val a=v.split(",");if(a.size<2)null else{val x=a[0].trim().toFloatOrNull();val y=a[1].trim().toFloatOrNull();if(x==null||y==null)null else x to y}}
   index=0;start()
