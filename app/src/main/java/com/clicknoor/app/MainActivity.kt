@@ -27,7 +27,9 @@ class MainActivity : Activity() {
     private lateinit var imageTargetLabel: TextView
     private var targetImageUri: Uri? = null
     private var pendingDelay = 1000L
-    companion object { private const val REQUEST_TARGET_IMAGE = 4101; private const val REQUEST_SCREEN_CAPTURE = 4102; private const val REQUEST_RECORD_CAPTURE = 4103 }
+    private var pendingManualClickName = ""
+    private var pendingManualClickDialog: AlertDialog? = null
+    companion object { private const val REQUEST_TARGET_IMAGE = 4101; private const val REQUEST_SCREEN_CAPTURE = 4102; private const val REQUEST_RECORD_CAPTURE = 4103; private const val REQUEST_MANUAL_CLICK_IMAGE = 4104 }
     private lateinit var macroSpinner: Spinner
     private lateinit var macroNames: MutableList<String>
     private lateinit var macroAdapter: ArrayAdapter<String>
@@ -233,6 +235,10 @@ class MainActivity : Activity() {
             }
         }, fullButton())
         recordCard.addView(space(8))
+        recordCard.addView(actionButton("＋  إضافة النقرة التالية يدويًا بالاسم والصورة", Color.rgb(44, 105, 155)) {
+            showAddManualClickDialog()
+        }, fullButton())
+        recordCard.addView(space(8))
         recordCard.addView(actionButton("إيقاف التسجيل", surface2) {
             sendBroadcast(Intent(ClickAccessibilityService.REC_STOP).setPackage(packageName))
             toast("تم إيقاف التسجيل")
@@ -292,6 +298,91 @@ class MainActivity : Activity() {
     }
 
 
+    private fun showAddManualClickDialog() {
+        val nameInput = EditText(this).apply {
+            hint = "اسم الزر أو وصفه"
+            setSingleLine(true)
+            textSize = 15f
+        }
+        val imageStatus = TextView(this).apply {
+            text = "لم يتم اختيار صورة للعنصر"
+            setTextColor(textMuted)
+            textSize = 12f
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(nameInput, matchWrap())
+            addView(actionButton("اختيار صورة العنصر", surface2) {
+                pendingManualClickName = nameInput.text.toString().trim()
+                pendingManualClickDialog = AlertDialog.Builder(this@MainActivity)
+                    .setView(TextView(this@MainActivity).apply { text = "جارٍ اختيار الصورة..." })
+                    .create()
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }
+                startActivityForResult(pick, REQUEST_MANUAL_CLICK_IMAGE)
+            }, fullButton())
+            addView(imageStatus)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("إضافة النقرة التالية يدويًا")
+            .setMessage("اكتب اسم العنصر واختر صورة واضحة له. ستُضاف النقرة في نهاية قائمة التسجيل.")
+            .setView(content)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("إضافة", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val name = nameInput.text.toString().trim()
+                if (name.isBlank()) {
+                    nameInput.error = "اكتب اسم العنصر"
+                    return@setOnClickListener
+                }
+                val path = getSharedPreferences("clicknoor_recording", MODE_PRIVATE)
+                    .getString("pending_manual_click_image", null)
+                if (path.isNullOrBlank()) {
+                    toast("اختر صورة العنصر أولاً")
+                    return@setOnClickListener
+                }
+                val safeName = name.replace("|", " ").replace("\\n", " ").take(160)
+                val id = java.util.UUID.randomUUID().toString()
+                val timestamp = android.os.SystemClock.uptimeMillis()
+                val prefs = getSharedPreferences("clicknoor_recording", MODE_PRIVATE)
+                val old = prefs.getString("events", "").orEmpty()
+                prefs.edit()
+                    .putString("events", old + "CLICK|MANUAL|" + safeName + "|0|0|" + path + "|" + id + "|" + timestamp + "\\n")
+                    .remove("pending_manual_click_image")
+                    .apply()
+                toast("تمت إضافة النقرة التالية بالاسم والصورة")
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun saveManualClickImage(uri: Uri) {
+        try {
+            val directory = java.io.File(filesDir, "recorded_targets").apply { mkdirs() }
+            val destination = java.io.File(directory, "manual_target_" + System.currentTimeMillis() + ".png")
+            contentResolver.openInputStream(uri)?.use { input ->
+                destination.outputStream().use { output -> input.copyTo(output) }
+            } ?: run {
+                toast("تعذر قراءة الصورة")
+                return
+            }
+            getSharedPreferences("clicknoor_recording", MODE_PRIVATE).edit()
+                .putString("pending_manual_click_image", destination.absolutePath).apply()
+            toast("تم اختيار صورة العنصر. افتح إضافة النقرة مرة أخرى لإتمام الحفظ.")
+        } catch (_: Exception) {
+            toast("تعذر حفظ صورة العنصر")
+        }
+    }
+
     private fun chooseTargetImage() {
         val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -325,7 +416,11 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_TARGET_IMAGE && resultCode == RESULT_OK) {
+        if (requestCode == REQUEST_MANUAL_CLICK_IMAGE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            saveManualClickImage(uri)
+        } else if (requestCode == REQUEST_TARGET_IMAGE && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
