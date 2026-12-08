@@ -276,6 +276,21 @@ class MainActivity : Activity() {
             toast("ظهر زر تسجيل الخطوة التالية فوق التطبيقات")
         }, fullButton())
         aiCard.addView(space(6))
+        aiCard.addView(actionButton("▶  تشغيل المسار الذي تعلمته", accent) {
+            val learned = getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).getString("steps", "[]").orEmpty()
+            val learnedSteps = try { org.json.JSONArray(learned) } catch (_: Exception) { org.json.JSONArray() }
+            if (learnedSteps.length() == 0) {
+                toast("سجّل خطوات المسار أولاً من الزر العائم")
+            } else {
+                val cycles = aiRepeatField.text.toString().toIntOrNull()?.coerceIn(1, 100000) ?: 1
+                aiRepeatField.setText(cycles.toString())
+                getSharedPreferences("clicknoor_ai", MODE_PRIVATE).edit().putInt("repeatCount", cycles).apply()
+                aiStatusLabel.text = "تشغيل المسار المتعلم: " + learnedSteps.length() + " خطوة × " + cycles + " مرة"
+                sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
+                    .putExtra("steps", learnedSteps.toString()).putExtra("cycles", cycles))
+            }
+        }, fullButton())
+        aiCard.addView(space(6))
         aiCard.addView(actionButton("حفظ إعدادات الاتصال", surface2) {
             getSharedPreferences("clicknoor_ai", MODE_PRIVATE).edit()
                 .putString("endpoint", aiEndpointField.text.toString().trim())
