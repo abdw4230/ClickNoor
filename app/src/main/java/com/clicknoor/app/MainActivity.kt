@@ -238,6 +238,10 @@ class MainActivity : Activity() {
             showAddManualClickDialog()
         }, fullButton())
         recordCard.addView(space(8))
+        recordCard.addView(actionButton("▣  تحديد اسم وصورة أيقونة يدويًا", Color.rgb(92, 86, 150)) {
+            showAddManualClickDialog(true)
+        }, fullButton())
+        recordCard.addView(space(8))
         recordCard.addView(actionButton("إيقاف التسجيل", surface2) {
             sendBroadcast(Intent(ClickAccessibilityService.REC_STOP).setPackage(packageName))
             toast("تم إيقاف التسجيل")
@@ -297,10 +301,10 @@ class MainActivity : Activity() {
     }
 
 
-    private fun showAddManualClickDialog() {
+    private fun showAddManualClickDialog(isIcon: Boolean = false) {
         getSharedPreferences("clicknoor_recording", MODE_PRIVATE).edit().remove("pending_manual_click_image").apply()
         val nameInput = EditText(this).apply {
-            hint = "اسم الزر أو وصفه"
+            hint = if (isIcon) "اسم الأيقونة أو وظيفتها" else "اسم الزر أو وصفه"
             setSingleLine(true)
             textSize = 15f
         }
@@ -317,7 +321,7 @@ class MainActivity : Activity() {
             textSize = 14f
         }
         val imageStatus = TextView(this).apply {
-            text = "لم يتم اختيار صورة للعنصر"
+            text = if (isIcon) "لم يتم اختيار صورة الأيقونة" else "لم يتم اختيار صورة للعنصر"
             setTextColor(textMuted)
             textSize = 12f
             setPadding(0, dp(8), 0, dp(8))
@@ -353,8 +357,8 @@ class MainActivity : Activity() {
             addView(imageStatus)
         }
         val dialog = AlertDialog.Builder(this)
-            .setTitle("إضافة النقرة التالية يدويًا")
-            .setMessage("اكتب اسم العنصر واختر صورة واضحة له. ستُضاف النقرة في نهاية قائمة التسجيل.")
+            .setTitle(if (isIcon) "تحديد اسم وصورة الأيقونة" else "إضافة النقرة التالية يدويًا")
+            .setMessage(if (isIcon) "اكتب اسم الأيقونة أو وظيفتها واختر صورة واضحة لها. ستُحفظ كهدف معروف ويمكن ربطها بنقرة مسجلة." else "اكتب اسم العنصر واختر صورة واضحة له. ستُضاف النقرة في نهاية قائمة التسجيل.")
             .setView(content)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("إضافة", null)
@@ -393,7 +397,7 @@ class MainActivity : Activity() {
                     .putString("events", old + "CLICK|MANUAL|" + safeName + "|" + x + "|" + y + "|" + path + "|" + id + "|" + timestamp + "\n")
                     .remove("pending_manual_click_image")
                     .apply()
-                toast(if (x > 0 && y > 0) "تمت إضافة النقرة بالاسم والصورة والإحداثيات الاحتياطية" else "تمت إضافة النقرة بالاسم والصورة")
+                toast(if (isIcon) "تم حفظ اسم الأيقونة وصورتها كهدف يدوي" else if (x > 0 && y > 0) "تمت إضافة النقرة بالاسم والصورة والإحداثيات الاحتياطية" else "تمت إضافة النقرة بالاسم والصورة")
                 dialog.dismiss()
             }
         }
