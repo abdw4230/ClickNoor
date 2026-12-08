@@ -301,6 +301,15 @@ class ClickAccessibilityService: AccessibilityService() {
   if(playbackEvents.isEmpty()) return
   flushPendingScroll(); recording=false; stopRelayCapture(); delay=interval; playbackIndex=0; playbackWaiting=false; active=true; h.removeCallbacks(task); h.removeCallbacks(playbackTask); showControlPanel(); updateStatus(); h.post(playbackTask)
  }
+ private fun findEditableNode(node:AccessibilityNodeInfo):AccessibilityNodeInfo?{
+  if(node.isVisibleToUser && node.isEnabled && node.isEditable)return AccessibilityNodeInfo.obtain(node)
+  for(i in 0 until node.childCount){
+   val child=node.getChild(i)?:continue
+   val found=try{findEditableNode(child)}finally{child.recycle()}
+   if(found!=null)return found
+  }
+  return null
+ }
  private fun scrollForward():Boolean {
   val root=rootInActiveWindow?:return false
   var targetNode:AccessibilityNodeInfo?=null
@@ -359,13 +368,15 @@ class ClickAccessibilityService: AccessibilityService() {
    "type"->{
     val root=rootInActiveWindow
     try{
-     val focused=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+     var target=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+     if(target==null && root!=null) target=findEditableNode(root)
      try{
-      if(focused!=null){
+      if(target!=null){
+       if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
        val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text)}
-       focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+       target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
       }
-     }finally{focused?.recycle()}
+     }finally{target?.recycle()}
     }finally{root?.recycle()}
     wait=350L
    }
@@ -378,7 +389,18 @@ class ClickAccessibilityService: AccessibilityService() {
    "back"->{performGlobalAction(GLOBAL_ACTION_BACK);wait=600L}
    "press_enter"->{
     val root=rootInActiveWindow
-    try{val focused=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);try{focused?.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)}finally{focused?.recycle()}}finally{root?.recycle()}
+    try{
+     val candidates=listOf("بحث","Search","Go")
+     var clicked=false
+     for(label in candidates){
+      val found=root?.findAccessibilityNodeInfosByText(label).orEmpty()
+      val button=found.firstOrNull{it.isVisibleToUser&&it.isEnabled&&it.isClickable}
+      if(button!=null)clicked=button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+      found.forEach{it.recycle()}
+      if(clicked)break
+     }
+     if(!clicked){val focused=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);try{focused?.performAction(AccessibilityNodeInfo.ACTION_CLICK)}finally{focused?.recycle()}}
+    }finally{root?.recycle()}
     wait=700L
    }
    "wait"->{wait=step.optLong("value",1000L).coerceIn(250L,10000L)}
@@ -395,12 +417,6 @@ class ClickAccessibilityService: AccessibilityService() {
    val intent=app?.let{packageManager.getLaunchIntentForPackage(it.packageName)}
    if(intent!=null){intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent);true}else false
   }catch(_:Exception){false}
- }
- private fun scrollForward():Boolean{
-  val root=rootInActiveWindow?:return false
-  var node:AccessibilityNodeInfo?=null
-  return try{node=findScrollable(root);node?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)==true}
-  finally{node?.recycle();root.recycle()}
  }
  private fun swipeScreen(up:Boolean){
   val metrics=resources.displayMetrics
