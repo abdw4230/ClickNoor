@@ -2,6 +2,8 @@ package com.clicknoor.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -22,6 +24,10 @@ class MainActivity : Activity() {
     private lateinit var tapDurationField: EditText
     private lateinit var coordsField: EditText
     private lateinit var targetField: EditText
+    private lateinit var imageTargetLabel: TextView
+    private var targetImageUri: Uri? = null
+    private var pendingDelay = 1000L
+    companion object { private const val REQUEST_TARGET_IMAGE = 4101; private const val REQUEST_SCREEN_CAPTURE = 4102 }
     private lateinit var macroSpinner: Spinner
     private lateinit var macroNames: MutableList<String>
     private lateinit var macroAdapter: ArrayAdapter<String>
@@ -123,8 +129,23 @@ class MainActivity : Activity() {
         addField(settingsCard, "مدة النقرة (مللي ثانية)", tapDurationField)
         coordsField = field("500,900;500,1000").apply { setText("500,900") }
         addField(settingsCard, "نقاط النقر — X,Y;X,Y", coordsField)
-        targetField = field("اكتب نص الزر للعثور عليه تلقائياً")
-        addField(settingsCard, "التعرّف على الزر بالنص (اختياري)", targetField)
+        targetField = field("اكتب اسم أو نص الزر")
+        addField(settingsCard, "التعرّف على الزر بالاسم (اختياري)", targetField)
+        imageTargetLabel = TextView(this).apply {
+            text = "لم يتم اختيار صورة للهدف"
+            textSize = 12f
+            setTextColor(textMuted)
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        settingsCard.addView(imageTargetLabel)
+        settingsCard.addView(actionButton("▧  اختيار صورة الزر", surface2) { chooseTargetImage() }, fullButton())
+        settingsCard.addView(space(6))
+        settingsCard.addView(actionButton("إزالة صورة الهدف", Color.rgb(90, 66, 78)) {
+            targetImageUri = null
+            getSharedPreferences("clicknoor_runtime", MODE_PRIVATE).edit().remove("targetImageUri").apply()
+            imageTargetLabel.text = "لم يتم اختيار صورة للهدف"
+        }, fullButton())
+        restoreTargetImage()
         page.addView(settingsCard)
         page.addView(space(14))
 
@@ -160,21 +181,21 @@ class MainActivity : Activity() {
             val d = delayField.text.toString().toLongOrNull()?.coerceIn(100, 60000) ?: 1000L
             val cycles = repeatField.text.toString().toIntOrNull()?.coerceIn(0, 100000) ?: 0
             val tapDuration = tapDurationField.text.toString().toLongOrNull()?.coerceIn(40, 1000) ?: 60L
-            getSharedPreferences("clicknoor_runtime", MODE_PRIVATE).edit()
-                .putLong("delay", d).putString("points", coordsField.text.toString())
-                .putString("target", targetField.text.toString()).putInt("cycles", cycles)
-                .putLong("tapDuration", tapDuration).apply()
-            sendBroadcast(Intent(ClickAccessibilityService.START).setPackage(packageName)
-                .putExtra("delay", d).putExtra("points", coordsField.text.toString())
-                .putExtra("target", targetField.text.toString()).putExtra("cycles", cycles)
-                .putExtra("tapDuration", tapDuration))
-            toast("تم إرسال أمر بدء النقر")
+            saveRuntimeSettings(d, cycles, tapDuration)
+            pendingDelay = d
+            if (targetImageUri != null && !ScreenCaptureService.running) {
+                val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE)
+            } else {
+                sendAutomationStart(d, cycles, tapDuration)
+            }
         }, fullButton())
         runCard.addView(space(8))
         runCard.addView(actionButton("لوحة التحكم العائمة", surface2) {
             getSharedPreferences("clicknoor_runtime", MODE_PRIVATE).edit()
                 .putLong("delay", delayField.text.toString().toLongOrNull() ?: 1000L)
                 .putString("points", coordsField.text.toString()).putString("target", targetField.text.toString())
+                .putString("targetImageUri", targetImageUri?.toString())
                 .putInt("cycles", repeatField.text.toString().toIntOrNull() ?: 0)
                 .putLong("tapDuration", tapDurationField.text.toString().toLongOrNull() ?: 60L).apply()
             sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
@@ -257,6 +278,69 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(8))
             addView(page)
         })
+    }
+
+
+    private fun chooseTargetImage() {
+        val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(pick, REQUEST_TARGET_IMAGE)
+    }
+
+    private fun restoreTargetImage() {
+        val saved = getSharedPreferences("clicknoor_runtime", MODE_PRIVATE).getString("targetImageUri", null)
+        targetImageUri = saved?.let { Uri.parse(it) }
+        imageTargetLabel.text = if (targetImageUri != null) "صورة الهدف محفوظة ✓" else "لم يتم اختيار صورة للهدف"
+    }
+
+    private fun saveRuntimeSettings(delay: Long, cycles: Int, tapDuration: Long) {
+        getSharedPreferences("clicknoor_runtime", MODE_PRIVATE).edit()
+            .putLong("delay", delay).putString("points", coordsField.text.toString())
+            .putString("target", targetField.text.toString()).putInt("cycles", cycles)
+            .putLong("tapDuration", tapDuration).putString("targetImageUri", targetImageUri?.toString()).apply()
+    }
+
+    private fun sendAutomationStart(delay: Long, cycles: Int, tapDuration: Long) {
+        sendBroadcast(Intent(ClickAccessibilityService.START).setPackage(packageName)
+            .putExtra("delay", delay).putExtra("points", coordsField.text.toString())
+            .putExtra("target", targetField.text.toString()).putExtra("cycles", cycles)
+            .putExtra("tapDuration", tapDuration).putExtra("targetImageUri", targetImageUri?.toString()))
+        toast("بدأ التعرف بالاسم والصورة عند توفرهما")
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_TARGET_IMAGE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {}
+            targetImageUri = uri
+            imageTargetLabel.text = "تم اختيار صورة الهدف ✓"
+            getSharedPreferences("clicknoor_runtime", MODE_PRIVATE).edit()
+                .putString("targetImageUri", uri.toString()).apply()
+            toast("تم حفظ صورة الهدف")
+        } else if (requestCode == REQUEST_SCREEN_CAPTURE) {
+            if (resultCode != RESULT_OK || data == null) {
+                toast("لم يتم منح إذن التقاط الشاشة؛ سيعمل التعرف بالاسم فقط")
+                sendAutomationStart(pendingDelay, repeatField.text.toString().toIntOrNull()?.coerceIn(0, 100000) ?: 0,
+                    tapDurationField.text.toString().toLongOrNull()?.coerceIn(40, 1000) ?: 60L)
+                return
+            }
+            val capture = Intent(this, ScreenCaptureService::class.java).apply {
+                action = ScreenCaptureService.ACTION_START
+                putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(ScreenCaptureService.EXTRA_DATA, data)
+                putExtra(ScreenCaptureService.EXTRA_IMAGE_URI, targetImageUri?.toString())
+            }
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(capture) else startService(capture)
+            sendAutomationStart(pendingDelay, repeatField.text.toString().toIntOrNull()?.coerceIn(0, 100000) ?: 0,
+                tapDurationField.text.toString().toLongOrNull()?.coerceIn(40, 1000) ?: 60L)
+        }
     }
 
     private fun card() = LinearLayout(this).apply {
@@ -343,7 +427,7 @@ class MainActivity : Activity() {
         }
         val cycles = repeatField.text.toString().toIntOrNull()?.coerceIn(0, 100000) ?: 0
         val tapDuration = tapDurationField.text.toString().toLongOrNull()?.coerceIn(40, 1000) ?: 60L
-        prefs.edit().putString(name, "$delay|$points|${targetField.text}|$cycles|$tapDuration").apply()
+        prefs.edit().putString(name, "$delay|$points|${targetField.text}|$cycles|$tapDuration|${targetImageUri?.toString().orEmpty()}").apply()
         refreshMacros(name)
         toast("تم حفظ السيناريو: $name")
     }
@@ -351,7 +435,7 @@ class MainActivity : Activity() {
     private fun loadMacro() {
         val name = macroSpinner.selectedItem?.toString() ?: return
         val data = prefs.getString(name, null) ?: return
-        val parts = data.split("|", limit = 5)
+        val parts = data.split("|", limit = 6)
         if (parts.size < 3) return
         nameField.setText(name)
         delayField.setText(parts[0])
@@ -359,6 +443,8 @@ class MainActivity : Activity() {
         targetField.setText(parts[2])
         repeatField.setText(parts.getOrNull(3) ?: "0")
         tapDurationField.setText(parts.getOrNull(4) ?: "60")
+        targetImageUri = parts.getOrNull(5)?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+        targetImageUri?.let { imageTargetLabel.text = "صورة الهدف محفوظة ✓" } ?: run { imageTargetLabel.text = "لم يتم اختيار صورة للهدف" }
         toast("تم تحميل السيناريو")
     }
 
