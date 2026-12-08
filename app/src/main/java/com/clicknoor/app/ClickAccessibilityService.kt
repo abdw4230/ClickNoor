@@ -113,21 +113,33 @@ class ClickAccessibilityService: AccessibilityService() {
   val source=event.source
   var x=0
   var y=0
+  val boundsForEvent=android.graphics.Rect()
   var label=(event.text?.joinToString(" ") ?: "").trim()
   try {
    if(source!=null){
     if(label.isBlank()) label=source.text?.toString()?.trim().orEmpty()
     if(label.isBlank()) label=source.contentDescription?.toString()?.trim().orEmpty()
-    val bounds=android.graphics.Rect()
-    source.getBoundsInScreen(bounds)
-    if(!bounds.isEmpty){x=bounds.centerX();y=bounds.centerY()}
+    source.getBoundsInScreen(boundsForEvent)
+    if(!boundsForEvent.isEmpty){x=boundsForEvent.centerX();y=boundsForEvent.centerY()}
    }
   } finally { source?.recycle() }
   label=label.replace("|"," ").replace("\n"," ").take(160)
   val cls=event.className?.toString()?.substringAfterLast(".") ?: "View"
-  // Save the click immediately. Screen-crop capture is optional and must never
-  // block or replace the actual click record.
-  appendRecordedEvent("CLICK|$cls|$label|$x|$y|")
+  // Save the clicked control's position and ask MediaProjection for a visual
+  // sample of the control at that moment. Keep a coordinate-only fallback.
+  if (ScreenCaptureService.running && x > 0 && y > 0) {
+   try {
+    startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_CAPTURE_EVENT)
+     .putExtra("x", x).putExtra("y", y)
+     .putExtra("left", if (source == null) 0 else boundsForEvent.left)
+     .putExtra("top", if (source == null) 0 else boundsForEvent.top)
+     .putExtra("right", if (source == null) 0 else boundsForEvent.right)
+     .putExtra("bottom", if (source == null) 0 else boundsForEvent.bottom)
+     .putExtra("label", label).putExtra("className", cls))
+   } catch (_: Exception) { appendRecordedEvent("CLICK|$cls|$label|$x|$y|") }
+  } else {
+   appendRecordedEvent("CLICK|$cls|$label|$x|$y|")
+  }
  }
  private fun flushPendingScroll(){ h.removeCallbacks(scrollCommit); pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }
  private fun appendRecordedEvent(line:String){ val prefs=getSharedPreferences("clicknoor_recording",MODE_PRIVATE); val old=prefs.getString("events","").orEmpty(); prefs.edit().putString("events",old+line+"\n").apply() }; override fun onInterrupt(){stop()}; override fun onDestroy(){flushPendingScroll();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
