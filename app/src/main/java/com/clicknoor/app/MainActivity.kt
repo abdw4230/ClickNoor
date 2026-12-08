@@ -250,7 +250,7 @@ class MainActivity : Activity() {
         setTextColor(textMain)
         setHintTextColor(textMuted)
         maxLines = 1
-        singleLine = true
+        setSingleLine(true)
         background = rounded(surface2, 12, Color.rgb(47, 66, 91))
         setPadding(dp(13), dp(11), dp(13), dp(11))
     }
