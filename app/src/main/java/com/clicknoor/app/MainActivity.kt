@@ -758,7 +758,14 @@ class MainActivity : Activity() {
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(16))
-        background = rounded(surface, 20, Color.rgb(34, 49, 70))
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.rgb(25, 39, 61), Color.rgb(15, 25, 43))
+        ).apply {
+            cornerRadius = dp(20).toFloat()
+            setStroke(dp(1), Color.rgb(43, 66, 91))
+        }
+        elevation = dp(3).toFloat()
     }
 
     private fun sectionTitle(text: String) = TextView(this).apply {
@@ -797,10 +804,22 @@ class MainActivity : Activity() {
         textSize = 14f
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(Color.WHITE)
-        background = rounded(color, 13)
+        val darker = Color.rgb(
+            (Color.red(color) * 0.72f).toInt().coerceIn(0, 255),
+            (Color.green(color) * 0.72f).toInt().coerceIn(0, 255),
+            (Color.blue(color) * 0.72f).toInt().coerceIn(0, 255)
+        )
+        background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(color, darker)
+        ).apply {
+            cornerRadius = dp(14).toFloat()
+            setStroke(dp(1), Color.argb(70, 255, 255, 255))
+        }
         stateListAnimator = null
-        minHeight = dp(48)
-        setPadding(dp(12), dp(8), dp(12), dp(8))
+        minHeight = dp(52)
+        elevation = dp(2).toFloat()
+        setPadding(dp(14), dp(10), dp(14), dp(10))
         setOnClickListener { action() }
     }
 
