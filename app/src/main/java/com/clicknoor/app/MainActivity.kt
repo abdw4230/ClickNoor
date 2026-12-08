@@ -76,6 +76,17 @@ class MainActivity : Activity() {
             val events = getSharedPreferences("clicknoor_recording", MODE_PRIVATE).getString("events", "").orEmpty()
             AlertDialog.Builder(this).setTitle("الأحداث المسجلة").setMessage(if(events.isBlank()) "لا توجد أحداث مسجلة بعد. اضغط بدء التسجيل ثم استخدم التطبيق الآخر." else events).setPositiveButton("حسنًا", null).show()
         })
+
+        box.addView(btn("تشغيل التسجيل") {
+            val events = getSharedPreferences("clicknoor_recording", MODE_PRIVATE).getString("events", "").orEmpty()
+            if (events.isBlank()) {
+                Toast.makeText(this, "سجل بعض الأحداث أولاً", Toast.LENGTH_SHORT).show()
+            } else {
+                val interval = delayField.text.toString().toLongOrNull()?.coerceIn(250, 60000) ?: 1000L
+                sendBroadcast(Intent(ClickAccessibilityService.REC_PLAY).setPackage(packageName).putExtra("delay", interval))
+                Toast.makeText(this, "بدأ تشغيل التسجيل — استخدم الزر العائم للإيقاف", Toast.LENGTH_LONG).show()
+            }
+        })
         box.addView(label("ملاحظة: هذه النسخة تحفظ سيناريوهات نقاط النقر وتعيد تشغيلها. لا تسجل تلقائيًا إحداثيات لمس الإصبع داخل التطبيقات الأخرى. البحث بالنص يعتمد على العناصر التي يتيحها التطبيق لخدمة إمكانية الوصول."))
         setContentView(ScrollView(this).apply { addView(box) })
     }
