@@ -1,6 +1,7 @@
 package com.clicknoor.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -68,6 +69,12 @@ class MainActivity : Activity() {
         })
         box.addView(btn("إيقاف") {
             sendBroadcast(Intent(ClickAccessibilityService.STOP).setPackage(packageName))
+        })
+        box.addView(btn("بدء تسجيل النقرات والعناصر") { sendBroadcast(Intent(ClickAccessibilityService.REC_START).setPackage(packageName)); Toast.makeText(this, "بدأ تسجيل أحداث الواجهة", Toast.LENGTH_SHORT).show() })
+        box.addView(btn("إيقاف التسجيل") { sendBroadcast(Intent(ClickAccessibilityService.REC_STOP).setPackage(packageName)); Toast.makeText(this, "تم إيقاف التسجيل", Toast.LENGTH_SHORT).show() })
+        box.addView(btn("عرض التسجيل") {
+            val events = getSharedPreferences("clicknoor_recording", MODE_PRIVATE).getString("events", "").orEmpty()
+            AlertDialog.Builder(this).setTitle("الأحداث المسجلة").setMessage(if(events.isBlank()) "لا توجد أحداث مسجلة بعد. اضغط بدء التسجيل ثم استخدم التطبيق الآخر." else events).setPositiveButton("حسنًا", null).show()
         })
         box.addView(label("ملاحظة: هذه النسخة تحفظ سيناريوهات نقاط النقر وتعيد تشغيلها. لا تسجل تلقائيًا إحداثيات لمس الإصبع داخل التطبيقات الأخرى. البحث بالنص يعتمد على العناصر التي يتيحها التطبيق لخدمة إمكانية الوصول."))
         setContentView(ScrollView(this).apply { addView(box) })
