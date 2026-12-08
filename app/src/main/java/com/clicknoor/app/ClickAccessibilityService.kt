@@ -19,7 +19,7 @@ import android.net.Uri
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED" }
  private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>()
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED && recording){ val path=i.getStringExtra("path").orEmpty(); val label=i.getStringExtra("label").orEmpty().replace("|"," "); val cls=i.getStringExtra("className").orEmpty(); val x=i.getIntExtra("x",0); val y=i.getIntExtra("y",0); appendRecordedEvent("CLICK|$cls|$label|$x|$y|$path") }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; updateStatus()}; if(i?.action==STOP) stop(); if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; updateStatus()}; if(i?.action==STOP) stop(); if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
   if(maxCycles>0 && cycles>=maxCycles){stop();return}
@@ -128,22 +128,24 @@ class ClickAccessibilityService: AccessibilityService() {
     if(!boundsForEvent.isEmpty){x=boundsForEvent.centerX();y=boundsForEvent.centerY()}
    }
   } finally { source?.recycle() }
+  if(label.isBlank() && source != null) {
+   label = source.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
+  }
   label=label.replace("|"," ").replace("\n"," ").take(160)
   val cls=event.className?.toString()?.substringAfterLast(".") ?: "View"
-  // Save the clicked control's position and ask MediaProjection for a visual
-  // sample of the control at that moment. Keep a coordinate-only fallback.
+  // Save the click before its screenshot is ready; attach the image by event ID.
+  val eventId=java.util.UUID.randomUUID().toString()
+  appendRecordedEvent("CLICK|$cls|$label|$x|$y||$eventId")
   if (ScreenCaptureService.running && x > 0 && y > 0) {
    try {
     startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_CAPTURE_EVENT)
-     .putExtra("x", x).putExtra("y", y)
+     .putExtra("eventId",eventId).putExtra("x", x).putExtra("y", y)
      .putExtra("left", if (source == null) 0 else boundsForEvent.left)
      .putExtra("top", if (source == null) 0 else boundsForEvent.top)
      .putExtra("right", if (source == null) 0 else boundsForEvent.right)
      .putExtra("bottom", if (source == null) 0 else boundsForEvent.bottom)
      .putExtra("label", label).putExtra("className", cls))
-   } catch (_: Exception) { appendRecordedEvent("CLICK|$cls|$label|$x|$y|") }
-  } else {
-   appendRecordedEvent("CLICK|$cls|$label|$x|$y|")
+   } catch (_: Exception) { }
   }
  }
  private fun recordScrollEvent(event:AccessibilityEvent){
@@ -182,5 +184,13 @@ class ClickAccessibilityService: AccessibilityService() {
   return try { targetNode=findScrollable(root); targetNode?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)==true } finally { targetNode?.recycle(); root.recycle() }
  }
  private fun flushPendingScroll(){ h.removeCallbacks(scrollCommit); pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }
- private fun appendRecordedEvent(line:String){ val prefs=getSharedPreferences("clicknoor_recording",MODE_PRIVATE); val old=prefs.getString("events","").orEmpty(); prefs.edit().putString("events",old+line+"\n").apply() }; override fun onInterrupt(){stop()}; override fun onDestroy(){flushPendingScroll();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
+ private fun appendRecordedEvent(line:String){ val prefs=getSharedPreferences("clicknoor_recording",MODE_PRIVATE); val old=prefs.getString("events","").orEmpty(); prefs.edit().putString("events",old+line+"\n").apply() }
+ private fun updateRecordedImage(eventId:String,path:String){
+  val prefs=getSharedPreferences("clicknoor_recording",MODE_PRIVATE)
+  val lines=prefs.getString("events","").orEmpty().lineSequence().map { line ->
+   val p=line.split("|")
+   if(p.size>=7 && p[0]=="CLICK" && p[6]==eventId) p.toMutableList().also{it[5]=path}.joinToString("|") else line
+  }.toList()
+  prefs.edit().putString("events",lines.filter{it.isNotBlank()}.joinToString("\n",postfix="\n")).apply()
+ }; override fun onInterrupt(){stop()}; override fun onDestroy(){flushPendingScroll();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
 }
