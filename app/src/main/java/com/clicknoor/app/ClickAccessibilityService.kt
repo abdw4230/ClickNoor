@@ -18,7 +18,7 @@ import android.net.Uri
 
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED" }
- private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null
+ private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>()
  private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED && recording){ val path=i.getStringExtra("path").orEmpty(); val label=i.getStringExtra("label").orEmpty().replace("|"," "); val cls=i.getStringExtra("className").orEmpty(); val x=i.getIntExtra("x",0); val y=i.getIntExtra("y",0); appendRecordedEvent("CLICK|$cls|$label|$x|$y|$path") }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; updateStatus()}; if(i?.action==STOP) stop(); if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
@@ -89,7 +89,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private val playbackTask: Runnable = object:Runnable { override fun run(){
   if(!active || playbackIndex>=playbackEvents.size){stop();return}
   val parts=playbackEvents[playbackIndex++].split("|")
-  if(parts.size>=3){ if(parts[0]=="CLICK"){ val label=parts[2]; var done=false; if(parts.size>=6 && parts[5].isNotBlank() && ScreenCaptureService.running){ playbackWaiting=true; waitingForImage=true; startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,parts[5])); h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return }; if(parts.size>=5){val x=parts[3].toFloatOrNull();val y=parts[4].toFloatOrNull();if(x!=null&&y!=null&&x>0&&y>0){tap(x,y);done=true}}; if(!done && label.isNotBlank()) clickText(label) }; if(parts[0]=="SCROLL") scrollForward() }
+  if(parts.size>=3){ if(parts[0]=="CLICK"){ val label=parts[2]; var done=false; if(parts.size>=6 && parts[5].isNotBlank() && ScreenCaptureService.running){ playbackWaiting=true; waitingForImage=true; startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,parts[5])); h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return }; if(parts.size>=5){val x=parts[3].toFloatOrNull();val y=parts[4].toFloatOrNull();if(x!=null&&y!=null&&x>0&&y>0){tap(x,y);done=true}}; if(!done && label.isNotBlank()) clickText(label) }; if(parts[0]=="SCROLL"){ if(parts.getOrNull(1)=="BACKWARD") scrollBackward() else scrollForward() } }
   if(playbackIndex<playbackEvents.size) h.postDelayed(this,delay) else h.postDelayed({stop()},250)
  } }
  private fun startPlayback(interval:Long){
@@ -109,7 +109,12 @@ class ClickAccessibilityService: AccessibilityService() {
   return null
  }
  override fun onAccessibilityEvent(event:AccessibilityEvent?){
-  if(!recording || event==null || event.eventType!=AccessibilityEvent.TYPE_VIEW_CLICKED) return
+  if(!recording || event==null) return
+  if(event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED){
+   recordScrollEvent(event)
+   return
+  }
+  if(event.eventType!=AccessibilityEvent.TYPE_VIEW_CLICKED) return
   val source=event.source
   var x=0
   var y=0
@@ -140,6 +145,41 @@ class ClickAccessibilityService: AccessibilityService() {
   } else {
    appendRecordedEvent("CLICK|$cls|$label|$x|$y|")
   }
+ }
+ private fun recordScrollEvent(event:AccessibilityEvent){
+  val source=event.source
+  var label=""
+  var key=event.className?.toString().orEmpty()
+  try{
+   if(source!=null){
+    label=(source.contentDescription?.toString() ?: source.text?.toString()).orEmpty()
+    val b=android.graphics.Rect(); source.getBoundsInScreen(b)
+    key += "|"+(source.viewIdResourceName ?: "")+"|"+b.flattenToString()
+   }
+  }finally{source?.recycle()}
+  var dx=0; var dy=0
+  if(android.os.Build.VERSION.SDK_INT>=28){ dx=event.scrollDeltaX; dy=event.scrollDeltaY }
+  if(dx==0 && dy==0){
+   val now=event.scrollX to event.scrollY
+   val prev=scrollPositions.put(key,now)
+   if(prev!=null){ dx=now.first-prev.first; dy=now.second-prev.second }
+  }else scrollPositions[key]=event.scrollX to event.scrollY
+  // Ignore scroll notifications that do not report actual movement.
+  if(dx==0 && dy==0) return
+  val direction=if(kotlin.math.abs(dy)>=kotlin.math.abs(dx)){
+   if(dy>0) "FORWARD" else "BACKWARD"
+  }else{
+   if(dx>0) "FORWARD" else "BACKWARD"
+  }
+  val safeLabel=label.replace("|"," ").replace("\n"," ").take(100)
+  pendingScrollLine="SCROLL|$direction|$safeLabel"
+  h.removeCallbacks(scrollCommit)
+  h.postDelayed(scrollCommit,500L)
+ }
+ private fun scrollBackward():Boolean {
+  val root=rootInActiveWindow?:return false
+  var targetNode:AccessibilityNodeInfo?=null
+  return try { targetNode=findScrollable(root); targetNode?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)==true } finally { targetNode?.recycle(); root.recycle() }
  }
  private fun flushPendingScroll(){ h.removeCallbacks(scrollCommit); pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }
  private fun appendRecordedEvent(line:String){ val prefs=getSharedPreferences("clicknoor_recording",MODE_PRIVATE); val old=prefs.getString("events","").orEmpty(); prefs.edit().putString("events",old+line+"\n").apply() }; override fun onInterrupt(){stop()}; override fun onDestroy(){flushPendingScroll();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
