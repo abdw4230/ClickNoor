@@ -35,6 +35,10 @@ class ScreenCaptureService : Service() {
         const val ACTION_STOP = "com.clicknoor.CAPTURE_STOP"
         const val ACTION_IMAGE_MATCH = "com.clicknoor.IMAGE_MATCH"
         const val ACTION_UPDATE_TEMPLATE = "com.clicknoor.UPDATE_TEMPLATE"
+        const val ACTION_UPDATE_TEMPLATE_FILE = "com.clicknoor.UPDATE_TEMPLATE_FILE"
+        const val ACTION_CAPTURE_EVENT = "com.clicknoor.CAPTURE_EVENT"
+        const val ACTION_EVENT_IMAGE_SAVED = "com.clicknoor.REC_IMAGE_SAVED"
+        const val EXTRA_IMAGE_FILE = "imageFile"
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_DATA = "projectionData"
         const val EXTRA_IMAGE_URI = "imageUri"
@@ -50,6 +54,7 @@ class ScreenCaptureService : Service() {
     private var lastScan = 0L
     private var lastBroadcast = 0L
     private var stopping = false
+    @Volatile private var pendingEvent: Intent? = null
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             if (!stopping) stopCapture()
@@ -63,6 +68,8 @@ class ScreenCaptureService : Service() {
         when (intent?.action) {
             ACTION_STOP -> stopCapture()
             ACTION_UPDATE_TEMPLATE -> loadTemplate(intent.getStringExtra(EXTRA_IMAGE_URI))
+            ACTION_UPDATE_TEMPLATE_FILE -> loadTemplateFile(intent.getStringExtra(EXTRA_IMAGE_FILE))
+            ACTION_CAPTURE_EVENT -> pendingEvent = Intent(intent)
             ACTION_START -> {
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
                 val data = if (Build.VERSION.SDK_INT >= 33) {
@@ -72,13 +79,13 @@ class ScreenCaptureService : Service() {
                     intent.getParcelableExtra(EXTRA_DATA)
                 }
                 val uri = intent.getStringExtra(EXTRA_IMAGE_URI)
-                if (data != null && uri != null) startCapture(resultCode, data, uri)
+                if (data != null) startCapture(resultCode, data, uri)
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun startCapture(resultCode: Int, data: Intent, imageUri: String) {
+    private fun startCapture(resultCode: Int, data: Intent, imageUri: String?) {
         stopCaptureResources()
         createNotificationChannel()
         val notification = if (Build.VERSION.SDK_INT >= 26) {
@@ -103,11 +110,7 @@ class ScreenCaptureService : Service() {
         }
 
         try {
-            loadTemplate(imageUri)
-            if (template == null) {
-                stopCapture()
-                return
-            }
+            if (!imageUri.isNullOrBlank()) loadTemplate(imageUri)
             thread = HandlerThread("ClickNoorCapture").also { it.start() }
             worker = Handler(thread!!.looper)
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -186,6 +189,11 @@ class ScreenCaptureService : Service() {
             val screen = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
             padded.recycle()
 
+            val request = pendingEvent
+            if (request != null) {
+                pendingEvent = null
+                saveEventCrop(screen, request)
+            }
             val match = template?.let { locate(screen, it) }
             screen.recycle()
 
@@ -202,6 +210,45 @@ class ScreenCaptureService : Service() {
         } finally {
             image.close()
         }
+    }
+
+
+    private fun loadTemplateFile(path: String?) {
+        if (path.isNullOrBlank()) return
+        try {
+            val decoded = BitmapFactory.decodeFile(path) ?: return
+            val scale = minOf(1f, 180f / max(decoded.width, decoded.height))
+            val prepared = if (scale < 1f) Bitmap.createScaledBitmap(decoded,
+                (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1), true).also { decoded.recycle() } else decoded
+            val old = template
+            template = prepared
+            if (old != null && old !== prepared) old.recycle()
+            lastScan = 0L
+        } catch (_: Exception) { template = null }
+    }
+
+    private fun saveEventCrop(screen: Bitmap, request: Intent) {
+        try {
+            val cx = request.getIntExtra("x", 0)
+            val cy = request.getIntExtra("y", 0)
+            val halfW = (screen.width * 0.11f).toInt().coerceAtLeast(48)
+            val halfH = (screen.height * 0.045f).toInt().coerceAtLeast(32)
+            val left = (cx - halfW).coerceIn(0, screen.width - 1)
+            val top = (cy - halfH).coerceIn(0, screen.height - 1)
+            val right = (cx + halfW).coerceIn(left + 1, screen.width)
+            val bottom = (cy + halfH).coerceIn(top + 1, screen.height)
+            val crop = Bitmap.createBitmap(screen, left, top, right - left, bottom - top)
+            val dir = java.io.File(filesDir, "recorded_targets").apply { mkdirs() }
+            val file = java.io.File(dir, "target_${System.currentTimeMillis()}.jpg")
+            file.outputStream().use { crop.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            crop.recycle()
+            sendBroadcast(Intent(ACTION_EVENT_IMAGE_SAVED).setPackage(packageName)
+                .putExtra("path", file.absolutePath)
+                .putExtra("label", request.getStringExtra("label").orEmpty())
+                .putExtra("className", request.getStringExtra("className").orEmpty())
+                .putExtra("x", cx).putExtra("y", cy))
+        } catch (_: Exception) { }
     }
 
     private fun locate(screen: Bitmap, target: Bitmap): PointF? {
