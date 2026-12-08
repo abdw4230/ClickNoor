@@ -462,7 +462,7 @@ class ClickAccessibilityService: AccessibilityService() {
     }finally{root?.recycle()}
     wait=350L
    }
-   "tap"->{val x=step.optDouble("x",-1.0).toFloat();val y=step.optDouble("y",-1.0).toFloat();if(x>=0f&&y>=0f)tap(x,y)}
+   "tap"->{val label=step.optString("text");val clicked=if(label.isNotBlank())clickText(label) else false;val x=step.optDouble("x",-1.0).toFloat();val y=step.optDouble("y",-1.0).toFloat();if(!clicked&&x>=0f&&y>=0f)tap(x,y)}
    "scroll"->{
     val moved=if(text=="up")scrollBackward() else scrollForward()
     if(!moved)swipeScreen(text=="up")
