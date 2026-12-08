@@ -291,6 +291,26 @@ class MainActivity : Activity() {
             }
         }, fullButton())
         aiCard.addView(space(6))
+        aiCard.addView(actionButton("⏭  تشغيل آخر خطوة فقط", Color.rgb(53, 118, 166)) {
+            val learned = getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).getString("steps", "[]").orEmpty()
+            val steps = try { org.json.JSONArray(learned) } catch (_: Exception) { org.json.JSONArray() }
+            if (steps.length() == 0) toast("لا توجد خطوة لتشغيلها")
+            else {
+                val one = org.json.JSONArray().put(steps.getJSONObject(steps.length() - 1))
+                sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
+                    .putExtra("steps", one.toString()).putExtra("cycles", 1))
+                aiStatusLabel.text = "جارٍ تشغيل آخر خطوة منفردة"
+            }
+        }, fullButton())
+        aiCard.addView(space(6))
+        aiCard.addView(actionButton("▣  حفظ المسار بالكامل باسم", Color.rgb(112, 83, 164)) {
+            saveLearnedPathDialog()
+        }, fullButton())
+        aiCard.addView(space(6))
+        aiCard.addView(actionButton("▤  فتح مسار محفوظ", Color.rgb(55, 112, 139)) {
+            loadLearnedPathDialog()
+        }, fullButton())
+        aiCard.addView(space(6))
         aiCard.addView(actionButton("حفظ إعدادات الاتصال", surface2) {
             getSharedPreferences("clicknoor_ai", MODE_PRIVATE).edit()
                 .putString("endpoint", aiEndpointField.text.toString().trim())
@@ -384,6 +404,49 @@ class MainActivity : Activity() {
         })
     }
 
+
+
+    private fun saveLearnedPathDialog() {
+        val steps = getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE)
+            .getString("steps", "[]").orEmpty()
+        val array = try { org.json.JSONArray(steps) } catch (_: Exception) { org.json.JSONArray() }
+        if (array.length() == 0) { toast("سجّل خطوة واحدة على الأقل قبل الحفظ"); return }
+        val nameInput = EditText(this).apply {
+            hint = "مثال: مسار تسجيل الدخول"
+            setText("مسار جديد " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date()))
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this).setTitle("حفظ المسار بالكامل")
+            .setMessage("سيتم حفظ جميع الخطوات (" + array.length() + ") مع إمكانية تشغيلها لاحقًا.")
+            .setView(nameInput)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                if (name.isBlank()) { toast("اكتب اسمًا للمسار"); return@setPositiveButton }
+                val store = getSharedPreferences("clicknoor_ai_library", MODE_PRIVATE)
+                val all = try { org.json.JSONObject(store.getString("paths", "{}").orEmpty()) } catch (_: Exception) { org.json.JSONObject() }
+                all.put(name, array)
+                store.edit().putString("paths", all.toString()).apply()
+                toast("تم حفظ المسار: " + name)
+                aiStatusLabel.text = "تم حفظ " + array.length() + " خطوة باسم " + name
+            }.show()
+    }
+
+    private fun loadLearnedPathDialog() {
+        val store = getSharedPreferences("clicknoor_ai_library", MODE_PRIVATE)
+        val all = try { org.json.JSONObject(store.getString("paths", "{}").orEmpty()) } catch (_: Exception) { org.json.JSONObject() }
+        val names = (0 until all.length()).map { all.names()?.optString(it).orEmpty() }.filter { it.isNotBlank() }
+        if (names.isEmpty()) { toast("لا توجد مسارات محفوظة بعد"); return }
+        AlertDialog.Builder(this).setTitle("اختر المسار المحفوظ")
+            .setItems(names.toTypedArray()) { _, which ->
+                val name = names[which]
+                val steps = all.optJSONArray(name) ?: org.json.JSONArray()
+                getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
+                    .putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+                aiStatusLabel.text = "تم تحميل " + name + " — " + steps.length() + " خطوة. حدد عدد مرات التشغيل ثم اضغط تشغيل المسار."
+                toast("تم تحميل المسار: " + name)
+            }.setNegativeButton("إغلاق", null).show()
+    }
 
 
     private fun runAiTask() {
