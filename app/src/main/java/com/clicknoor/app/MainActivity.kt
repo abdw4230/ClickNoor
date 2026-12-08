@@ -28,7 +28,7 @@ class MainActivity : Activity() {
             text = s; textSize = 16f; setTextColor(-1); setPadding(0, 12, 0, 6)
         }
         fun field(hintText: String) = EditText(this).apply {
-            hint = hintText; setTextColor(-1); setHintTextColor(0xFFAAAAAA.toInt()); singleLine = true
+            hint = hintText; setTextColor(-1); setHintTextColor(0xFFAAAAAA.toInt()); maxLines = 1
         }
         fun btn(s: String, action: () -> Unit) = Button(this).apply {
             text = s; isAllCaps = false; setOnClickListener { action() }
