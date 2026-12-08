@@ -85,8 +85,8 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun tap(x:Float,y:Float){ val path=Path().apply{moveTo(x,y)}; val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,tapDuration)).build(); dispatchGesture(g,null,null) }
  private fun clickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; var n=node?.let{AccessibilityNodeInfo.obtain(it)}; while(n!=null&&!n.isClickable){val p=n.parent;n.recycle();n=p}; val ok=n?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true; n?.recycle(); found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
 
- private val playbackTimeout=Runnable { if(playbackWaiting){playbackWaiting=false;waitingForImage=false;h.postDelayed(playbackTask,delay)} }
- private val playbackTask=object:Runnable { override fun run(){
+ private val playbackTimeout: Runnable = Runnable { if(playbackWaiting){playbackWaiting=false;waitingForImage=false;h.postDelayed(playbackTask,delay)} }
+ private val playbackTask: Runnable = object:Runnable { override fun run(){
   if(!active || playbackIndex>=playbackEvents.size){stop();return}
   val parts=playbackEvents[playbackIndex++].split("|")
   if(parts.size>=3){ if(parts[0]=="CLICK"){ val label=parts[2]; val done=label.isNotBlank() && clickText(label); if(!done && parts.size>=6 && parts[5].isNotBlank() && ScreenCaptureService.running){ playbackWaiting=true; waitingForImage=true; startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,parts[5])); h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return }; if(!done && parts.size>=5){val x=parts[3].toFloatOrNull();val y=parts[4].toFloatOrNull();if(x!=null&&y!=null)tap(x,y)} }; if(parts[0]=="SCROLL") scrollForward() }
