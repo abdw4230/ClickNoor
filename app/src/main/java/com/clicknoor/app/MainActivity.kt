@@ -18,6 +18,8 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("clicknoor_macros", MODE_PRIVATE) }
     private lateinit var nameField: EditText
     private lateinit var delayField: EditText
+    private lateinit var repeatField: EditText
+    private lateinit var tapDurationField: EditText
     private lateinit var coordsField: EditText
     private lateinit var targetField: EditText
     private lateinit var macroSpinner: Spinner
@@ -108,7 +110,17 @@ class MainActivity : Activity() {
             setText("1000")
             inputType = InputType.TYPE_CLASS_NUMBER
         }
-        addField(settingsCard, "الفاصل الزمني (مللي ثانية)", delayField)
+        addField(settingsCard, "الفاصل الزمني بين النقرات (مللي ثانية)", delayField)
+        repeatField = field("0 = تشغيل مستمر").apply {
+            setText("0")
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        addField(settingsCard, "عدد مرات التكرار (0 = بلا حد)", repeatField)
+        tapDurationField = field("60").apply {
+            setText("60")
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        addField(settingsCard, "مدة النقرة (مللي ثانية)", tapDurationField)
         coordsField = field("500,900;500,1000").apply { setText("500,900") }
         addField(settingsCard, "نقاط النقر — X,Y;X,Y", coordsField)
         targetField = field("اكتب نص الزر للعثور عليه تلقائياً")
@@ -148,7 +160,9 @@ class MainActivity : Activity() {
             val d = delayField.text.toString().toLongOrNull()?.coerceIn(100, 60000) ?: 1000L
             sendBroadcast(Intent(ClickAccessibilityService.START).setPackage(packageName)
                 .putExtra("delay", d).putExtra("points", coordsField.text.toString())
-                .putExtra("target", targetField.text.toString()))
+                .putExtra("target", targetField.text.toString())
+                .putExtra("cycles", repeatField.text.toString().toIntOrNull()?.coerceIn(0, 100000) ?: 0)
+                .putExtra("tapDuration", tapDurationField.text.toString().toLongOrNull()?.coerceIn(40, 1000) ?: 60L))
             toast("تم إرسال أمر بدء النقر")
         }, fullButton())
         runCard.addView(space(8))
@@ -312,7 +326,9 @@ class MainActivity : Activity() {
             toast("أدخل نقطة نقر واحدة على الأقل")
             return
         }
-        prefs.edit().putString(name, "$delay|$points|${targetField.text}").apply()
+        val cycles = repeatField.text.toString().toIntOrNull()?.coerceIn(0, 100000) ?: 0
+        val tapDuration = tapDurationField.text.toString().toLongOrNull()?.coerceIn(40, 1000) ?: 60L
+        prefs.edit().putString(name, "$delay|$points|${targetField.text}|$cycles|$tapDuration").apply()
         refreshMacros(name)
         toast("تم حفظ السيناريو: $name")
     }
@@ -320,12 +336,14 @@ class MainActivity : Activity() {
     private fun loadMacro() {
         val name = macroSpinner.selectedItem?.toString() ?: return
         val data = prefs.getString(name, null) ?: return
-        val parts = data.split("|", limit = 3)
+        val parts = data.split("|", limit = 5)
         if (parts.size < 3) return
         nameField.setText(name)
         delayField.setText(parts[0])
         coordsField.setText(parts[1])
         targetField.setText(parts[2])
+        repeatField.setText(parts.getOrNull(3) ?: "0")
+        tapDurationField.setText(parts.getOrNull(4) ?: "60")
         toast("تم تحميل السيناريو")
     }
 
