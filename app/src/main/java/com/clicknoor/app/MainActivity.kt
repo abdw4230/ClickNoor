@@ -158,12 +158,27 @@ class MainActivity : Activity() {
         runCard.addView(sectionTitle("التشغيل والتحكم"))
         runCard.addView(actionButton("▶   بدء النقر التلقائي", accent) {
             val d = delayField.text.toString().toLongOrNull()?.coerceIn(100, 60000) ?: 1000L
+            val cycles = repeatField.text.toString().toIntOrNull()?.coerceIn(0, 100000) ?: 0
+            val tapDuration = tapDurationField.text.toString().toLongOrNull()?.coerceIn(40, 1000) ?: 60L
+            getSharedPreferences("clicknoor_runtime", MODE_PRIVATE).edit()
+                .putLong("delay", d).putString("points", coordsField.text.toString())
+                .putString("target", targetField.text.toString()).putInt("cycles", cycles)
+                .putLong("tapDuration", tapDuration).apply()
             sendBroadcast(Intent(ClickAccessibilityService.START).setPackage(packageName)
                 .putExtra("delay", d).putExtra("points", coordsField.text.toString())
-                .putExtra("target", targetField.text.toString())
-                .putExtra("cycles", repeatField.text.toString().toIntOrNull()?.coerceIn(0, 100000) ?: 0)
-                .putExtra("tapDuration", tapDurationField.text.toString().toLongOrNull()?.coerceIn(40, 1000) ?: 60L))
+                .putExtra("target", targetField.text.toString()).putExtra("cycles", cycles)
+                .putExtra("tapDuration", tapDuration))
             toast("تم إرسال أمر بدء النقر")
+        }, fullButton())
+        runCard.addView(space(8))
+        runCard.addView(actionButton("لوحة التحكم العائمة", surface2) {
+            getSharedPreferences("clicknoor_runtime", MODE_PRIVATE).edit()
+                .putLong("delay", delayField.text.toString().toLongOrNull() ?: 1000L)
+                .putString("points", coordsField.text.toString()).putString("target", targetField.text.toString())
+                .putInt("cycles", repeatField.text.toString().toIntOrNull() ?: 0)
+                .putLong("tapDuration", tapDurationField.text.toString().toLongOrNull() ?: 60L).apply()
+            sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+            toast("تم طلب إظهار لوحة التحكم العائمة")
         }, fullButton())
         runCard.addView(space(8))
         runCard.addView(actionButton("■   إيقاف النقر", Color.rgb(178, 61, 76)) {
