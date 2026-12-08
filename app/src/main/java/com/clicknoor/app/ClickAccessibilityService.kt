@@ -19,7 +19,7 @@ import android.net.Uri
 
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED" }
- private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;pendingPlaybackEvent=null;tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
@@ -118,8 +118,9 @@ class ClickAccessibilityService: AccessibilityService() {
     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
     PixelFormat.TRANSLUCENT
    )
-   wm.addView(root,params)
    relayManager=wm
+   relayParams=params
+   wm.addView(root,params)
    relayWindow=root
    relayRecordingActive=true
   } catch (_:Exception) {
@@ -130,11 +131,13 @@ class ClickAccessibilityService: AccessibilityService() {
 
  private fun stopRelayCapture(){
   relayRecordingActive=false
+  relayOverlayTemporarilyRemoved=false
   relayPoints.clear()
   relayDownAt=0L
   try{relayWindow?.let{relayManager?.removeView(it)}}catch(_:Exception){}
   relayWindow=null
   relayManager=null
+  relayParams=null
  }
 
  private fun handleRelayTouch(event:MotionEvent):Boolean {
@@ -190,8 +193,24 @@ class ClickAccessibilityService: AccessibilityService() {
   appendRecordedEvent("TOUCH|$safeDuration|$encodedPoints|$eventId||$eventTime")
   val centerX=points.map{it.first}.average().toInt()
   val centerY=points.map{it.second}.average().toInt()
-  dispatchGesture(gesture,object:GestureResultCallback(){
+  // Remove the full-screen accessibility overlay before injecting the gesture.
+  // Otherwise the synthetic touch may be routed back to the overlay instead of the app.
+  val root=relayWindow
+  val wm=relayManager
+  val params=relayParams
+  try{
+   if(root!=null && wm!=null){ wm.removeView(root); relayOverlayTemporarilyRemoved=true }
+  }catch(_:Exception){ relayOverlayTemporarilyRemoved=false }
+  fun restoreTouchOverlay(){
+   if(!relayOverlayTemporarilyRemoved) return
+   relayOverlayTemporarilyRemoved=false
+   if(recording && relayRecordingActive && root!=null && wm!=null && params!=null){
+    try{ wm.addView(root,params) }catch(_:Exception){}
+   }
+  }
+  val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
    override fun onCompleted(gestureDescription:GestureDescription?){
+    restoreTouchOverlay()
     if(ScreenCaptureService.running){
      h.postDelayed({
       try{
@@ -204,8 +223,9 @@ class ClickAccessibilityService: AccessibilityService() {
      },180L)
     }
    }
-   override fun onCancelled(gestureDescription:GestureDescription?){}
+   override fun onCancelled(gestureDescription:GestureDescription?){ restoreTouchOverlay() }
   },h)
+  if(!accepted) restoreTouchOverlay()
  }
 
  private fun tap(x:Float,y:Float){ val path=Path().apply{moveTo(x,y)}; val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,tapDuration)).build(); dispatchGesture(g,null,null) }
