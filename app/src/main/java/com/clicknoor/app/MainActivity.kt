@@ -27,8 +27,8 @@ class MainActivity : Activity() {
     private lateinit var imageTargetLabel: TextView
     private var targetImageUri: Uri? = null
     private var pendingDelay = 1000L
-    private var pendingManualClickName = ""
-    private var pendingManualClickDialog: AlertDialog? = null
+    private var manualClickImageStatus: TextView? = null
+    private var manualClickNameInput: EditText? = null
     companion object { private const val REQUEST_TARGET_IMAGE = 4101; private const val REQUEST_SCREEN_CAPTURE = 4102; private const val REQUEST_RECORD_CAPTURE = 4103; private const val REQUEST_MANUAL_CLICK_IMAGE = 4104 }
     private lateinit var macroSpinner: Spinner
     private lateinit var macroNames: MutableList<String>
@@ -299,6 +299,7 @@ class MainActivity : Activity() {
 
 
     private fun showAddManualClickDialog() {
+        getSharedPreferences("clicknoor_recording", MODE_PRIVATE).edit().remove("pending_manual_click_image").apply()
         val nameInput = EditText(this).apply {
             hint = "اسم الزر أو وصفه"
             setSingleLine(true)
@@ -310,16 +311,14 @@ class MainActivity : Activity() {
             textSize = 12f
             setPadding(0, dp(8), 0, dp(8))
         }
+        manualClickNameInput = nameInput
+        manualClickImageStatus = imageStatus
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(nameInput, matchWrap())
             addView(actionButton("اختيار صورة العنصر", surface2) {
-                pendingManualClickName = nameInput.text.toString().trim()
-                pendingManualClickDialog = AlertDialog.Builder(this@MainActivity)
-                    .setView(TextView(this@MainActivity).apply { text = "جارٍ اختيار الصورة..." })
-                    .create()
                 val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "image/*"
@@ -343,7 +342,7 @@ class MainActivity : Activity() {
                     nameInput.error = "اكتب اسم العنصر"
                     return@setOnClickListener
                 }
-                val path = getSharedPreferences("clicknoor_recording", MODE_PRIVATE)
+                    val path = getSharedPreferences("clicknoor_recording", MODE_PRIVATE)
                     .getString("pending_manual_click_image", null)
                 if (path.isNullOrBlank()) {
                     toast("اختر صورة العنصر أولاً")
@@ -377,7 +376,8 @@ class MainActivity : Activity() {
             }
             getSharedPreferences("clicknoor_recording", MODE_PRIVATE).edit()
                 .putString("pending_manual_click_image", destination.absolutePath).apply()
-            toast("تم اختيار صورة العنصر. افتح إضافة النقرة مرة أخرى لإتمام الحفظ.")
+            manualClickImageStatus?.text = "تم اختيار صورة العنصر ✓"
+            toast("تم اختيار صورة العنصر؛ اضغط إضافة لإكمال النقرة.")
         } catch (_: Exception) {
             toast("تعذر حفظ صورة العنصر")
         }
