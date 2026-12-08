@@ -3,10 +3,16 @@ package com.clicknoor.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
 import android.widget.*
+import android.text.InputType
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("clicknoor_macros", MODE_PRIVATE) }
@@ -18,93 +24,297 @@ class MainActivity : Activity() {
     private lateinit var macroNames: MutableList<String>
     private lateinit var macroAdapter: ArrayAdapter<String>
 
+    private val bg = Color.rgb(10, 16, 30)
+    private val surface = Color.rgb(19, 29, 48)
+    private val surface2 = Color.rgb(25, 38, 59)
+    private val accent = Color.rgb(20, 184, 166)
+    private val textMain = Color.rgb(240, 246, 255)
+    private val textMuted = Color.rgb(151, 167, 190)
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radius: Int = 18, stroke: Int = 0): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != 0) setStroke(dp(1), stroke)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val box = LinearLayout(this).apply {
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 32, 32, 32)
-            setBackgroundColor(0xFF0B1220.toInt())
-        }
-        fun label(s: String) = TextView(this).apply {
-            text = s; textSize = 16f; setTextColor(-1); setPadding(0, 12, 0, 6)
-        }
-        fun field(hintText: String) = EditText(this).apply {
-            hint = hintText; setTextColor(-1); setHintTextColor(0xFFAAAAAA.toInt()); maxLines = 1
-        }
-        fun btn(s: String, action: () -> Unit) = Button(this).apply {
-            text = s; isAllCaps = false; setOnClickListener { action() }
+            setBackgroundColor(bg)
+            setPadding(dp(18), dp(18), dp(18), dp(28))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
 
-        box.addView(label("ClickNoor — النقر التلقائي"))
-        box.addView(label("اسم السيناريو"))
-        nameField = field("مثال: فتح التطبيق"); box.addView(nameField)
-        box.addView(label("الفاصل الزمني بالمللي ثانية"))
-        delayField = field("1000").apply { setText("1000"); inputType = 2 }; box.addView(delayField)
-        box.addView(label("نقاط النقر بصيغة X,Y;X,Y"))
-        coordsField = field("500,900;500,1000").apply { setText("500,900") }; box.addView(coordsField)
-        box.addView(label("البحث عن زر بالنص (اختياري)"))
-        targetField = field("اكتب نص الزر إن وجد"); box.addView(targetField)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = rounded(surface, 22, Color.rgb(37, 58, 78))
+        }
+        val logo = TextView(this).apply {
+            text = "✦"
+            textSize = 30f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(accent, 16)
+        }
+        header.addView(logo, LinearLayout.LayoutParams(dp(58), dp(58)))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+        }
+        brand.addView(TextView(this).apply {
+            text = "ClickNoor"
+            textSize = 23f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textMain)
+        })
+        brand.addView(TextView(this).apply {
+            text = "تحكم ذكي في اللمسات والنقرات"
+            textSize = 12f
+            setTextColor(textMuted)
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        page.addView(header)
+        page.addView(space(14))
 
-        box.addView(label("السيناريوهات المحفوظة"))
+        val intro = TextView(this).apply {
+            text = "لوحة التحكم"
+            textSize = 21f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textMain)
+        }
+        page.addView(intro)
+        page.addView(TextView(this).apply {
+            text = "جهّز النقرات واحفظ خطواتك وشغّلها بسهولة."
+            textSize = 13f
+            setTextColor(textMuted)
+            setPadding(0, dp(4), 0, dp(12))
+        })
+
+        val settingsCard = card()
+        settingsCard.addView(sectionTitle("إعدادات النقر"))
+        nameField = field("اسم السيناريو — مثال: المهمة اليومية")
+        addField(settingsCard, "اسم السيناريو", nameField)
+        delayField = field("1000").apply {
+            setText("1000")
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        addField(settingsCard, "الفاصل الزمني (مللي ثانية)", delayField)
+        coordsField = field("500,900;500,1000").apply { setText("500,900") }
+        addField(settingsCard, "نقاط النقر — X,Y;X,Y", coordsField)
+        targetField = field("اكتب نص الزر للعثور عليه تلقائياً")
+        addField(settingsCard, "التعرّف على الزر بالنص (اختياري)", targetField)
+        page.addView(settingsCard)
+        page.addView(space(14))
+
+        val macrosCard = card()
+        macrosCard.addView(sectionTitle("السيناريوهات المحفوظة"))
         macroNames = prefs.all.keys.sorted().toMutableList()
         macroAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, macroNames).also {
             it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
-        macroSpinner = Spinner(this).apply { adapter = macroAdapter }; box.addView(macroSpinner)
-        box.addView(btn("حفظ السيناريو الحالي") { saveMacro() })
-        box.addView(btn("تحميل السيناريو المحدد") { loadMacro() })
-        box.addView(btn("حذف السيناريو المحدد") { deleteMacro() })
+        macroSpinner = Spinner(this).apply {
+            adapter = macroAdapter
+            background = rounded(surface2, 12)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        }
+        macrosCard.addView(macroSpinner, matchWrap())
+        macrosCard.addView(space(8))
+        val macroActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        macroActions.addView(actionButton("حفظ", accent) { saveMacro() }, weighted())
+        macroActions.addView(spaceWidth(8))
+        macroActions.addView(actionButton("تحميل", surface2) { loadMacro() }, weighted())
+        macroActions.addView(spaceWidth(8))
+        macroActions.addView(actionButton("حذف", Color.rgb(115, 48, 62)) { deleteMacro() }, weighted())
+        macrosCard.addView(macroActions)
+        page.addView(macrosCard)
+        page.addView(space(14))
 
-        box.addView(btn("تفعيل خدمة إمكانية الوصول") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        })
-        box.addView(btn("السماح بالزر العائم") {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        })
-        box.addView(btn("بدء النقر") {
+        val runCard = card()
+        runCard.addView(sectionTitle("التشغيل والتحكم"))
+        runCard.addView(actionButton("▶   بدء النقر التلقائي", accent) {
             val d = delayField.text.toString().toLongOrNull()?.coerceIn(100, 60000) ?: 1000L
             sendBroadcast(Intent(ClickAccessibilityService.START).setPackage(packageName)
                 .putExtra("delay", d).putExtra("points", coordsField.text.toString())
                 .putExtra("target", targetField.text.toString()))
-        })
-        box.addView(btn("إيقاف") {
+            toast("تم إرسال أمر بدء النقر")
+        }, fullButton())
+        runCard.addView(space(8))
+        runCard.addView(actionButton("■   إيقاف النقر", Color.rgb(178, 61, 76)) {
             sendBroadcast(Intent(ClickAccessibilityService.STOP).setPackage(packageName))
-        })
-        box.addView(btn("بدء تسجيل النقرات والعناصر") { sendBroadcast(Intent(ClickAccessibilityService.REC_START).setPackage(packageName)); Toast.makeText(this, "بدأ تسجيل أحداث الواجهة", Toast.LENGTH_SHORT).show() })
-        box.addView(btn("إيقاف التسجيل") { sendBroadcast(Intent(ClickAccessibilityService.REC_STOP).setPackage(packageName)); Toast.makeText(this, "تم إيقاف التسجيل", Toast.LENGTH_SHORT).show() })
-        box.addView(btn("عرض التسجيل") {
-            val events = getSharedPreferences("clicknoor_recording", MODE_PRIVATE).getString("events", "").orEmpty()
-            AlertDialog.Builder(this).setTitle("الأحداث المسجلة").setMessage(if(events.isBlank()) "لا توجد أحداث مسجلة بعد. اضغط بدء التسجيل ثم استخدم التطبيق الآخر." else events).setPositiveButton("حسنًا", null).show()
-        })
+            toast("تم إرسال أمر الإيقاف")
+        }, fullButton())
+        page.addView(runCard)
+        page.addView(space(14))
 
-        box.addView(btn("تشغيل التسجيل") {
-            val events = getSharedPreferences("clicknoor_recording", MODE_PRIVATE).getString("events", "").orEmpty()
+        val recordCard = card()
+        recordCard.addView(sectionTitle("مسجل الأحداث"))
+        recordCard.addView(TextView(this).apply {
+            text = "سجّل نقرات عناصر الواجهة والتمرير الذي تسمح به التطبيقات، ثم اعرض التسجيل أو حاول تشغيله."
+            textSize = 12f
+            setTextColor(textMuted)
+            setPadding(0, 0, 0, dp(12))
+        })
+        recordCard.addView(actionButton("●   بدء التسجيل", Color.rgb(40, 133, 105)) {
+            sendBroadcast(Intent(ClickAccessibilityService.REC_START).setPackage(packageName))
+            toast("بدأ تسجيل أحداث الواجهة")
+        }, fullButton())
+        recordCard.addView(space(8))
+        recordCard.addView(actionButton("إيقاف التسجيل", surface2) {
+            sendBroadcast(Intent(ClickAccessibilityService.REC_STOP).setPackage(packageName))
+            toast("تم إيقاف التسجيل")
+        }, fullButton())
+        recordCard.addView(space(8))
+        recordCard.addView(actionButton("عرض الأحداث المسجلة", surface2) {
+            val events = getSharedPreferences("clicknoor_recording", MODE_PRIVATE)
+                .getString("events", "").orEmpty()
+            AlertDialog.Builder(this)
+                .setTitle("الأحداث المسجلة")
+                .setMessage(if (events.isBlank()) "لا توجد أحداث مسجلة بعد. ابدأ التسجيل ثم استخدم التطبيق الآخر." else events)
+                .setPositiveButton("حسنًا", null)
+                .show()
+        }, fullButton())
+        recordCard.addView(space(8))
+        recordCard.addView(actionButton("⟳   تشغيل التسجيل", accent) {
+            val events = getSharedPreferences("clicknoor_recording", MODE_PRIVATE)
+                .getString("events", "").orEmpty()
             if (events.isBlank()) {
-                Toast.makeText(this, "سجل بعض الأحداث أولاً", Toast.LENGTH_SHORT).show()
+                toast("سجل بعض الأحداث أولاً")
             } else {
                 val interval = delayField.text.toString().toLongOrNull()?.coerceIn(250, 60000) ?: 1000L
-                sendBroadcast(Intent(ClickAccessibilityService.REC_PLAY).setPackage(packageName).putExtra("delay", interval))
-                Toast.makeText(this, "بدأ تشغيل التسجيل — استخدم الزر العائم للإيقاف", Toast.LENGTH_LONG).show()
+                sendBroadcast(Intent(ClickAccessibilityService.REC_PLAY).setPackage(packageName)
+                    .putExtra("delay", interval))
+                toast("بدأ تشغيل التسجيل — استخدم الزر العائم للإيقاف")
             }
+        }, fullButton())
+        page.addView(recordCard)
+        page.addView(space(14))
+
+        val permissionsCard = card()
+        permissionsCard.addView(sectionTitle("إعداد أول مرة"))
+        permissionsCard.addView(actionButton("تفعيل خدمة إمكانية الوصول", surface2) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }, fullButton())
+        permissionsCard.addView(space(8))
+        permissionsCard.addView(actionButton("السماح بالزر العائم", surface2) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }, fullButton())
+        page.addView(permissionsCard)
+        page.addView(space(14))
+
+        page.addView(TextView(this).apply {
+            text = "ClickNoor  •  إصدار تجريبي\nملاحظة: تسجيل الأحداث لا يلتقط كل إحداثيات حركة الإصبع. إعادة التشغيل تعتمد على العناصر التي تتيحها التطبيقات لخدمة إمكانية الوصول."
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(textMuted)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
         })
-        box.addView(label("ملاحظة: هذه النسخة تحفظ سيناريوهات نقاط النقر وتعيد تشغيلها. لا تسجل تلقائيًا إحداثيات لمس الإصبع داخل التطبيقات الأخرى. البحث بالنص يعتمد على العناصر التي يتيحها التطبيق لخدمة إمكانية الوصول."))
-        setContentView(ScrollView(this).apply { addView(box) })
+
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(8))
+            addView(page)
+        })
     }
+
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        background = rounded(surface, 20, Color.rgb(34, 49, 70))
+    }
+
+    private fun sectionTitle(text: String) = TextView(this).apply {
+        this.text = text
+        textSize = 16f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(textMain)
+        setPadding(0, 0, 0, dp(12))
+    }
+
+    private fun field(hintText: String) = EditText(this).apply {
+        hint = hintText
+        textSize = 14f
+        setTextColor(textMain)
+        setHintTextColor(textMuted)
+        maxLines = 1
+        singleLine = true
+        background = rounded(surface2, 12, Color.rgb(47, 66, 91))
+        setPadding(dp(13), dp(11), dp(13), dp(11))
+    }
+
+    private fun addField(parent: LinearLayout, caption: String, input: EditText) {
+        parent.addView(TextView(this).apply {
+            text = caption
+            textSize = 12f
+            setTextColor(textMuted)
+            setPadding(0, dp(3), 0, dp(6))
+        })
+        parent.addView(input, matchWrap())
+        parent.addView(space(10))
+    }
+
+    private fun actionButton(text: String, color: Int, action: () -> Unit) = Button(this).apply {
+        this.text = text
+        isAllCaps = false
+        textSize = 14f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.WHITE)
+        background = rounded(color, 13)
+        stateListAnimator = null
+        minHeight = dp(48)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        setOnClickListener { action() }
+    }
+
+    private fun space(height: Int) = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(1, dp(height))
+    }
+
+    private fun spaceWidth(width: Int) = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(width), 1)
+    }
+
+    private fun matchWrap() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+    )
+
+    private fun fullButton() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+    )
+
+    private fun weighted() = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+
+    private fun toast(message: String) =
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     private fun saveMacro() {
         val name = nameField.text.toString().trim()
         if (name.isBlank()) {
-            Toast.makeText(this, "اكتب اسم السيناريو أولاً", Toast.LENGTH_SHORT).show(); return
+            toast("اكتب اسم السيناريو أولاً")
+            return
         }
         val delay = delayField.text.toString().toLongOrNull()?.coerceIn(100, 60000) ?: 1000L
         val points = coordsField.text.toString().trim()
         if (points.isBlank()) {
-            Toast.makeText(this, "أدخل نقطة نقر واحدة على الأقل", Toast.LENGTH_SHORT).show(); return
+            toast("أدخل نقطة نقر واحدة على الأقل")
+            return
         }
-        val data = "$delay|$points|${targetField.text}"
-        prefs.edit().putString(name, data).apply()
+        prefs.edit().putString(name, "$delay|$points|${targetField.text}").apply()
         refreshMacros(name)
-        Toast.makeText(this, "تم حفظ السيناريو: $name", Toast.LENGTH_SHORT).show()
+        toast("تم حفظ السيناريو: $name")
     }
 
     private fun loadMacro() {
@@ -112,19 +322,24 @@ class MainActivity : Activity() {
         val data = prefs.getString(name, null) ?: return
         val parts = data.split("|", limit = 3)
         if (parts.size < 3) return
-        nameField.setText(name); delayField.setText(parts[0]); coordsField.setText(parts[1]); targetField.setText(parts[2])
-        Toast.makeText(this, "تم تحميل السيناريو", Toast.LENGTH_SHORT).show()
+        nameField.setText(name)
+        delayField.setText(parts[0])
+        coordsField.setText(parts[1])
+        targetField.setText(parts[2])
+        toast("تم تحميل السيناريو")
     }
 
     private fun deleteMacro() {
         val name = macroSpinner.selectedItem?.toString() ?: return
         prefs.edit().remove(name).apply()
         refreshMacros(null)
-        Toast.makeText(this, "تم حذف السيناريو", Toast.LENGTH_SHORT).show()
+        toast("تم حذف السيناريو")
     }
 
     private fun refreshMacros(selectName: String?) {
-        macroNames.clear(); macroNames.addAll(prefs.all.keys.sorted()); macroAdapter.notifyDataSetChanged()
+        macroNames.clear()
+        macroNames.addAll(prefs.all.keys.sorted())
+        macroAdapter.notifyDataSetChanged()
         val index = selectName?.let { macroNames.indexOf(it) } ?: -1
         if (index >= 0) macroSpinner.setSelection(index)
     }
