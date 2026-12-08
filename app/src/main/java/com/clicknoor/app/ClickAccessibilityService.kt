@@ -542,6 +542,8 @@ class ClickAccessibilityService: AccessibilityService() {
   val step=steps.optJSONObject(index)?:run{h.post{runAiStep(steps,index+1)};return}
   val type=step.optString("type")
   val text=step.optString("text")
+  val signatureBefore=aiWindowSignature()
+  val requireScreenChange=type in setOf("tap_text","tap","scroll","back","press_enter","launch_app")
   var wait=450L
   when(type){
    "tap_text"->{clickText(text)}
@@ -586,7 +588,7 @@ class ClickAccessibilityService: AccessibilityService() {
    "wait"->{wait=step.optLong("value",1000L).coerceIn(250L,10000L)}
    "launch_app"->{launchAppByName(text);wait=1800L}
   }
-  waitForUiSettled {
+  waitForUiSettled(signatureBefore,requireScreenChange) {
    if(aiPlanRunning) runAiStep(steps,index+1)
   }
  }
@@ -612,22 +614,25 @@ class ClickAccessibilityService: AccessibilityService() {
    if(out.length>7000)break
   }
  }
- private fun waitForUiSettled(onReady:()->Unit){
+ private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,onReady:()->Unit){
   val started=android.os.SystemClock.uptimeMillis()
   var previous=aiWindowSignature()
   var stablePolls=0
+  var screenChanged=previous!=signatureBefore
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
     val current=aiWindowSignature()
+    if(current!=signatureBefore)screenChanged=true
     if(current==previous)stablePolls++ else stablePolls=0
     previous=current
     val elapsed=android.os.SystemClock.uptimeMillis()-started
-    if(elapsed>=700L && stablePolls>=3){onReady();return}
+    if(elapsed>=700L && stablePolls>=3 && (!requireScreenChange || screenChanged)){onReady();return}
     if(elapsed>=10000L){
      aiPlanRunning=false
-     statusLabel?.text="توقف التنفيذ: الشاشة لم تستقر"
-     android.widget.Toast.makeText(this@ClickAccessibilityService,"توقفت الخطة بأمان لأن الشاشة لم تستقر. لن أنفذ نقرة عشوائية.",android.widget.Toast.LENGTH_LONG).show()
+     statusLabel?.text=if(requireScreenChange && !screenChanged)"توقف التنفيذ: لم تتغير الشاشة" else "توقف التنفيذ: الشاشة لم تستقر"
+     val reason=if(requireScreenChange && !screenChanged)"لم تتغير الشاشة بعد الخطوة. أوقفت بقية النقرات حتى لا تضغط على عنصر غير مقصود." else "الشاشة لم تستقر. أوقفت بقية الخطوات لتجنب نقرات غير مقصودة."
+     android.widget.Toast.makeText(this@ClickAccessibilityService,reason,android.widget.Toast.LENGTH_LONG).show()
      return
     }
     h.postDelayed(this,250L)
