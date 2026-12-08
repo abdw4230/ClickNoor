@@ -241,7 +241,12 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
         addField(aiCard, "ما المهمة التي تريد تنفيذها؟", aiCommandField)
-        aiRepeatField = field("1").apply {\n            setText(getSharedPreferences("clicknoor_ai", MODE_PRIVATE).getInt("repeatCount", 1).toString())\n            inputType = InputType.TYPE_CLASS_NUMBER\n        }\n        addField(aiCard, "عدد مرات تنفيذ مسار الذكاء الاصطناعي", aiRepeatField)\n        aiEndpointField = field("https://api.openai.com/v1/chat/completions").apply {
+        aiRepeatField = field("1").apply {
+            setText(getSharedPreferences("clicknoor_ai", MODE_PRIVATE).getInt("repeatCount", 1).toString())
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        addField(aiCard, "عدد مرات تنفيذ مسار الذكاء الاصطناعي", aiRepeatField)
+        aiEndpointField = field("https://api.openai.com/v1/chat/completions").apply {
             setText(getSharedPreferences("clicknoor_ai", MODE_PRIVATE).getString("endpoint", "https://api.openai.com/v1/chat/completions"))
         }
         addField(aiCard, "عنوان واجهة الذكاء الاصطناعي المتوافقة مع OpenAI", aiEndpointField)
@@ -447,7 +452,13 @@ class MainActivity : Activity() {
     private fun executeAiSteps(steps: List<AiStep>, source: String) {
         val payload = org.json.JSONArray()
         steps.take(20).forEach { payload.put(it.toJson()) }
-        val repeatCount = aiRepeatField.text.toString().toIntOrNull()?.coerceIn(1, 100000) ?: 1\n        aiRepeatField.setText(repeatCount.toString())\n        getSharedPreferences("clicknoor_ai", MODE_PRIVATE).edit().putInt("repeatCount", repeatCount).apply()\n        aiStatusLabel.text = "$source — تنفيذ ${steps.size} خطوة × $repeatCount مرة..."\n        sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)\n            .putExtra("steps", payload.toString()).putExtra("cycles", repeatCount))\n        toast("تم إرسال خطة التنفيذ إلى ClickNoor")
+        val repeatCount = aiRepeatField.text.toString().toIntOrNull()?.coerceIn(1, 100000) ?: 1
+        aiRepeatField.setText(repeatCount.toString())
+        getSharedPreferences("clicknoor_ai", MODE_PRIVATE).edit().putInt("repeatCount", repeatCount).apply()
+        aiStatusLabel.text = "$source — تنفيذ ${steps.size} خطوة × $repeatCount مرة..."
+        sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
+            .putExtra("steps", payload.toString()).putExtra("cycles", repeatCount))
+        toast("تم إرسال خطة التنفيذ إلى ClickNoor")
     }
 
     private fun showAddManualClickDialog(isIcon: Boolean = false) {
