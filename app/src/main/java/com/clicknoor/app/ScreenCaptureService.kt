@@ -265,16 +265,20 @@ class ScreenCaptureService : Service() {
     }
 
     private fun locate(screen: Bitmap, target: Bitmap): PointF? {
+        // ORB feature matching handles moved/resized targets. The previous
+        // pixel matcher is retained only as a fallback for low-texture icons.
+        return VisualMatcher.locate(screen, target) ?: locatePixelFallback(screen, target)
+    }
+
+    private fun locatePixelFallback(screen: Bitmap, target: Bitmap): PointF? {
         if (target.width < 12 || target.height < 12 ||
             target.width > screen.width || target.height > screen.height
         ) return null
-
         val grid = 10
         val scales = floatArrayOf(0.8f, 0.9f, 1f, 1.1f, 1.2f)
         var best = 0f
         var bestX = -1
         var bestY = -1
-
         for (scale in scales) {
             val w = (target.width * scale).toInt().coerceAtLeast(12)
             val h = (target.height * scale).toInt().coerceAtLeast(12)
@@ -289,18 +293,16 @@ class ScreenCaptureService : Service() {
                     var samples = 0
                     var stopEarly = false
                     for (gy in 0 until grid) {
-                        val ty = ((gy + 0.5f) * target.height / grid).toInt()
-                            .coerceIn(0, target.height - 1)
+                        val ty = ((gy + 0.5f) * target.height / grid).toInt().coerceIn(0, target.height - 1)
                         val sy = y + ((gy + 0.5f) * h / grid).toInt().coerceIn(0, h - 1)
                         for (gx in 0 until grid) {
-                            val tx = ((gx + 0.5f) * target.width / grid).toInt()
-                                .coerceIn(0, target.width - 1)
+                            val tx = ((gx + 0.5f) * target.width / grid).toInt().coerceIn(0, target.width - 1)
                             val sx = x + ((gx + 0.5f) * w / grid).toInt().coerceIn(0, w - 1)
                             val a = target.getPixel(tx, ty)
                             val b = screen.getPixel(sx, sy)
-                            diff += abs(Color.red(a) - Color.red(b)) +
-                                abs(Color.green(a) - Color.green(b)) +
-                                abs(Color.blue(a) - Color.blue(b))
+                            diff += kotlin.math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)) +
+                                kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)) +
+                                kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b))
                             samples++
                             if (diff.toDouble() > samples * 765.0 * 0.20) {
                                 stopEarly = true
@@ -322,9 +324,8 @@ class ScreenCaptureService : Service() {
                 y += stepY
             }
         }
-        return if (best >= 0.88f && bestX >= 0 && bestY >= 0) {
-            PointF(bestX.toFloat(), bestY.toFloat())
-        } else null
+        return if (best >= 0.88f && bestX >= 0 && bestY >= 0)
+            PointF(bestX.toFloat(), bestY.toFloat()) else null
     }
 
     private fun createNotificationChannel() {
