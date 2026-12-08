@@ -1,0 +1,305 @@
+package com.clicknoor.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.PointF
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.SystemClock
+import android.util.DisplayMetrics
+import android.view.WindowManager
+import kotlin.math.abs
+import kotlin.math.max
+
+class ScreenCaptureService : Service() {
+    companion object {
+        const val ACTION_START = "com.clicknoor.CAPTURE_START"
+        const val ACTION_STOP = "com.clicknoor.CAPTURE_STOP"
+        const val ACTION_IMAGE_MATCH = "com.clicknoor.IMAGE_MATCH"
+        const val ACTION_UPDATE_TEMPLATE = "com.clicknoor.UPDATE_TEMPLATE"
+        const val EXTRA_RESULT_CODE = "resultCode"
+        const val EXTRA_DATA = "projectionData"
+        const val EXTRA_IMAGE_URI = "imageUri"
+        @Volatile var running = false
+    }
+
+    private var projection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var reader: ImageReader? = null
+    private var template: Bitmap? = null
+    private var worker: Handler? = null
+    private var thread: HandlerThread? = null
+    private var lastScan = 0L
+    private var lastBroadcast = 0L
+    private val channelId = "clicknoor_screen_capture"
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> stopCapture()
+            ACTION_UPDATE_TEMPLATE -> loadTemplate(intent.getStringExtra(EXTRA_IMAGE_URI))
+            ACTION_START -> {
+                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+                val data = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(EXTRA_DATA)
+                }
+                val uri = intent.getStringExtra(EXTRA_IMAGE_URI)
+                if (data != null && uri != null) startCapture(resultCode, data, uri)
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startCapture(resultCode: Int, data: Intent, imageUri: String) {
+        stopCaptureResources()
+        createNotificationChannel()
+        val notification = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, channelId)
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle("ClickNoor")
+                .setContentText("التعرّف البصري على الهدف يعمل")
+                .setOngoing(true)
+                .build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle("ClickNoor")
+                .setContentText("التعرّف البصري يعمل")
+                .build()
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(41, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(41, notification)
+        }
+
+        try {
+            loadTemplate(imageUri)
+            if (template == null) {
+                stopCapture()
+                return
+            }
+            thread = HandlerThread("ClickNoorCapture").also { it.start() }
+            worker = Handler(thread!!.looper)
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            projection = manager.getMediaProjection(resultCode, data)
+            val activeProjection = projection ?: run {
+                stopCapture()
+                return
+            }
+            activeProjection.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    stopCapture()
+                }
+            }, worker)
+
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay.getRealMetrics(metrics)
+            val width = metrics.widthPixels
+            val height = metrics.heightPixels
+            reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
+            reader?.setOnImageAvailableListener({ source -> processFrame(source) }, worker)
+            virtualDisplay = activeProjection.createVirtualDisplay(
+                "ClickNoorVisualSearch",
+                width,
+                height,
+                metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader?.surface,
+                null,
+                worker
+            )
+            running = true
+        } catch (_: Exception) {
+            stopCapture()
+        }
+    }
+
+    private fun loadTemplate(uriText: String?) {
+        if (uriText.isNullOrBlank()) return
+        try {
+            val decoded = contentResolver.openInputStream(Uri.parse(uriText))?.use {
+                BitmapFactory.decodeStream(it)
+            } ?: return
+            val scale = minOf(1f, 180f / max(decoded.width, decoded.height))
+            val prepared = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * scale).toInt().coerceAtLeast(1),
+                    (decoded.height * scale).toInt().coerceAtLeast(1),
+                    true
+                ).also { decoded.recycle() }
+            } else decoded
+            val old = template
+            template = prepared
+            if (old != null && old !== prepared) old.recycle()
+            lastScan = 0L
+        } catch (_: Exception) {
+            template = null
+        }
+    }
+
+    private fun processFrame(source: ImageReader) {
+        val image: Image = try {
+            source.acquireLatestImage() ?: return
+        } catch (_: Exception) {
+            return
+        }
+        try {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastScan < 650L) return
+            lastScan = now
+            val plane = image.planes[0]
+            val pixelStride = plane.pixelStride
+            val rowStride = plane.rowStride
+            val paddedWidth = image.width + (rowStride - pixelStride * image.width) / pixelStride
+            val padded = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+            padded.copyPixelsFromBuffer(plane.buffer)
+            val screen = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
+            padded.recycle()
+
+            val match = template?.let { locate(screen, it) }
+            screen.recycle()
+
+            if (match != null && now - lastBroadcast > 700L) {
+                lastBroadcast = now
+                sendBroadcast(
+                    Intent(ACTION_IMAGE_MATCH)
+                        .setPackage(packageName)
+                        .putExtra("x", match.x)
+                        .putExtra("y", match.y)
+                )
+            }
+        } catch (_: Exception) {
+        } finally {
+            image.close()
+        }
+    }
+
+    private fun locate(screen: Bitmap, target: Bitmap): PointF? {
+        if (target.width < 12 || target.height < 12 ||
+            target.width > screen.width || target.height > screen.height
+        ) return null
+
+        val grid = 10
+        val scales = floatArrayOf(0.8f, 0.9f, 1f, 1.1f, 1.2f)
+        var best = 0f
+        var bestX = -1
+        var bestY = -1
+
+        for (scale in scales) {
+            val w = (target.width * scale).toInt().coerceAtLeast(12)
+            val h = (target.height * scale).toInt().coerceAtLeast(12)
+            if (w > screen.width || h > screen.height) continue
+            val stepX = max(5, w / 8)
+            val stepY = max(5, h / 8)
+            var y = 0
+            while (y <= screen.height - h) {
+                var x = 0
+                while (x <= screen.width - w) {
+                    var diff = 0L
+                    var samples = 0
+                    var stopEarly = false
+                    for (gy in 0 until grid) {
+                        val ty = ((gy + 0.5f) * target.height / grid).toInt()
+                            .coerceIn(0, target.height - 1)
+                        val sy = y + ((gy + 0.5f) * h / grid).toInt().coerceIn(0, h - 1)
+                        for (gx in 0 until grid) {
+                            val tx = ((gx + 0.5f) * target.width / grid).toInt()
+                                .coerceIn(0, target.width - 1)
+                            val sx = x + ((gx + 0.5f) * w / grid).toInt().coerceIn(0, w - 1)
+                            val a = target.getPixel(tx, ty)
+                            val b = screen.getPixel(sx, sy)
+                            diff += abs(Color.red(a) - Color.red(b)) +
+                                abs(Color.green(a) - Color.green(b)) +
+                                abs(Color.blue(a) - Color.blue(b))
+                            samples++
+                            if (diff > samples * 765L * 0.20L) {
+                                stopEarly = true
+                                break
+                            }
+                        }
+                        if (stopEarly) break
+                    }
+                    if (!stopEarly && samples > 0) {
+                        val score = 1f - diff.toFloat() / (samples * 765f)
+                        if (score > best) {
+                            best = score
+                            bestX = x + w / 2
+                            bestY = y + h / 2
+                        }
+                    }
+                    x += stepX
+                }
+                y += stepY
+            }
+        }
+        return if (best >= 0.88f && bestX >= 0 && bestY >= 0) {
+            PointF(bestX.toFloat(), bestY.toFloat())
+        } else null
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(
+                channelId,
+                "ClickNoor screen recognition",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                .createNotificationChannel(channel)
+        }
+    }
+
+    private fun stopCaptureResources() {
+        running = false
+        try { virtualDisplay?.release() } catch (_: Exception) {}
+        virtualDisplay = null
+        try { reader?.close() } catch (_: Exception) {}
+        reader = null
+        val oldProjection = projection
+        projection = null
+        try { oldProjection?.stop() } catch (_: Exception) {}
+        try { template?.recycle() } catch (_: Exception) {}
+        template = null
+        try { thread?.quitSafely() } catch (_: Exception) {}
+        thread = null
+        worker = null
+    }
+
+    private fun stopCapture() {
+        stopCaptureResources()
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        stopCaptureResources()
+        super.onDestroy()
+    }
+}
