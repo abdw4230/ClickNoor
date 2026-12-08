@@ -49,6 +49,12 @@ class ScreenCaptureService : Service() {
     private var thread: HandlerThread? = null
     private var lastScan = 0L
     private var lastBroadcast = 0L
+    private var stopping = false
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            if (!stopping) stopCapture()
+        }
+    }
     private val channelId = "clicknoor_screen_capture"
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -110,11 +116,8 @@ class ScreenCaptureService : Service() {
                 stopCapture()
                 return
             }
-            activeProjection.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() {
-                    stopCapture()
-                }
-            }, worker)
+            stopping = false
+            activeProjection.registerCallback(projectionCallback, worker)
 
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             val metrics = DisplayMetrics()
@@ -284,6 +287,7 @@ class ScreenCaptureService : Service() {
         reader = null
         val oldProjection = projection
         projection = null
+        try { oldProjection?.unregisterCallback(projectionCallback) } catch (_: Exception) {}
         try { oldProjection?.stop() } catch (_: Exception) {}
         try { template?.recycle() } catch (_: Exception) {}
         template = null
@@ -293,6 +297,8 @@ class ScreenCaptureService : Service() {
     }
 
     private fun stopCapture() {
+        if (stopping) return
+        stopping = true
         stopCaptureResources()
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
         stopSelf()
