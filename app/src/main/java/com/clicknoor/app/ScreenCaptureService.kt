@@ -54,7 +54,7 @@ class ScreenCaptureService : Service() {
     private var lastScan = 0L
     private var lastBroadcast = 0L
     private var stopping = false
-    @Volatile private var pendingEvent: Intent? = null
+    private val pendingEvents = java.util.concurrent.ConcurrentLinkedQueue<Intent>()
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             if (!stopping) stopCapture()
@@ -69,7 +69,7 @@ class ScreenCaptureService : Service() {
             ACTION_STOP -> stopCapture()
             ACTION_UPDATE_TEMPLATE -> loadTemplate(intent.getStringExtra(EXTRA_IMAGE_URI))
             ACTION_UPDATE_TEMPLATE_FILE -> loadTemplateFile(intent.getStringExtra(EXTRA_IMAGE_FILE))
-            ACTION_CAPTURE_EVENT -> pendingEvent = Intent(intent)
+            ACTION_CAPTURE_EVENT -> pendingEvents.offer(Intent(intent))
             ACTION_START -> {
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
                 val data = if (Build.VERSION.SDK_INT >= 33) {
@@ -178,8 +178,8 @@ class ScreenCaptureService : Service() {
         }
         try {
             val now = SystemClock.elapsedRealtime()
-            if (now - lastScan < 650L) return
-            lastScan = now
+            // Capture every queued click even when visual target scanning is throttled.
+            if (pendingEvents.isEmpty() && now - lastScan < 650L) return
             val plane = image.planes[0]
             val pixelStride = plane.pixelStride
             val rowStride = plane.rowStride
@@ -189,12 +189,15 @@ class ScreenCaptureService : Service() {
             val screen = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
             padded.recycle()
 
-            val request = pendingEvent
-            if (request != null) {
-                pendingEvent = null
+            while (true) {
+                val request = pendingEvents.poll() ?: break
                 saveEventCrop(screen, request)
             }
-            val match = template?.let { locate(screen, it) }
+            val shouldScan = now - lastScan >= 650L
+            val match = if (shouldScan) {
+                lastScan = now
+                template?.let { locate(screen, it) }
+            } else null
             screen.recycle()
 
             if (match != null && now - lastBroadcast > 700L) {
@@ -232,12 +235,21 @@ class ScreenCaptureService : Service() {
         try {
             val cx = request.getIntExtra("x", 0)
             val cy = request.getIntExtra("y", 0)
-            val halfW = (screen.width * 0.11f).toInt().coerceAtLeast(48)
-            val halfH = (screen.height * 0.045f).toInt().coerceAtLeast(32)
-            val left = (cx - halfW).coerceIn(0, screen.width - 1)
-            val top = (cy - halfH).coerceIn(0, screen.height - 1)
-            val right = (cx + halfW).coerceIn(left + 1, screen.width)
-            val bottom = (cy + halfH).coerceIn(top + 1, screen.height)
+            val nodeLeft = request.getIntExtra("left", 0)
+            val nodeTop = request.getIntExtra("top", 0)
+            val nodeRight = request.getIntExtra("right", 0)
+            val nodeBottom = request.getIntExtra("bottom", 0)
+            val hasBounds = nodeRight > nodeLeft && nodeBottom > nodeTop
+            val padX = if (hasBounds) ((nodeRight - nodeLeft) * 0.18f).toInt().coerceAtLeast(12) else (screen.width * 0.11f).toInt().coerceAtLeast(48)
+            val padY = if (hasBounds) ((nodeBottom - nodeTop) * 0.18f).toInt().coerceAtLeast(12) else (screen.height * 0.045f).toInt().coerceAtLeast(32)
+            val baseLeft = if (hasBounds) nodeLeft else cx - padX
+            val baseTop = if (hasBounds) nodeTop else cy - padY
+            val baseRight = if (hasBounds) nodeRight else cx + padX
+            val baseBottom = if (hasBounds) nodeBottom else cy + padY
+            val left = (baseLeft - padX).coerceIn(0, screen.width - 1)
+            val top = (baseTop - padY).coerceIn(0, screen.height - 1)
+            val right = (baseRight + padX).coerceIn(left + 1, screen.width)
+            val bottom = (baseBottom + padY).coerceIn(top + 1, screen.height)
             val crop = Bitmap.createBitmap(screen, left, top, right - left, bottom - top)
             val dir = java.io.File(filesDir, "recorded_targets").apply { mkdirs() }
             val file = java.io.File(dir, "target_${System.currentTimeMillis()}.jpg")
