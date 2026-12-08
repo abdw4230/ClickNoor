@@ -270,6 +270,12 @@ class MainActivity : Activity() {
             requestAiTapLocation()
         }, fullButton())
         aiCard.addView(space(6))
+        aiCard.addView(actionButton("＋  بدء مسار تعلم جديد وإظهار الزر العائم", Color.rgb(126, 83, 170)) {
+            sendBroadcast(Intent(ClickAccessibilityService.AI_LEARNING_START).setPackage(packageName))
+            aiStatusLabel.text = "بدأ تعلم مسار جديد. استخدم الزر العائم لتسجيل كل خطوة بالترتيب."
+            toast("ظهر زر تسجيل الخطوة التالية فوق التطبيقات")
+        }, fullButton())
+        aiCard.addView(space(6))
         aiCard.addView(actionButton("حفظ إعدادات الاتصال", surface2) {
             getSharedPreferences("clicknoor_ai", MODE_PRIVATE).edit()
                 .putString("endpoint", aiEndpointField.text.toString().trim())
