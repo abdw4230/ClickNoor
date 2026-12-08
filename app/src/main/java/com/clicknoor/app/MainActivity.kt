@@ -132,7 +132,7 @@ class MainActivity : Activity() {
         targetField = field("اكتب اسم أو نص الزر")
         addField(settingsCard, "التعرّف على الزر بالاسم (اختياري)", targetField)
         imageTargetLabel = TextView(this).apply {
-            text = "لم يتم اختيار صورة للهدف"
+            text = "اختر صورة مقصوصة للزر نفسه، ويفضل بدون فراغات حوله"
             textSize = 12f
             setTextColor(textMuted)
             setPadding(0, dp(4), 0, dp(8))
@@ -187,6 +187,12 @@ class MainActivity : Activity() {
                 val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE)
             } else {
+                if (targetImageUri != null && ScreenCaptureService.running) {
+                    startService(Intent(this, ScreenCaptureService::class.java).apply {
+                        action = ScreenCaptureService.ACTION_UPDATE_TEMPLATE
+                        putExtra(ScreenCaptureService.EXTRA_IMAGE_URI, targetImageUri.toString())
+                    })
+                }
                 sendAutomationStart(d, cycles, tapDuration)
             }
         }, fullButton())
@@ -293,7 +299,7 @@ class MainActivity : Activity() {
     private fun restoreTargetImage() {
         val saved = getSharedPreferences("clicknoor_runtime", MODE_PRIVATE).getString("targetImageUri", null)
         targetImageUri = saved?.let { Uri.parse(it) }
-        imageTargetLabel.text = if (targetImageUri != null) "صورة الهدف محفوظة ✓" else "لم يتم اختيار صورة للهدف"
+        imageTargetLabel.text = if (targetImageUri != null) "صورة الهدف محفوظة ✓" else "اختر صورة مقصوصة للزر نفسه، ويفضل بدون فراغات حوله"
     }
 
     private fun saveRuntimeSettings(delay: Long, cycles: Int, tapDuration: Long) {
@@ -323,10 +329,19 @@ class MainActivity : Activity() {
             imageTargetLabel.text = "تم اختيار صورة الهدف ✓"
             getSharedPreferences("clicknoor_runtime", MODE_PRIVATE).edit()
                 .putString("targetImageUri", uri.toString()).apply()
+            if (ScreenCaptureService.running) {
+                startService(Intent(this, ScreenCaptureService::class.java).apply {
+                    action = ScreenCaptureService.ACTION_UPDATE_TEMPLATE
+                    putExtra(ScreenCaptureService.EXTRA_IMAGE_URI, uri.toString())
+                })
+            }
             toast("تم حفظ صورة الهدف")
         } else if (requestCode == REQUEST_SCREEN_CAPTURE) {
             if (resultCode != RESULT_OK || data == null) {
                 toast("لم يتم منح إذن التقاط الشاشة؛ سيعمل التعرف بالاسم فقط")
+                targetImageUri = null
+                imageTargetLabel.text = "لم يتم اختيار صورة للهدف"
+                getSharedPreferences("clicknoor_runtime", MODE_PRIVATE).edit().remove("targetImageUri").apply()
                 sendAutomationStart(pendingDelay, repeatField.text.toString().toIntOrNull()?.coerceIn(0, 100000) ?: 0,
                     tapDurationField.text.toString().toLongOrNull()?.coerceIn(40, 1000) ?: 60L)
                 return
