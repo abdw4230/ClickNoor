@@ -29,7 +29,7 @@ class ClickAccessibilityService: AccessibilityService() {
    .putInt("pendingMultiTapCount",count).putLong("pendingMultiTapIntervalMs",interval)
    .putBoolean("pendingLongPress",i.getBooleanExtra("longPress",false)).apply()
   startAiTapSelection(i.getStringExtra("prompt").orEmpty())
- }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;val eventType=pendingPlaybackEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ pendingPlaybackEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;val matchedEvent=pendingPlaybackEvent;val eventType=matchedEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ matchedEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
   if(maxCycles>0 && cycles>=maxCycles){stop();return}
@@ -929,12 +929,16 @@ class ClickAccessibilityService: AccessibilityService() {
   val parts=playbackEvents[playbackIndex++].split("|")
   if(parts.size>=3){
    if(parts[0]=="TOUCH"){
-    if(parts.getOrNull(4)?.isNotBlank()==true && ScreenCaptureService.running){
-     playbackWaiting=true; waitingForImage=true; pendingPlaybackEvent=playbackEvents[playbackIndex-1]
-     startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,parts[4]))
-     h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return
-    }
-    playbackTouch(parts)
+    val touchImage=parts.getOrNull(4).orEmpty()
+    if(touchImage.isNotBlank()){
+     if(ScreenCaptureService.running){
+      playbackWaiting=true; waitingForImage=true; pendingPlaybackEvent=playbackEvents[playbackIndex-1]
+      startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,touchImage))
+      h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return
+     }
+     // A visual target exists but capture is unavailable: skip rather than replay
+     // the path at its obsolete screen coordinates.
+    }else playbackTouch(parts)
    }
    if(parts[0]=="CLICK" || parts[0]=="LONG_CLICK"){
     if(parts.size>=6 && parts[5].isNotBlank() && ScreenCaptureService.running){
