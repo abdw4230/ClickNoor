@@ -211,8 +211,7 @@ class ClickAccessibilityService: AccessibilityService() {
     val next=!prefs.getBoolean("monitorNextStep",true)
     prefs.edit().putBoolean("monitorNextStep",next).apply()
     statusLabel?.text=if(next)"الرصد يعمل" else "الرصد متوقف"
-    val monitorTile=(0 until menu.childCount).mapNotNull{menu.getChildAt(it) as? LinearLayout}
-     .flatMap{row->(0 until row.childCount).mapNotNull{row.getChildAt(it) as? TextView}}
+    val monitorTile=(0 until tileGrid.childCount).mapNotNull{tileGrid.getChildAt(it) as? TextView}
      .firstOrNull{it.contentDescription=="تشغيل/إيقاف رصد الخطوة التالية"}
     monitorTile?.background=GradientDrawable().apply{
      setColor(if(next)Color.rgb(40,116,105) else Color.rgb(145,91,54))
