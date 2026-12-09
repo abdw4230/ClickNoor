@@ -140,6 +140,15 @@ class ClickAccessibilityService: AccessibilityService() {
    statusLabel?.text="بدأ مسار جديد"
    android.widget.Toast.makeText(this,"بدأ مسار تعلم جديد",android.widget.Toast.LENGTH_SHORT).show()
   }
+  addMenuButton("▾ سحب شريط الإشعارات",Color.rgb(72,105,145)){
+   menu.visibility=View.GONE
+   aiPlanRunning=false
+   val opened=performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+   if(!opened){
+    statusLabel?.text="تعذر فتح شريط الإشعارات"
+    android.widget.Toast.makeText(this,"تعذر فتح شريط الإشعارات",android.widget.Toast.LENGTH_SHORT).show()
+   }
+  }
   addMenuButton("⌂ الرئيسية",Color.rgb(58,91,130)){
    menu.visibility=View.GONE
    aiPlanRunning=false
