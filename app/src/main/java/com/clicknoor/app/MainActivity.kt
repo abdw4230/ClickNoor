@@ -367,7 +367,7 @@ class MainActivity : Activity() {
                     .put("tapIntervalMs", (interval.text.toString().toLongOrNull() ?: 1000L).coerceIn(100L, 60000L))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
-                    .put("skipFollowingCount", (skipFollowing.text.toString().toIntOrNull() ?: 0).coerceIn(0, 100))
+                    .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
                 steps.put(index, step)
                 if (savedName == null) {
                     learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
@@ -402,7 +402,7 @@ class MainActivity : Activity() {
             .setView(form).setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ الشرط") { _, _ ->
                 step.put("skipIfWordMissing", word.text.toString().trim())
-                    .put("skipFollowingCount", (skipFollowing.text.toString().toIntOrNull() ?: 0).coerceIn(0, 100))
+                    .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
                 steps.put(index, step)
                 if (savedName == null) {
                     learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
@@ -419,10 +419,30 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun parseNumber(value: String, fallback: Int): Int {
+        val normalized = value.trim()
+            .replace('٠','0').replace('١','1').replace('٢','2').replace('٣','3')
+            .replace('٤','4').replace('٥','5').replace('٦','6').replace('٧','7')
+            .replace('٨','8').replace('٩','9')
+            .replace('۰','0').replace('۱','1').replace('۲','2').replace('۳','3')
+            .replace('۴','4').replace('۵','5').replace('۶','6').replace('۷','7')
+            .replace('۸','8').replace('۹','9')
+        return normalized.toIntOrNull() ?: fallback
+    }
+
     private fun editField(value: String, type: Int) = EditText(this).apply {
         setText(value); inputType = type; textSize = 16f
-        setTextColor(white); setPadding(dp(12), dp(8), dp(12), dp(8))
+        setTextColor(white); setHintTextColor(muted)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
         background = shape(panel2, 10)
+        isFocusable = true
+        isFocusableInTouchMode = true
+        isCursorVisible = true
+        if ((type and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_NUMBER) {
+            setSelectAllOnFocus(true)
+            setSingleLine(true)
+            keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹")
+        }
     }
 
     private fun fieldLabel(value: String) = TextView(this).apply {
