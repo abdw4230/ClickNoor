@@ -248,13 +248,35 @@ class ClickAccessibilityService: AccessibilityService() {
   }}
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
+ private fun readAirplaneMode():Boolean = try{Settings.Global.getInt(contentResolver,Settings.Global.AIRPLANE_MODE_ON,0)==1}catch(_:Exception){false}
+ private fun finalizePendingAirplaneStep(){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val pending=prefs.getInt("pendingAirplaneStepIndex",-1)
+  if(pending<0)return
+  try{
+   val steps=org.json.JSONArray(prefs.getString("steps","[]").orEmpty())
+   val step=steps.optJSONObject(pending)
+   if(step!=null){
+    val state=readAirplaneMode()
+    step.put("type","airplane_toggle").put("targetState",state).put("stateKnown",true).put("pendingState",false)
+    prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).putInt("pendingAirplaneStepIndex",-1).apply()
+    statusLabel?.text=if(state)"تم تسجيل تشغيل وضع الطيران" else "تم تسجيل إيقاف وضع الطيران"
+   }
+  }catch(_:Exception){prefs.edit().putInt("pendingAirplaneStepIndex",-1).apply()}
+ }
  private fun saveLearnedSystemAction(type:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   if(!aiLearningMode && !prefs.getBoolean("learning_active",false))return
+  finalizePendingAirplaneStep()
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val monitor=prefs.getBoolean("monitorNextStep",true)
-  steps.put(org.json.JSONObject().put("type",type).put("text",label).put("systemAction",true).put("monitor",monitor).put("recordedAt",System.currentTimeMillis()))
-  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+  val step=org.json.JSONObject().put("type",if(type=="airplane_settings")"airplane_toggle" else type)
+   .put("text",label).put("systemAction",true).put("monitor",monitor).put("recordedAt",System.currentTimeMillis())
+  if(type=="airplane_settings")step.put("targetState",readAirplaneMode()).put("stateKnown",false).put("pendingState",true)
+  steps.put(step)
+  val edit=prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length())
+  if(type=="airplane_settings")edit.putInt("pendingAirplaneStepIndex",steps.length()-1)
+  edit.apply()
   statusLabel?.text="تم تسجيل أمر النظام: "+label
   android.widget.Toast.makeText(this,"تم تسجيل أمر: "+label+" (الخطوة "+steps.length()+")",android.widget.Toast.LENGTH_SHORT).show()
  }
@@ -594,6 +616,7 @@ class ClickAccessibilityService: AccessibilityService() {
   return label.ifBlank { null }
  }
  private fun appendAiLearnedStep(x:Float,y:Float,label:String):Int {
+  finalizePendingAirplaneStep()
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val monitor=prefs.getBoolean("monitorNextStep",true)
@@ -704,6 +727,12 @@ class ClickAccessibilityService: AccessibilityService() {
     catch(_:Exception){startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
     wait=1200L
    }
+   "airplane_toggle"->{
+    setAirplaneModeTo(step.optBoolean("targetState",false)){
+     if(aiPlanRunning)runAiStep(steps,index+1)
+    }
+    return
+   }
    "press_enter"->{
     val root=rootInActiveWindow
     try{
@@ -774,6 +803,48 @@ class ClickAccessibilityService: AccessibilityService() {
    try{collectAiSignature(child,out,depth+1)}finally{child.recycle()}
    if(out.length>7000)break
   }
+ }
+ private fun setAirplaneModeTo(target:Boolean,onComplete:()->Unit){
+  if(readAirplaneMode()==target){h.postDelayed({onComplete()},350L);return}
+  try{startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
+  catch(_:Exception){
+   try{startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
+   catch(_:Exception){android.widget.Toast.makeText(this,"تعذر فتح إعدادات وضع الطيران",android.widget.Toast.LENGTH_LONG).show();onComplete();return}
+  }
+  var clicked=false
+  var attempts=0
+  val poll=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning)return
+    if(readAirplaneMode()==target){onComplete();return}
+    val root=rootInActiveWindow
+    var switchNode:AccessibilityNodeInfo?=null
+    try{if(root!=null)switchNode=findAirplaneSwitchNode(root)}finally{root?.recycle()}
+    if(!clicked && switchNode!=null){clicked=switchNode.performAction(AccessibilityNodeInfo.ACTION_CLICK);switchNode.recycle()}
+    else switchNode?.recycle()
+    attempts++
+    if(attempts<20 && readAirplaneMode()!=target)h.postDelayed(this,500L)
+    else{
+     if(readAirplaneMode()!=target)android.widget.Toast.makeText(this@ClickAccessibilityService,"لم أتمكن من تغيير حالة الطيران تلقائيًا. غيّرها من إعدادات النظام ثم أكمل.",android.widget.Toast.LENGTH_LONG).show()
+     onComplete()
+    }
+   }
+  }
+  h.postDelayed(poll,900L)
+ }
+ private fun findAirplaneSwitchNode(node:AccessibilityNodeInfo):AccessibilityNodeInfo?{
+  val label=((node.text?.toString() ?: "")+" "+(node.contentDescription?.toString() ?: "")).lowercase(java.util.Locale.ROOT)
+  if(listOf("airplane mode","flight mode","airplane","وضع الطيران","نمط الطيران").any{label.contains(it)}){
+   if(node.isClickable)return AccessibilityNodeInfo.obtain(node)
+   val parent=node.parent
+   if(parent!=null){if(parent.isClickable)return parent;parent.recycle()}
+  }
+  for(i in 0 until node.childCount){
+   val child=node.getChild(i)?:continue
+   val found=try{findAirplaneSwitchNode(child)}finally{child.recycle()}
+   if(found!=null)return found
+  }
+  return null
  }
  private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,offlineDelay:Long,onTimeout:()->Unit,onReady:()->Unit){
   // Offline/system screens may not emit accessibility changes. Never retry a local action
@@ -906,7 +977,14 @@ class ClickAccessibilityService: AccessibilityService() {
  }
 
  override fun onAccessibilityEvent(event:AccessibilityEvent?){
-  if(!recording || event==null) return
+  if(event==null)return
+  if((aiLearningMode || getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false)) &&
+     event.eventType==AccessibilityEvent.TYPE_VIEW_CLICKED && event.packageName?.toString()=="com.android.settings"){
+   val source=event.source
+   val label=try{((event.text?.joinToString(" ") ?: "")+" "+(source?.text?.toString() ?: "")+" "+(source?.contentDescription?.toString() ?: "")).lowercase(java.util.Locale.ROOT)}finally{source?.recycle()}
+   if(listOf("airplane","flight mode","وضع الطيران","نمط الطيران").any{label.contains(it)})h.postDelayed({finalizePendingAirplaneStep()},650L)
+  }
+  if(!recording)return
   if(relayRecordingActive) return
   if(event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED){
    recordScrollEvent(event)
