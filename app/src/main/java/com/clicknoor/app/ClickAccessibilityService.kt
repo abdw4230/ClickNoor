@@ -55,116 +55,128 @@ class ClickAccessibilityService: AccessibilityService() {
   overlayManager=wm;overlayParams=params
 
   val bubbleButton=TextView(this).apply{
-   text="✦"
-   textSize=19f
-   gravity=Gravity.CENTER
-   setTextColor(Color.WHITE)
+   text="✦";textSize=19f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
    typeface=android.graphics.Typeface.DEFAULT_BOLD
-   background=GradientDrawable(
-    GradientDrawable.Orientation.TL_BR,
-    intArrayOf(Color.rgb(116,78,190),Color.rgb(28,145,157))
-   ).apply{shape=GradientDrawable.OVAL;setStroke(dp(1),Color.rgb(190,220,255))}
+   background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+    intArrayOf(Color.rgb(116,78,190),Color.rgb(28,145,157))).apply{
+     shape=GradientDrawable.OVAL;setStroke(dp(1),Color.rgb(190,220,255))
+    }
    elevation=dp(7).toFloat()
+   contentDescription="فتح قائمة ClickNoor AI"
   }
   root.addView(bubbleButton,LinearLayout.LayoutParams(dp(38),dp(38)))
 
   val menu=LinearLayout(this).apply{
-   orientation=LinearLayout.VERTICAL
-   visibility=View.GONE
-   setPadding(dp(8),dp(8),dp(8),dp(8))
+   orientation=LinearLayout.VERTICAL;visibility=View.GONE
+   setPadding(dp(7),dp(7),dp(7),dp(7))
    background=GradientDrawable().apply{
     setColor(Color.rgb(17,27,43));cornerRadius=dp(14).toFloat()
     setStroke(dp(1),Color.rgb(52,91,116))
    }
-   elevation=dp(9).toFloat()
-   layoutDirection=View.LAYOUT_DIRECTION_RTL
+   elevation=dp(9).toFloat();layoutDirection=View.LAYOUT_DIRECTION_LTR
   }
-  val menuParams=LinearLayout.LayoutParams(dp(190),-2).apply{topMargin=dp(6)}
-  root.addView(menu,menuParams)
+  root.addView(menu,LinearLayout.LayoutParams(dp(184),-2).apply{topMargin=dp(6)})
   val header=TextView(this).apply{
-   text="✦ Noor AI"
-   textSize=12f
-   typeface=android.graphics.Typeface.DEFAULT_BOLD
+   text="✦ Noor AI";textSize=11f;typeface=android.graphics.Typeface.DEFAULT_BOLD
    setTextColor(Color.WHITE);gravity=Gravity.CENTER
-   setPadding(dp(4),dp(5),dp(4),dp(7))
+   setPadding(dp(2),dp(2),dp(2),dp(4))
   }
   menu.addView(header,LinearLayout.LayoutParams(-1,-2))
   statusLabel=TextView(this).apply{
-   text="جاهز — اختر أمرًا"
-   textSize=9f;setTextColor(Color.LTGRAY);gravity=Gravity.CENTER
-   setPadding(dp(3),0,dp(3),dp(6))
+   text="جاهز";textSize=9f;setTextColor(Color.LTGRAY);gravity=Gravity.CENTER
+   setPadding(dp(2),0,dp(2),dp(5))
   }
   menu.addView(statusLabel,LinearLayout.LayoutParams(-1,-2))
 
-  fun addMenuButton(label:String, color:Int, action:()->Unit){
-   val b=TextView(this).apply{
-    text=label;textSize=11f;gravity=Gravity.CENTER
-    typeface=android.graphics.Typeface.DEFAULT_BOLD
-    setTextColor(Color.WHITE);setPadding(dp(8),dp(9),dp(8),dp(9))
-    background=GradientDrawable().apply{setColor(color);cornerRadius=dp(9).toFloat()}
-    setOnClickListener{action()}
+  fun addTileRow(items:List<Triple<String,String,()->Unit>>){
+   val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+   items.forEach{item->
+    val tile=TextView(this).apply{
+     text=item.first;textSize=21f;gravity=Gravity.CENTER
+     setTextColor(Color.WHITE);contentDescription=item.second
+     background=GradientDrawable().apply{
+      setColor(when(item.first){
+       "＋"->Color.rgb(92,75,157)
+       "▶"->Color.rgb(26,135,116)
+       "⏭"->Color.rgb(53,118,166)
+       "▾"->Color.rgb(72,105,145)
+       "⌂","‹","▣"->Color.rgb(58,91,130)
+       "✕"->Color.rgb(75,86,101)
+       else->Color.rgb(83,91,111)
+      });cornerRadius=dp(10).toFloat()
+      setStroke(dp(1),Color.argb(55,255,255,255))
+     }
+     elevation=dp(2).toFloat()
+     setOnClickListener{item.third.invoke()}
+    }
+    val lp=LinearLayout.LayoutParams(dp(50),dp(50)).apply{
+     leftMargin=dp(3);rightMargin=dp(3);bottomMargin=dp(6)
+    }
+    line.addView(tile,lp)
    }
-   val lp=LinearLayout.LayoutParams(-1,dp(38)).apply{topMargin=dp(4)}
-   menu.addView(b,lp)
+   menu.addView(line,LinearLayout.LayoutParams(-1,-2))
   }
-  addMenuButton("＋ تسجيل الخطوة التالية",Color.rgb(92,75,157)){
-   statusLabel?.text="حدد موضع الخطوة التالية"
-   startAiTapSelection("حدد موضع الخطوة التالية على الشاشة")
-  }
-  addMenuButton("⏭ تشغيل آخر خطوة",Color.rgb(53,118,166)){
-   val raw=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty()
-   val steps=try{org.json.JSONArray(raw)}catch(_:Exception){org.json.JSONArray()}
-   if(steps.length()==0){
-    statusLabel?.text="لا توجد خطوات محفوظة"
-    android.widget.Toast.makeText(this,"لا توجد خطوة لتشغيلها",android.widget.Toast.LENGTH_SHORT).show()
-   }else{
-    val one=org.json.JSONArray().put(steps.getJSONObject(steps.length()-1))
-    statusLabel?.text="جارٍ تشغيل آخر خطوة"
-    executeAiPlan(one.toString(),1)
-   }
-  }
-  addMenuButton("▶ تشغيل المسار بالكامل",Color.rgb(26,135,116)){
-   val raw=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty()
-   val steps=try{org.json.JSONArray(raw)}catch(_:Exception){org.json.JSONArray()}
-   if(steps.length()==0){
-    statusLabel?.text="سجّل خطوات المسار أولاً"
-    android.widget.Toast.makeText(this,"لا توجد خطوات لتشغيلها",android.widget.Toast.LENGTH_SHORT).show()
-   }else{
-    val cycles=getSharedPreferences("clicknoor_ai",MODE_PRIVATE).getInt("repeatCount",1).coerceIn(1,100000)
-    statusLabel?.text="تشغيل "+steps.length()+" خطوة × "+cycles
-    executeAiPlan(steps.toString(),cycles)
-   }
-  }
-  addMenuButton("＋ بدء مسار جديد",Color.rgb(83,91,111)){
-   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).apply()
-   statusLabel?.text="بدأ مسار جديد"
-   android.widget.Toast.makeText(this,"بدأ مسار تعلم جديد",android.widget.Toast.LENGTH_SHORT).show()
-  }
-  addMenuButton("▾ سحب شريط الإشعارات",Color.rgb(72,105,145)){
-   menu.visibility=View.GONE
-   aiPlanRunning=false
-   val opened=performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-   if(!opened){
-    statusLabel?.text="تعذر فتح شريط الإشعارات"
-    android.widget.Toast.makeText(this,"تعذر فتح شريط الإشعارات",android.widget.Toast.LENGTH_SHORT).show()
-   }
-  }
-  addMenuButton("⌂ الرئيسية",Color.rgb(58,91,130)){
-   menu.visibility=View.GONE
-   aiPlanRunning=false
-   performGlobalAction(GLOBAL_ACTION_HOME)
-  }
-  addMenuButton("‹ رجوع",Color.rgb(58,91,130)){
-   menu.visibility=View.GONE
-   aiPlanRunning=false
-   performGlobalAction(GLOBAL_ACTION_BACK)
-  }
-  addMenuButton("▣ التطبيقات الأخيرة",Color.rgb(58,91,130)){
-   menu.visibility=View.GONE
-   aiPlanRunning=false
-   performGlobalAction(GLOBAL_ACTION_RECENTS)
-  }
-  addMenuButton("إغلاق القائمة",Color.rgb(75,86,101)){menu.visibility=View.GONE}
+
+  addTileRow(listOf(
+   Triple("＋","تسجيل الخطوة التالية",{
+    statusLabel?.text="حدد موضع الخطوة التالية"
+    startAiTapSelection("حدد موضع الخطوة التالية على الشاشة")
+   }),
+   Triple("⏭","تشغيل آخر خطوة",{
+    val raw=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty()
+    val steps=try{org.json.JSONArray(raw)}catch(_:Exception){org.json.JSONArray()}
+    if(steps.length()==0){
+     statusLabel?.text="لا توجد خطوات"
+     android.widget.Toast.makeText(this,"لا توجد خطوة لتشغيلها",android.widget.Toast.LENGTH_SHORT).show()
+    }else{
+     val one=org.json.JSONArray().put(steps.getJSONObject(steps.length()-1))
+     statusLabel?.text="تشغيل آخر خطوة";executeAiPlan(one.toString(),1)
+    }
+   }),
+   Triple("▶","تشغيل المسار بالكامل",{
+    val raw=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty()
+    val steps=try{org.json.JSONArray(raw)}catch(_:Exception){org.json.JSONArray()}
+    if(steps.length()==0){
+     statusLabel?.text="سجّل المسار أولاً"
+     android.widget.Toast.makeText(this,"لا توجد خطوات لتشغيلها",android.widget.Toast.LENGTH_SHORT).show()
+    }else{
+     val cycles=getSharedPreferences("clicknoor_ai",MODE_PRIVATE).getInt("repeatCount",1).coerceIn(1,100000)
+     statusLabel?.text="تشغيل "+steps.length()+" خطوة × "+cycles
+     executeAiPlan(steps.toString(),cycles)
+    }
+   })
+  ))
+  addTileRow(listOf(
+   Triple("⟲","بدء مسار جديد",{
+    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+     .putString("steps","[]").putInt("stepCount",0).apply()
+    statusLabel?.text="مسار جديد"
+    android.widget.Toast.makeText(this,"بدأ مسار تعلم جديد",android.widget.Toast.LENGTH_SHORT).show()
+   }),
+   Triple("▾","سحب شريط الإشعارات",{
+    menu.visibility=View.GONE;aiPlanRunning=false
+    val opened=performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+    if(!opened){
+     statusLabel?.text="تعذر فتح الإشعارات"
+     android.widget.Toast.makeText(this,"تعذر فتح شريط الإشعارات",android.widget.Toast.LENGTH_SHORT).show()
+    }
+   }),
+   Triple("⌂","الرئيسية",{
+    menu.visibility=View.GONE;aiPlanRunning=false
+    performGlobalAction(GLOBAL_ACTION_HOME)
+   })
+  ))
+  addTileRow(listOf(
+   Triple("‹","رجوع",{
+    menu.visibility=View.GONE;aiPlanRunning=false
+    performGlobalAction(GLOBAL_ACTION_BACK)
+   }),
+   Triple("▣","التطبيقات الأخيرة",{
+    menu.visibility=View.GONE;aiPlanRunning=false
+    performGlobalAction(GLOBAL_ACTION_RECENTS)
+   }),
+   Triple("✕","إغلاق القائمة",{menu.visibility=View.GONE})
+  ))
 
   var downX=0f;var downY=0f;var startX=0;var startY=0;var dragged=false
   bubbleButton.setOnTouchListener{_,e->when(e.actionMasked){
