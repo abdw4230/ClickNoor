@@ -105,9 +105,10 @@ class ClickAccessibilityService: AccessibilityService() {
   menu.addView(tileGrid,LinearLayout.LayoutParams(-1,-2))
   fun addTileRow(items:List<Triple<String,String,()->Unit>>){
    items.forEach{item->
-    val tile=TextView(this).apply{
-     text=item.first;textSize=if(item.first=="رصد")9f else 13f;gravity=Gravity.CENTER
-     setTextColor(Color.WHITE);contentDescription=item.second
+    val tile=LinearLayout(this).apply{
+     orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
+     setPadding(dp(1),dp(2),dp(1),dp(2))
+     contentDescription=item.second
      background=GradientDrawable().apply{
       setColor(when(item.first){
        "＋","⤿"->Color.rgb(92,75,157)
@@ -124,11 +125,21 @@ class ClickAccessibilityService: AccessibilityService() {
       setStroke(dp(1),Color.argb(45,255,255,255))
      }
      elevation=dp(1).toFloat()
+     val glyph=TextView(this@ClickAccessibilityService).apply{
+      text=item.first;textSize=14f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
+     }
+     addView(glyph,LinearLayout.LayoutParams(-1,dp(22)))
+     val caption=TextView(this@ClickAccessibilityService).apply{
+      text=item.second;textSize=5.5f;gravity=Gravity.CENTER
+      setTextColor(Color.rgb(225,232,242));maxLines=2
+      ellipsize=android.text.TextUtils.TruncateAt.END
+     }
+     addView(caption,LinearLayout.LayoutParams(-1,dp(17)))
      setOnClickListener{item.third.invoke()}
     }
     val lp=android.widget.GridLayout.LayoutParams().apply{
-     width=dp(34);height=dp(34)
-     setMargins(dp(2),dp(2),dp(2),dp(2))
+     width=dp(37);height=dp(43)
+     setMargins(dp(1),dp(2),dp(1),dp(2))
      columnSpec=android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
     }
     tileGrid.addView(tile,lp)
@@ -506,23 +517,33 @@ class ClickAccessibilityService: AccessibilityService() {
    val ok=performGlobalAction(globalAction)
    if(!ok)android.widget.Toast.makeText(this,"تعذر تنفيذ الأمر: "+label,android.widget.Toast.LENGTH_SHORT).show()
   }
-  val systemButtons=listOf(
-   Triple("‹","رجوع",GLOBAL_ACTION_BACK),Triple("⌂","الرئيسية",GLOBAL_ACTION_HOME),
-   Triple("▣","التطبيقات الأخيرة",GLOBAL_ACTION_RECENTS),Triple("▾","الإشعارات",GLOBAL_ACTION_NOTIFICATIONS),
-   Triple("✈","وضع الطيران",-1)
-  )
-  systemButtons.forEach{item->
-   addTileRow(listOf(Triple(item.first,item.second,{
-    val type=when(item.third){
-     GLOBAL_ACTION_BACK->"back"
-     GLOBAL_ACTION_HOME->"home"
-     GLOBAL_ACTION_RECENTS->"recents"
-     GLOBAL_ACTION_NOTIFICATIONS->"notifications"
-     else->"airplane_settings"
-    }
-    saveAndRunSystemAction(type,item.second,item.third)
-   })))
-  }
+  // Navigation keys stay together as three independent, primary system actions.
+  // LTR grid order is reversed so Back is on the right, Home in the middle, Recents on the left.
+  addTileRow(listOf(
+   Triple("▣","التطبيقات الأخيرة",{
+    saveAndRunSystemAction("recents","التطبيقات الأخيرة",GLOBAL_ACTION_RECENTS)
+   }),
+   Triple("⌂","الرئيسية",{
+    saveAndRunSystemAction("home","الرئيسية",GLOBAL_ACTION_HOME)
+   }),
+   Triple("‹","رجوع",{
+    saveAndRunSystemAction("back","رجوع",GLOBAL_ACTION_BACK)
+   })
+  ))
+  addTileRow(listOf(
+   Triple("▾","الإشعارات",{
+    saveAndRunSystemAction("notifications","الإشعارات",GLOBAL_ACTION_NOTIFICATIONS)
+   }),
+   Triple("✈","وضع الطيران",{
+    saveAndRunSystemAction("airplane_settings","وضع الطيران",-1)
+   }),
+   Triple("📱","فتح التطبيق",{
+    menu.visibility=View.GONE
+    val launch=packageManager.getLaunchIntentForPackage(packageName)
+    if(launch!=null){launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP);startActivity(launch)}
+    else android.widget.Toast.makeText(this,"تعذر فتح ClickNoor",android.widget.Toast.LENGTH_SHORT).show()
+   })
+  ))
   addTileRow(listOf(
    Triple("✕","إغلاق القائمة",{menu.visibility=View.GONE})
   ))
@@ -1023,7 +1044,9 @@ class ClickAccessibilityService: AccessibilityService() {
   val signatureBefore=aiWindowSignature()
   // System navigation commands are semantic actions, not coordinate taps.
   // They must never be retried as screen clicks or wait forever for a UI-tree change.
-  val requireScreenChange=type in setOf("tap_text","tap","scroll","press_enter","launch_app")
+  // A tap may be followed by another tap elsewhere on the same page.
+  // Do not require a screen transition for coordinate taps.
+  val requireScreenChange=type in setOf("tap_text","scroll","press_enter","launch_app")
   var retryAction:(()->Unit)?=null
   var wait=450L
   when(type){
