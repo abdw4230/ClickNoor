@@ -421,31 +421,6 @@ class ClickAccessibilityService: AccessibilityService() {
    })
   ))
   addTileRow(listOf(
-   Triple("⏭","تخطي إذا كانت الكلمة غير مكتوبة",{
-    if(!aiPlanRunning)android.widget.Toast.makeText(this,"شغّل المسار أولاً لضبط التخطي الشرطي",android.widget.Toast.LENGTH_SHORT).show()
-    else{
-     val wordInput=android.widget.EditText(this).apply{hint="الكلمة المطلوب وجودها في الصفحة";setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
-     val startInput=android.widget.EditText(this).apply{setText((aiCurrentStepIndex+2).toString());hint="رقم أول خطوة يبدأ منها التخطي";inputType=android.text.InputType.TYPE_CLASS_NUMBER;setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
-     val countInput=android.widget.EditText(this).apply{setText("1");hint="عدد الخطوات التي يتم تخطيها";inputType=android.text.InputType.TYPE_CLASS_NUMBER;setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
-     val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(wordInput,LinearLayout.LayoutParams(-1,dp(52)));addView(startInput,LinearLayout.LayoutParams(-1,dp(52)));addView(countInput,LinearLayout.LayoutParams(-1,dp(52)))}
-     val dialog=android.app.AlertDialog.Builder(this).setTitle("تخطي من خطوة محددة بشرط").setMessage("يفحص ClickNoor الصفحة بالكامل. إذا لم يجد الكلمة، يبدأ التخطي من رقم الخطوة الذي تحدده، وبالعدد الذي تختاره.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("تفعيل",null).create()
-     dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
-     dialog.setOnShowListener{dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-      val word=wordInput.text.toString().trim()
-      val start=startInput.text.toString().toIntOrNull()
-      val count=countInput.text.toString().toIntOrNull()
-      if(word.isBlank()){android.widget.Toast.makeText(this,"اكتب الكلمة المطلوب فحصها",android.widget.Toast.LENGTH_SHORT).show();return@setOnClickListener}
-      if(start==null||start<1||count==null||count<1||count>100){android.widget.Toast.makeText(this,"أدخل رقم بداية صحيحًا وعددًا من 1 إلى 100",android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
-      aiConditionalSkipWord=word
-      aiConditionalSkipStartStep=start
-      aiConditionalSkipCount=count
-      statusLabel?.text="تخطي شرطي من الخطوة "+start+": "+word
-      android.widget.Toast.makeText(this,"إذا غابت الكلمة سيبدأ تخطي "+aiConditionalSkipCount+" خطوة من الخطوة "+start,android.widget.Toast.LENGTH_LONG).show()
-      dialog.dismiss()
-     }}
-     dialog.show()
-    }
-   }),
    Triple("▶","تشغيل من الخطوة الحالية",{
     if(aiPlanRunning && !aiPlanPaused){
      android.widget.Toast.makeText(this,"أوقف المسار مؤقتًا أولاً، ثم اضغط تشغيل من الخطوة الحالية",android.widget.Toast.LENGTH_LONG).show()
@@ -1449,8 +1424,10 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   val requiredWord=step.optString("skipIfWordMissing").trim()
   if(requiredWord.isNotBlank() && !screenContainsWord(requiredWord)){
-   statusLabel?.text="تخطي الخطوة "+(index+1)+" — الكلمة غير موجودة: "+requiredWord
-   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},180L)
+   val following=step.optInt("skipFollowingCount",0).coerceIn(0,100)
+   aiSkipThroughIndex=maxOf(aiSkipThroughIndex,index+following)
+   statusLabel?.text="الكلمة غير موجودة — تخطي هذه الخطوة و"+following+" خطوة بعدها"
+   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},180L)
    return
   }
   val signatureBefore=aiWindowSignature()
