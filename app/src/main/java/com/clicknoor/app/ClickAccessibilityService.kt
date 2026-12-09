@@ -708,7 +708,14 @@ class ClickAccessibilityService: AccessibilityService() {
      val summary="انتهى المسار. التكرارات المتعثرة: "+aiPlanFailedCycles.joinToString(", ")
      statusLabel?.text="اكتمل مع تعثر"
      android.widget.Toast.makeText(this,summary,android.widget.Toast.LENGTH_LONG).show()
-    }else h.postDelayed({runAiStep(steps,0)},700L)
+    }else{
+     // Return to the launcher before beginning the next repetition.
+     statusLabel?.text="تم رصد تعثر التكرار "+failedCycle+" — العودة للرئيسية لبدء المسار التالي"
+     performGlobalAction(GLOBAL_ACTION_HOME)
+     h.postDelayed({
+      if(aiPlanRunning) runAiStep(steps,0)
+     },1800L)
+    }
    }
   }) {
    if(aiPlanRunning) runAiStep(steps,index+1)
