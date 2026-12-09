@@ -1241,7 +1241,8 @@ class ClickAccessibilityService: AccessibilityService() {
    var target=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
    if(target==null)target=findEditableNode(root)
    try{
-    val editable=target\n    editable!=null && editable.isEditable && editable.isVisibleToUser && editable.text?.toString()?.contains(wanted,ignoreCase=true)==true
+    val editable=target
+     editable!=null && editable.isEditable && editable.isVisibleToUser && editable.text?.toString()?.contains(wanted,ignoreCase=true)==true
    }finally{target?.recycle()}
   }finally{root.recycle()}
  }
