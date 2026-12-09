@@ -280,6 +280,49 @@ class MainActivity : Activity() {
             requestAiTapLocation()
         }, fullButton())
         aiCard.addView(space(6))
+        aiCard.addView(actionButton("⤿  إضافة نقرات متعددة للمسار", Color.rgb(38, 132, 119)) {
+            val countField = field("2").apply {
+                setText("2")
+                inputType = InputType.TYPE_CLASS_NUMBER
+            }
+            val intervalField = field("1.0").apply {
+                setText(aiTapIntervalField.text.toString().ifBlank { "1.0" })
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            }
+            val form = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(8), dp(20), 0)
+                addView(TextView(this@MainActivity).apply {
+                    text = "عدد الضغطات (1 إلى 20)"
+                    setTextColor(textMain)
+                })
+                addView(countField, matchWrap())
+                addView(space(8))
+                addView(TextView(this@MainActivity).apply {
+                    text = "المدة بين كل ضغطة والثانية (بالثواني)"
+                    setTextColor(textMain)
+                })
+                addView(intervalField, matchWrap())
+            }
+            AlertDialog.Builder(this)
+                .setTitle("إضافة نقرات متعددة")
+                .setView(form)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("اختيار المكان وإضافة للمسار") { _, _ ->
+                    val count = countField.text.toString().toIntOrNull()?.coerceIn(1, 20) ?: 2
+                    val seconds = (intervalField.text.toString().toFloatOrNull() ?: 1f).coerceIn(0.1f, 60f)
+                    aiTapIntervalField.setText(seconds.toString())
+                    getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
+                        .putFloat("tapIntervalSeconds", seconds).apply()
+                    sendBroadcast(Intent(ClickAccessibilityService.AI_SELECT_TAP).setPackage(packageName)
+                        .putExtra("prompt", "حدد مكان النقرات المتعددة على الشاشة")
+                        .putExtra("tapCount", count)
+                        .putExtra("tapIntervalMs", (seconds * 1000f).toLong()))
+                    aiStatusLabel.text = "حدد موضع النقرات؛ ستضاف " + count + " ضغطات للمسار بالفاصل " + seconds + " ثانية."
+                }
+                .show()
+        }, fullButton())
+        aiCard.addView(space(6))
         aiCard.addView(actionButton("＋  بدء مسار تعلم جديد وإظهار الزر العائم", Color.rgb(126, 83, 170)) {
             sendBroadcast(Intent(ClickAccessibilityService.AI_LEARNING_START).setPackage(packageName))
             aiStatusLabel.text = "بدأ تعلم مسار جديد. استخدم الزر العائم لتسجيل كل خطوة بالترتيب."
