@@ -561,6 +561,11 @@ class ClickAccessibilityService: AccessibilityService() {
    })
   ))
   addTileRow(listOf(
+   Triple("↕","ترتيب الأزرار يدويًا",{showFloatingOrderEditor(pendingTiles.map{it.second}.filterNot{it in setOf("التطبيقات الأخيرة","الرئيسية","رجوع")})}),
+   Triple("−","تصغير الأزرار",{resizeFloatingMenu(-1)}),
+   Triple("+","تكبير الأزرار",{resizeFloatingMenu(1)})
+  ))
+  addTileRow(listOf(
    Triple("✕","إغلاق القائمة",{menu.visibility=View.GONE})
   ))
 
@@ -577,9 +582,45 @@ class ClickAccessibilityService: AccessibilityService() {
    else->true
   }}
   // Render all controls as one continuous three-column grid.
-  pendingTiles.chunked(3).forEach{renderTileRow(it)}
+  val navNames=setOf("التطبيقات الأخيرة","الرئيسية","رجوع")
+  val nav=pendingTiles.filter{it.second in navNames}
+  val movable=pendingTiles.filterNot{it.second in navNames}
+  val orderPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val savedOrder=try{org.json.JSONArray(orderPrefs.getString("floatingTileOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  val order=(0 until savedOrder.length()).map{savedOrder.optString(it)}
+  movable.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p}.chunked(3).forEach{renderTileRow(it)}
+  if(nav.size==3)renderTileRow(nav) else nav.chunked(3).forEach{renderTileRow(it)}
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
+   private fun resizeFloatingMenu(delta:Int){
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val old=prefs.getInt("floatingTileSize",43).coerceIn(34,58)
+   prefs.edit().putInt("floatingTileSize",(old+delta*3).coerceIn(34,58)).apply()
+   showControlPanel()
+  }
+  private fun showFloatingOrderEditor(names:List<String>){
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val saved=try{org.json.JSONArray(prefs.getString("floatingTileOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+   val order=ArrayList<String>()
+   for(i in 0 until saved.length()){val n=saved.optString(i);if(n in names&&!order.contains(n))order.add(n)}
+   names.forEach{if(!order.contains(it))order.add(it)}
+   var selected=0
+   val labels=ArrayList<String>()
+   fun refresh(){labels.clear();order.forEachIndexed{i,n->labels.add((i+1).toString()+". "+n)}}
+   refresh()
+   val list=android.widget.ListView(this)
+   val adapter=android.widget.ArrayAdapter(this,android.R.layout.simple_list_item_activated_1,labels)
+   list.adapter=adapter
+   list.setOnItemClickListener{_,_,p,_->selected=p;list.setItemChecked(p,true)}
+   val d=android.app.AlertDialog.Builder(this).setTitle("ترتيب الأزرار يدويًا").setView(list).setPositiveButton("↑",null).setNeutralButton("↓",null).setNegativeButton("حفظ",null).create()
+   d.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+   d.setOnShowListener{
+    d.getButton(-1).setOnClickListener{if(selected>0){val v=order.removeAt(selected);order.add(selected-1,v);selected--;refresh();adapter.notifyDataSetChanged();list.setItemChecked(selected,true)}}
+    d.getButton(-3).setOnClickListener{if(selected<order.lastIndex){val v=order.removeAt(selected);order.add(selected+1,v);selected++;refresh();adapter.notifyDataSetChanged();list.setItemChecked(selected,true)}}
+    d.getButton(-2).setOnClickListener{val j=org.json.JSONArray();order.forEach{j.put(it)};prefs.edit().putString("floatingTileOrder",j.toString()).apply();d.dismiss();showControlPanel()}
+   }
+   d.show()
+  }
  private fun savePasteStep(value:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
