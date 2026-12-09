@@ -187,7 +187,8 @@ class ClickAccessibilityService: AccessibilityService() {
   val systemButtons=listOf(
    Triple("‹","رجوع",GLOBAL_ACTION_BACK),
    Triple("⌂","الرئيسية",GLOBAL_ACTION_HOME),
-   Triple("▣","التطبيقات الأخيرة",GLOBAL_ACTION_RECENTS)
+   Triple("▣","التطبيقات الأخيرة",GLOBAL_ACTION_RECENTS),
+   Triple("▾","الإشعارات",GLOBAL_ACTION_NOTIFICATIONS)
   )
   systemButtons.forEach{item->
    val tile=TextView(this).apply{
@@ -198,13 +199,14 @@ class ClickAccessibilityService: AccessibilityService() {
      val type=when(item.third){
       GLOBAL_ACTION_BACK->"back"
       GLOBAL_ACTION_HOME->"home"
-      else->"recents"
+      GLOBAL_ACTION_RECENTS->"recents"
+      else->"notifications"
      }
      saveAndRunSystemAction(type,item.second,item.third)
     }
    }
-   systemRow.addView(tile,LinearLayout.LayoutParams(dp(50),dp(46)).apply{
-    leftMargin=dp(3);rightMargin=dp(3);bottomMargin=dp(6)
+   systemRow.addView(tile,LinearLayout.LayoutParams(dp(39),dp(44)).apply{
+    leftMargin=dp(2);rightMargin=dp(2);bottomMargin=dp(6)
    })
   }
   menu.addView(systemRow,LinearLayout.LayoutParams(-1,-2))
@@ -609,7 +611,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val type=step.optString("type")
   val text=step.optString("text")
   val signatureBefore=aiWindowSignature()
-  val requireScreenChange=type in setOf("tap_text","tap","scroll","back","home","recents","press_enter","launch_app")
+  val requireScreenChange=type in setOf("tap_text","tap","scroll","back","home","recents","notifications","press_enter","launch_app")
   var retryAction:(()->Unit)?=null
   var wait=450L
   when(type){
@@ -636,6 +638,7 @@ class ClickAccessibilityService: AccessibilityService() {
     wait=800L
    }
    "back"->{performGlobalAction(GLOBAL_ACTION_BACK);wait=600L}\n   "home"->{performGlobalAction(GLOBAL_ACTION_HOME);wait=900L}\n   "recents"->{performGlobalAction(GLOBAL_ACTION_RECENTS);wait=700L}
+   "notifications"->{performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);wait=700L}
    "press_enter"->{
     val root=rootInActiveWindow
     try{
