@@ -657,7 +657,8 @@ class ClickAccessibilityService: AccessibilityService() {
   val intervalMs=step.optLong("tapIntervalMs",1000L).coerceIn(100L,60000L)
   var completed=0
   var finished=false
-  val tap=object:Runnable{
+  lateinit var tap:Runnable
+  tap=object:Runnable{
    override fun run(){
     if(finished || !aiPlanRunning)return
     try{
@@ -668,7 +669,7 @@ class ClickAccessibilityService: AccessibilityService() {
       override fun onCompleted(gesture:GestureDescription?){
        completed++
        if(completed>=count){finished=true;onComplete(true)}
-       else h.postDelayed(this@object,intervalMs)
+       else h.postDelayed(tap,intervalMs)
       }
       override fun onCancelled(gesture:GestureDescription?){
        if(!finished){finished=true;onComplete(false)}
