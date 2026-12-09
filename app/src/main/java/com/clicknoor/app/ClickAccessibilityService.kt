@@ -19,8 +19,8 @@ import android.net.Uri
 
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE"; const val AI_SELECT_TAP="com.clicknoor.AI_SELECT_TAP"; const val AI_TAP_RESULT="com.clicknoor.AI_TAP_RESULT"; const val AI_LEARNING_START="com.clicknoor.AI_LEARNING_START" }
- private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanCyclesDone=0; private var aiPlanRunning=false; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1))}; if(i?.action==AI_SELECT_TAP){startAiTapSelection(i.getStringExtra("prompt").orEmpty())}; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;pendingPlaybackEvent=null;tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanCyclesDone=0; private var aiPlanRunning=false; private var aiLearningMode=false; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1))}; if(i?.action==AI_SELECT_TAP){startAiTapSelection(i.getStringExtra("prompt").orEmpty())}; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;pendingPlaybackEvent=null;tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
   if(maxCycles>0 && cycles>=maxCycles){stop();return}
@@ -166,15 +166,49 @@ class ClickAccessibilityService: AccessibilityService() {
     performGlobalAction(GLOBAL_ACTION_HOME)
    })
   ))
+  val systemRow=LinearLayout(this).apply{
+   orientation=LinearLayout.HORIZONTAL
+   gravity=Gravity.CENTER
+   layoutDirection=View.LAYOUT_DIRECTION_RTL
+  }
+  fun saveAndRunSystemAction(type:String,label:String,globalAction:Int){
+   menu.visibility=View.GONE
+   aiPlanRunning=false
+   if(aiLearningMode){
+    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+    steps.put(org.json.JSONObject().put("type",type).put("text",label).put("recordedAt",System.currentTimeMillis()))
+    prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+    statusLabel?.text="تم تسجيل: "+label
+   }
+   val ok=performGlobalAction(globalAction)
+   if(!ok)android.widget.Toast.makeText(this,"تعذر تنفيذ الأمر: "+label,android.widget.Toast.LENGTH_SHORT).show()
+  }
+  val systemButtons=listOf(
+   Triple("‹","رجوع",GLOBAL_ACTION_BACK),
+   Triple("⌂","الرئيسية",GLOBAL_ACTION_HOME),
+   Triple("▣","التطبيقات الأخيرة",GLOBAL_ACTION_RECENTS)
+  )
+  systemButtons.forEach{item->
+   val tile=TextView(this).apply{
+    text=item.first;textSize=23f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
+    contentDescription=item.second
+    background=GradientDrawable().apply{setColor(Color.rgb(58,91,130));cornerRadius=dp(10).toFloat()}
+    setOnClickListener{
+     val type=when(item.third){
+      GLOBAL_ACTION_BACK->"back"
+      GLOBAL_ACTION_HOME->"home"
+      else->"recents"
+     }
+     saveAndRunSystemAction(type,item.second,item.third)
+    }
+   }
+   systemRow.addView(tile,LinearLayout.LayoutParams(dp(50),dp(46)).apply{
+    leftMargin=dp(3);rightMargin=dp(3);bottomMargin=dp(6)
+   })
+  }
+  menu.addView(systemRow,LinearLayout.LayoutParams(-1,-2))
   addTileRow(listOf(
-   Triple("‹","رجوع",{
-    menu.visibility=View.GONE;aiPlanRunning=false
-    performGlobalAction(GLOBAL_ACTION_BACK)
-   }),
-   Triple("▣","التطبيقات الأخيرة",{
-    menu.visibility=View.GONE;aiPlanRunning=false
-    performGlobalAction(GLOBAL_ACTION_RECENTS)
-   }),
    Triple("✕","إغلاق القائمة",{menu.visibility=View.GONE})
   ))
 
@@ -556,7 +590,7 @@ class ClickAccessibilityService: AccessibilityService() {
   try{
    val steps=org.json.JSONArray(raw)
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
-   aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=0;aiPlanRunning=true
+   aiLearningMode=false;aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=0;aiPlanRunning=true
    runAiStep(steps,0)
   }catch(_:Exception){
    aiPlanRunning=false
@@ -575,7 +609,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val type=step.optString("type")
   val text=step.optString("text")
   val signatureBefore=aiWindowSignature()
-  val requireScreenChange=type in setOf("tap_text","tap","scroll","back","press_enter","launch_app")
+  val requireScreenChange=type in setOf("tap_text","tap","scroll","back","home","recents","press_enter","launch_app")
   var retryAction:(()->Unit)?=null
   var wait=450L
   when(type){
@@ -601,7 +635,7 @@ class ClickAccessibilityService: AccessibilityService() {
     if(!moved)swipeScreen(text=="up")
     wait=800L
    }
-   "back"->{performGlobalAction(GLOBAL_ACTION_BACK);wait=600L}
+   "back"->{performGlobalAction(GLOBAL_ACTION_BACK);wait=600L}\n   "home"->{performGlobalAction(GLOBAL_ACTION_HOME);wait=900L}\n   "recents"->{performGlobalAction(GLOBAL_ACTION_RECENTS);wait=700L}
    "press_enter"->{
     val root=rootInActiveWindow
     try{
