@@ -654,10 +654,11 @@ class ClickAccessibilityService: AccessibilityService() {
   val y=step.optDouble("y",-1.0).toFloat()
   if(x<0f||y<0f){onComplete(false);return}
   val count=step.optInt("tapCount",1).coerceIn(1,20)
+  val intervalMs=step.optLong("tapIntervalMs",1000L).coerceIn(100L,60000L)
   try{
    val path=Path().apply{moveTo(x,y)}
    val builder=GestureDescription.Builder()
-   for(i in 0 until count)builder.addStroke(GestureDescription.StrokeDescription(path,i*180L,70L))
+   for(i in 0 until count)builder.addStroke(GestureDescription.StrokeDescription(path,i*intervalMs,70L))
    val accepted=dispatchGesture(builder.build(),object:GestureResultCallback(){
     override fun onCompleted(gesture:GestureDescription?){onComplete(true)}
     override fun onCancelled(gesture:GestureDescription?){onComplete(false)}
