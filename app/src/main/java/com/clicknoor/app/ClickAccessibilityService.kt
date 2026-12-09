@@ -135,6 +135,60 @@ class ClickAccessibilityService: AccessibilityService() {
   }
 
   addTileRow(listOf(
+   Triple("⇅","إعداد تمرير للمسار",{
+    val directions=arrayOf("للأسفل","للأعلى","لليمين","لليسار")
+    val values=arrayOf("down","up","right","left")
+    var selectedDirection=0
+    val directionDialog=android.app.AlertDialog.Builder(this)
+     .setTitle("اتجاه التمرير")
+     .setSingleChoiceItems(directions,0){_,which->selectedDirection=which}
+     .setNegativeButton("إلغاء",null)
+     .setPositiveButton("التالي",null)
+     .create()
+    directionDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+    directionDialog.setOnShowListener{
+     directionDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+      directionDialog.dismiss()
+      val amountInput=android.widget.EditText(this).apply{
+       setText("3");hint="عدد درجات التمرير"
+       inputType=android.text.InputType.TYPE_CLASS_NUMBER
+       setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
+      }
+      val form=LinearLayout(this).apply{
+       orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)
+       addView(amountInput,LinearLayout.LayoutParams(-1,dp(48)))
+      }
+      var toEnd=false
+      val modeDialog=android.app.AlertDialog.Builder(this)
+       .setTitle("مقدار التمرير")
+       .setSingleChoiceItems(arrayOf("حتى نهاية المحتوى","بمقدار درجات أحددها"),1){_,which->toEnd=which==0}
+       .setView(form)
+       .setNegativeButton("إلغاء",null)
+       .setPositiveButton("حفظ الخطوة",null)
+       .create()
+      modeDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+      modeDialog.setOnShowListener{
+       modeDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+        val amount=(amountInput.text.toString().toIntOrNull()?:3).coerceIn(1,100)
+        val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+        val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+        val label="تمرير "+directions[selectedDirection]+if(toEnd)" حتى النهاية" else " "+amount+" درجات"
+        steps.put(org.json.JSONObject().put("type","scroll").put("text",values[selectedDirection])
+         .put("direction",values[selectedDirection]).put("toEnd",toEnd).put("amount",amount)
+         .put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
+        prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+        statusLabel?.text="تم حفظ خطوة التمرير"
+        android.widget.Toast.makeText(this,"تمت إضافة "+label+" للمسار",android.widget.Toast.LENGTH_SHORT).show()
+        modeDialog.dismiss()
+       }
+      }
+      modeDialog.show()
+     }
+    }
+    directionDialog.show()
+   })
+  ))
+  addTileRow(listOf(
    Triple("⤿","إضافة نقرات متعددة للمسار",{
     val countInput=android.widget.EditText(this).apply{
      setText("2");inputType=android.text.InputType.TYPE_CLASS_NUMBER
@@ -941,9 +995,13 @@ class ClickAccessibilityService: AccessibilityService() {
     performAiTap(step);retryAction={performAiTap(step)}
    }
    "scroll"->{
-    val moved=if(text=="up")scrollBackward() else scrollForward()
-    if(!moved)swipeScreen(text=="up")
-    wait=800L
+    val direction=step.optString("direction",text.ifBlank{"down"})
+    val count=if(step.optBoolean("toEnd",false))30 else step.optInt("amount",1).coerceIn(1,100)
+    statusLabel?.text="تمرير "+direction+" ("+(if(step.optBoolean("toEnd",false))"حتى النهاية" else count.toString()+" درجات")+")"
+    runScrollGestures(direction,count){
+     if(aiPlanRunning)runAiStep(steps,index+1)
+    }
+    return
    }
    "back"->{performGlobalAction(GLOBAL_ACTION_BACK);wait=600L}
     "home"->{performGlobalAction(GLOBAL_ACTION_HOME);wait=900L}
@@ -1144,6 +1202,39 @@ class ClickAccessibilityService: AccessibilityService() {
    val intent=app?.let{packageManager.getLaunchIntentForPackage(it.packageName)}
    if(intent!=null){intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent);true}else false
   }catch(_:Exception){false}
+ }
+ private fun runScrollGestures(direction:String,count:Int,onComplete:()->Unit){
+  val metrics=resources.displayMetrics
+  val cx=metrics.widthPixels/2f
+  val cy=metrics.heightPixels/2f
+  val start:Pair<Float,Float>
+  val end:Pair<Float,Float>
+  when(direction){
+   "up"->{start=cx to metrics.heightPixels*0.78f;end=cx to metrics.heightPixels*0.28f}
+   "down"->{start=cx to metrics.heightPixels*0.28f;end=cx to metrics.heightPixels*0.78f}
+   "left"->{start=metrics.widthPixels*0.82f to cy;end=metrics.widthPixels*0.18f to cy}
+   else->{start=metrics.widthPixels*0.18f to cy;end=metrics.widthPixels*0.82f to cy}
+  }
+  var completed=0
+  var finished=false
+  lateinit var next:Runnable
+  next=Runnable{
+   if(finished || !aiPlanRunning){finished=true;return@Runnable}
+   if(completed>=count){finished=true;onComplete();return@Runnable}
+   val path=Path().apply{moveTo(start.first,start.second);lineTo(end.first,end.second)}
+   val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,420L)).build()}catch(_:Exception){finished=true;onComplete();return@Runnable}
+   val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
+    override fun onCompleted(gestureDescription:GestureDescription?){
+     completed++
+     h.postDelayed(next,220L)
+    }
+    override fun onCancelled(gestureDescription:GestureDescription?){
+     if(!finished){finished=true;onComplete()}
+    }
+   },h)
+   if(!accepted && !finished){finished=true;onComplete()}
+  }
+  h.post(next)
  }
  private fun swipeScreen(up:Boolean){
   val metrics=resources.displayMetrics
