@@ -22,7 +22,13 @@ import android.net.NetworkCapabilities
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE"; const val AI_SELECT_TAP="com.clicknoor.AI_SELECT_TAP"; const val AI_TAP_RESULT="com.clicknoor.AI_TAP_RESULT"; const val AI_LEARNING_START="com.clicknoor.AI_LEARNING_START" }
  private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiPlanRunning=false; private var aiLearningMode=false; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1))}; if(i?.action==AI_SELECT_TAP){startAiTapSelection(i.getStringExtra("prompt").orEmpty())}; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;pendingPlaybackEvent=null;tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1))}; if(i?.action==AI_SELECT_TAP){
+  val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
+  val interval=i.getLongExtra("tapIntervalMs",1000L).coerceIn(100L,60000L)
+  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+   .putInt("pendingMultiTapCount",count).putLong("pendingMultiTapIntervalMs",interval).apply()
+  startAiTapSelection(i.getStringExtra("prompt").orEmpty())
+ }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;pendingPlaybackEvent=null;tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
   if(maxCycles>0 && cycles>=maxCycles){stop();return}
@@ -540,8 +546,13 @@ class ClickAccessibilityService: AccessibilityService() {
       val gesture=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,90)).build()
       dispatchGesture(gesture,object:GestureResultCallback(){
        override fun onCompleted(g:GestureDescription?){
-        val stepCount=appendAiLearnedStep(x,y,targetLabel)
-        val message="تم تسجيل الخطوة "+stepCount+" وتنفيذ النقرة عند "+x.toInt()+", "+y.toInt()+". اضغط الزر العائم لتسجيل الخطوة التالية."
+        val requestedCount=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("pendingMultiTapCount",1).coerceIn(1,20)
+        val requestedInterval=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("pendingMultiTapIntervalMs",1000L).coerceIn(100L,60000L)
+        val stepCount=appendAiLearnedStep(x,y,targetLabel,requestedCount,requestedInterval)
+        getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+         .putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
+        val message=if(requestedCount>1) "تمت إضافة "+requestedCount+" ضغطات في الخطوة "+stepCount+" بالفاصل "+(requestedInterval/1000f)+" ثانية."
+         else "تم تسجيل الخطوة "+stepCount+" وتنفيذ النقرة عند "+x.toInt()+", "+y.toInt()+". اضغط الزر العائم لتسجيل الخطوة التالية."
         getSharedPreferences("clicknoor_ai",MODE_PRIVATE).edit().putString("lastInteractiveResult",message).apply()
         sendBroadcast(Intent(AI_TAP_RESULT).setPackage(packageName).putExtra("message",message))
         android.widget.Toast.makeText(this@ClickAccessibilityService,"تم تنفيذ النقرة. ما الخطوة التالية؟",android.widget.Toast.LENGTH_LONG).show()
@@ -593,12 +604,14 @@ class ClickAccessibilityService: AccessibilityService() {
   val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim()
   return label.ifBlank { null }
  }
- private fun appendAiLearnedStep(x:Float,y:Float,label:String):Int {
+ private fun appendAiLearnedStep(x:Float,y:Float,label:String,tapCount:Int=1,tapIntervalMs:Long=1000L):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val monitor=prefs.getBoolean("monitorNextStep",true)
+  val count=tapCount.coerceIn(1,20)
+  val interval=tapIntervalMs.coerceIn(100L,60000L)
   val previous=steps.optJSONObject(steps.length()-1)
-  if(previous!=null && previous.optString("type")=="tap" &&
+  if(count==1 && previous!=null && previous.optString("type")=="tap" &&
      previous.optBoolean("monitor",true)==monitor &&
      kotlin.math.abs(previous.optDouble("x")-x.toDouble())<=40.0 &&
      kotlin.math.abs(previous.optDouble("y")-y.toDouble())<=40.0){
@@ -607,7 +620,7 @@ class ClickAccessibilityService: AccessibilityService() {
    prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
    return steps.length()
   }
-  steps.put(org.json.JSONObject().put("type","tap").put("monitor",monitor).put("x",x.toDouble()).put("y",y.toDouble()).put("text",label).put("targetLabel",label).put("tapCount",1).put("recordedAt",System.currentTimeMillis()))
+  steps.put(org.json.JSONObject().put("type","tap").put("monitor",monitor).put("x",x.toDouble()).put("y",y.toDouble()).put("text",label).put("targetLabel",label).put("tapCount",count).put("tapIntervalMs",interval).put("recordedAt",System.currentTimeMillis()))
   prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
   return steps.length()
  }
