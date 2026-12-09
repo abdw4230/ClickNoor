@@ -75,7 +75,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    elevation=dp(9).toFloat();layoutDirection=View.LAYOUT_DIRECTION_LTR
   }
-  root.addView(menu,LinearLayout.LayoutParams(dp(184),-2).apply{topMargin=dp(6)})
+  root.addView(menu,LinearLayout.LayoutParams(dp(224),-2).apply{topMargin=dp(6)})
   val header=TextView(this).apply{
    text="✦ Noor AI";textSize=11f;typeface=android.graphics.Typeface.DEFAULT_BOLD
    setTextColor(Color.WHITE);gravity=Gravity.CENTER
@@ -152,18 +152,6 @@ class ClickAccessibilityService: AccessibilityService() {
      .putString("steps","[]").putInt("stepCount",0).apply()
     statusLabel?.text="مسار جديد"
     android.widget.Toast.makeText(this,"بدأ مسار تعلم جديد",android.widget.Toast.LENGTH_SHORT).show()
-   }),
-   Triple("▾","سحب شريط الإشعارات",{
-    menu.visibility=View.GONE;aiPlanRunning=false
-    val opened=performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-    if(!opened){
-     statusLabel?.text="تعذر فتح الإشعارات"
-     android.widget.Toast.makeText(this,"تعذر فتح شريط الإشعارات",android.widget.Toast.LENGTH_SHORT).show()
-    }
-   }),
-   Triple("⌂","الرئيسية",{
-    menu.visibility=View.GONE;aiPlanRunning=false
-    performGlobalAction(GLOBAL_ACTION_HOME)
    })
   ))
   val systemRow=LinearLayout(this).apply{
@@ -175,6 +163,15 @@ class ClickAccessibilityService: AccessibilityService() {
    menu.visibility=View.GONE
    aiPlanRunning=false
    saveLearnedSystemAction(type,label)
+   if(type=="airplane_settings"){
+    try{
+     startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }catch(_:Exception){
+     try{startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
+     catch(_:Exception){android.widget.Toast.makeText(this,"تعذر فتح إعدادات وضع الطيران",android.widget.Toast.LENGTH_SHORT).show()}
+    }
+    return
+   }
    val ok=performGlobalAction(globalAction)
    if(!ok)android.widget.Toast.makeText(this,"تعذر تنفيذ الأمر: "+label,android.widget.Toast.LENGTH_SHORT).show()
   }
@@ -182,7 +179,8 @@ class ClickAccessibilityService: AccessibilityService() {
    Triple("‹","رجوع",GLOBAL_ACTION_BACK),
    Triple("⌂","الرئيسية",GLOBAL_ACTION_HOME),
    Triple("▣","التطبيقات الأخيرة",GLOBAL_ACTION_RECENTS),
-   Triple("▾","الإشعارات",GLOBAL_ACTION_NOTIFICATIONS)
+   Triple("▾","الإشعارات",GLOBAL_ACTION_NOTIFICATIONS),
+   Triple("✈","وضع الطيران",-1)
   )
   systemButtons.forEach{item->
    val tile=TextView(this).apply{
@@ -194,7 +192,8 @@ class ClickAccessibilityService: AccessibilityService() {
       GLOBAL_ACTION_BACK->"back"
       GLOBAL_ACTION_HOME->"home"
       GLOBAL_ACTION_RECENTS->"recents"
-      else->"notifications"
+      GLOBAL_ACTION_NOTIFICATIONS->"notifications"
+      else->"airplane_settings"
      }
      saveAndRunSystemAction(type,item.second,item.third)
     }
@@ -652,6 +651,11 @@ class ClickAccessibilityService: AccessibilityService() {
     "home"->{performGlobalAction(GLOBAL_ACTION_HOME);wait=900L}
     "recents"->{performGlobalAction(GLOBAL_ACTION_RECENTS);wait=700L}
    "notifications"->{performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);wait=700L}
+   "airplane_settings"->{
+    try{startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
+    catch(_:Exception){startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
+    wait=1200L
+   }
    "press_enter"->{
     val root=rootInActiveWindow
     try{
