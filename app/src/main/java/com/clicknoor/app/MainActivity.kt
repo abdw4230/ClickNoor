@@ -458,11 +458,13 @@ class MainActivity : Activity() {
         val issues = try { org.json.JSONArray(prefs.getString("issues", "[]").orEmpty()) }
             catch (_: Exception) { org.json.JSONArray() }
         if (issues.length() == 0) {
-            AlertDialog.Builder(this)
+            val emptyDialog = AlertDialog.Builder(this)
                 .setTitle("⚠ مشكلات المسارات")
                 .setMessage("لا توجد تعثرات مسجلة حتى الآن.")
                 .setPositiveButton("حسنًا", null)
-                .show()
+                .create()
+            emptyDialog.setOnShowListener { styleAiIssuesDialog(emptyDialog) }
+            emptyDialog.show()
             return
         }
         val details = StringBuilder()
@@ -483,15 +485,17 @@ class MainActivity : Activity() {
         val content = TextView(this).apply {
             text = details.toString()
             textSize = 14f
-            setTextColor(textMain)
+            setTextColor(Color.rgb(242, 246, 252))
             setPadding(dp(18), dp(12), dp(18), dp(12))
             textDirection = View.TEXT_DIRECTION_RTL
+            setBackgroundColor(Color.rgb(17, 27, 43))
         }
         val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.rgb(17, 27, 43))
             addView(content)
             isFillViewport = true
         }
-        AlertDialog.Builder(this)
+        val issuesDialog = AlertDialog.Builder(this)
             .setTitle("⚠ مشكلات المسارات (" + issues.length() + ")")
             .setView(scroll)
             .setPositiveButton("إغلاق", null)
@@ -499,7 +503,25 @@ class MainActivity : Activity() {
                 prefs.edit().putString("issues", "[]").apply()
                 toast("تم مسح سجل المشكلات")
             }
-            .show()
+            .create()
+        issuesDialog.setOnShowListener { styleAiIssuesDialog(issuesDialog) }
+        issuesDialog.show()
+    }
+
+    private fun styleAiIssuesDialog(dialog: AlertDialog) {
+        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+            setColor(Color.rgb(17, 27, 43))
+            cornerRadius = dp(18).toFloat()
+            setStroke(dp(1), Color.rgb(55, 82, 112))
+        })
+        dialog.findViewById<TextView>(android.R.id.alertTitle)?.setTextColor(Color.WHITE)
+        dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(Color.rgb(225, 233, 244))
+        listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL).forEach { which ->
+            dialog.getButton(which)?.apply {
+                setTextColor(Color.rgb(125, 205, 220))
+                isAllCaps = false
+            }
+        }
     }
 
     private fun runAiTask() {
