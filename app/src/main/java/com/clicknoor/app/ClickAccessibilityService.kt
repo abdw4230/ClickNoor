@@ -655,16 +655,30 @@ class ClickAccessibilityService: AccessibilityService() {
   if(x<0f||y<0f){onComplete(false);return}
   val count=step.optInt("tapCount",1).coerceIn(1,20)
   val intervalMs=step.optLong("tapIntervalMs",1000L).coerceIn(100L,60000L)
-  try{
-   val path=Path().apply{moveTo(x,y)}
-   val builder=GestureDescription.Builder()
-   for(i in 0 until count)builder.addStroke(GestureDescription.StrokeDescription(path,i*intervalMs,70L))
-   val accepted=dispatchGesture(builder.build(),object:GestureResultCallback(){
-    override fun onCompleted(gesture:GestureDescription?){onComplete(true)}
-    override fun onCancelled(gesture:GestureDescription?){onComplete(false)}
-   },h)
-   if(!accepted)onComplete(false)
-  }catch(_:Exception){onComplete(false)}
+  var completed=0
+  var finished=false
+  val tap=object:Runnable{
+   override fun run(){
+    if(finished || !aiPlanRunning)return
+    try{
+     val path=Path().apply{moveTo(x,y)}
+     val gesture=GestureDescription.Builder()
+      .addStroke(GestureDescription.StrokeDescription(path,0L,70L)).build()
+     val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
+      override fun onCompleted(gesture:GestureDescription?){
+       completed++
+       if(completed>=count){finished=true;onComplete(true)}
+       else h.postDelayed(this@object,intervalMs)
+      }
+      override fun onCancelled(gesture:GestureDescription?){
+       if(!finished){finished=true;onComplete(false)}
+      }
+     },h)
+     if(!accepted && !finished){finished=true;onComplete(false)}
+    }catch(_:Exception){if(!finished){finished=true;onComplete(false)}}
+   }
+  }
+  h.post(tap)
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
