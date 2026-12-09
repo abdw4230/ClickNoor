@@ -528,9 +528,40 @@ class ClickAccessibilityService: AccessibilityService() {
     }
    }
    root.addView(touch,FrameLayout.LayoutParams(-1,-1))
-   val hint=TextView(this).apply{text=prompt.ifBlank{"اضغط على المكان الذي تريد من ClickNoor النقر عليه"};textSize=16f;setTextColor(Color.WHITE);gravity=Gravity.CENTER;setPadding(dp(18),dp(14),dp(18),dp(14));background=GradientDrawable().apply{setColor(Color.rgb(18,110,105));cornerRadius=dp(16).toFloat();setStroke(dp(1),Color.WHITE)}}
-   val hintParams=FrameLayout.LayoutParams(-1,-2,Gravity.TOP).apply{setMargins(dp(18),dp(55),dp(18),0)}
+   val hint=TextView(this).apply{text=prompt.ifBlank{"اضغط على المكان الذي تريد من ClickNoor النقر عليه"};textSize=15f;setTextColor(Color.WHITE);gravity=Gravity.CENTER;setPadding(dp(14),dp(12),dp(14),dp(12));background=GradientDrawable().apply{setColor(Color.rgb(18,110,105));cornerRadius=dp(14).toFloat();setStroke(dp(1),Color.WHITE)}}
+   val hintParams=FrameLayout.LayoutParams(-1,-2,Gravity.TOP).apply{setMargins(dp(12),dp(48),dp(12),0)}
    root.addView(hint,hintParams)
+   // These semantic controls stay available while the full-screen tap selector is active.
+   // Without them, touching the floating menu or Android navigation bar is mistaken for a coordinate tap.
+   val systemActions=LinearLayout(this).apply{
+    orientation=LinearLayout.HORIZONTAL
+    gravity=Gravity.CENTER
+    layoutDirection=View.LAYOUT_DIRECTION_RTL
+    setPadding(dp(5),dp(5),dp(5),dp(5))
+    background=GradientDrawable().apply{setColor(Color.rgb(17,27,43));cornerRadius=dp(12).toFloat();setStroke(dp(1),Color.rgb(52,91,116))}
+   }
+   val actions=listOf(
+    Triple("رجوع","back",GLOBAL_ACTION_BACK),
+    Triple("الرئيسية","home",GLOBAL_ACTION_HOME),
+    Triple("التطبيقات","recents",GLOBAL_ACTION_RECENTS),
+    Triple("الإشعارات","notifications",GLOBAL_ACTION_NOTIFICATIONS)
+   )
+   actions.forEach{action->
+    val button=TextView(this).apply{
+     text=action.first;textSize=11f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
+     setPadding(dp(8),dp(12),dp(8),dp(12))
+     background=GradientDrawable().apply{setColor(Color.rgb(58,91,130));cornerRadius=dp(9).toFloat()}
+     setOnClickListener{
+      stopAiTapSelection()
+      saveLearnedSystemAction(action.second,action.first)
+      val ok=performGlobalAction(action.third)
+      if(!ok)android.widget.Toast.makeText(this@ClickAccessibilityService,"تعذر تنفيذ الأمر: "+action.first,android.widget.Toast.LENGTH_SHORT).show()
+     }
+    }
+    systemActions.addView(button,LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=dp(2);rightMargin=dp(2)})
+   }
+   val actionParams=FrameLayout.LayoutParams(-1,-2,Gravity.TOP).apply{setMargins(dp(12),dp(112),dp(12),0)}
+   root.addView(systemActions,actionParams)
    val wm=getSystemService(WINDOW_SERVICE) as WindowManager
    val params=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT)
    wm.addView(root,params);aiSelectionOverlay=root
