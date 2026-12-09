@@ -514,7 +514,6 @@ class MainActivity : Activity() {
             cornerRadius = dp(18).toFloat()
             setStroke(dp(1), Color.rgb(55, 82, 112))
         })
-        dialog.findViewById<TextView>(android.R.id.alertTitle)?.setTextColor(Color.WHITE)
         dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(Color.rgb(225, 233, 244))
         listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL).forEach { which ->
             dialog.getButton(which)?.apply {
