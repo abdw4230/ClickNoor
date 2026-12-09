@@ -147,9 +147,8 @@ class ClickAccessibilityService: AccessibilityService() {
      addView(caption,LinearLayout.LayoutParams(-1,dp(17)))
      setOnClickListener{item.third.invoke()}
     }
-    val lp=LinearLayout.LayoutParams(dp(37),dp(43)).apply{
-     setMargins(dp(1),dp(2),dp(1),dp(2))
-    }
+    val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",43).coerceIn(34,58)
+    val lp=LinearLayout.LayoutParams(dp((tileSize*0.86f).toInt()),dp(tileSize)).apply{setMargins(dp(1),dp(2),dp(1),dp(2))}
     row.addView(tile,lp)
    }
    repeat(3-slots-(3-slots)/2){row.addView(View(this),LinearLayout.LayoutParams(dp(39),dp(47)))}
