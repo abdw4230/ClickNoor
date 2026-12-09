@@ -103,7 +103,9 @@ class ClickAccessibilityService: AccessibilityService() {
    gravity=Gravity.CENTER_HORIZONTAL
   }
   menu.addView(tileGrid,LinearLayout.LayoutParams(-1,-2))
-  fun addTileRow(items:List<Triple<String,String,()->Unit>>){
+  val pendingTiles=ArrayList<Triple<String,String,()->Unit>>()
+  fun addTileRow(items:List<Triple<String,String,()->Unit>>){pendingTiles.addAll(items)}
+  fun renderTileRow(items:List<Triple<String,String,()->Unit>>){
    val row=LinearLayout(this).apply{
     orientation=LinearLayout.HORIZONTAL
     gravity=Gravity.CENTER
@@ -572,6 +574,8 @@ class ClickAccessibilityService: AccessibilityService() {
    MotionEvent.ACTION_UP->{if(!dragged)menu.visibility=if(menu.visibility==View.VISIBLE)View.GONE else View.VISIBLE;true}
    else->true
   }}
+  // Render all controls as one continuous three-column grid.
+  pendingTiles.chunked(3).forEach{renderTileRow(it)}
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
  private fun savePasteStep(value:String,label:String){
@@ -1080,29 +1084,37 @@ class ClickAccessibilityService: AccessibilityService() {
   when(type){
    "tap_text"->{val target=org.json.JSONObject().put("targetLabel",text);performAiTap(target);retryAction={performAiTap(target)}}
    "paste"->{
-     val value=if(step.optString("pasteMode")=="random"){
-      val alphabet=step.optString("alphabet","ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
-      val unique=alphabet.toList().distinct()
-      createRandomPasteValue(alphabet,step.optInt("length",12).coerceIn(1,unique.size))
-     }else step.optString("content",text)
-     val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
-     val root=rootInActiveWindow
-     try{
-      var target=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-      if(target==null && root!=null)target=findEditableNode(root)
-      try{
-       if(target!=null){
-        if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        if(!target.performAction(AccessibilityNodeInfo.ACTION_PASTE)){
-         val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)}
-         target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+      val value=if(step.optString("pasteMode")=="random"){
+       val alphabet=step.optString("alphabet","ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+       val unique=alphabet.toList().distinct()
+       createRandomPasteValue(alphabet,step.optInt("length",12).coerceIn(1,unique.size))
+      }else step.optString("content",text)
+      // Execute the paste as a path action and advance without waiting for a window transition.
+      h.postDelayed({
+       val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+       clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
+       val root=rootInActiveWindow
+       var target:AccessibilityNodeInfo?=null
+       var pasted=false
+       try{
+        target=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if(target==null && root!=null)target=findEditableNode(root)
+        if(target!=null){
+         if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+         pasted=target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+         if(!pasted){
+          val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)}
+          pasted=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+         }
         }
-       }else android.widget.Toast.makeText(this,"افتح خانة الكتابة أولاً لتنفيذ اللصق",android.widget.Toast.LENGTH_LONG).show()
-      }finally{target?.recycle()}
-     }finally{root?.recycle()}
-     wait=350L
-    }
+       }catch(_:Exception){pasted=false}
+       finally{target?.recycle();root?.recycle()}
+       if(!pasted)android.widget.Toast.makeText(this,"تعذر اللصق تلقائيًا: افتح خانة الكتابة المطلوبة أولاً",android.widget.Toast.LENGTH_LONG).show()
+       else statusLabel?.text="تم تنفيذ خطوة اللصق"
+       if(aiPlanRunning)runAiStep(steps,index+1)
+      },250L)
+      return
+     }
     "type"->{
     val root=rootInActiveWindow
     try{
