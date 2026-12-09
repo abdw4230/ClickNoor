@@ -723,6 +723,13 @@ class ClickAccessibilityService: AccessibilityService() {
    override fun run(){
     if(!aiPlanRunning)return
     val current=aiWindowSignature()
+    // Pause only on an explicit offline/connection-error screen. Settings and
+    // system UI remain fully operable offline (including turning airplane mode off).
+    if(isOfflineConnectionScreen(current) && !isSystemSettingsForeground()){
+     statusLabel?.text="لا يوجد اتصال — ينتظر رجوع الإنترنت تلقائيًا"
+     h.postDelayed(this,1000L)
+     return
+    }
     if(current!=signatureBefore)screenChanged=true
     if(current==previous)stablePolls++ else stablePolls=0
     previous=current
@@ -746,6 +753,23 @@ class ClickAccessibilityService: AccessibilityService() {
    }
   }
   h.postDelayed(poll,250L)
+ }
+ private fun isSystemSettingsForeground():Boolean {
+  val root=rootInActiveWindow ?: return false
+  return try {
+   val pkg=root.packageName?.toString().orEmpty()
+   pkg=="com.android.settings" || pkg=="com.android.systemui"
+  } finally { root.recycle() }
+ }
+ private fun isOfflineConnectionScreen(signature:String):Boolean {
+  val value=signature.lowercase(java.util.Locale.ROOT)
+  val phrases=listOf(
+   "no internet","no internet connection","you're offline","you are offline",
+   "check your connection","network error","connection failed","connection lost",
+   "لا يوجد اتصال","لا يتوفر اتصال","تحقق من الاتصال","تعذر الاتصال",
+   "فشل الاتصال","انقطع الاتصال","غير متصل بالإنترنت","أنت غير متصل"
+  )
+  return phrases.any{value.contains(it)}
  }
  private fun launchAppByName(name:String):Boolean{
   if(name.isBlank())return false
