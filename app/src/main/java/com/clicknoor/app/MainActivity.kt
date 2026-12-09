@@ -301,7 +301,7 @@ class MainActivity : Activity() {
                 val intervalMs = (intervalSeconds * 1000f).toLong()
                 for (i in 0 until learnedSteps.length()) {
                     val step = learnedSteps.optJSONObject(i) ?: continue
-                    if (step.optString("type") == "tap" && step.optInt("tapCount", 1) > 1) step.put("tapIntervalMs", intervalMs)
+                    if (step.optString("type") == "tap") step.put("tapIntervalMs", intervalMs)
                 }
                 aiStatusLabel.text = "تشغيل المسار المتعلم: " + learnedSteps.length() + " خطوة × " + cycles + " مرة"
                 sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
@@ -318,7 +318,7 @@ class MainActivity : Activity() {
                 aiTapIntervalField.setText(intervalSeconds.toString())
                 getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putFloat("tapIntervalSeconds", intervalSeconds).apply()
                 val last = steps.getJSONObject(steps.length() - 1)
-                if (last.optString("type") == "tap" && last.optInt("tapCount", 1) > 1) last.put("tapIntervalMs", (intervalSeconds * 1000f).toLong())
+                if (last.optString("type") == "tap") last.put("tapIntervalMs", (intervalSeconds * 1000f).toLong())
                 val one = org.json.JSONArray().put(last)
                 sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
                     .putExtra("steps", one.toString()).putExtra("cycles", 1))
