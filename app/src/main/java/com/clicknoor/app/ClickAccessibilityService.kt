@@ -805,7 +805,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(out.length>7000)break
   }
  }
- private fun waitForUiSettled private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,offlineDelay:Long,onTimeout:()->Unit,onReady:()->Unit){
+ private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,offlineDelay:Long,onTimeout:()->Unit,onReady:()->Unit){
   // Offline/system screens may not emit accessibility changes. Never retry a local action
   // just because the screen signature remains unchanged.
   if(!hasValidatedInternet()){
