@@ -171,17 +171,47 @@ class ClickAccessibilityService: AccessibilityService() {
        .setItems(arrayOf("اختيار كلمة من الكلمات المحفوظة","النص الحالي من حافظة الهاتف","نص عشوائي","استبدال كلمة موجودة داخل خانة الكتابة")){_,which->
         try{
          if(which==3){
-          val newWord=android.widget.EditText(this).apply{hint="اكتب الكلمة أو النص البديل";setText(clipText);setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
-          val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(newWord,LinearLayout.LayoutParams(-1,dp(54)))}
-          val replaceDialog=android.app.AlertDialog.Builder(this).setTitle("استبدال محتوى الخانة بالكامل").setMessage("سيستبدل ClickNoor كل النص الموجود في خانة الكتابة بالنص البديل الذي تدخله هنا، دون الحاجة لكتابة النص القديم أو تحديده.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة الخطوة",null).create()
-          replaceDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
-          replaceDialog.setOnShowListener{replaceDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-           val to=newWord.text.toString()
-           if(to.isEmpty()){android.widget.Toast.makeText(this,"اكتب النص البديل",android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
-           saveReplacePasteStep(to)
-           replaceDialog.dismiss()
-          }}
-          replaceDialog.show()
+          val sourceDialog=android.app.AlertDialog.Builder(this)
+           .setTitle("مصدر النص البديل")
+           .setItems(arrayOf("كتابة النص يدويًا","استخدام محتوى الحافظة","توليد نص عشوائي")){_,source->
+            when(source){
+             0->{
+              val newWord=android.widget.EditText(this).apply{hint="النص البديل";setText(clipText);setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
+              val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(newWord,LinearLayout.LayoutParams(-1,dp(54)))}
+              val replaceDialog=android.app.AlertDialog.Builder(this).setTitle("استبدال محتوى الخانة بالكامل").setMessage("سيتم استبدال كل ما هو مكتوب في الخانة بالنص الذي تدخله هنا.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة الخطوة",null).create()
+              replaceDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+              replaceDialog.setOnShowListener{replaceDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+               val to=newWord.text.toString()
+               if(to.isEmpty()){android.widget.Toast.makeText(this,"اكتب النص البديل",android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
+               saveReplacePasteStep(to)
+               replaceDialog.dismiss()
+              }}
+              replaceDialog.show()
+             }
+             1->{
+              if(clipText.isBlank())android.widget.Toast.makeText(this,"حافظة الهاتف فارغة",android.widget.Toast.LENGTH_LONG).show()
+              else saveReplacePasteStep(clipText)
+             }
+             2->{
+              val chars=android.widget.EditText(this).apply{setText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");hint="الحروف والأرقام"}
+              val len=android.widget.EditText(this).apply{setText("12");inputType=android.text.InputType.TYPE_CLASS_NUMBER;hint="طول النص"}
+              val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(chars);addView(len)}
+              val randomDialog=android.app.AlertDialog.Builder(this).setTitle("إعداد الاستبدال العشوائي").setMessage("سيتم توليد نص جديد واستبدال محتوى الخانة بالكامل به عند كل تشغيل للخطوة.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",null).create()
+              randomDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+              randomDialog.setOnShowListener{randomDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+               val alphabet=chars.text.toString()
+               val unique=alphabet.toList().distinct()
+               val length=(len.text.toString().toIntOrNull()?:12).coerceIn(1,128)
+               if(unique.size<2||length>unique.size){android.widget.Toast.makeText(this,"تأكد من إدخال حرفين مختلفين على الأقل وأن الطول لا يتجاوز عدد الرموز المختلفة",android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
+               saveRandomReplacePasteStep(alphabet,length)
+               randomDialog.dismiss()
+              }}
+              randomDialog.show()
+             }
+            }
+           }.setNegativeButton("إلغاء",null).create()
+          sourceDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+          sourceDialog.show()
          }else if(which==0){
           val savedPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
           val saved=try{org.json.JSONArray(savedPrefs.getString("savedClipboardPhrases","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
@@ -711,7 +741,18 @@ class ClickAccessibilityService: AccessibilityService() {
   statusLabel?.text="تمت إضافة خطوة لصق عشوائي"
   android.widget.Toast.makeText(this,"تمت إضافة خطوة تولّد نصًا عشوائيًا جديدًا عند كل تشغيل",android.widget.Toast.LENGTH_SHORT).show()
  }
-  private fun saveReplacePasteStep(replacement:String){
+  private fun saveRandomReplacePasteStep(alphabet:String,length:Int){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  steps.put(org.json.JSONObject().put("type","paste").put("replaceExistingWord",true)
+   .put("pasteMode","random").put("alphabet",alphabet).put("length",length)
+   .put("text","استبدال محتوى الخانة بنص عشوائي")
+   .put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
+  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+  statusLabel?.text="تمت إضافة خطوة استبدال عشوائي"
+  android.widget.Toast.makeText(this,"سيتم استبدال محتوى الخانة بنص عشوائي جديد عند كل تشغيل",android.widget.Toast.LENGTH_SHORT).show()
+ }
+ private fun saveReplacePasteStep(replacement:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   steps.put(org.json.JSONObject().put("type","paste").put("replaceExistingWord",true)
