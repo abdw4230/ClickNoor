@@ -1127,10 +1127,28 @@ class ClickAccessibilityService: AccessibilityService() {
    android.widget.Toast.makeText(this,"تعذر قراءة خطة الذكاء الاصطناعي",android.widget.Toast.LENGTH_SHORT).show()
   }
  }
+ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
+  if(label.isBlank())return null
+  val root=rootInActiveWindow?:return null
+  return try{
+   val matches=root.findAccessibilityNodeInfosByText(label)
+   try{
+    val node=matches?.firstOrNull{it.isVisibleToUser&&it.isEnabled}
+    if(node==null)null else{
+     val bounds=android.graphics.Rect()
+     node.getBoundsInScreen(bounds)
+     if(bounds.width()>0&&bounds.height()>0) bounds.exactCenterX() to bounds.exactCenterY() else null
+    }
+   }finally{matches?.forEach{it.recycle()}}
+  }finally{root.recycle()}
+ }
  private fun dispatchCoordinateTapSequence(step:org.json.JSONObject,onComplete:(Boolean)->Unit){
   val x=step.optDouble("x",-1.0).toFloat()
   val y=step.optDouble("y",-1.0).toFloat()
-  if(x<0f||y<0f){onComplete(false);return}
+  val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,5000L)
+  val labels=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
+   .map{it.trim()}.filter{it.isNotBlank()}.distinct()
+  if((x<0f||y<0f) && labels.isEmpty()){onComplete(false);return}
   val count=step.optInt("tapCount",1).coerceIn(1,20)
   val intervalMs=step.optLong("tapIntervalMs",1000L).coerceIn(100L,60000L)
   var completed=0
@@ -1140,8 +1158,15 @@ class ClickAccessibilityService: AccessibilityService() {
    override fun run(){
     if(finished || !aiPlanRunning)return
     try{
-     val path=Path().apply{moveTo(x,y)}
-     val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,5000L)
+     // Long-press steps with a label resolve the element's live bounds every time.
+     // If that named element disappeared, fail safely instead of pressing its old point.
+     val liveCenter=if(holdMs>0L && labels.isNotEmpty()) labels.firstNotNullOfOrNull{currentBoundsCenter(it)} else null
+     if(holdMs>0L && labels.isNotEmpty() && liveCenter==null){
+      finished=true;onComplete(false);return
+     }
+     val targetX=liveCenter?.first?:x
+     val targetY=liveCenter?.second?:y
+     val path=Path().apply{moveTo(targetX,targetY)}
      val gesture=GestureDescription.Builder()
       .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
      val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
