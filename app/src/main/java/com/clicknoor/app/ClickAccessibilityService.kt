@@ -1028,7 +1028,27 @@ class ClickAccessibilityService: AccessibilityService() {
   var wait=450L
   when(type){
    "tap_text"->{val target=org.json.JSONObject().put("targetLabel",text);performAiTap(target);retryAction={performAiTap(target)}}
-   "type"->{
+   "paste"->{
+     val value=step.optString("content",text)
+     val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
+     val root=rootInActiveWindow
+     try{
+      var target=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+      if(target==null && root!=null)target=findEditableNode(root)
+      try{
+       if(target!=null){
+        if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if(!target.performAction(AccessibilityNodeInfo.ACTION_PASTE)){
+         val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)}
+         target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+        }
+       }else android.widget.Toast.makeText(this,"افتح خانة الكتابة أولاً لتنفيذ اللصق",android.widget.Toast.LENGTH_LONG).show()
+      }finally{target?.recycle()}
+     }finally{root?.recycle()}
+     wait=350L
+    }
+    "type"->{
     val root=rootInActiveWindow
     try{
      var target=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
