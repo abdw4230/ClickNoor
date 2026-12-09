@@ -340,6 +340,8 @@ class MainActivity : Activity() {
         val hold = editField(step.optLong("longPressMs", 0L).toString(), InputType.TYPE_CLASS_NUMBER)
         val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         skipWord.hint = "مثال: تسجيل الدخول"
+        val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
+        skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -349,6 +351,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("الفاصل بين الضغطات (مللي ثانية)")); addView(interval)
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
+            addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها")); addView(skipFollowing)
         }
         AlertDialog.Builder(this).setTitle("تعديل النقرة رقم " + (index + 1))
             .setView(form).setNegativeButton("إلغاء", null)
@@ -364,6 +367,7 @@ class MainActivity : Activity() {
                     .put("tapIntervalMs", (interval.text.toString().toLongOrNull() ?: 1000L).coerceIn(100L, 60000L))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
+                    .put("skipFollowingCount", (skipFollowing.text.toString().toIntOrNull() ?: 0).coerceIn(0, 100))
                 steps.put(index, step)
                 if (savedName == null) {
                     learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
@@ -383,17 +387,22 @@ class MainActivity : Activity() {
     private fun editStepCondition(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
         val word = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         word.hint = "مثال: متابعة"
+        val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
+        skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
             addView(word)
-            addView(note("إذا كانت الكلمة موجودة ينفذ ClickNoor الخطوة، وإذا لم يجدها ينتقل مباشرةً للخطوة التالية. اترك الحقل فارغًا لإلغاء الشرط."))
+            addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها"))
+            addView(skipFollowing)
+            addView(note("إذا كانت الكلمة موجودة ينفذ ClickNoor الخطوة، وإذا لم يجدها يتخطى هذه الخطوة والعدد التالي الذي تحدده. اترك الكلمة فارغة لإلغاء الشرط."))
         }
         AlertDialog.Builder(this).setTitle("شرط تخطي الخطوة " + (index + 1))
             .setView(form).setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ الشرط") { _, _ ->
                 step.put("skipIfWordMissing", word.text.toString().trim())
+                    .put("skipFollowingCount", (skipFollowing.text.toString().toIntOrNull() ?: 0).coerceIn(0, 100))
                 steps.put(index, step)
                 if (savedName == null) {
                     learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
