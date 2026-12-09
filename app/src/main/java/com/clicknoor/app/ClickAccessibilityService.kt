@@ -126,9 +126,49 @@ class ClickAccessibilityService: AccessibilityService() {
   }
 
   addTileRow(listOf(
-   Triple("＋","تسجيل الخطوة التالية",{
-    statusLabel?.text="حدد موضع الخطوة التالية"
-    startAiTapSelection("حدد موضع الخطوة التالية على الشاشة")
+   Triple("×","إضافة نقرات متعددة للمسار",{
+    val countInput=android.widget.EditText(this).apply{
+     setText("2");inputType=android.text.InputType.TYPE_CLASS_NUMBER
+     hint="عدد الضغطات (1 إلى 20)"
+     setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
+    }
+    val intervalInput=android.widget.EditText(this).apply{
+     setText(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("tapIntervalSeconds",1f).toString())
+     inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+     hint="الفاصل بالثواني"
+     setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
+    }
+    val form=LinearLayout(this).apply{
+     orientation=LinearLayout.VERTICAL
+     setPadding(dp(20),dp(8),dp(20),0)
+     addView(countInput,LinearLayout.LayoutParams(-1,dp(48)))
+     addView(intervalInput,LinearLayout.LayoutParams(-1,dp(48)))
+    }
+    val dialog=android.app.AlertDialog.Builder(this)
+     .setTitle("إضافة نقرات متعددة")
+     .setMessage("حدد عدد الضغطات والمدة بينها، ثم اختر موضعها على الشاشة.")
+     .setView(form)
+     .setNegativeButton("إلغاء",null)
+     .setPositiveButton("اختيار المكان",null)
+     .create()
+    dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+    dialog.setOnShowListener{
+     dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+      val count=countInput.text.toString().toIntOrNull()?.coerceIn(1,20)?:2
+      val seconds=(intervalInput.text.toString().toFloatOrNull()?:1f).coerceIn(0.1f,60f)
+      val interval=(seconds*1000f).toLong()
+      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+       .putFloat("tapIntervalSeconds",seconds).apply()
+      statusLabel?.text="حدد موضع "+count+" ضغطات"
+      menu.visibility=View.GONE
+      dialog.dismiss()
+      val intent=Intent(AI_SELECT_TAP).setPackage(packageName)
+       .putExtra("prompt","حدد موضع النقرات المتعددة على الشاشة")
+       .putExtra("tapCount",count).putExtra("tapIntervalMs",interval)
+      sendBroadcast(intent)
+     }
+    }
+    dialog.show()
    }),
    Triple("⏭","تشغيل آخر خطوة",{
     val raw=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty()
