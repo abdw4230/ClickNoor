@@ -29,7 +29,7 @@ class ClickAccessibilityService: AccessibilityService() {
    .putInt("pendingMultiTapCount",count).putLong("pendingMultiTapIntervalMs",interval)
    .putBoolean("pendingLongPress",i.getBooleanExtra("longPress",false)).apply()
   startAiTapSelection(i.getStringExtra("prompt").orEmpty())
- }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;val eventType=pendingPlaybackEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;val eventType=pendingPlaybackEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ pendingPlaybackEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
   if(maxCycles>0 && cycles>=maxCycles){stop();return}
@@ -869,7 +869,7 @@ class ClickAccessibilityService: AccessibilityService() {
    h.postDelayed(playbackTask,delay)
   }
  }
- private fun playbackTouch(parts:List<String>){
+ private fun playbackTouch(parts:List<String>, matchedCenter:Pair<Float,Float>?=null){
   if(parts.size<4) return
   val duration=parts[1].toLongOrNull()?.coerceIn(40L,60000L)?:60L
   val points=parts[2].split(";").mapNotNull{pair->
@@ -880,9 +880,15 @@ class ClickAccessibilityService: AccessibilityService() {
    }
   }
   if(points.isEmpty()) return
+  // The recorded image is cropped around the gesture's centroid. Translate the
+  // entire path by the difference between the old and newly detected centroids.
+  val oldCenterX=points.map{it.first}.average().toFloat()
+  val oldCenterY=points.map{it.second}.average().toFloat()
+  val dx=matchedCenter?.first?.minus(oldCenterX)?:0f
+  val dy=matchedCenter?.second?.minus(oldCenterY)?:0f
   val path=Path().apply{
-   moveTo(points.first().first,points.first().second)
-   points.drop(1).forEach{lineTo(it.first,it.second)}
+   moveTo(points.first().first+dx,points.first().second+dy)
+   points.drop(1).forEach{lineTo(it.first+dx,it.second+dy)}
   }
   try{
    val gesture=GestureDescription.Builder()
@@ -905,7 +911,8 @@ class ClickAccessibilityService: AccessibilityService() {
 
   // A saved image identifies this target. Never fall back to stale coordinates
   // when visual matching failed or screen capture is unavailable.
-  val hasVisualTarget=parts.getOrNull(5)?.isNotBlank()==true
+  val imageIndex=if(parts[0]=="TOUCH") 4 else 5
+  val hasVisualTarget=parts.getOrNull(imageIndex)?.isNotBlank()==true
   if(hasVisualTarget)return
 
   // Keep coordinate playback only for older recordings without a target image.
@@ -920,7 +927,25 @@ class ClickAccessibilityService: AccessibilityService() {
  private val playbackTask: Runnable = object:Runnable { override fun run(){
   if(!active || playbackIndex>=playbackEvents.size){stop();return}
   val parts=playbackEvents[playbackIndex++].split("|")
-  if(parts.size>=3){ if(parts[0]=="TOUCH"){ playbackTouch(parts) }; if(parts[0]=="CLICK" || parts[0]=="LONG_CLICK"){ if(parts.size>=6 && parts[5].isNotBlank() && ScreenCaptureService.running){ playbackWaiting=true; waitingForImage=true; pendingPlaybackEvent=playbackEvents[playbackIndex-1]; startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,parts[5])); h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return }; playbackFallback(playbackEvents[playbackIndex-1]) }; if(parts[0]=="SCROLL"){ if(parts.getOrNull(1)=="BACKWARD") scrollBackward() else scrollForward() } }
+  if(parts.size>=3){
+   if(parts[0]=="TOUCH"){
+    if(parts.getOrNull(4)?.isNotBlank()==true && ScreenCaptureService.running){
+     playbackWaiting=true; waitingForImage=true; pendingPlaybackEvent=playbackEvents[playbackIndex-1]
+     startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,parts[4]))
+     h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return
+    }
+    playbackTouch(parts)
+   }
+   if(parts[0]=="CLICK" || parts[0]=="LONG_CLICK"){
+    if(parts.size>=6 && parts[5].isNotBlank() && ScreenCaptureService.running){
+     playbackWaiting=true; waitingForImage=true; pendingPlaybackEvent=playbackEvents[playbackIndex-1]
+     startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,parts[5]))
+     h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return
+    }
+    playbackFallback(playbackEvents[playbackIndex-1])
+   }
+   if(parts[0]=="SCROLL"){ if(parts.getOrNull(1)=="BACKWARD") scrollBackward() else scrollForward() }
+  }
   if(playbackIndex<playbackEvents.size) h.postDelayed(this,playbackGap(playbackEvents.getOrNull(playbackIndex-1), playbackEvents.getOrNull(playbackIndex))) else h.postDelayed({stop()},250)
  } }
  private fun playbackGap(current:String?, next:String?):Long {
