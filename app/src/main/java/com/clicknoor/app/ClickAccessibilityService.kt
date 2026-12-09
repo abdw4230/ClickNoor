@@ -174,13 +174,7 @@ class ClickAccessibilityService: AccessibilityService() {
   fun saveAndRunSystemAction(type:String,label:String,globalAction:Int){
    menu.visibility=View.GONE
    aiPlanRunning=false
-   if(aiLearningMode){
-    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-    val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-    steps.put(org.json.JSONObject().put("type",type).put("text",label).put("recordedAt",System.currentTimeMillis()))
-    prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-    statusLabel?.text="تم تسجيل: "+label
-   }
+   saveLearnedSystemAction(type,label)
    val ok=performGlobalAction(globalAction)
    if(!ok)android.widget.Toast.makeText(this,"تعذر تنفيذ الأمر: "+label,android.widget.Toast.LENGTH_SHORT).show()
   }
@@ -227,6 +221,21 @@ class ClickAccessibilityService: AccessibilityService() {
    else->true
   }}
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
+ }
+ private fun saveLearnedSystemAction(type:String,label:String){
+  if(!aiLearningMode)return
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  steps.put(org.json.JSONObject().put("type",type).put("text",label).put("systemAction",true).put("recordedAt",System.currentTimeMillis()))
+  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+  statusLabel?.text="تم تسجيل أمر النظام: "+label
+ }
+ override fun onKeyEvent(event:android.view.KeyEvent):Boolean {
+  // Observe Back while learning, but return false so Android performs its real Back action.
+  if(aiLearningMode && event.action==android.view.KeyEvent.ACTION_UP && event.keyCode==android.view.KeyEvent.KEYCODE_BACK){
+   saveLearnedSystemAction("back","رجوع")
+  }
+  return false
  }
  private fun updateStatus(){statusLabel?.text=when{active&&recording->"الحالة: نقر تلقائي + تسجيل";active->"الحالة: قيد التشغيل";recording->"الحالة: جاري التسجيل";else->"الحالة: متوقف"}}
  private fun hideControlPanel(){try{bubble?.let{overlayManager?.removeView(it)}}catch(_:Exception){};bubble=null;statusLabel=null}
@@ -611,7 +620,9 @@ class ClickAccessibilityService: AccessibilityService() {
   val type=step.optString("type")
   val text=step.optString("text")
   val signatureBefore=aiWindowSignature()
-  val requireScreenChange=type in setOf("tap_text","tap","scroll","back","home","recents","notifications","press_enter","launch_app")
+  // System navigation commands are semantic actions, not coordinate taps.
+  // They must never be retried as screen clicks or wait forever for a UI-tree change.
+  val requireScreenChange=type in setOf("tap_text","tap","scroll","press_enter","launch_app")
   var retryAction:(()->Unit)?=null
   var wait=450L
   when(type){
