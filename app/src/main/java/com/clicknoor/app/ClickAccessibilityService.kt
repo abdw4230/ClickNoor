@@ -1160,8 +1160,8 @@ class ClickAccessibilityService: AccessibilityService() {
     try{
      // Long-press steps with a label resolve the element's live bounds every time.
      // If that named element disappeared, fail safely instead of pressing its old point.
-     val liveCenter=if(holdMs>0L && labels.isNotEmpty()) labels.firstNotNullOfOrNull{currentBoundsCenter(it)} else null
-     if(holdMs>0L && labels.isNotEmpty() && liveCenter==null){
+     val liveCenter=if(labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it)}.firstOrNull() else null
+     if(labels.isNotEmpty() && liveCenter==null){
       finished=true;onComplete(false);return
      }
      val targetX=liveCenter?.first?:x
