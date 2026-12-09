@@ -21,7 +21,7 @@ import android.net.NetworkCapabilities
 
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE"; const val AI_SELECT_TAP="com.clicknoor.AI_SELECT_TAP"; const val AI_TAP_RESULT="com.clicknoor.AI_TAP_RESULT"; const val AI_LEARNING_START="com.clicknoor.AI_LEARNING_START" }
- private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiPlanRunning=false; private var aiLearningMode=false; private var aiCurrentStepIndex=0; private var aiSkipThroughIndex=-1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiPlanRunning=false; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiLearningMode=false; private var aiCurrentStepIndex=0; private var aiSkipThroughIndex=-1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1))}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=i.getLongExtra("tapIntervalMs",1000L).coerceIn(100L,60000L)
@@ -173,7 +173,7 @@ class ClickAccessibilityService: AccessibilityService() {
          if(which==3){
           val newWord=android.widget.EditText(this).apply{hint="اكتب الكلمة أو النص البديل";setText(clipText);setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
           val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(newWord,LinearLayout.LayoutParams(-1,dp(54)))}
-          val replaceDialog=android.app.AlertDialog.Builder(this).setTitle("استبدال الكلمة عند المؤشر").setMessage("ضع المؤشر داخل الكلمة المراد استبدالها في خانة الكتابة، أو حدد الكلمة كاملة. سيستبدل ClickNoor الكلمة تلقائيًا بالنص البديل ويحافظ على باقي النص.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة الخطوة",null).create()
+          val replaceDialog=android.app.AlertDialog.Builder(this).setTitle("استبدال محتوى الخانة بالكامل").setMessage("سيستبدل ClickNoor كل النص الموجود في خانة الكتابة بالنص البديل الذي تدخله هنا، دون الحاجة لكتابة النص القديم أو تحديده.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة الخطوة",null).create()
           replaceDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
           replaceDialog.setOnShowListener{replaceDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
            val to=newWord.text.toString()
@@ -353,6 +353,23 @@ class ClickAccessibilityService: AccessibilityService() {
      val cycles=getSharedPreferences("clicknoor_ai",MODE_PRIVATE).getInt("repeatCount",1).coerceIn(1,100000)
      statusLabel?.text="تشغيل "+steps.length()+" خطوة × "+cycles
      executeAiPlan(steps.toString(),cycles)
+    }
+   })
+  ))
+  addTileRow(listOf(
+   Triple("Ⅱ","إيقاف مؤقت / استئناف المسار",{
+    if(!aiPlanRunning){
+     android.widget.Toast.makeText(this,"لا يوجد مسار قيد التشغيل",android.widget.Toast.LENGTH_SHORT).show()
+    }else if(aiPlanPaused){
+     aiPlanPaused=false
+     aiPlanPauseRequested=false
+     statusLabel?.text="استئناف المسار من الخطوة "+(aiPausedAtIndex+1)
+     android.widget.Toast.makeText(this,"تم استئناف المسار",android.widget.Toast.LENGTH_SHORT).show()
+     runAiStep(getSharedStepsForPlayback(),aiPausedAtIndex)
+    }else{
+     aiPlanPauseRequested=true
+     statusLabel?.text="سيتم الإيقاف مؤقتًا بعد انتهاء الخطوة الحالية"
+     android.widget.Toast.makeText(this,"جارٍ إيقاف المسار مؤقتًا بعد الخطوة الحالية",android.widget.Toast.LENGTH_SHORT).show()
     }
    })
   ))
@@ -698,7 +715,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   steps.put(org.json.JSONObject().put("type","paste").put("replaceExistingWord",true)
-   .put("content",replacement).put("text","استبدال الكلمة عند المؤشر بالنص البديل")
+   .put("content",replacement).put("text","استبدال محتوى خانة الكتابة بالكامل")
    .put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
   prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
   statusLabel?.text="تمت إضافة خطوة استبدال تلقائي"
@@ -1175,11 +1192,14 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   return try{search(root,0)}finally{root.recycle()}
  }
+ private fun getSharedStepsForPlayback():org.json.JSONArray{
+  return try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+ }
  private fun executeAiPlan(raw:String,repeatCount:Int){
   try{
    val steps=org.json.JSONArray(raw)
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
-   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=0;aiPlanFailedCycles.clear();aiPlanRunning=true
+   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=0;aiPlanFailedCycles.clear();aiPlanRunning=true;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=0
    aiCurrentStepIndex=0;aiSkipThroughIndex=-1
    runAiStep(steps,0)
   }catch(_:Exception){
@@ -1247,6 +1267,13 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  if(aiPlanPauseRequested || aiPlanPaused){
+   aiPlanPaused=true
+   aiPlanPauseRequested=false
+   aiPausedAtIndex=index
+   statusLabel?.text="المسار متوقف مؤقتًا عند الخطوة "+(index+1)
+   return
+  }
   var nextIndex=index
   while(nextIndex<steps.length() && nextIndex<=aiSkipThroughIndex){
    statusLabel?.text="تخطي الخطوة "+(nextIndex+1)
@@ -1307,39 +1334,17 @@ class ClickAccessibilityService: AccessibilityService() {
         if(target!=null){
          if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
          if(step.optBoolean("replaceExistingWord",false)){
-          val current=target.text?.toString().orEmpty()
-          val selectionStart=target.textSelectionStart
-          val selectionEnd=target.textSelectionEnd
-          var start=-1
-          var end=-1
-          if(selectionStart>=0 && selectionEnd>=0 && selectionStart!=selectionEnd){
-           start=minOf(selectionStart,selectionEnd).coerceIn(0,current.length)
-           end=maxOf(selectionStart,selectionEnd).coerceIn(0,current.length)
-          }else{
-           val cursor=(if(selectionEnd>=0)selectionEnd else if(selectionStart>=0)selectionStart else current.length).coerceIn(0,current.length)
-           var wordStart=cursor
-           var wordEnd=cursor
-           if(wordStart==current.length && wordStart>0 && !current[wordStart-1].isLetterOrDigit() && current[wordStart-1]!='_'){
-            while(wordStart>0 && !current[wordStart-1].isLetterOrDigit() && current[wordStart-1]!='_')wordStart--
+          // Replace the complete contents of the focused editable field.
+          val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)}
+          pasted=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+          if(pasted){
+           val cursorAfter=value.length
+           val selectionArgs=android.os.Bundle().apply{
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,cursorAfter)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,cursorAfter)
            }
-           while(wordStart>0 && (current[wordStart-1].isLetterOrDigit() || current[wordStart-1]=='_'))wordStart--
-           while(wordEnd<current.length && (current[wordEnd].isLetterOrDigit() || current[wordEnd]=='_'))wordEnd++
-           start=wordStart
-           end=wordEnd
+           target.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,selectionArgs)
           }
-          if(start>=0 && end>start){
-           val updated=current.substring(0,start)+value+current.substring(end)
-           val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,updated)}
-           pasted=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
-           if(pasted){
-            val cursorAfter=(start+value.length).coerceIn(0,updated.length)
-            val selectionArgs=android.os.Bundle().apply{
-             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,cursorAfter)
-             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,cursorAfter)
-            }
-            target.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,selectionArgs)
-           }
-          }else replaceNotFound=true
          }else{
           val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
           clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
@@ -1352,7 +1357,7 @@ class ClickAccessibilityService: AccessibilityService() {
         }
        }catch(_:Exception){pasted=false}
        finally{target?.recycle();root?.recycle()}
-       if(replaceNotFound)android.widget.Toast.makeText(this,"لم يتم العثور على كلمة عند المؤشر أو لم تحدد كلمة؛ لم يتم تغيير النص",android.widget.Toast.LENGTH_LONG).show()
+       if(replaceNotFound)android.widget.Toast.makeText(this,"تعذر تنفيذ الاستبدال داخل خانة الكتابة",android.widget.Toast.LENGTH_LONG).show()
        else if(!pasted)android.widget.Toast.makeText(this,"تعذر تنفيذ اللصق أو الاستبدال: افتح خانة كتابة قابلة للتعديل أولاً",android.widget.Toast.LENGTH_LONG).show()
        else statusLabel?.text=if(step.optBoolean("replaceExistingWord",false))"تم استبدال الكلمة داخل الخانة" else "تم تنفيذ خطوة اللصق"
        if(aiPlanRunning)runAiStep(steps,index+1)
