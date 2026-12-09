@@ -1263,13 +1263,21 @@ class ClickAccessibilityService: AccessibilityService() {
   val wanted=word.trim()
   if(wanted.isBlank())return true
   val root=rootInActiveWindow?:return false
+  fun containsInEditable(node:AccessibilityNodeInfo,depth:Int):Boolean{
+   if(depth>24)return false
+   if(node.isVisibleToUser && node.isEditable){
+    val value=node.text?.toString().orEmpty()
+    if(value.contains(wanted,ignoreCase=true))return true
+   }
+   for(i in 0 until node.childCount){
+    val child=node.getChild(i)?:continue
+    val found=try{containsInEditable(child,depth+1)}finally{child.recycle()}
+    if(found)return true
+   }
+   return false
+  }
   return try{
-   var target=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-   if(target==null)target=findEditableNode(root)
-   try{
-    val editable=target
-     editable!=null && editable.isEditable && editable.isVisibleToUser && editable.text?.toString()?.contains(wanted,ignoreCase=true)==true
-   }finally{target?.recycle()}
+   containsInEditable(root,0)
   }finally{root.recycle()}
  }
  private fun screenContainsWord(word:String):Boolean{
