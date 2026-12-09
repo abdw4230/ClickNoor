@@ -357,12 +357,12 @@ class MainActivity : Activity() {
             isFillViewport = false
             clipToPadding = false
             setPadding(0, 0, 0, dp(4))
-            addView(form, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+            addView(form, android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
             ))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+            layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 minOf(dp(390), (resources.displayMetrics.heightPixels * 0.52f).toInt())
             )
         }
@@ -397,7 +397,7 @@ class MainActivity : Activity() {
             }.create()
         dialog.setOnShowListener {
             val width = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(260))
-            dialog.window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+            dialog.window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         dialog.show()
     }
