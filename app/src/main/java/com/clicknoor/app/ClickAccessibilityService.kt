@@ -63,7 +63,7 @@ class ClickAccessibilityService: AccessibilityService() {
   overlayManager=wm;overlayParams=params
 
   val bubbleButton=TextView(this).apply{
-   text="✦";textSize=19f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
+   text="✦";textSize=16f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
    typeface=android.graphics.Typeface.DEFAULT_BOLD
    background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
     intArrayOf(Color.rgb(116,78,190),Color.rgb(28,145,157))).apply{
@@ -72,59 +72,66 @@ class ClickAccessibilityService: AccessibilityService() {
    elevation=dp(7).toFloat()
    contentDescription="فتح قائمة ClickNoor AI"
   }
-  root.addView(bubbleButton,LinearLayout.LayoutParams(dp(38),dp(38)))
+  root.addView(bubbleButton,LinearLayout.LayoutParams(dp(30),dp(30)))
 
   val menu=LinearLayout(this).apply{
    orientation=LinearLayout.VERTICAL;visibility=View.GONE
-   setPadding(dp(7),dp(7),dp(7),dp(7))
+   setPadding(dp(4),dp(4),dp(4),dp(4))
    background=GradientDrawable().apply{
-    setColor(Color.rgb(17,27,43));cornerRadius=dp(14).toFloat()
+    setColor(Color.rgb(17,27,43));cornerRadius=dp(10).toFloat()
     setStroke(dp(1),Color.rgb(52,91,116))
    }
    elevation=dp(9).toFloat();layoutDirection=View.LAYOUT_DIRECTION_LTR
   }
-  root.addView(menu,LinearLayout.LayoutParams(dp(224),-2).apply{topMargin=dp(6)})
+  root.addView(menu,LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)})
   val header=TextView(this).apply{
-   text="✦ Noor AI";textSize=11f;typeface=android.graphics.Typeface.DEFAULT_BOLD
+   text="✦ Noor AI";textSize=9f;typeface=android.graphics.Typeface.DEFAULT_BOLD
    setTextColor(Color.WHITE);gravity=Gravity.CENTER
    setPadding(dp(2),dp(2),dp(2),dp(4))
   }
   menu.addView(header,LinearLayout.LayoutParams(-1,-2))
   statusLabel=TextView(this).apply{
-   text="جاهز";textSize=9f;setTextColor(Color.LTGRAY);gravity=Gravity.CENTER
-   setPadding(dp(2),0,dp(2),dp(5))
+   text="جاهز";textSize=8f;setTextColor(Color.LTGRAY);gravity=Gravity.CENTER
+   setPadding(dp(1),0,dp(1),dp(3))
   }
   menu.addView(statusLabel,LinearLayout.LayoutParams(-1,-2))
 
+  val tileGrid=android.widget.GridLayout(this).apply{
+   columnCount=4
+   alignmentMode=android.widget.GridLayout.ALIGN_BOUNDS
+   useDefaultMargins=false
+  }
+  menu.addView(tileGrid,LinearLayout.LayoutParams(-1,-2))
   fun addTileRow(items:List<Triple<String,String,()->Unit>>){
-   val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
    items.forEach{item->
     val tile=TextView(this).apply{
-     text=item.first;textSize=if(item.first=="رصد")12f else 16f;gravity=Gravity.CENTER
+     text=item.first;textSize=if(item.first=="رصد")9f else 13f;gravity=Gravity.CENTER
      setTextColor(Color.WHITE);contentDescription=item.second
      background=GradientDrawable().apply{
       setColor(when(item.first){
        "＋","⤿"->Color.rgb(92,75,157)
        "رصد"->if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("monitorNextStep",true)) Color.rgb(40,116,105) else Color.rgb(145,91,54)
        "Aa"->Color.rgb(45,112,153)
+       "▤"->Color.rgb(117,83,145)
        "▶"->Color.rgb(26,135,116)
        "⏭"->Color.rgb(53,118,166)
        "▾"->Color.rgb(72,105,145)
        "⌂","‹","▣"->Color.rgb(58,91,130)
        "✕"->Color.rgb(75,86,101)
        else->Color.rgb(83,91,111)
-      });cornerRadius=dp(10).toFloat()
-      setStroke(dp(1),Color.argb(55,255,255,255))
+      });cornerRadius=dp(7).toFloat()
+      setStroke(dp(1),Color.argb(45,255,255,255))
      }
-     elevation=dp(2).toFloat()
+     elevation=dp(1).toFloat()
      setOnClickListener{item.third.invoke()}
     }
-    val lp=LinearLayout.LayoutParams(dp(40),dp(40)).apply{
-     leftMargin=dp(2);rightMargin=dp(2);bottomMargin=dp(4)
+    val lp=android.widget.GridLayout.LayoutParams().apply{
+     width=dp(34);height=dp(34)
+     setMargins(dp(2),dp(2),dp(2),dp(2))
+     columnSpec=android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
     }
-    line.addView(tile,lp)
+    tileGrid.addView(tile,lp)
    }
-   menu.addView(line,LinearLayout.LayoutParams(-1,-2))
   }
 
   addTileRow(listOf(
@@ -310,6 +317,76 @@ class ClickAccessibilityService: AccessibilityService() {
     dialog.show()
    })
   ))
+
+  addTileRow(listOf(
+   Triple("▤","كلمات محفوظة للصق",{
+    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    fun loadPhrases():org.json.JSONArray = try{org.json.JSONArray(prefs.getString("savedClipboardPhrases","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+    fun pastePhrase(value:String){
+     val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
+     h.postDelayed({
+      val rootNode=rootInActiveWindow
+      var target:AccessibilityNodeInfo?=null
+      try{
+       target=rootNode?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+       if(target==null && rootNode!=null)target=findEditableNode(rootNode)
+       if(target!=null){
+        if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val pasted=target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        if(!pasted){
+         val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)}
+         target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+        }
+        statusLabel?.text="تم لصق الكلمة المحفوظة"
+        android.widget.Toast.makeText(this,"تم اللصق",android.widget.Toast.LENGTH_SHORT).show()
+       }else android.widget.Toast.makeText(this,"افتح خانة الكتابة أولاً ثم اختر الكلمة",android.widget.Toast.LENGTH_LONG).show()
+      }finally{target?.recycle();rootNode?.recycle()}
+     },300L)
+    }
+    fun showPhraseList(){
+     val phrases=loadPhrases()
+     val labels=ArrayList<String>()
+     for(i in 0 until phrases.length())labels.add(phrases.optString(i).take(42))
+     val dialog=android.app.AlertDialog.Builder(this)
+      .setTitle("الكلمات المحفوظة")
+      .setItems(labels.toTypedArray()){_,which->pastePhrase(phrases.optString(which))}
+      .setPositiveButton("＋ إضافة كلمة",null)
+      .setNegativeButton("إغلاق",null).create()
+     dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+     dialog.setOnShowListener{
+      dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+       val field=android.widget.EditText(this).apply{
+        hint="اكتب الكلمة أو النص الذي تريد حفظه"
+        setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY);minLines=2;maxLines=5
+       }
+       val addDialog=android.app.AlertDialog.Builder(this).setTitle("حفظ كلمة جديدة").setView(field)
+        .setNegativeButton("إلغاء",null).setPositiveButton("حفظ",null).create()
+       addDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+       addDialog.setOnShowListener{
+        addDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+         val value=field.text.toString().trim()
+         if(value.isEmpty())android.widget.Toast.makeText(this,"اكتب نصاً أولاً",android.widget.Toast.LENGTH_SHORT).show()
+         else{
+          val updated=loadPhrases()
+          if((0 until updated.length()).any{updated.optString(it)==value})android.widget.Toast.makeText(this,"هذه الكلمة محفوظة بالفعل",android.widget.Toast.LENGTH_SHORT).show()
+          else{
+           updated.put(value);prefs.edit().putString("savedClipboardPhrases",updated.toString()).apply()
+           addDialog.dismiss();dialog.dismiss()
+           android.widget.Toast.makeText(this,"تم حفظ النص",android.widget.Toast.LENGTH_SHORT).show()
+           h.postDelayed({showPhraseList()},250L)
+          }
+         }
+        }
+       }
+       addDialog.show()
+      }
+     }
+     dialog.show()
+    }
+    showPhraseList()
+   })
+  ))
   addTileRow(listOf(
    Triple("⟲","بدء مسار جديد",{
      aiLearningMode=true
@@ -319,22 +396,14 @@ class ClickAccessibilityService: AccessibilityService() {
     android.widget.Toast.makeText(this,"بدأ مسار تعلم جديد",android.widget.Toast.LENGTH_SHORT).show()
    })
   ))
-  val systemRow=LinearLayout(this).apply{
-   orientation=LinearLayout.HORIZONTAL
-   gravity=Gravity.CENTER
-   layoutDirection=View.LAYOUT_DIRECTION_RTL
-  }
   fun saveAndRunSystemAction(type:String,label:String,globalAction:Int){
-   // A menu command completes this recorded step; remove the tap-selector overlay
-   // so it cannot wait for (or accidentally record) an extra screen tap.
    stopAiTapSelection()
    menu.visibility=View.GONE
    aiPlanRunning=false
    saveLearnedSystemAction(type,label)
    if(type=="airplane_settings"){
-    try{
-     startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-    }catch(_:Exception){
+    try{startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
+    catch(_:Exception){
      try{startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
      catch(_:Exception){android.widget.Toast.makeText(this,"تعذر فتح إعدادات وضع الطيران",android.widget.Toast.LENGTH_SHORT).show()}
     }
@@ -344,33 +413,22 @@ class ClickAccessibilityService: AccessibilityService() {
    if(!ok)android.widget.Toast.makeText(this,"تعذر تنفيذ الأمر: "+label,android.widget.Toast.LENGTH_SHORT).show()
   }
   val systemButtons=listOf(
-   Triple("‹","رجوع",GLOBAL_ACTION_BACK),
-   Triple("⌂","الرئيسية",GLOBAL_ACTION_HOME),
-   Triple("▣","التطبيقات الأخيرة",GLOBAL_ACTION_RECENTS),
-   Triple("▾","الإشعارات",GLOBAL_ACTION_NOTIFICATIONS),
+   Triple("‹","رجوع",GLOBAL_ACTION_BACK),Triple("⌂","الرئيسية",GLOBAL_ACTION_HOME),
+   Triple("▣","التطبيقات الأخيرة",GLOBAL_ACTION_RECENTS),Triple("▾","الإشعارات",GLOBAL_ACTION_NOTIFICATIONS),
    Triple("✈","وضع الطيران",-1)
   )
   systemButtons.forEach{item->
-   val tile=TextView(this).apply{
-    text=item.first;textSize=23f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
-    contentDescription=item.second
-    background=GradientDrawable().apply{setColor(Color.rgb(58,91,130));cornerRadius=dp(10).toFloat()}
-    setOnClickListener{
-     val type=when(item.third){
-      GLOBAL_ACTION_BACK->"back"
-      GLOBAL_ACTION_HOME->"home"
-      GLOBAL_ACTION_RECENTS->"recents"
-      GLOBAL_ACTION_NOTIFICATIONS->"notifications"
-      else->"airplane_settings"
-     }
-     saveAndRunSystemAction(type,item.second,item.third)
+   addTileRow(listOf(Triple(item.first,item.second,{
+    val type=when(item.third){
+     GLOBAL_ACTION_BACK->"back"
+     GLOBAL_ACTION_HOME->"home"
+     GLOBAL_ACTION_RECENTS->"recents"
+     GLOBAL_ACTION_NOTIFICATIONS->"notifications"
+     else->"airplane_settings"
     }
-   }
-   systemRow.addView(tile,LinearLayout.LayoutParams(dp(39),dp(44)).apply{
-    leftMargin=dp(2);rightMargin=dp(2);bottomMargin=dp(6)
-   })
+    saveAndRunSystemAction(type,item.second,item.third)
+   })))
   }
-  menu.addView(systemRow,LinearLayout.LayoutParams(-1,-2))
   addTileRow(listOf(
    Triple("✕","إغلاق القائمة",{menu.visibility=View.GONE})
   ))
