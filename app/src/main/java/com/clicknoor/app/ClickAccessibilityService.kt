@@ -148,6 +148,27 @@ class ClickAccessibilityService: AccessibilityService() {
     }
    })
   ))
+  val monitorRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+  val monitorButton=TextView(this).apply{
+   textSize=12f;gravity=Gravity.CENTER;setTextColor(Color.WHITE);typeface=android.graphics.Typeface.DEFAULT_BOLD
+   setPadding(dp(8),dp(8),dp(8),dp(8))
+   background=GradientDrawable().apply{setColor(Color.rgb(40,116,105));cornerRadius=dp(10).toFloat()}
+  }
+  fun refreshMonitorButton(){
+   val enabled=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("monitorNextStep",true)
+   monitorButton.text=if(enabled) "◉ رصد الخطوة التالية: تشغيل" else "◎ رصد الخطوة التالية: إيقاف"
+   monitorButton.background=GradientDrawable().apply{setColor(if(enabled) Color.rgb(40,116,105) else Color.rgb(145,91,54));cornerRadius=dp(10).toFloat()}
+  }
+  refreshMonitorButton()
+  monitorButton.setOnClickListener{
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val next=!prefs.getBoolean("monitorNextStep",true)
+   prefs.edit().putBoolean("monitorNextStep",next).apply()
+   refreshMonitorButton()
+   android.widget.Toast.makeText(this,if(next) "تم تشغيل رصد الخطوة التالية" else "تم إيقاف رصد الخطوة التالية — لن ينتظر تغيّر الشاشة لهذه الخطوة",android.widget.Toast.LENGTH_SHORT).show()
+  }
+  monitorRow.addView(monitorButton,LinearLayout.LayoutParams(-1,dp(38)).apply{leftMargin=dp(3);rightMargin=dp(3);bottomMargin=dp(6)})
+  menu.addView(monitorRow,LinearLayout.LayoutParams(-1,-2))
   addTileRow(listOf(
    Triple("⟲","بدء مسار جديد",{
      aiLearningMode=true
@@ -163,6 +184,9 @@ class ClickAccessibilityService: AccessibilityService() {
    layoutDirection=View.LAYOUT_DIRECTION_RTL
   }
   fun saveAndRunSystemAction(type:String,label:String,globalAction:Int){
+   // A menu command completes this recorded step; remove the tap-selector overlay
+   // so it cannot wait for (or accidentally record) an extra screen tap.
+   stopAiTapSelection()
    menu.visibility=View.GONE
    aiPlanRunning=false
    saveLearnedSystemAction(type,label)
@@ -228,7 +252,8 @@ class ClickAccessibilityService: AccessibilityService() {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   if(!aiLearningMode && !prefs.getBoolean("learning_active",false))return
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-  steps.put(org.json.JSONObject().put("type",type).put("text",label).put("systemAction",true).put("recordedAt",System.currentTimeMillis()))
+  val monitor=prefs.getBoolean("monitorNextStep",true)
+  steps.put(org.json.JSONObject().put("type",type).put("text",label).put("systemAction",true).put("monitor",monitor).put("recordedAt",System.currentTimeMillis()))
   prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
   statusLabel?.text="تم تسجيل أمر النظام: "+label
   android.widget.Toast.makeText(this,"تم تسجيل أمر: "+label+" (الخطوة "+steps.length()+")",android.widget.Toast.LENGTH_SHORT).show()
@@ -532,8 +557,8 @@ class ClickAccessibilityService: AccessibilityService() {
     }
    }
    root.addView(touch,FrameLayout.LayoutParams(-1,-1))
-   val hint=TextView(this).apply{text=prompt.ifBlank{"اضغط على المكان الذي تريد من ClickNoor النقر عليه"};textSize=15f;setTextColor(Color.WHITE);gravity=Gravity.CENTER;setPadding(dp(14),dp(12),dp(14),dp(12));background=GradientDrawable().apply{setColor(Color.rgb(18,110,105));cornerRadius=dp(14).toFloat();setStroke(dp(1),Color.WHITE)}}
-   val hintParams=FrameLayout.LayoutParams(-1,-2,Gravity.TOP).apply{setMargins(dp(12),dp(48),dp(12),0)}
+   val hint=TextView(this).apply{text="＋";textSize=13f;typeface=android.graphics.Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE);gravity=Gravity.CENTER;contentDescription=prompt.ifBlank{"تحديد موضع الخطوة"};background=GradientDrawable().apply{setColor(Color.rgb(18,110,105));shape=GradientDrawable.OVAL;setStroke(dp(1),Color.WHITE)}}
+   val hintParams=FrameLayout.LayoutParams(dp(28),dp(28),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=dp(8)}
    root.addView(hint,hintParams)
    val wm=getSystemService(WINDOW_SERVICE) as WindowManager
    val params=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT)
@@ -571,8 +596,10 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun appendAiLearnedStep(x:Float,y:Float,label:String):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  val monitor=prefs.getBoolean("monitorNextStep",true)
   val step=org.json.JSONObject().apply {
    put("type","tap")
+   put("monitor",monitor)
    put("x",x.toDouble())
    put("y",y.toDouble())
    put("text",label)
@@ -695,6 +722,11 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    "wait"->{wait=step.optLong("value",1000L).coerceIn(250L,10000L)}
    "launch_app"->{launchAppByName(text);wait=1800L}
+  }
+  if(!step.optBoolean("monitor",true)){
+   statusLabel?.text="الخطوة "+(index+1)+": الرصد متوقف — متابعة بدون انتظار تغيّر الشاشة"
+   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},wait.coerceIn(250L,3000L))
+   return
   }
   waitForUiSettled(signatureBefore,requireScreenChange,retryAction,wait,onTimeout={
    if(aiPlanRunning){
