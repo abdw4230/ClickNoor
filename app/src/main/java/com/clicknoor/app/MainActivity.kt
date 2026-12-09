@@ -353,8 +353,21 @@ class MainActivity : Activity() {
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها")); addView(skipFollowing)
         }
-        AlertDialog.Builder(this).setTitle("تعديل النقرة رقم " + (index + 1))
-            .setView(form).setNegativeButton("إلغاء", null)
+        val compactScroll = ScrollView(this).apply {
+            isFillViewport = false
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(4))
+            addView(form, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                minOf(dp(390), (resources.displayMetrics.heightPixels * 0.52f).toInt())
+            )
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("تعديل النقرة رقم " + (index + 1))
+            .setView(compactScroll).setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ التعديل") { _, _ ->
                 val nx = x.text.toString().toDoubleOrNull()
                 val ny = y.text.toString().toDoubleOrNull()
@@ -381,7 +394,12 @@ class MainActivity : Activity() {
                 }
                 Toast.makeText(this, "تم تعديل النقرة رقم " + (index + 1), Toast.LENGTH_LONG).show()
                 render()
-            }.show()
+            }.create()
+        dialog.setOnShowListener {
+            val width = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(260))
+            dialog.window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.show()
     }
 
     private fun editStepCondition(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
