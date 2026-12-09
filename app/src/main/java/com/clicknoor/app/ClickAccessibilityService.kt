@@ -135,7 +135,15 @@ class ClickAccessibilityService: AccessibilityService() {
   }
 
   addTileRow(listOf(
-   Triple("⇅","إعداد تمرير للمسار",{
+   Triple("＋","تسجيل الخطوة التالية",{
+     getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",false).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
+     menu.visibility=View.GONE;startAiTapSelection("اضغط على المكان لتسجيل الخطوة التالية")
+    }),
+    Triple("⏱","تسجيل نقرة مطولة",{
+     getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",true).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
+     menu.visibility=View.GONE;startAiTapSelection("اضغط مطولاً للمدة المطلوبة")
+    }),
+    Triple("⇅","إعداد تمرير للمسار",{
     val directions=arrayOf("للأسفل","للأعلى","لليمين","لليسار")
     val values=arrayOf("down","up","right","left")
     var selectedDirection=0
@@ -499,6 +507,14 @@ class ClickAccessibilityService: AccessibilityService() {
    else->true
   }}
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
+ }
+ private fun savePasteStep(value:String,label:String){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  steps.put(org.json.JSONObject().put("type","paste").put("content",value).put("text",label).put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
+  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+  statusLabel?.text="تمت إضافة خطوة لصق"
+  android.widget.Toast.makeText(this,"تم حفظ النص كما هو في الخطوة "+steps.length(),android.widget.Toast.LENGTH_SHORT).show()
  }
  private fun saveLearnedSystemAction(type:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -998,7 +1014,7 @@ class ClickAccessibilityService: AccessibilityService() {
     val direction=step.optString("direction",text.ifBlank{"down"})
     val count=if(step.optBoolean("toEnd",false))30 else step.optInt("amount",1).coerceIn(1,100)
     statusLabel?.text="تمرير "+direction+" ("+(if(step.optBoolean("toEnd",false))"حتى النهاية" else count.toString()+" درجات")+")"
-    runScrollGestures(direction,count){
+    runScrollGestures(direction,count,step.optInt("speedMs",420).coerceIn(100,2000)){
      if(aiPlanRunning)runAiStep(steps,index+1)
     }
     return
@@ -1203,7 +1219,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(intent!=null){intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent);true}else false
   }catch(_:Exception){false}
  }
- private fun runScrollGestures(direction:String,count:Int,onComplete:()->Unit){
+ private fun runScrollGestures(direction:String,count:Int,speedMs:Int=420,onComplete:()->Unit){
   val metrics=resources.displayMetrics
   val cx=metrics.widthPixels/2f
   val cy=metrics.heightPixels/2f
@@ -1222,7 +1238,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(finished || !aiPlanRunning){finished=true;return@Runnable}
    if(completed>=count){finished=true;onComplete();return@Runnable}
    val path=Path().apply{moveTo(start.first,start.second);lineTo(end.first,end.second)}
-   val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,420L)).build()}catch(_:Exception){finished=true;onComplete();return@Runnable}
+   val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,speedMs.toLong())).build()}catch(_:Exception){finished=true;onComplete();return@Runnable}
    val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
     override fun onCompleted(gestureDescription:GestureDescription?){
      completed++
