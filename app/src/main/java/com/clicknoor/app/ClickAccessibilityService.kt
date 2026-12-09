@@ -1431,9 +1431,9 @@ class ClickAccessibilityService: AccessibilityService() {
    val skipCount=aiConditionalSkipCount.coerceIn(1,100)
    aiConditionalSkipWord=""
    aiConditionalSkipCount=0
-   if(!editableFieldContainsWord(conditionWord)){
+   if(!screenContainsWord(conditionWord)){
     aiSkipThroughIndex=maxOf(aiSkipThroughIndex,index+skipCount)
-    statusLabel?.text="الكلمة غير موجودة في خانة الكتابة — تخطي الخطوات التالية"
+    statusLabel?.text="الكلمة غير موجودة في الصفحة — تخطي الخطوات التالية"
     h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},180L)
     return
    }
