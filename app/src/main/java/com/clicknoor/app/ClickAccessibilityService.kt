@@ -171,16 +171,14 @@ class ClickAccessibilityService: AccessibilityService() {
        .setItems(arrayOf("اختيار كلمة من الكلمات المحفوظة","النص الحالي من حافظة الهاتف","نص عشوائي","استبدال كلمة موجودة داخل خانة الكتابة")){_,which->
         try{
          if(which==3){
-          val oldWord=android.widget.EditText(this).apply{hint="الكلمة الموجودة داخل الخانة";setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
-          val newWord=android.widget.EditText(this).apply{hint="النص أو الكلمة البديلة";setText(clipText);setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
-          val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(oldWord,LinearLayout.LayoutParams(-1,dp(50)));addView(newWord,LinearLayout.LayoutParams(-1,dp(50)))}
-          val replaceDialog=android.app.AlertDialog.Builder(this).setTitle("استبدال كلمة في خانة الكتابة").setMessage("سيبحث ClickNoor عن الكلمة القديمة داخل النص الموجود في الخانة ويستبدل أول ظهور لها بالنص البديل، مع الحفاظ على باقي النص.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة الخطوة",null).create()
+          val newWord=android.widget.EditText(this).apply{hint="اكتب الكلمة أو النص البديل";setText(clipText);setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
+          val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(newWord,LinearLayout.LayoutParams(-1,dp(54)))}
+          val replaceDialog=android.app.AlertDialog.Builder(this).setTitle("استبدال الكلمة عند المؤشر").setMessage("ضع المؤشر داخل الكلمة المراد استبدالها في خانة الكتابة، أو حدد الكلمة كاملة. سيستبدل ClickNoor الكلمة تلقائيًا بالنص البديل ويحافظ على باقي النص.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة الخطوة",null).create()
           replaceDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
           replaceDialog.setOnShowListener{replaceDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-           val from=oldWord.text.toString()
            val to=newWord.text.toString()
-           if(from.isBlank() || to.isEmpty()){android.widget.Toast.makeText(this,"أدخل الكلمة القديمة والنص البديل",android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
-           saveReplacePasteStep(from,to)
+           if(to.isEmpty()){android.widget.Toast.makeText(this,"اكتب النص البديل",android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
+           saveReplacePasteStep(to)
            replaceDialog.dismiss()
           }}
           replaceDialog.show()
@@ -696,16 +694,15 @@ class ClickAccessibilityService: AccessibilityService() {
   statusLabel?.text="تمت إضافة خطوة لصق عشوائي"
   android.widget.Toast.makeText(this,"تمت إضافة خطوة تولّد نصًا عشوائيًا جديدًا عند كل تشغيل",android.widget.Toast.LENGTH_SHORT).show()
  }
-  private fun saveReplacePasteStep(oldWord:String,replacement:String){
+  private fun saveReplacePasteStep(replacement:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   steps.put(org.json.JSONObject().put("type","paste").put("replaceExistingWord",true)
-   .put("replaceWord",oldWord).put("content",replacement)
-   .put("text","استبدال («"+oldWord.take(24)+"») بالنص البديل")
+   .put("content",replacement).put("text","استبدال الكلمة عند المؤشر بالنص البديل")
    .put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
   prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-  statusLabel?.text="تمت إضافة خطوة استبدال كلمة"
-  android.widget.Toast.makeText(this,"تم حفظ خطوة استبدال الكلمة في المسار",android.widget.Toast.LENGTH_SHORT).show()
+  statusLabel?.text="تمت إضافة خطوة استبدال تلقائي"
+  android.widget.Toast.makeText(this,"تم حفظ خطوة الاستبدال التلقائي",android.widget.Toast.LENGTH_SHORT).show()
  }
  private fun createRandomPasteValue(alphabet:String,length:Int):String{
   val chars=alphabet.toList().distinct().toMutableList()
@@ -1310,13 +1307,38 @@ class ClickAccessibilityService: AccessibilityService() {
         if(target!=null){
          if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
          if(step.optBoolean("replaceExistingWord",false)){
-          val oldWord=step.optString("replaceWord")
           val current=target.text?.toString().orEmpty()
-          val at=current.indexOf(oldWord)
-          if(oldWord.isNotEmpty() && at>=0){
-           val updated=current.substring(0,at)+value+current.substring(at+oldWord.length)
+          val selectionStart=target.textSelectionStart
+          val selectionEnd=target.textSelectionEnd
+          var start=-1
+          var end=-1
+          if(selectionStart>=0 && selectionEnd>=0 && selectionStart!=selectionEnd){
+           start=minOf(selectionStart,selectionEnd).coerceIn(0,current.length)
+           end=maxOf(selectionStart,selectionEnd).coerceIn(0,current.length)
+          }else{
+           val cursor=(if(selectionEnd>=0)selectionEnd else if(selectionStart>=0)selectionStart else current.length).coerceIn(0,current.length)
+           var wordStart=cursor
+           var wordEnd=cursor
+           if(wordStart==current.length && wordStart>0 && !current[wordStart-1].isLetterOrDigit() && current[wordStart-1]!='_'){
+            while(wordStart>0 && !current[wordStart-1].isLetterOrDigit() && current[wordStart-1]!='_')wordStart--
+           }
+           while(wordStart>0 && (current[wordStart-1].isLetterOrDigit() || current[wordStart-1]=='_'))wordStart--
+           while(wordEnd<current.length && (current[wordEnd].isLetterOrDigit() || current[wordEnd]=='_'))wordEnd++
+           start=wordStart
+           end=wordEnd
+          }
+          if(start>=0 && end>start){
+           val updated=current.substring(0,start)+value+current.substring(end)
            val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,updated)}
            pasted=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+           if(pasted){
+            val cursorAfter=(start+value.length).coerceIn(0,updated.length)
+            val selectionArgs=android.os.Bundle().apply{
+             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,cursorAfter)
+             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,cursorAfter)
+            }
+            target.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,selectionArgs)
+           }
           }else replaceNotFound=true
          }else{
           val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -1330,7 +1352,7 @@ class ClickAccessibilityService: AccessibilityService() {
         }
        }catch(_:Exception){pasted=false}
        finally{target?.recycle();root?.recycle()}
-       if(replaceNotFound)android.widget.Toast.makeText(this,"لم يتم العثور على الكلمة المحددة داخل الخانة؛ لم يتم تغيير النص",android.widget.Toast.LENGTH_LONG).show()
+       if(replaceNotFound)android.widget.Toast.makeText(this,"لم يتم العثور على كلمة عند المؤشر أو لم تحدد كلمة؛ لم يتم تغيير النص",android.widget.Toast.LENGTH_LONG).show()
        else if(!pasted)android.widget.Toast.makeText(this,"تعذر تنفيذ اللصق أو الاستبدال: افتح خانة كتابة قابلة للتعديل أولاً",android.widget.Toast.LENGTH_LONG).show()
        else statusLabel?.text=if(step.optBoolean("replaceExistingWord",false))"تم استبدال الكلمة داخل الخانة" else "تم تنفيذ خطوة اللصق"
        if(aiPlanRunning)runAiStep(steps,index+1)
