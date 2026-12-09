@@ -637,7 +637,9 @@ class ClickAccessibilityService: AccessibilityService() {
     if(!moved)swipeScreen(text=="up")
     wait=800L
    }
-   "back"->{performGlobalAction(GLOBAL_ACTION_BACK);wait=600L}\n   "home"->{performGlobalAction(GLOBAL_ACTION_HOME);wait=900L}\n   "recents"->{performGlobalAction(GLOBAL_ACTION_RECENTS);wait=700L}
+   "back"->{performGlobalAction(GLOBAL_ACTION_BACK);wait=600L}
+    "home"->{performGlobalAction(GLOBAL_ACTION_HOME);wait=900L}
+    "recents"->{performGlobalAction(GLOBAL_ACTION_RECENTS);wait=700L}
    "notifications"->{performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);wait=700L}
    "press_enter"->{
     val root=rootInActiveWindow
