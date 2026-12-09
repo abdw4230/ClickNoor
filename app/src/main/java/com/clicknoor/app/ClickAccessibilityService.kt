@@ -168,10 +168,25 @@ class ClickAccessibilityService: AccessibilityService() {
       val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
       val clipText=try{if(clipboard.hasPrimaryClip())clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty() else ""}catch(_:Exception){""}
       val chooser=android.app.AlertDialog.Builder(this).setTitle("إضافة خطوة لصق")
-       .setItems(arrayOf("النص الحالي من الحافظة","نص عشوائي")){_,which->
+       .setItems(arrayOf("اختيار كلمة من الكلمات المحفوظة","النص الحالي من حافظة الهاتف","نص عشوائي")){_,which->
         try{
          if(which==0){
-          if(clipText.isEmpty())android.widget.Toast.makeText(this,"الحافظة فارغة",android.widget.Toast.LENGTH_SHORT).show()
+          val savedPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+          val saved=try{org.json.JSONArray(savedPrefs.getString("savedClipboardPhrases","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+          if(saved.length()==0)android.widget.Toast.makeText(this,"لا توجد كلمات محفوظة. أضف كلمات أولاً من زر الكلمات المحفوظة",android.widget.Toast.LENGTH_LONG).show()
+          else{
+           val labels=ArrayList<String>()
+           for(i in 0 until saved.length())labels.add(saved.optString(i).replace("\\n"," ").take(60))
+           val phraseDialog=android.app.AlertDialog.Builder(this).setTitle("اختر الكلمة لإضافتها للمسار")
+            .setItems(labels.toTypedArray()){_,index->
+             val exact=saved.optString(index)
+             if(exact.isNotEmpty())savePasteStep(exact,"لصق كلمة محفوظة: "+exact.take(32))
+            }.setNegativeButton("إلغاء",null).create()
+           phraseDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+           phraseDialog.show()
+          }
+         }else if(which==1){
+          if(clipText.isEmpty())android.widget.Toast.makeText(this,"حافظة الهاتف فارغة. لاختيار كلماتك المحفوظة اختر الخيار الأول",android.widget.Toast.LENGTH_LONG).show()
           else savePasteStep(clipText,"لصق نص الحافظة")
          }else{
           val chars=android.widget.EditText(this).apply{setText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");hint="الحروف والأرقام"}
@@ -186,12 +201,12 @@ class ClickAccessibilityService: AccessibilityService() {
             if(length>alphabet.size){android.widget.Toast.makeText(this,"عدد الخانات أكبر من عدد الحروف والأرقام المختلفة",android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
             saveRandomPasteStep(chars.text.toString(),length)
             randomDialog.dismiss()
-           }catch(e:Exception){android.widget.Toast.makeText(this,"تعذر إضافة النص العشوائي: ${e.message?: "خطأ غير معروف"}",android.widget.Toast.LENGTH_LONG).show()}
+           }catch(e:Exception){android.widget.Toast.makeText(this,"تعذر إضافة النص العشوائي: "+(e.message?:"خطأ غير معروف"),android.widget.Toast.LENGTH_LONG).show()}
           }}
           randomDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
           randomDialog.show()
          }
-        }catch(e:Exception){android.widget.Toast.makeText(this,"تعذر فتح إعداد اللصق: ${e.message?: "خطأ غير معروف"}",android.widget.Toast.LENGTH_LONG).show()}
+        }catch(e:Exception){android.widget.Toast.makeText(this,"تعذر فتح إعداد اللصق: "+(e.message?:"خطأ غير معروف"),android.widget.Toast.LENGTH_LONG).show()}
        }.setNegativeButton("إلغاء",null).create()
       chooser.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
       chooser.show()
