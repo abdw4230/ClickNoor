@@ -1046,7 +1046,7 @@ class ClickAccessibilityService: AccessibilityService() {
    "tap"->{
     val monitor=step.optBoolean("monitor",true)
     val tapCount=step.optInt("tapCount",1).coerceIn(1,20)
-    if(!monitor || tapCount>1){
+    if(!monitor || tapCount>1 || step.optLong("longPressMs",0L)>0L){
      statusLabel?.text=if(!monitor)"تنفيذ نقرات محفوظة بدون رصد" else "تنفيذ "+tapCount+" نقرات متتالية"
      dispatchCoordinateTapSequence(step){success->
       if(!success)android.widget.Toast.makeText(this,"تعذر تنفيذ النقرة المحفوظة",android.widget.Toast.LENGTH_SHORT).show()
