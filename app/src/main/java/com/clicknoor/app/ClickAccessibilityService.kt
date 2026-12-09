@@ -22,7 +22,7 @@ import android.net.NetworkCapabilities
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE"; const val AI_SELECT_TAP="com.clicknoor.AI_SELECT_TAP"; const val AI_TAP_RESULT="com.clicknoor.AI_TAP_RESULT"; const val AI_LEARNING_START="com.clicknoor.AI_LEARNING_START" }
  private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiPlanRunning=false; private var aiLearningMode=false; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1))}; if(i?.action==AI_SELECT_TAP){
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1))}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=i.getLongExtra("tapIntervalMs",1000L).coerceIn(100L,60000L)
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
@@ -110,7 +110,9 @@ class ClickAccessibilityService: AccessibilityService() {
     layoutDirection=View.LAYOUT_DIRECTION_LTR
    }
    tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
-   items.forEach{item->
+   val slots=items.size.coerceAtMost(3)
+   repeat((3-slots)/2){row.addView(View(this),LinearLayout.LayoutParams(dp(39),dp(47)))}
+   items.take(3).forEach{item->
     val tile=LinearLayout(this).apply{
      orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
      setPadding(dp(1),dp(2),dp(1),dp(2))
@@ -148,6 +150,7 @@ class ClickAccessibilityService: AccessibilityService() {
     }
     row.addView(tile,lp)
    }
+   repeat(3-slots-(3-slots)/2){row.addView(View(this),LinearLayout.LayoutParams(dp(39),dp(47)))}
   }
 
   addTileRow(listOf(
@@ -506,7 +509,7 @@ class ClickAccessibilityService: AccessibilityService() {
    Triple("⟲","بدء مسار جديد",{
      aiLearningMode=true
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-      .putString("steps","[]").putInt("stepCount",0).putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).apply()
+      .putString("steps","[]").putInt("stepCount",0).putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply()
     statusLabel?.text="مسار جديد"
     android.widget.Toast.makeText(this,"بدأ مسار تعلم جديد",android.widget.Toast.LENGTH_SHORT).show()
    })
@@ -583,7 +586,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun saveLearnedSystemAction(type:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   // System buttons are valid path steps in either AI learning or active touch recording.
-  if(!aiLearningMode && !prefs.getBoolean("learning_active",false) && !recording)return
+  if(!aiLearningMode && !prefs.getBoolean("learning_active",false) && !prefs.getBoolean("path_capture_active",false))return
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val monitor=prefs.getBoolean("monitorNextStep",true)
   steps.put(org.json.JSONObject().put("type",type).put("text",label).put("systemAction",true).put("monitor",monitor).put("recordedAt",System.currentTimeMillis()))
