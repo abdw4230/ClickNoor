@@ -104,7 +104,7 @@ class ClickAccessibilityService: AccessibilityService() {
      setTextColor(Color.WHITE);contentDescription=item.second
      background=GradientDrawable().apply{
       setColor(when(item.first){
-       "＋"->Color.rgb(92,75,157)
+       "＋","⤿"->Color.rgb(92,75,157)
        "▶"->Color.rgb(26,135,116)
        "⏭"->Color.rgb(53,118,166)
        "▾"->Color.rgb(72,105,145)
@@ -126,7 +126,7 @@ class ClickAccessibilityService: AccessibilityService() {
   }
 
   addTileRow(listOf(
-   Triple("×","إضافة نقرات متعددة للمسار",{
+   Triple("⤿","إضافة نقرات متعددة للمسار",{
     val countInput=android.widget.EditText(this).apply{
      setText("2");inputType=android.text.InputType.TYPE_CLASS_NUMBER
      hint="عدد الضغطات (1 إلى 20)"
@@ -169,7 +169,9 @@ class ClickAccessibilityService: AccessibilityService() {
      }
     }
     dialog.show()
-   }),
+   })
+  ))
+  addTileRow(listOf(
    Triple("⏭","تشغيل آخر خطوة",{
     val raw=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty()
     val steps=try{org.json.JSONArray(raw)}catch(_:Exception){org.json.JSONArray()}
