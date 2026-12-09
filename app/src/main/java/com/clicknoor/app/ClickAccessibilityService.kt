@@ -700,6 +700,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(aiPlanRunning){
     val failedCycle=aiPlanCyclesDone+1
     aiPlanFailedCycles.add(failedCycle)
+    recordAiCycleIssue(failedCycle,index,text,"انتهت مهلة انتظار استجابة الشاشة")
     android.widget.Toast.makeText(this,"التكرار رقم "+failedCycle+" به مشكلة — تخطيه ومتابعة باقي التكرارات",android.widget.Toast.LENGTH_LONG).show()
     aiPlanCyclesDone++
     if(aiPlanCyclesDone>=aiPlanCycles){
