@@ -164,27 +164,38 @@ class ClickAccessibilityService: AccessibilityService() {
      menu.visibility=View.GONE;startAiTapSelection("اضغط مطولاً للمدة المطلوبة")
     }),
     Triple("📋","إضافة خطوة لصق من الحافظة أو عشوائي",{
-     val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-     val clipText=try{if(clipboard.hasPrimaryClip())clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty() else ""}catch(_:Exception){""}
-     android.app.AlertDialog.Builder(this).setTitle("إضافة خطوة لصق")
-      .setItems(arrayOf("النص الحالي من الحافظة","نص عشوائي")){_,which->
-       if(which==0){if(clipText.isEmpty())android.widget.Toast.makeText(this,"الحافظة فارغة",android.widget.Toast.LENGTH_SHORT).show() else savePasteStep(clipText,"لصق نص الحافظة")}
-       else{
-        val chars=android.widget.EditText(this).apply{setText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");hint="الحروف والأرقام"}
-        val len=android.widget.EditText(this).apply{setText("12");inputType=android.text.InputType.TYPE_CLASS_NUMBER;hint="طول النص"}
-        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(chars);addView(len)}
-        val d=android.app.AlertDialog.Builder(this).setTitle("إعداد النص العشوائي").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",null).create()
-        d.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
-        d.setOnShowListener{d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-         val alphabet=chars.text.toString().toList().distinct()
-         if(alphabet.size<2){android.widget.Toast.makeText(this,"أدخل حرفين مختلفين على الأقل",android.widget.Toast.LENGTH_SHORT).show();return@setOnClickListener}
-         val length=(len.text.toString().toIntOrNull()?:12).coerceIn(1,128)
-         if(length>alphabet.size){android.widget.Toast.makeText(this,"عدد الخانات أكبر من عدد الحروف والأرقام المختلفة",android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
-         saveRandomPasteStep(chars.text.toString(),length);d.dismiss()
-        }}
-        d.show()
-       }
-      }.setNegativeButton("إلغاء",null).show()
+     try{
+      val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+      val clipText=try{if(clipboard.hasPrimaryClip())clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty() else ""}catch(_:Exception){""}
+      val chooser=android.app.AlertDialog.Builder(this).setTitle("إضافة خطوة لصق")
+       .setItems(arrayOf("النص الحالي من الحافظة","نص عشوائي")){_,which->
+        try{
+         if(which==0){
+          if(clipText.isEmpty())android.widget.Toast.makeText(this,"الحافظة فارغة",android.widget.Toast.LENGTH_SHORT).show()
+          else savePasteStep(clipText,"لصق نص الحافظة")
+         }else{
+          val chars=android.widget.EditText(this).apply{setText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");hint="الحروف والأرقام"}
+          val len=android.widget.EditText(this).apply{setText("12");inputType=android.text.InputType.TYPE_CLASS_NUMBER;hint="طول النص"}
+          val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(chars);addView(len)}
+          val randomDialog=android.app.AlertDialog.Builder(this).setTitle("إعداد النص العشوائي").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",null).create()
+          randomDialog.setOnShowListener{randomDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+           try{
+            val alphabet=chars.text.toString().toList().distinct()
+            if(alphabet.size<2){android.widget.Toast.makeText(this,"أدخل حرفين مختلفين على الأقل",android.widget.Toast.LENGTH_SHORT).show();return@setOnClickListener}
+            val length=(len.text.toString().toIntOrNull()?:12).coerceIn(1,128)
+            if(length>alphabet.size){android.widget.Toast.makeText(this,"عدد الخانات أكبر من عدد الحروف والأرقام المختلفة",android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
+            saveRandomPasteStep(chars.text.toString(),length)
+            randomDialog.dismiss()
+           }catch(e:Exception){android.widget.Toast.makeText(this,"تعذر إضافة النص العشوائي: ${e.message?: "خطأ غير معروف"}",android.widget.Toast.LENGTH_LONG).show()}
+          }}
+          randomDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+          randomDialog.show()
+         }
+        }catch(e:Exception){android.widget.Toast.makeText(this,"تعذر فتح إعداد اللصق: ${e.message?: "خطأ غير معروف"}",android.widget.Toast.LENGTH_LONG).show()}
+       }.setNegativeButton("إلغاء",null).create()
+      chooser.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+      chooser.show()
+     }catch(e:Exception){android.widget.Toast.makeText(this,"تعذر فتح إضافة خطوة اللصق: ${e.message?: "خطأ غير معروف"}",android.widget.Toast.LENGTH_LONG).show()}
     }),
     Triple("⇅","إعداد تمرير للمسار",{
     val directions=arrayOf("للأسفل","للأعلى","لليمين","لليسار")
