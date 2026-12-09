@@ -16,6 +16,8 @@ import android.widget.FrameLayout
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE"; const val AI_SELECT_TAP="com.clicknoor.AI_SELECT_TAP"; const val AI_TAP_RESULT="com.clicknoor.AI_TAP_RESULT"; const val AI_LEARNING_START="com.clicknoor.AI_LEARNING_START" }
@@ -694,7 +696,7 @@ class ClickAccessibilityService: AccessibilityService() {
    "wait"->{wait=step.optLong("value",1000L).coerceIn(250L,10000L)}
    "launch_app"->{launchAppByName(text);wait=1800L}
   }
-  waitForUiSettled(signatureBefore,requireScreenChange,retryAction,onTimeout={
+  waitForUiSettled(signatureBefore,requireScreenChange,retryAction,wait,onTimeout={
    if(aiPlanRunning){
     val failedCycle=aiPlanCyclesDone+1
     aiPlanFailedCycles.add(failedCycle)
@@ -733,7 +735,27 @@ class ClickAccessibilityService: AccessibilityService() {
    if(out.length>7000)break
   }
  }
- private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,onTimeout:()->Unit,onReady:()->Unit){
+ private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,offlineDelay:Long,onTimeout:()->Unit,onReady:()->Unit){
+  // Offline/system screens may not emit accessibility changes. Never retry a local action
+  // just because the screen signature remains unchanged.
+  if(!hasValidatedInternet()){
+   val current=aiWindowSignature()
+   if(isOfflineConnectionScreen(current) && !isSystemSettingsForeground()){
+    statusLabel?.text="لا يوجد اتصال — ينتظر رجوع الإنترنت قبل متابعة هذه الشاشة"
+    val waitForNetwork=object:Runnable{
+     override fun run(){
+      if(!aiPlanRunning)return
+      if(hasValidatedInternet()) h.postDelayed({onReady()},300L)
+      else h.postDelayed(this,1200L)
+     }
+    }
+    h.postDelayed(waitForNetwork,1200L)
+   }else{
+    statusLabel?.text="وضع عدم الاتصال — تم تجاوز رصد تغيّر الشاشة"
+    h.postDelayed({if(aiPlanRunning)onReady()},offlineDelay.coerceIn(300L,3000L))
+   }
+   return
+  }
   var previous=aiWindowSignature()
   var stablePolls=0
   var screenChanged=previous!=signatureBefore
@@ -786,7 +808,27 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   h.postDelayed(poll,250L)
  }
- private fun isSystemSettingsForeground():Boolean {
+ private fun hasValidatedInternet():Boolean {
+   return try{
+    val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val network=cm.activeNetwork ?: return false
+    val caps=cm.getNetworkCapabilities(network) ?: return false
+    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+   }catch(_:Exception){false}
+  }
+  private fun recordAiCycleIssue(cycle:Int,stepIndex:Int,stepText:String,reason:String){
+   try{
+    val prefs=getSharedPreferences("clicknoor_ai_issues",MODE_PRIVATE)
+    val issues=try{org.json.JSONArray(prefs.getString("issues","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+    issues.put(org.json.JSONObject().put("cycle",cycle).put("step",stepIndex+1)
+     .put("description",stepText.take(180)).put("reason",reason).put("time",System.currentTimeMillis()))
+    val trimmed=org.json.JSONArray()
+    for(i in (issues.length()-100).coerceAtLeast(0) until issues.length()) trimmed.put(issues.getJSONObject(i))
+    prefs.edit().putString("issues",trimmed.toString()).apply()
+   }catch(_:Exception){}
+  }
+  private fun isSystemSettingsForeground():Boolean {
   val root=rootInActiveWindow ?: return false
   return try {
    val pkg=root.packageName?.toString().orEmpty()
