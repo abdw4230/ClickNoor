@@ -100,11 +100,13 @@ class ClickAccessibilityService: AccessibilityService() {
    val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
    items.forEach{item->
     val tile=TextView(this).apply{
-     text=item.first;textSize=21f;gravity=Gravity.CENTER
+     text=item.first;textSize=if(item.first=="رصد")12f else 16f;gravity=Gravity.CENTER
      setTextColor(Color.WHITE);contentDescription=item.second
      background=GradientDrawable().apply{
       setColor(when(item.first){
        "＋","⤿"->Color.rgb(92,75,157)
+       "رصد"->if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("monitorNextStep",true)) Color.rgb(40,116,105) else Color.rgb(145,91,54)
+       "Aa"->Color.rgb(45,112,153)
        "▶"->Color.rgb(26,135,116)
        "⏭"->Color.rgb(53,118,166)
        "▾"->Color.rgb(72,105,145)
@@ -117,8 +119,8 @@ class ClickAccessibilityService: AccessibilityService() {
      elevation=dp(2).toFloat()
      setOnClickListener{item.third.invoke()}
     }
-    val lp=LinearLayout.LayoutParams(dp(50),dp(50)).apply{
-     leftMargin=dp(3);rightMargin=dp(3);bottomMargin=dp(6)
+    val lp=LinearLayout.LayoutParams(dp(40),dp(40)).apply{
+     leftMargin=dp(2);rightMargin=dp(2);bottomMargin=dp(4)
     }
     line.addView(tile,lp)
    }
@@ -196,27 +198,118 @@ class ClickAccessibilityService: AccessibilityService() {
     }
    })
   ))
-  val monitorRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
-  val monitorButton=TextView(this).apply{
-   textSize=12f;gravity=Gravity.CENTER;setTextColor(Color.WHITE);typeface=android.graphics.Typeface.DEFAULT_BOLD
-   setPadding(dp(8),dp(8),dp(8),dp(8))
-   background=GradientDrawable().apply{setColor(Color.rgb(40,116,105));cornerRadius=dp(10).toFloat()}
-  }
-  fun refreshMonitorButton(){
-   val enabled=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("monitorNextStep",true)
-   monitorButton.text=if(enabled) "◉ رصد الخطوة التالية: تشغيل" else "◎ رصد الخطوة التالية: إيقاف"
-   monitorButton.background=GradientDrawable().apply{setColor(if(enabled) Color.rgb(40,116,105) else Color.rgb(145,91,54));cornerRadius=dp(10).toFloat()}
-  }
-  refreshMonitorButton()
-  monitorButton.setOnClickListener{
-   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   val next=!prefs.getBoolean("monitorNextStep",true)
-   prefs.edit().putBoolean("monitorNextStep",next).apply()
-   refreshMonitorButton()
-   android.widget.Toast.makeText(this,if(next) "تم تشغيل رصد الخطوة التالية" else "تم إيقاف رصد الخطوة التالية — لن ينتظر تغيّر الشاشة لهذه الخطوة",android.widget.Toast.LENGTH_SHORT).show()
-  }
-  monitorRow.addView(monitorButton,LinearLayout.LayoutParams(-1,dp(38)).apply{leftMargin=dp(3);rightMargin=dp(3);bottomMargin=dp(6)})
-  menu.addView(monitorRow,LinearLayout.LayoutParams(-1,-2))
+  addTileRow(listOf(
+   Triple("رصد","تشغيل/إيقاف رصد الخطوة التالية",{
+    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    val next=!prefs.getBoolean("monitorNextStep",true)
+    prefs.edit().putBoolean("monitorNextStep",next).apply()
+    statusLabel?.text=if(next)"الرصد يعمل" else "الرصد متوقف"
+    val monitorTile=(0 until menu.childCount).mapNotNull{menu.getChildAt(it) as? LinearLayout}
+     .flatMap{row->(0 until row.childCount).mapNotNull{row.getChildAt(it) as? TextView}}
+     .firstOrNull{it.contentDescription=="تشغيل/إيقاف رصد الخطوة التالية"}
+    monitorTile?.background=GradientDrawable().apply{
+     setColor(if(next)Color.rgb(40,116,105) else Color.rgb(145,91,54))
+     cornerRadius=dp(10).toFloat();setStroke(dp(1),Color.argb(55,255,255,255))
+    }
+    android.widget.Toast.makeText(this,if(next) "تم تشغيل الرصد" else "تم إيقاف الرصد",android.widget.Toast.LENGTH_SHORT).show()
+   })
+  ))
+
+  addTileRow(listOf(
+   Triple("Aa","توليد ولصق نص عشوائي أو مخصص",{
+    val charsInput=android.widget.EditText(this).apply{
+     setText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+     hint="الحروف والأرقام المسموح بها"
+     setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
+    }
+    val lengthInput=android.widget.EditText(this).apply{
+     setText("12");hint="طول النص العشوائي"
+     inputType=android.text.InputType.TYPE_CLASS_NUMBER
+     setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
+    }
+    val fixedInput=android.widget.EditText(this).apply{
+     hint="كلمة مخصصة (اختياري) — اتركها فارغة للعشوائي"
+     setSingleLine(false);minLines=2;maxLines=3
+     setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
+    }
+    val form=LinearLayout(this).apply{
+     orientation=LinearLayout.VERTICAL
+     setPadding(dp(18),dp(8),dp(18),0)
+     addView(charsInput,LinearLayout.LayoutParams(-1,dp(48)))
+     addView(lengthInput,LinearLayout.LayoutParams(-1,dp(48)))
+     addView(fixedInput,LinearLayout.LayoutParams(-1,dp(68)))
+    }
+    val dialog=android.app.AlertDialog.Builder(this)
+     .setTitle("نص عشوائي أو كلمة مخصصة")
+     .setMessage("اترك الكلمة المخصصة فارغة لتوليد رموز إنجليزية وأرقام فريدة. ركّز على خانة الإدخال قبل التأكيد.")
+     .setView(form)
+     .setNegativeButton("إلغاء",null)
+     .setPositiveButton("لصق",null)
+     .create()
+    dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+    dialog.setOnShowListener{
+     dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+      val fixed=fixedInput.text.toString()
+      val alphabet=charsInput.text.toString().toList().distinct()
+      val length=(lengthInput.text.toString().toIntOrNull()?:12).coerceIn(1,128)
+      if(fixed.isBlank() && alphabet.size<2){
+       android.widget.Toast.makeText(this,"أدخل حرفين مختلفين على الأقل",android.widget.Toast.LENGTH_SHORT).show()
+       return@setOnClickListener
+      }
+      val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+      val generated=if(fixed.isNotEmpty()) fixed else {
+       val counter=try{
+        java.math.BigInteger(prefs.getString("uniqueTokenCounter","0")?: "0").add(java.math.BigInteger.ONE)
+       }catch(_:Exception){java.math.BigInteger.ONE}
+       val base=java.math.BigInteger.valueOf(alphabet.size.toLong())
+       var n=counter
+       val suffix=StringBuilder()
+       while(n>java.math.BigInteger.ZERO){
+        val digit=n.mod(base).toInt()
+        suffix.append(alphabet[digit])
+        n=n.divide(base)
+       }
+       val uniqueSuffix=suffix.reverse().toString()
+       val random=java.security.SecureRandom()
+       val prefix=StringBuilder()
+       repeat((length-uniqueSuffix.length).coerceAtLeast(0)){
+        prefix.append(alphabet[random.nextInt(alphabet.size)])
+       }
+       prefs.edit().putString("uniqueTokenCounter",counter.toString()).apply()
+       prefix.toString()+uniqueSuffix
+      }
+      dialog.dismiss()
+      h.postDelayed({
+       val rootNode=rootInActiveWindow
+       var target:AccessibilityNodeInfo?=null
+       try{
+        target=rootNode?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if(target==null && rootNode!=null)target=findEditableNode(rootNode)
+        if(target!=null){
+         if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+         val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",generated))
+         val pasted=target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+         if(!pasted){
+          val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,generated)}
+          target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+         }
+         statusLabel?.text="تم تجهيز النص ولصقه"
+         android.widget.Toast.makeText(this,"تم لصق النص في خانة الإدخال",android.widget.Toast.LENGTH_SHORT).show()
+        }else{
+         statusLabel?.text="لم يتم العثور على خانة إدخال"
+         android.widget.Toast.makeText(this,"افتح خانة الكتابة أولاً ثم جرّب مرة أخرى",android.widget.Toast.LENGTH_LONG).show()
+        }
+       }finally{
+        target?.recycle()
+        rootNode?.recycle()
+       }
+      },350L)
+     }
+    }
+    dialog.show()
+   })
+  ))
   addTileRow(listOf(
    Triple("⟲","بدء مسار جديد",{
      aiLearningMode=true
