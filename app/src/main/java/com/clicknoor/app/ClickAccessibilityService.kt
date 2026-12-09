@@ -178,9 +178,8 @@ class ClickAccessibilityService: AccessibilityService() {
          val alphabet=chars.text.toString().toList().distinct()
          if(alphabet.size<2){android.widget.Toast.makeText(this,"أدخل حرفين مختلفين على الأقل",android.widget.Toast.LENGTH_SHORT).show();return@setOnClickListener}
          val length=(len.text.toString().toIntOrNull()?:12).coerceIn(1,128)
-         val random=java.security.SecureRandom()
-         val value=buildString{repeat(length){append(alphabet[random.nextInt(alphabet.size)])}}
-         savePasteStep(value,"لصق نص عشوائي");d.dismiss()
+         if(length>alphabet.size){android.widget.Toast.makeText(this,"عدد الخانات أكبر من عدد الحروف والأرقام المختلفة",android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
+         saveRandomPasteStep(chars.text.toString(),length);d.dismiss()
         }}
         d.show()
        }
@@ -582,6 +581,21 @@ class ClickAccessibilityService: AccessibilityService() {
   prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
   statusLabel?.text="تمت إضافة خطوة لصق"
   android.widget.Toast.makeText(this,"تم حفظ النص كما هو في الخطوة "+steps.length(),android.widget.Toast.LENGTH_SHORT).show()
+ }
+ private fun saveRandomPasteStep(alphabet:String,length:Int){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  steps.put(org.json.JSONObject().put("type","paste").put("pasteMode","random")
+   .put("alphabet",alphabet).put("length",length).put("text","لصق نص عشوائي جديد")
+   .put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
+  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+  statusLabel?.text="تمت إضافة خطوة لصق عشوائي"
+  android.widget.Toast.makeText(this,"تمت إضافة خطوة تولّد نصًا عشوائيًا جديدًا عند كل تشغيل",android.widget.Toast.LENGTH_SHORT).show()
+ }
+ private fun createRandomPasteValue(alphabet:String,length:Int):String{
+  val chars=alphabet.toList().distinct().toMutableList()
+  java.util.Collections.shuffle(chars,java.security.SecureRandom())
+  return chars.take(length.coerceIn(1,chars.size)).joinToString("")
  }
  private fun saveLearnedSystemAction(type:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -1066,7 +1080,11 @@ class ClickAccessibilityService: AccessibilityService() {
   when(type){
    "tap_text"->{val target=org.json.JSONObject().put("targetLabel",text);performAiTap(target);retryAction={performAiTap(target)}}
    "paste"->{
-     val value=step.optString("content",text)
+     val value=if(step.optString("pasteMode")=="random"){
+      val alphabet=step.optString("alphabet","ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+      val unique=alphabet.toList().distinct()
+      createRandomPasteValue(alphabet,step.optInt("length",12).coerceIn(1,unique.size))
+     }else step.optString("content",text)
      val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
      clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
      val root=rootInActiveWindow
