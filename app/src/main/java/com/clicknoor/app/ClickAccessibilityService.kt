@@ -316,6 +316,23 @@ class ClickAccessibilityService: AccessibilityService() {
    })
   ))
   addTileRow(listOf(
+   Triple("⏭","إضافة تخطي داخل المسار",{
+    val startInput=android.widget.EditText(this).apply{setText("2");hint="رقم أول خطوة يتم تخطيها";inputType=android.text.InputType.TYPE_CLASS_NUMBER;setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
+    val countInput=android.widget.EditText(this).apply{setText("1");hint="عدد الخطوات المراد تخطيها";inputType=android.text.InputType.TYPE_CLASS_NUMBER;setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
+    val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(startInput,LinearLayout.LayoutParams(-1,dp(52)));addView(countInput,LinearLayout.LayoutParams(-1,dp(52)))}
+    val d=android.app.AlertDialog.Builder(this).setTitle("إضافة تخطي دائم للمسار").setMessage("سيُحفظ التخطي كتعليمة داخل المسار، ويُنفّذ تلقائيًا في كل مرة يتكرر فيها المسار. رقم الخطوة حسب ترتيب الخطوات المحفوظة.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",null).create()
+    d.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+    d.setOnShowListener{d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+     val start=startInput.text.toString().toIntOrNull()
+     val count=countInput.text.toString().toIntOrNull()
+     if(start==null||start<1||count==null||count<1||count>100){android.widget.Toast.makeText(this,"أدخل رقم بداية صحيحًا وعددًا من 1 إلى 100",android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
+     saveSkipRangeStep(start,count)
+     d.dismiss()
+    }}
+    d.show()
+   })
+  ))
+  addTileRow(listOf(
    Triple("⤿","إضافة نقرات متعددة للمسار",{
     val countInput=android.widget.EditText(this).apply{
      setText("2");inputType=android.text.InputType.TYPE_CLASS_NUMBER
@@ -742,6 +759,15 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    d.show()
   }
+ private fun saveSkipRangeStep(startStep:Int,count:Int){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  steps.put(org.json.JSONObject().put("type","skip_range").put("skipStartStep",startStep).put("skipCount",count)
+   .put("text","تخطي من الخطوة "+startStep+" عدد "+count+" خطوة").put("monitor",false).put("recordedAt",System.currentTimeMillis()))
+  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+  statusLabel?.text="تمت إضافة تعليمة تخطي للمسار"
+  android.widget.Toast.makeText(this,"تم حفظ التخطي داخل المسار؛ سيُنفّذ في كل تكرار",android.widget.Toast.LENGTH_LONG).show()
+ }
  private fun savePasteStep(value:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
@@ -1373,6 +1399,24 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   val step=steps.optJSONObject(index)?:run{h.post{runAiStep(steps,index+1)};return}
   val type=step.optString("type")
+  if(type=="skip_range"){
+   statusLabel?.text="تعليمة تخطي محفوظة — تعمل في كل تكرار"
+   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},80L)
+   return
+  }
+  val persistentSkip=(0 until steps.length()).asSequence()
+   .mapNotNull{steps.optJSONObject(it)}
+   .filter{it.optString("type")=="skip_range"}
+   .firstOrNull{rule->
+    val first=(rule.optInt("skipStartStep",1)-1).coerceAtLeast(0)
+    val amount=rule.optInt("skipCount",1).coerceIn(1,100)
+    index>=first && index<first+amount
+   }
+  if(persistentSkip!=null){
+   statusLabel?.text="تخطي محفوظ داخل المسار — الخطوة "+(index+1)
+   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},100L)
+   return
+  }
   val text=step.optString("text")
   if(aiConditionalSkipWord.isNotBlank()){
    val conditionWord=aiConditionalSkipWord
