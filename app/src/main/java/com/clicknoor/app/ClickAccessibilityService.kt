@@ -442,6 +442,8 @@ class ClickAccessibilityService: AccessibilityService() {
     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
     fun loadPhrases():org.json.JSONArray = try{org.json.JSONArray(prefs.getString("savedClipboardPhrases","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
     fun pastePhrase(value:String){
+      // Record the exact selected clipboard phrase as its own path step.
+      savePasteStep(value,"لصق كلمة محفوظة: "+value.take(32))
      val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
      clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
      h.postDelayed({
