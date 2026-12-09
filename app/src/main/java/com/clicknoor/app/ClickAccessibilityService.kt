@@ -35,7 +35,7 @@ class ClickAccessibilityService: AccessibilityService() {
   finishCycle()
  } }
  private fun finishCycle(){cycles++;waitingForImage=false;if(maxCycles>0&&cycles>=maxCycles){stop()}else if(active){h.removeCallbacks(task);h.postDelayed(task,delay)}}
- override fun onServiceConnected(){ super.onServiceConnected(); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
+ override fun onServiceConnected(){ super.onServiceConnected(); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
  private fun stop(){ stopRelayCapture(); active=false; aiPlanRunning=false; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
  private fun showControlPanel(){
@@ -233,7 +233,7 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  override fun onKeyEvent(event:android.view.KeyEvent):Boolean {
   // Observe Back while learning, but return false so Android performs its real Back action.
-  if(aiLearningMode && event.action==android.view.KeyEvent.ACTION_UP && event.keyCode==android.view.KeyEvent.KEYCODE_BACK){
+  if((aiLearningMode || getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false)) && event.action==android.view.KeyEvent.ACTION_UP && event.keyCode==android.view.KeyEvent.KEYCODE_BACK){
    saveLearnedSystemAction("back","رجوع")
   }
   return false
