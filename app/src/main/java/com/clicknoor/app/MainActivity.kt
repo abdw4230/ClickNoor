@@ -434,9 +434,10 @@ class MainActivity : Activity() {
             REQUEST_IMPORT_PATH -> {
                 try {
                     val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-                    val parsed = JSONObject(raw)
-                    val steps = parsed.optJSONArray("steps") ?: JSONArray(raw)
-                    val name = parsed.optString("name").ifBlank { "مسار مستورد " + System.currentTimeMillis().toString().takeLast(5) }
+                    val rootValue = org.json.JSONTokener(raw).nextValue()
+                    val parsed = rootValue as? JSONObject
+                    val steps = if (rootValue is JSONArray) rootValue else parsed?.optJSONArray("steps") ?: JSONArray()
+                    val name = parsed?.optString("name").orEmpty().ifBlank { "مسار مستورد " + System.currentTimeMillis().toString().takeLast(5) }
                     if (steps.length() == 0) throw IllegalArgumentException("الملف لا يحتوي على خطوات")
                     val all = readLibrary()
                     all.put(name, steps)
