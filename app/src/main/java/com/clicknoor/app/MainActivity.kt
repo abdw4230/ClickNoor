@@ -33,7 +33,7 @@ class MainActivity : Activity() {
     private lateinit var aiCommandField: EditText
     private lateinit var aiRepeatField: EditText
     private lateinit var aiTapIntervalField: EditText
-    private lateinit var aiEndpointField
+    private lateinit var aiEndpointField: EditText
     private lateinit var aiKeyField: EditText
     private lateinit var aiStatusLabel: TextView
     private var pendingDelay = 1000L
