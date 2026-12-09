@@ -97,13 +97,19 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   menu.addView(statusLabel,LinearLayout.LayoutParams(-1,-2))
 
-  val tileGrid=android.widget.GridLayout(this).apply{
-   columnCount=4
-   alignmentMode=android.widget.GridLayout.ALIGN_BOUNDS
-   useDefaultMargins=false
+  // Each group is a real horizontal row; rows never share a global GridLayout index.
+  val tileGrid=LinearLayout(this).apply{
+   orientation=LinearLayout.VERTICAL
+   gravity=Gravity.CENTER_HORIZONTAL
   }
   menu.addView(tileGrid,LinearLayout.LayoutParams(-1,-2))
   fun addTileRow(items:List<Triple<String,String,()->Unit>>){
+   val row=LinearLayout(this).apply{
+    orientation=LinearLayout.HORIZONTAL
+    gravity=Gravity.CENTER
+    layoutDirection=View.LAYOUT_DIRECTION_LTR
+   }
+   tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
    items.forEach{item->
     val tile=LinearLayout(this).apply{
      orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
@@ -137,12 +143,10 @@ class ClickAccessibilityService: AccessibilityService() {
      addView(caption,LinearLayout.LayoutParams(-1,dp(17)))
      setOnClickListener{item.third.invoke()}
     }
-    val lp=android.widget.GridLayout.LayoutParams().apply{
-     width=dp(37);height=dp(43)
+    val lp=LinearLayout.LayoutParams(dp(37),dp(43)).apply{
      setMargins(dp(1),dp(2),dp(1),dp(2))
-     columnSpec=android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
     }
-    tileGrid.addView(tile,lp)
+    row.addView(tile,lp)
    }
   }
 
@@ -317,11 +321,17 @@ class ClickAccessibilityService: AccessibilityService() {
     val next=!prefs.getBoolean("monitorNextStep",true)
     prefs.edit().putBoolean("monitorNextStep",next).apply()
     statusLabel?.text=if(next)"الرصد يعمل" else "الرصد متوقف"
-    val monitorTile=(0 until tileGrid.childCount).mapNotNull{tileGrid.getChildAt(it) as? TextView}
-     .firstOrNull{it.contentDescription=="تشغيل/إيقاف رصد الخطوة التالية"}
-    monitorTile?.background=GradientDrawable().apply{
-     setColor(if(next)Color.rgb(40,116,105) else Color.rgb(145,91,54))
-     cornerRadius=dp(10).toFloat();setStroke(dp(1),Color.argb(55,255,255,255))
+    for(r in 0 until tileGrid.childCount){
+     val row=tileGrid.getChildAt(r) as? LinearLayout ?: continue
+     for(t in 0 until row.childCount){
+      val monitorTile=row.getChildAt(t) as? LinearLayout ?: continue
+      if(monitorTile.contentDescription=="تشغيل/إيقاف رصد الخطوة التالية"){
+       monitorTile.background=GradientDrawable().apply{
+        setColor(if(next)Color.rgb(40,116,105) else Color.rgb(145,91,54))
+        cornerRadius=dp(7).toFloat();setStroke(dp(1),Color.argb(55,255,255,255))
+       }
+      }
+     }
     }
     android.widget.Toast.makeText(this,if(next) "تم تشغيل الرصد" else "تم إيقاف الرصد",android.widget.Toast.LENGTH_SHORT).show()
    })
@@ -572,7 +582,8 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun saveLearnedSystemAction(type:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  if(!aiLearningMode && !prefs.getBoolean("learning_active",false))return
+  // System buttons are valid path steps in either AI learning or active touch recording.
+  if(!aiLearningMode && !prefs.getBoolean("learning_active",false) && !recording)return
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val monitor=prefs.getBoolean("monitorNextStep",true)
   steps.put(org.json.JSONObject().put("type",type).put("text",label).put("systemAction",true).put("monitor",monitor).put("recordedAt",System.currentTimeMillis()))
