@@ -327,7 +327,7 @@ class MainActivity : Activity() {
             .setItems(labels.toTypedArray()) { _, index ->
                 val step = source.optJSONObject(index) ?: JSONObject()
                 if (step.optString("type") != "tap") {
-                    Toast.makeText(this, "التعديل اليدوي متاح حاليًا لخطوات النقر؛ باقي أنواع الخطوات محفوظة كما هي.", Toast.LENGTH_LONG).show()
+                    editStepCondition(source, index, step, savedName)
                 } else editTapStep(source, index, step, savedName)
             }.setNegativeButton("إغلاق", null).show()
     }
@@ -338,6 +338,8 @@ class MainActivity : Activity() {
         val count = editField(step.optInt("tapCount", 1).toString(), InputType.TYPE_CLASS_NUMBER)
         val interval = editField(step.optLong("tapIntervalMs", 1000L).toString(), InputType.TYPE_CLASS_NUMBER)
         val hold = editField(step.optLong("longPressMs", 0L).toString(), InputType.TYPE_CLASS_NUMBER)
+        val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
+        skipWord.hint = "مثال: تسجيل الدخول"
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -346,6 +348,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("عدد الضغطات")); addView(count)
             addView(fieldLabel("الفاصل بين الضغطات (مللي ثانية)")); addView(interval)
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
+            addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
         }
         AlertDialog.Builder(this).setTitle("تعديل النقرة رقم " + (index + 1))
             .setView(form).setNegativeButton("إلغاء", null)
@@ -360,6 +363,7 @@ class MainActivity : Activity() {
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
                     .put("tapIntervalMs", (interval.text.toString().toLongOrNull() ?: 1000L).coerceIn(100L, 60000L))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
+                    .put("skipIfWordMissing", skipWord.text.toString().trim())
                 steps.put(index, step)
                 if (savedName == null) {
                     learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
@@ -372,6 +376,36 @@ class MainActivity : Activity() {
                     }
                 }
                 Toast.makeText(this, "تم تعديل النقرة رقم " + (index + 1), Toast.LENGTH_LONG).show()
+                render()
+            }.show()
+    }
+
+    private fun editStepCondition(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
+        val word = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
+        word.hint = "مثال: متابعة"
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
+            addView(word)
+            addView(note("إذا كانت الكلمة موجودة ينفذ ClickNoor الخطوة، وإذا لم يجدها ينتقل مباشرةً للخطوة التالية. اترك الحقل فارغًا لإلغاء الشرط."))
+        }
+        AlertDialog.Builder(this).setTitle("شرط تخطي الخطوة " + (index + 1))
+            .setView(form).setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ الشرط") { _, _ ->
+                step.put("skipIfWordMissing", word.text.toString().trim())
+                steps.put(index, step)
+                if (savedName == null) {
+                    learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+                } else {
+                    val all = readLibrary()
+                    all.put(savedName, steps)
+                    library.edit().putString("paths", all.toString()).apply()
+                    if (editingSavedPath == savedName) {
+                        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+                    }
+                }
+                Toast.makeText(this, "تم حفظ شرط تخطي الخطوة", Toast.LENGTH_SHORT).show()
                 render()
             }.show()
     }
