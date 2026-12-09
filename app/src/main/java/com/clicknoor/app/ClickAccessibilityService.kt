@@ -1116,6 +1116,25 @@ class ClickAccessibilityService: AccessibilityService() {
    if(out.length>12000)break
   }
  }
+ private fun screenContainsWord(word:String):Boolean{
+  val wanted=word.trim()
+  if(wanted.isBlank())return true
+  val root=rootInActiveWindow?:return false
+  fun search(node:AccessibilityNodeInfo,depth:Int):Boolean{
+   if(depth>18)return false
+   if(node.isVisibleToUser){
+    val value=listOf(node.text?.toString(),node.contentDescription?.toString()).filterNotNull().joinToString(" ")
+    if(value.contains(wanted,ignoreCase=true))return true
+   }
+   for(i in 0 until node.childCount){
+    val child=node.getChild(i)?:continue
+    val found=try{search(child,depth+1)}finally{child.recycle()}
+    if(found)return true
+   }
+   return false
+  }
+  return try{search(root,0)}finally{root.recycle()}
+ }
  private fun executeAiPlan(raw:String,repeatCount:Int){
   try{
    val steps=org.json.JSONArray(raw)
@@ -1203,6 +1222,12 @@ class ClickAccessibilityService: AccessibilityService() {
   val step=steps.optJSONObject(index)?:run{h.post{runAiStep(steps,index+1)};return}
   val type=step.optString("type")
   val text=step.optString("text")
+  val requiredWord=step.optString("skipIfWordMissing").trim()
+  if(requiredWord.isNotBlank() && !screenContainsWord(requiredWord)){
+   statusLabel?.text="تخطي الخطوة "+(index+1)+" — الكلمة غير موجودة: "+requiredWord
+   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},180L)
+   return
+  }
   val signatureBefore=aiWindowSignature()
   // System navigation commands are semantic actions, not coordinate taps.
   // They must never be retried as screen clicks or wait forever for a UI-tree change.
