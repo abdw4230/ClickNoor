@@ -26,7 +26,8 @@ class ClickAccessibilityService: AccessibilityService() {
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=i.getLongExtra("tapIntervalMs",1000L).coerceIn(100L,60000L)
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-   .putInt("pendingMultiTapCount",count).putLong("pendingMultiTapIntervalMs",interval).apply()
+   .putInt("pendingMultiTapCount",count).putLong("pendingMultiTapIntervalMs",interval)
+   .putBoolean("pendingLongPress",i.getBooleanExtra("longPress",false)).apply()
   startAiTapSelection(i.getStringExtra("prompt").orEmpty())
  }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;pendingPlaybackEvent=null;tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
@@ -831,21 +832,33 @@ class ClickAccessibilityService: AccessibilityService() {
   try{
    val root=FrameLayout(this).apply{setBackgroundColor(Color.TRANSPARENT)}
    val touch=View(this).apply{
+    var pressStartedAt=0L
     setOnTouchListener{_,event->
+     if(event.actionMasked==MotionEvent.ACTION_DOWN){pressStartedAt=android.os.SystemClock.uptimeMillis()}
      if(event.actionMasked==MotionEvent.ACTION_UP){
+      val heldMs=(android.os.SystemClock.uptimeMillis()-pressStartedAt).coerceIn(80L,5000L)
+      val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+      val longPress=prefs.getBoolean("pendingLongPress",false)
       val x=event.rawX;val y=event.rawY
       val targetLabel=labelAtScreenPoint(x,y)
       stopAiTapSelection()
       val path=Path().apply{moveTo(x,y)}
-      val gesture=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,90)).build()
+      val gesture=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,if(longPress)heldMs else 90L)).build()
       dispatchGesture(gesture,object:GestureResultCallback(){
        override fun onCompleted(g:GestureDescription?){
         val requestedCount=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("pendingMultiTapCount",1).coerceIn(1,20)
         val requestedInterval=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("pendingMultiTapIntervalMs",1000L).coerceIn(100L,60000L)
-        val stepCount=appendAiLearnedStep(x,y,targetLabel,requestedCount,requestedInterval)
-        getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-         .putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
-        val message=if(requestedCount>1) "تمت إضافة "+requestedCount+" ضغطات في الخطوة "+stepCount+" بالفاصل "+(requestedInterval/1000f)+" ثانية."
+        val stepCount=if(longPress){
+         val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+         steps.put(org.json.JSONObject().put("type","tap").put("monitor",prefs.getBoolean("monitorNextStep",true))
+          .put("x",x.toDouble()).put("y",y.toDouble()).put("text",targetLabel).put("targetLabel",targetLabel)
+          .put("tapCount",1).put("tapIntervalMs",1000L).put("longPressMs",heldMs).put("recordedAt",System.currentTimeMillis()))
+         prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+         steps.length()
+        }else appendAiLearnedStep(x,y,targetLabel,requestedCount,requestedInterval)
+        prefs.edit().putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).putBoolean("pendingLongPress",false).apply()
+        val message=if(longPress) "تم تسجيل نقرة مطولة لمدة "+heldMs+" مللي ثانية في الخطوة "+stepCount
+         else if(requestedCount>1) "تمت إضافة "+requestedCount+" ضغطات في الخطوة "+stepCount+" بالفاصل "+(requestedInterval/1000f)+" ثانية."
          else "تم تسجيل الخطوة "+stepCount+" وتنفيذ النقرة عند "+x.toInt()+", "+y.toInt()+". اضغط الزر العائم لتسجيل الخطوة التالية."
         getSharedPreferences("clicknoor_ai",MODE_PRIVATE).edit().putString("lastInteractiveResult",message).apply()
         sendBroadcast(Intent(AI_TAP_RESULT).setPackage(packageName).putExtra("message",message))
@@ -970,8 +983,9 @@ class ClickAccessibilityService: AccessibilityService() {
     if(finished || !aiPlanRunning)return
     try{
      val path=Path().apply{moveTo(x,y)}
+     val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,5000L)
      val gesture=GestureDescription.Builder()
-      .addStroke(GestureDescription.StrokeDescription(path,0L,70L)).build()
+      .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
      val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
       override fun onCompleted(gesture:GestureDescription?){
        completed++
