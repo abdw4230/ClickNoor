@@ -192,9 +192,9 @@ class ClickAccessibilityService: AccessibilityService() {
    saveLearnedSystemAction(type,label)
    if(type=="airplane_settings"){
     try{
-     startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+     startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }catch(_:Exception){
-     try{startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
+     try{startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
      catch(_:Exception){android.widget.Toast.makeText(this,"تعذر فتح إعدادات وضع الطيران",android.widget.Toast.LENGTH_SHORT).show()}
     }
     return
@@ -700,8 +700,8 @@ class ClickAccessibilityService: AccessibilityService() {
     "recents"->{performGlobalAction(GLOBAL_ACTION_RECENTS);wait=700L}
    "notifications"->{performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);wait=700L}
    "airplane_settings"->{
-    try{startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
-    catch(_:Exception){startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
+    try{startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
+    catch(_:Exception){startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
     wait=1200L
    }
    "press_enter"->{
