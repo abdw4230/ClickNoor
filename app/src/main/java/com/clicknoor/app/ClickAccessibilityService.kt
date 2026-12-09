@@ -600,8 +600,8 @@ class ClickAccessibilityService: AccessibilityService() {
   val previous=steps.optJSONObject(steps.length()-1)
   if(previous!=null && previous.optString("type")=="tap" &&
      previous.optBoolean("monitor",true)==monitor &&
-     kotlin.math.abs(previous.optDouble("x")-x.toDouble())<=12.0 &&
-     kotlin.math.abs(previous.optDouble("y")-y.toDouble())<=12.0){
+     kotlin.math.abs(previous.optDouble("x")-x.toDouble())<=40.0 &&
+     kotlin.math.abs(previous.optDouble("y")-y.toDouble())<=40.0){
    previous.put("tapCount",(previous.optInt("tapCount",1)+1).coerceAtMost(20))
    if(previous.optString("targetLabel").isBlank() && label.isNotBlank())previous.put("targetLabel",label).put("text",label)
    prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
