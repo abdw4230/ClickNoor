@@ -246,6 +246,10 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_NUMBER
         }
         addField(aiCard, "عدد مرات تنفيذ مسار الذكاء الاصطناعي", aiRepeatField)
+        aiCard.addView(actionButton("⚠  مشكلات المسارات", Color.rgb(171, 82, 57)) {
+            showAiIssuesDialog()
+        }, fullButton())
+        aiCard.addView(space(6))
         aiEndpointField = field("https://api.openai.com/v1/chat/completions").apply {
             setText(getSharedPreferences("clicknoor_ai", MODE_PRIVATE).getString("endpoint", "https://api.openai.com/v1/chat/completions"))
         }
@@ -448,6 +452,55 @@ class MainActivity : Activity() {
             }.setNegativeButton("إغلاق", null).show()
     }
 
+
+    private fun showAiIssuesDialog() {
+        val prefs = getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE)
+        val issues = try { org.json.JSONArray(prefs.getString("issues", "[]").orEmpty()) }
+            catch (_: Exception) { org.json.JSONArray() }
+        if (issues.length() == 0) {
+            AlertDialog.Builder(this)
+                .setTitle("⚠ مشكلات المسارات")
+                .setMessage("لا توجد تعثرات مسجلة حتى الآن.")
+                .setPositiveButton("حسنًا", null)
+                .show()
+            return
+        }
+        val details = StringBuilder()
+        for (i in issues.length() - 1 downTo 0) {
+            val item = issues.optJSONObject(i) ?: continue
+            val cycle = item.optInt("cycle", 0)
+            val step = item.optInt("step", 0)
+            val description = item.optString("description", "خطوة غير محددة")
+            val reason = item.optString("reason", "تعذر التأكد من اكتمال الخطوة")
+            val time = java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date(item.optLong("time", 0L)))
+            details.append("⚠ التكرار رقم ").append(cycle).append(" به مشكلة\n")
+                .append("الخطوة: ").append(step).append(" — ").append(description).append("\n")
+                .append("السبب: ").append(reason).append("\n")
+                .append("الوقت: ").append(time).append("\n")
+                .append("────────────────\n")
+        }
+        val content = TextView(this).apply {
+            text = details.toString()
+            textSize = 14f
+            setTextColor(textMain)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            textDirection = View.TEXT_DIRECTION_RTL
+        }
+        val scroll = ScrollView(this).apply {
+            addView(content)
+            isFillViewport = true
+        }
+        AlertDialog.Builder(this)
+            .setTitle("⚠ مشكلات المسارات (" + issues.length() + ")")
+            .setView(scroll)
+            .setPositiveButton("إغلاق", null)
+            .setNeutralButton("مسح السجل") { _, _ ->
+                prefs.edit().putString("issues", "[]").apply()
+                toast("تم مسح سجل المشكلات")
+            }
+            .show()
+    }
 
     private fun runAiTask() {
         val command = aiCommandField.text.toString().trim()
