@@ -897,11 +897,19 @@ class ClickAccessibilityService: AccessibilityService() {
   if(parts.size<3)return
   val isLong=parts[0]=="LONG_CLICK"
   val label=parts[2]
-  // Prefer the actual accessible control over the saved bounds center.
+  // Re-resolve the accessible control at its current position first.
   val acted=if(label.isNotBlank()){
    if(isLong) longClickText(label) else clickText(label)
   }else false
-  if(!acted && parts.size>=5){
+  if(acted)return
+
+  // A saved image identifies this target. Never fall back to stale coordinates
+  // when visual matching failed or screen capture is unavailable.
+  val hasVisualTarget=parts.getOrNull(5)?.isNotBlank()==true
+  if(hasVisualTarget)return
+
+  // Keep coordinate playback only for older recordings without a target image.
+  if(parts.size>=5){
    val x=parts[3].toFloatOrNull()
    val y=parts[4].toFloatOrNull()
    if(x!=null && y!=null && x>0 && y>0){
