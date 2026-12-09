@@ -251,8 +251,9 @@ class MainActivity : Activity() {
                 val all = readLibrary()
                 all.put(name, steps)
                 library.edit().putString("paths", all.toString()).apply()
-                Toast.makeText(this, "تم حفظ المسار: " + name, Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "تم حفظ المسار داخل ClickNoor. اختر مكانًا لحفظ نسخة في تخزين الهاتف.", Toast.LENGTH_LONG).show()
                 render()
+                exportPath(name)
             }.show()
     }
 
