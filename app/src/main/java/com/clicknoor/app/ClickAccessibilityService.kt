@@ -143,6 +143,30 @@ class ClickAccessibilityService: AccessibilityService() {
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",true).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
      menu.visibility=View.GONE;startAiTapSelection("اضغط مطولاً للمدة المطلوبة")
     }),
+    Triple("📋","إضافة خطوة لصق من الحافظة أو عشوائي",{
+     val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+     val clipText=try{if(clipboard.hasPrimaryClip())clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty() else ""}catch(_:Exception){""}
+     android.app.AlertDialog.Builder(this).setTitle("إضافة خطوة لصق")
+      .setItems(arrayOf("النص الحالي من الحافظة","نص عشوائي")){_,which->
+       if(which==0){if(clipText.isEmpty())android.widget.Toast.makeText(this,"الحافظة فارغة",android.widget.Toast.LENGTH_SHORT).show() else savePasteStep(clipText,"لصق نص الحافظة")}
+       else{
+        val chars=android.widget.EditText(this).apply{setText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");hint="الحروف والأرقام"}
+        val len=android.widget.EditText(this).apply{setText("12");inputType=android.text.InputType.TYPE_CLASS_NUMBER;hint="طول النص"}
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(chars);addView(len)}
+        val d=android.app.AlertDialog.Builder(this).setTitle("إعداد النص العشوائي").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",null).create()
+        d.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+        d.setOnShowListener{d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+         val alphabet=chars.text.toString().toList().distinct()
+         if(alphabet.size<2){android.widget.Toast.makeText(this,"أدخل حرفين مختلفين على الأقل",android.widget.Toast.LENGTH_SHORT).show();return@setOnClickListener}
+         val length=(len.text.toString().toIntOrNull()?:12).coerceIn(1,128)
+         val random=java.security.SecureRandom()
+         val value=buildString{repeat(length){append(alphabet[random.nextInt(alphabet.size)])}}
+         savePasteStep(value,"لصق نص عشوائي");d.dismiss()
+        }}
+        d.show()
+       }
+      }.setNegativeButton("إلغاء",null).show()
+    }),
     Triple("⇅","إعداد تمرير للمسار",{
     val directions=arrayOf("للأسفل","للأعلى","لليمين","لليسار")
     val values=arrayOf("down","up","right","left")
@@ -162,9 +186,16 @@ class ClickAccessibilityService: AccessibilityService() {
        inputType=android.text.InputType.TYPE_CLASS_NUMBER
        setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
       }
+      val speedInput=android.widget.EditText(this).apply{
+       setText(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("scrollSpeedMs",420).toString())
+       hint="مدة حركة التمرير بالمللي ثانية (100–2000)"
+       inputType=android.text.InputType.TYPE_CLASS_NUMBER
+       setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
+      }
       val form=LinearLayout(this).apply{
        orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0)
        addView(amountInput,LinearLayout.LayoutParams(-1,dp(48)))
+       addView(speedInput,LinearLayout.LayoutParams(-1,dp(48)))
       }
       var toEnd=false
       val modeDialog=android.app.AlertDialog.Builder(this)
@@ -183,8 +214,9 @@ class ClickAccessibilityService: AccessibilityService() {
         val label="تمرير "+directions[selectedDirection]+if(toEnd)" حتى النهاية" else " "+amount+" درجات"
         steps.put(org.json.JSONObject().put("type","scroll").put("text",values[selectedDirection])
          .put("direction",values[selectedDirection]).put("toEnd",toEnd).put("amount",amount)
+         .put("speedMs",(speedInput.text.toString().toIntOrNull()?:420).coerceIn(100,2000))
          .put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
-        prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+        prefs.edit().putInt("scrollSpeedMs",(speedInput.text.toString().toIntOrNull()?:420).coerceIn(100,2000)).putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
         statusLabel?.text="تم حفظ خطوة التمرير"
         android.widget.Toast.makeText(this,"تمت إضافة "+label+" للمسار",android.widget.Toast.LENGTH_SHORT).show()
         modeDialog.dismiss()
