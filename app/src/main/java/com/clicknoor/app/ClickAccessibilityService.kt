@@ -1889,6 +1889,7 @@ class ClickAccessibilityService: AccessibilityService() {
        dismissed=try{closeNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)}catch(_:Exception){false}
       }
      }
+    }
    }finally{
     closeNode?.recycle()
     root?.recycle()
