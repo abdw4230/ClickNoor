@@ -1590,13 +1590,37 @@ class ClickAccessibilityService: AccessibilityService() {
        var replaceNotFound=false
        try{
         target=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if(target!=null && (!target.isEditable || !target.isEnabled || !target.isVisibleToUser)){
+         target.recycle()
+         target=null
+        }
         if(target==null && root!=null)target=findEditableNode(root)
-        if(target!=null){
+        if(target!=null && target.isEditable && target.isEnabled){
          if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
          if(step.optBoolean("replaceExistingWord",false)){
-          // Replace the complete contents of the focused editable field.
-          val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)}
-          pasted=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+          // Some file managers expose rename fields that reject ACTION_SET_TEXT.
+          // Try direct replacement first, then select-all + clipboard paste.
+          val setArgs=android.os.Bundle().apply{
+           putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)
+          }
+          pasted=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,setArgs)
+          if(!pasted){
+           val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+           clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
+           val currentLength=target.text?.length ?: 0
+           if(currentLength>0){
+            val selectAll=android.os.Bundle().apply{
+             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,0)
+             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,currentLength)
+            }
+            target.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,selectAll)
+           }
+           pasted=target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+           if(!pasted){
+            // A second SET_TEXT attempt helps providers that only accept it after focus.
+            pasted=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,setArgs)
+           }
+          }
           if(pasted){
            val cursorAfter=value.length
            val selectionArgs=android.os.Bundle().apply{
@@ -1614,6 +1638,8 @@ class ClickAccessibilityService: AccessibilityService() {
            pasted=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
           }
          }
+        }else{
+         replaceNotFound=true
         }
        }catch(_:Exception){pasted=false}
        finally{target?.recycle();root?.recycle()}
