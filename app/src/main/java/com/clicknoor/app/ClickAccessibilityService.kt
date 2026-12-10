@@ -1150,6 +1150,16 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   return null
  }
+ private fun findTextActionNode(node:AccessibilityNodeInfo,labels:Set<String>):AccessibilityNodeInfo?{
+  val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim().lowercase()
+  if(node.isVisibleToUser && node.isEnabled && node.isClickable && label in labels)return AccessibilityNodeInfo.obtain(node)
+  for(i in 0 until node.childCount){
+   val child=node.getChild(i)?:continue
+   val found=try{findTextActionNode(child,labels)}finally{child.recycle()}
+   if(found!=null)return found
+  }
+  return null
+ }
  private fun scrollForward():Boolean {
   val root=rootInActiveWindow?:return false
   var targetNode:AccessibilityNodeInfo?=null
@@ -1598,15 +1608,13 @@ class ClickAccessibilityService: AccessibilityService() {
         if(target!=null && target.isEditable && target.isEnabled){
          if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
          if(step.optBoolean("replaceExistingWord",false)){
-          // Some file managers expose rename fields that reject ACTION_SET_TEXT.
-          // Try direct replacement first, then select-all + clipboard paste.
-          val setArgs=android.os.Bundle().apply{
-           putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)
-          }
-          pasted=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,setArgs)
-          if(!pasted){
-           val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-           clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
+          // Preserve the rename dialog's current selection, which may exclude the extension.
+          val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+          clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
+          target.refresh()
+          val selectionStart=target.textSelectionStart
+          val selectionEnd=target.textSelectionEnd
+          if(selectionStart<0 || selectionEnd<0 || selectionStart==selectionEnd){
            val currentLength=target.text?.length ?: 0
            if(currentLength>0){
             val selectAll=android.os.Bundle().apply{
@@ -1615,19 +1623,14 @@ class ClickAccessibilityService: AccessibilityService() {
             }
             target.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,selectAll)
            }
-           pasted=target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-           if(!pasted){
-            // A second SET_TEXT attempt helps providers that only accept it after focus.
-            pasted=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,setArgs)
-           }
           }
-          if(pasted){
-           val cursorAfter=value.length
-           val selectionArgs=android.os.Bundle().apply{
-            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,cursorAfter)
-            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,cursorAfter)
+          pasted=target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+          if(!pasted && root!=null){
+           val pasteButton=findTextActionNode(root,setOf("لصق","paste"))
+           if(pasteButton!=null){
+            pasted=pasteButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            pasteButton.recycle()
            }
-           target.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,selectionArgs)
           }
          }else{
           val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
