@@ -1467,7 +1467,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,5000L)
   // When monitoring is disabled, replay the exact recorded screen coordinates.
   // Do not require a label, accessibility node, screenshot, or visual similarity.
-  val coordinateOnly=step.optBoolean("coordinateOnly",false)
+  val coordinateOnly=step.optBoolean("coordinateOnly",false) && step.optString("targetLabel").isBlank()
   val labels=if(coordinateOnly) emptyList() else
    listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
     .map{it.trim()}.filter{it.isNotBlank()}.distinct()
@@ -1859,7 +1859,7 @@ class ClickAccessibilityService: AccessibilityService() {
   // visible again, instead of clicking the old coordinates underneath an overlay.
   if(targetLabel.isBlank() && !looksLikeAd)return false
   if(targetLabel.isNotBlank() && targetVisible)return false
-  if(targetLabel.isBlank() && !hasDismissButton)return false
+  if(targetLabel.isBlank() && !looksLikeAd && !hasDismissButton)return false
   val started=android.os.SystemClock.uptimeMillis()
   lateinit var poll:Runnable
   poll=Runnable{
