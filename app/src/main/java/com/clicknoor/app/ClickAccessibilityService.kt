@@ -164,6 +164,14 @@ class ClickAccessibilityService: AccessibilityService() {
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",true).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
      menu.visibility=View.GONE;startAiTapSelection("اضغط مطولاً للمدة المطلوبة")
     }),
+    Triple("↗","خطوة سحب يدوي",{
+     getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+      .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",false)
+      .putBoolean("pendingManualSwipe",true).putString("pendingReplacementGesture","swipe")
+      .putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
+     menu.visibility=View.GONE
+     startAiTapSelection("اسحب إصبعك على الشاشة من نقطة البداية إلى نقطة النهاية لتسجيل خطوة السحب")
+    }),
     Triple("📋","إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي",{
      try{
       val chooser=android.app.AlertDialog.Builder(this).setTitle("إضافة خطوة لصق")
@@ -1137,10 +1145,11 @@ class ClickAccessibilityService: AccessibilityService() {
       val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
       val longPress=prefs.getBoolean("pendingLongPress",false)
       val replacement=prefs.getBoolean("pendingReplacement",false)
+      val manualSwipe=prefs.getBoolean("pendingManualSwipe",false)
       val gestureType=prefs.getString("pendingReplacementGesture","tap").orEmpty()
       val x=event.rawX;val y=event.rawY
       val targetLabel=labelAtScreenPoint(x,y)
-      val isSwipe=replacement && gestureType=="swipe" && capturedPoints.size>2
+      val isSwipe=(replacement || manualSwipe) && gestureType=="swipe" && capturedPoints.size>2
       val duration=if(isSwipe)heldMs.coerceIn(80L,60000L) else if(longPress)heldMs else 90L
       val path=Path().apply{
        val pts=if(isSwipe)capturedPoints else listOf(x to y)
@@ -1182,7 +1191,7 @@ class ClickAccessibilityService: AccessibilityService() {
          steps.length()
         }else appendAiLearnedStep(x,y,targetLabel,requestedCount,requestedInterval)
         prefs.edit().putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L)
-         .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",false).apply()
+         .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",false).putBoolean("pendingManualSwipe",false).putString("pendingReplacementGesture","tap").apply()
         val message=if(replacement) "تم استبدال الخطوة القديمة بخطوة جديدة في نفس الترتيب"
          else if(isSwipe) "تم تسجيل خطوة السحب رقم "+stepCount
          else if(longPress) "تم تسجيل نقرة مطولة لمدة "+heldMs+" مللي ثانية في الخطوة "+stepCount
