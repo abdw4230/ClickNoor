@@ -180,6 +180,38 @@ class MainActivity : Activity() {
         val current = card()
         current.addView(title("المسار الحالي"))
         current.addView(note("عدد الخطوات المسجلة: " + currentCount))
+        val repeatRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        repeatRow.addView(TextView(this).apply {
+            text = "عدد مرات تكرار المسار"
+            textSize = 13f
+            setTextColor(white)
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        val repeatInput = EditText(this).apply {
+            setText(learning.getInt("repeatCount", 1).coerceIn(1, 100000).toString())
+            hint = "1"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            setTextColor(white)
+            setHintTextColor(muted)
+            gravity = Gravity.CENTER
+            background = shape(panel2, 10)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        repeatRow.addView(repeatInput, LinearLayout.LayoutParams(dp(82), dp(46)))
+        repeatRow.addView(action("حفظ", accent) {
+            val count = repeatInput.text.toString().toIntOrNull()
+            if (count == null || count !in 1..100000) {
+                Toast.makeText(this, "أدخل عددًا من 1 إلى 100000", Toast.LENGTH_LONG).show()
+            } else {
+                learning.edit().putInt("repeatCount", count).apply()
+                Toast.makeText(this, "تم حفظ عدد التكرارات: " + count, Toast.LENGTH_SHORT).show()
+            }
+        }, LinearLayout.LayoutParams(dp(76), dp(46)).apply { marginStart = dp(8) })
+        current.addView(repeatRow)
+        current.addView(space(8))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         row.addView(action("▶ تشغيل", Color.rgb(22, 145, 116)) { runCurrentPath() }, weighted())
         row.addView(spaceWidth(8))
