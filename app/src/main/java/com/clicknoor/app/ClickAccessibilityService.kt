@@ -156,6 +156,38 @@ class ClickAccessibilityService: AccessibilityService() {
   }
 
   addTileRow(listOf(
+   Triple("⇄","استبدال خطوة برقم",{
+    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+    if(steps.length()==0){
+     android.widget.Toast.makeText(this,"سجّل خطوات المسار أولاً قبل الاستبدال",android.widget.Toast.LENGTH_LONG).show()
+    }else{
+     val number=android.widget.EditText(this).apply{
+      hint="رقم الخطوة من 1 إلى "+steps.length()
+      inputType=android.text.InputType.TYPE_CLASS_NUMBER
+      setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
+     }
+     val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(number,LinearLayout.LayoutParams(-1,dp(54)))}
+     val dialog=android.app.AlertDialog.Builder(this).setTitle("استبدال خطوة داخل المسار")
+      .setMessage("اكتب رقم الخطوة القديمة، ثم اختر من القائمة العائمة الحركة أو الأمر الجديد. سيتم حفظ البديل في نفس موضعه داخل المسار.")
+      .setView(form).setNegativeButton("إلغاء",null).setPositiveButton("اختيار",null).create()
+     dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+     dialog.setOnShowListener{dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+      val n=number.text.toString().toIntOrNull()
+      if(n==null||n !in 1..steps.length()){
+       android.widget.Toast.makeText(this,"رقم الخطوة غير صحيح",android.widget.Toast.LENGTH_SHORT).show()
+       return@setOnClickListener
+      }
+      prefs.edit().putInt("replaceStepIndex",n-1).putBoolean("pendingReplacement",true)
+       .putString("replaceSavedPath",prefs.getString("activeSavedPath","")?: "").apply()
+      dialog.dismiss();menu.visibility=View.VISIBLE
+      android.widget.Toast.makeText(this,"وضع الاستبدال جاهز: اختر الآن أي خطوة من القائمة العائمة",android.widget.Toast.LENGTH_LONG).show()
+     }}
+     dialog.show()
+    }
+   })
+  ))
+  addTileRow(listOf(
    Triple("＋","تسجيل الخطوة التالية",{
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",false).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
      menu.visibility=View.GONE;startAiTapSelection("اضغط على المكان لتسجيل الخطوة التالية")
