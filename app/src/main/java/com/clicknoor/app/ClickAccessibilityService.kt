@@ -1458,9 +1458,13 @@ class ClickAccessibilityService: AccessibilityService() {
   val x=step.optDouble("x",-1.0).toFloat()
   val y=step.optDouble("y",-1.0).toFloat()
   val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,5000L)
-  val labels=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
-   .map{it.trim()}.filter{it.isNotBlank()}.distinct()
-  if((x<0f||y<0f) && labels.isEmpty()){onComplete(false);return}
+  // When monitoring is disabled, replay the exact recorded screen coordinates.
+  // Do not require a label, accessibility node, screenshot, or visual similarity.
+  val coordinateOnly=!step.optBoolean("monitor",true)
+  val labels=if(coordinateOnly) emptyList() else
+   listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
+    .map{it.trim()}.filter{it.isNotBlank()}.distinct()
+  if(x<0f || y<0f){onComplete(false);return}
   val count=step.optInt("tapCount",1).coerceIn(1,20)
   val intervalMs=step.optLong("tapIntervalMs",1000L).coerceIn(100L,60000L)
   var completed=0
@@ -1470,10 +1474,10 @@ class ClickAccessibilityService: AccessibilityService() {
    override fun run(){
     if(finished || !aiPlanRunning)return
     try{
-     // Long-press steps with a label resolve the element's live bounds every time.
-     // If that named element disappeared, fail safely instead of pressing its old point.
-     val liveCenter=if(labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it)}.firstOrNull() else null
-     if(labels.isNotEmpty() && liveCenter==null){
+     // Monitoring-off steps always use the coordinates captured during recording.
+     // Monitored steps may still resolve a named element at its current position.
+     val liveCenter=if(!coordinateOnly && labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it)}.firstOrNull() else null
+     if(!coordinateOnly && labels.isNotEmpty() && liveCenter==null){
       finished=true;onComplete(false);return
      }
      val targetX=liveCenter?.first?:x
