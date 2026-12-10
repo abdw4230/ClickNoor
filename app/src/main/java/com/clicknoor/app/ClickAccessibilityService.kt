@@ -820,7 +820,7 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun consumeNextStepMonitor():Boolean{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val monitor=consumeNextStepMonitor()
+  val monitor=prefs.getBoolean("monitorNextStep",true)
   // The floating monitoring toggle applies to the next recorded step only.
   if(!monitor)prefs.edit().putBoolean("monitorNextStep",true).apply()
   return monitor
