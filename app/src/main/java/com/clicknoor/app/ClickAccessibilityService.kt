@@ -1824,36 +1824,75 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   return null
  }
+ private fun hasVisibleLabel(root:AccessibilityNodeInfo,label:String):Boolean{
+  if(label.isBlank())return false
+  val matches=try{root.findAccessibilityNodeInfosByText(label)}catch(_:Exception){null}
+  return try{
+   matches?.any{node->
+    if(!node.isVisibleToUser || !node.isEnabled)return@any false
+    val bounds=android.graphics.Rect()
+    node.getBoundsInScreen(bounds)
+    !bounds.isEmpty
+   }==true
+  }finally{matches?.forEach{it.recycle()}}
+ }
  private fun handleTransientOverlay(steps:org.json.JSONArray,index:Int):Boolean{
   if(index>=steps.length())return false
+  val step=steps.optJSONObject(index)?:return false
+  val targetLabel=step.optString("targetLabel").trim()
   val signature=aiWindowSignature().lowercase(java.util.Locale.ROOT)
   val adMarkers=listOf("إعلان","اعلان","advertisement","sponsored","skip ad","close ad","إعلان ممول")
   val looksLikeAd=adMarkers.any{signature.contains(it)}
-  if(!looksLikeAd)return false
+  var targetVisible=false
+  var hasDismissButton=false
+  val initialRoot=rootInActiveWindow
+  try{
+   if(initialRoot!=null){
+    targetVisible=hasVisibleLabel(initialRoot,targetLabel)
+    if(!targetVisible){
+     val close=findTransientDismissNode(initialRoot,true)
+     if(close!=null){hasDismissButton=true;close.recycle()}
+    }
+   }
+  }finally{initialRoot?.recycle()}
+  // A configured target name is authoritative: wait until that exact text is
+  // visible again, instead of clicking the old coordinates underneath an overlay.
+  if(targetLabel.isBlank() && !looksLikeAd)return false
+  if(targetLabel.isNotBlank() && targetVisible)return false
+  if(targetLabel.isBlank() && !hasDismissButton)return false
   val started=android.os.SystemClock.uptimeMillis()
   lateinit var poll:Runnable
   poll=Runnable{
    if(!aiPlanRunning)return@Runnable
-   val current=aiWindowSignature().lowercase(java.util.Locale.ROOT)
-   val stillAd=adMarkers.any{current.contains(it)}
-   if(!stillAd){
-    statusLabel?.text="اختفى الشريط أو الإعلان — متابعة المسار"
+   val root=rootInActiveWindow
+   var visible=false
+   var dismissed=false
+   var closeNode:AccessibilityNodeInfo?=null
+   try{
+    if(root!=null){
+     visible=hasVisibleLabel(root,targetLabel)
+     if(!visible){
+      closeNode=findTransientDismissNode(root,true)
+      if(closeNode!=null){
+       dismissed=try{closeNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)}catch(_:Exception){false}
+      }
+     }
+   }finally{
+    closeNode?.recycle()
+    root?.recycle()
+   }
+   if(visible){
+    statusLabel?.text="ظهر الزر المطلوب — متابعة النقر"
     h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},350L)
     return@Runnable
    }
-   val root=rootInActiveWindow
-   var dismissed=false
-   try{
-    if(root!=null){
-     val button=findTransientDismissNode(root,true)
-     if(button!=null){
-      try{dismissed=button.performAction(AccessibilityNodeInfo.ACTION_CLICK)}finally{button.recycle()}
-     }
-    }
-   }finally{root?.recycle()}
-   statusLabel?.text=if(dismissed)"تم الضغط على تخطي/إغلاق الإعلان تلقائيًا — انتظار اختفائه" else "شريط أو إعلان يغطي الشاشة — انتظار اختفائه"
+   statusLabel?.text=when{
+    dismissed->"تم الضغط على تخطي/إغلاق الشريط — انتظار ظهور الزر المطلوب"
+    targetLabel.isNotBlank()->"الزر «"+targetLabel+"» غير ظاهر أو مغطى — انتظار ظهوره"
+    else->"إعلان أو شريط ظاهر — انتظار اختفائه"
+   }
    if(android.os.SystemClock.uptimeMillis()-started>=30000L){
-    skipFailedAiCycle(steps,index,steps.optJSONObject(index)?.optString("text").orEmpty(),"ظل الإعلان أو الشريط ظاهرًا ولم يختفِ خلال 30 ثانية")
+    skipFailedAiCycle(steps,index,targetLabel.ifBlank{step.optString("text")},"لم يظهر الزر المطلوب «"+targetLabel+"» بعد انتظار الشريط أو الإعلان لمدة 30 ثانية")
     return@Runnable
    }
    h.postDelayed(this,900L)
