@@ -368,6 +368,9 @@ class MainActivity : Activity() {
         }
         val dialog = AlertDialog.Builder(this).setTitle("تعديل النقرة رقم " + (index + 1))
             .setView(compactScroll).setNegativeButton("إلغاء", null)
+            .setNeutralButton("استبدال بخطوة جديدة") { _, _ ->
+                showReplacementGesturePicker(steps, index, savedName)
+            }
             .setPositiveButton("حفظ التعديل") { _, _ ->
                 val nx = x.text.toString().toDoubleOrNull()
                 val ny = y.text.toString().toDoubleOrNull()
@@ -400,6 +403,33 @@ class MainActivity : Activity() {
             dialog.window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         dialog.show()
+    }
+
+    private fun showReplacementGesturePicker(steps: JSONArray, index: Int, savedName: String?) {
+        val options = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير")
+        AlertDialog.Builder(this).setTitle("اختر نوع الخطوة الجديدة")
+            .setItems(options) { _, choice ->
+                learning.edit()
+                    .putString("steps", steps.toString())
+                    .putInt("stepCount", steps.length())
+                    .putInt("replaceStepIndex", index)
+                    .putString("replaceSavedPath", savedName ?: "")
+                    .putString("pendingReplacementGesture", when (choice) {
+                        1 -> "long"
+                        2 -> "swipe"
+                        else -> "tap"
+                    }).apply()
+                val intent = Intent(ClickAccessibilityService.AI_SELECT_TAP).setPackage(packageName)
+                    .putExtra("prompt", when (choice) {
+                        1 -> "المس الشاشة مطولًا لتسجيل الخطوة البديلة"
+                        2 -> "اسحب إصبعك على الشاشة لتسجيل مسار السحب البديل"
+                        else -> "المس الشاشة لتحديد النقرة البديلة"
+                    })
+                    .putExtra("longPress", choice == 1)
+                    .putExtra("replacement", true)
+                sendBroadcast(intent)
+                Toast.makeText(this, "حدد الحركة الجديدة على الشاشة؛ سيتم استبدال الخطوة القديمة في نفس مكانها", Toast.LENGTH_LONG).show()
+            }.setNegativeButton("إلغاء", null).show()
     }
 
     private fun editStepCondition(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
