@@ -755,6 +755,29 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    d.show()
   }
+ private fun commitPathStep(step:org.json.JSONObject, steps:org.json.JSONArray?=null):Int {
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val list=steps?:try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  val replaceIndex=prefs.getInt("replaceStepIndex",-1)
+  val replacing=replaceIndex in 0 until list.length()
+  val finalIndex=if(replacing){list.put(replaceIndex,step);replaceIndex}else{list.put(step);list.length()-1}
+  val savedPath=prefs.getString("replaceSavedPath",null)?.takeIf{it.isNotBlank()}
+   ?:prefs.getString("activeSavedPath",null)?.takeIf{it.isNotBlank()}
+  val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+  val all=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val pathName=savedPath?:run {
+   var candidate="مسار ClickNoor";var suffix=2
+   while(all.has(candidate)){candidate="مسار ClickNoor "+suffix;suffix++}
+   candidate
+  }
+  all.put(pathName,list)
+  library.edit().putString("paths",all.toString()).apply()
+  prefs.edit().putString("steps",list.toString()).putInt("stepCount",list.length())
+   .putString("activeSavedPath",pathName).putInt("replaceStepIndex",-1)
+   .remove("replaceSavedPath").putBoolean("pendingReplacement",false)
+   .putBoolean("pendingManualSwipe",false).apply()
+  return finalIndex+1
+ }
  private fun saveSkipRangeStep(startStep:Int,count:Int){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
