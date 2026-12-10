@@ -352,6 +352,14 @@ class MainActivity : Activity() {
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها")); addView(skipFollowing)
+            addView(android.widget.Button(this).apply {
+                text = "استبدال هذه الخطوة بحركة جديدة"
+                textSize = 15f
+                isAllCaps = false
+                setOnClickListener {
+                    showReplacementGesturePicker(steps, index, savedName)
+                }
+            })
         }
         val compactScroll = ScrollView(this).apply {
             isFillViewport = false
@@ -368,9 +376,6 @@ class MainActivity : Activity() {
         }
         val dialog = AlertDialog.Builder(this).setTitle("تعديل النقرة رقم " + (index + 1))
             .setView(compactScroll).setNegativeButton("إلغاء", null)
-            .setNeutralButton("استبدال بخطوة جديدة") { _, _ ->
-                showReplacementGesturePicker(steps, index, savedName)
-            }
             .setPositiveButton("حفظ التعديل") { _, _ ->
                 val nx = x.text.toString().toDoubleOrNull()
                 val ny = y.text.toString().toDoubleOrNull()
