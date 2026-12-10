@@ -253,6 +253,9 @@ class MainActivity : Activity() {
     } catch (_: Exception) { JSONArray() }
 
     private fun runCurrentPath() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7103)
+        }
         val steps = currentSteps()
         if (steps.length() == 0) {
             Toast.makeText(this, "ابدأ مسارًا جديدًا وسجّل خطوة أولاً", Toast.LENGTH_LONG).show()
