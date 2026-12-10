@@ -1606,15 +1606,19 @@ class ClickAccessibilityService: AccessibilityService() {
         }
         if(target==null && root!=null)target=findEditableNode(root)
         if(target!=null && target.isEditable && target.isEnabled){
-         if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-         if(step.optBoolean("replaceExistingWord",false)){
-          // Preserve the rename dialog's current selection, which may exclude the extension.
+         val replacing=step.optBoolean("replaceExistingWord",false)
+         if(replacing){
+          // Do not click the field before pasting: that can collapse MT Manager's
+          // preselected basename and cause the extension to be overwritten.
+          val beforeText=target.text?.toString().orEmpty()
           val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
           clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
           target.refresh()
-          val selectionStart=target.textSelectionStart
-          val selectionEnd=target.textSelectionEnd
+          var selectionStart=target.textSelectionStart
+          var selectionEnd=target.textSelectionEnd
           if(selectionStart<0 || selectionEnd<0 || selectionStart==selectionEnd){
+           if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+           target.refresh()
            val currentLength=target.text?.length ?: 0
            if(currentLength>0){
             val selectAll=android.os.Bundle().apply{
@@ -1625,14 +1629,22 @@ class ClickAccessibilityService: AccessibilityService() {
            }
           }
           pasted=target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-          if(!pasted && root!=null){
-           val pasteButton=findTextActionNode(root,setOf("لصق","paste"))
-           if(pasteButton!=null){
-            pasted=pasteButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            pasteButton.recycle()
-           }
+          target.refresh()
+          pasted=pasted || target.text?.toString()!=beforeText
+          if(!pasted){
+           val freshRoot=rootInActiveWindow
+           try{
+            val pasteButton=freshRoot?.let{findTextActionNode(it,setOf("لصق","paste"))}
+            if(pasteButton!=null){
+             pasteButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+             pasteButton.recycle()
+             target.refresh()
+             pasted=target.text?.toString()!=beforeText
+            }
+           }finally{freshRoot?.recycle()}
           }
          }else{
+          if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
           val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
           clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
           pasted=target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
