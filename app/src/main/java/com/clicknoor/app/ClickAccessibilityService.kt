@@ -1530,6 +1530,31 @@ class ClickAccessibilityService: AccessibilityService() {
    statusLabel?.text="المسار متوقف مؤقتًا عند الخطوة "+(index+1)
    return
   }
+  // Pause the same step indefinitely while an internet-dependent app is foregrounded.
+  // System UI/settings actions remain available so the user or path can restore connectivity.
+  if(index<steps.length()){
+   val networkStep=steps.optJSONObject(index)
+   val networkStepType=networkStep?.optString("type").orEmpty()
+   if(networkStepType !in setOf("notifications","airplane_settings","home","back","recents") &&
+      !hasValidatedInternet() && isInternetDependentForeground()){
+    statusLabel?.text="انقطع الإنترنت — متوقف عند الخطوة "+(index+1)+" حتى عودة الاتصال"
+    countdownLabel?.text="انتظار عودة الإنترنت..."
+    val waitForInternet=object:Runnable{
+     override fun run(){
+      if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested)return
+      if(hasValidatedInternet() || !isInternetDependentForeground()){
+       statusLabel?.text="عاد الاتصال — استكمال الخطوة "+(index+1)
+       runAiStep(steps,index)
+      }else{
+       statusLabel?.text="الإنترنت غير متاح — انتظار غير محدود دون تنفيذ نقرات"
+       h.postDelayed(this,1500L)
+      }
+     }
+    }
+    h.postDelayed(waitForInternet,1500L)
+    return
+   }
+  }
   if(handleTransientOverlay(steps,index))return
   var nextIndex=index
   while(nextIndex<steps.length() && nextIndex<=aiSkipThroughIndex){
@@ -1960,18 +1985,18 @@ class ClickAccessibilityService: AccessibilityService() {
   // just because the screen signature remains unchanged.
   if(!hasValidatedInternet()){
    val current=aiWindowSignature()
-   if(isOfflineConnectionScreen(current) && !isSystemSettingsForeground()){
-    statusLabel?.text="لا يوجد اتصال — ينتظر رجوع الإنترنت قبل متابعة هذه الشاشة"
+   if(isInternetDependentForeground() || (isOfflineConnectionScreen(current) && !isSystemSettingsForeground())){
+    statusLabel?.text="لا يوجد إنترنت — انتظار غير محدود قبل متابعة الخطوة"
     val waitForNetwork=object:Runnable{
      override fun run(){
       if(!aiPlanRunning)return
-      if(hasValidatedInternet()) h.postDelayed({onReady()},300L)
+      if(hasValidatedInternet() || !isInternetDependentForeground()) h.postDelayed({if(aiPlanRunning)onReady()},300L)
       else h.postDelayed(this,1200L)
      }
     }
     h.postDelayed(waitForNetwork,1200L)
    }else{
-    statusLabel?.text="وضع عدم الاتصال — تم تجاوز رصد تغيّر الشاشة"
+    statusLabel?.text="وضع عدم الاتصال في شاشة محلية/إعدادات — متابعة بدون تكرار النقر"
     h.postDelayed({if(aiPlanRunning)onReady()},offlineDelay.coerceIn(300L,3000L))
    }
    return
@@ -2027,6 +2052,15 @@ class ClickAccessibilityService: AccessibilityService() {
    }
   }
   h.postDelayed(poll,250L)
+ }
+ private fun isInternetDependentForeground():Boolean{
+  val root=rootInActiveWindow ?: return false
+  val packageName=try{root.packageName?.toString().orEmpty()}finally{root.recycle()}
+  if(packageName.isBlank() || packageName==this.packageName ||
+     packageName=="com.android.settings" || packageName=="com.android.systemui" ||
+     packageName=="com.android.launcher" || packageName.startsWith("com.android.launcher") ||
+     packageName.startsWith("com.google.android.apps.nexuslauncher")) return false
+  return try{packageManager.checkPermission(android.Manifest.permission.INTERNET,packageName)==android.content.pm.PackageManager.PERMISSION_GRANTED}catch(_:Exception){false}
  }
  private fun hasValidatedInternet():Boolean {
    return try{
