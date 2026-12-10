@@ -1549,6 +1549,31 @@ class ClickAccessibilityService: AccessibilityService() {
     }finally{root?.recycle()}
     wait=350L
    }
+   "touch"->{
+    val duration=step.optLong("durationMs",500L).coerceIn(80L,60000L)
+    val points=step.optString("points").split(";").mapNotNull{pair->
+     val xy=pair.split(",")
+     if(xy.size<2)null else {
+      val px=xy[0].toFloatOrNull();val py=xy[1].toFloatOrNull()
+      if(px==null||py==null)null else px to py
+     }
+    }
+    if(points.isEmpty()){
+     android.widget.Toast.makeText(this,"خطوة السحب لا تحتوي على مسار صالح",android.widget.Toast.LENGTH_SHORT).show()
+     if(aiPlanRunning)runAiStep(steps,index+1)
+     return
+    }
+    val path=Path().apply{
+     moveTo(points.first().first,points.first().second)
+     points.drop(1).forEach{lineTo(it.first,it.second)}
+    }
+    val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,duration)).build()}catch(_:Exception){null}
+    if(gesture==null || !dispatchGesture(gesture,object:GestureResultCallback(){
+     override fun onCompleted(g:GestureDescription?){if(aiPlanRunning)h.postDelayed({runAiStep(steps,index+1)},250L)}
+     override fun onCancelled(g:GestureDescription?){if(aiPlanRunning)runAiStep(steps,index+1)}
+    },h)){if(aiPlanRunning)runAiStep(steps,index+1)}
+    return
+   }
    "tap"->{
     val monitor=step.optBoolean("monitor",true)
     val tapCount=step.optInt("tapCount",1).coerceIn(1,20)
