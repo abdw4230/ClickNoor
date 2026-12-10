@@ -163,20 +163,18 @@ class ClickAccessibilityService: AccessibilityService() {
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",true).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
      menu.visibility=View.GONE;startAiTapSelection("اضغط مطولاً للمدة المطلوبة")
     }),
-    Triple("📋","إضافة خطوة لصق من الحافظة أو عشوائي",{
+    Triple("📋","إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي",{
      try{
-      val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-      val clipText=try{if(clipboard.hasPrimaryClip())clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty() else ""}catch(_:Exception){""}
       val chooser=android.app.AlertDialog.Builder(this).setTitle("إضافة خطوة لصق")
-       .setItems(arrayOf("اختيار كلمة من الكلمات المحفوظة","النص الحالي من حافظة الهاتف","نص عشوائي","استبدال كلمة موجودة داخل خانة الكتابة")){_,which->
+       .setItems(arrayOf("لصق كلمة من الكلمات المحفوظة","لصق نص عشوائي","استبدال محتوى خانة الكتابة بكلمة محفوظة أو نص آخر")){_,which->
         try{
-         if(which==3){
+         if(which==2){
           val sourceDialog=android.app.AlertDialog.Builder(this)
            .setTitle("مصدر النص البديل")
-           .setItems(arrayOf("كتابة النص يدويًا","استخدام محتوى الحافظة","توليد نص عشوائي")){_,source->
+            .setItems(arrayOf("كتابة النص يدويًا","اختيار كلمة من الكلمات المحفوظة","توليد نص عشوائي")){_,source->
             when(source){
              0->{
-              val newWord=android.widget.EditText(this).apply{hint="النص البديل";setText(clipText);setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
+              val newWord=android.widget.EditText(this).apply{hint="النص البديل";setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
               val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(newWord,LinearLayout.LayoutParams(-1,dp(54)))}
               val replaceDialog=android.app.AlertDialog.Builder(this).setTitle("استبدال محتوى الخانة بالكامل").setMessage("سيتم استبدال كل ما هو مكتوب في الخانة بالنص الذي تدخله هنا.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة الخطوة",null).create()
               replaceDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
@@ -189,8 +187,20 @@ class ClickAccessibilityService: AccessibilityService() {
               replaceDialog.show()
              }
              1->{
-              if(clipText.isBlank())android.widget.Toast.makeText(this,"حافظة الهاتف فارغة",android.widget.Toast.LENGTH_LONG).show()
-              else saveReplacePasteStep(clipText)
+              val savedPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+              val saved=try{org.json.JSONArray(savedPrefs.getString("savedClipboardPhrases","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+              if(saved.length()==0)android.widget.Toast.makeText(this,"لا توجد كلمات محفوظة. أضف كلمات أولاً من زر الكلمات المحفوظة",android.widget.Toast.LENGTH_LONG).show()
+              else{
+               val labels=ArrayList<String>()
+               for(i in 0 until saved.length())labels.add(saved.optString(i).replace("\\n"," ").take(60))
+               val phraseDialog=android.app.AlertDialog.Builder(this).setTitle("اختر الكلمة المحفوظة للاستبدال")
+                .setItems(labels.toTypedArray()){_,index->
+                 val exact=saved.optString(index)
+                 if(exact.isNotEmpty())saveReplacePasteStep(exact)
+                }.setNegativeButton("إلغاء",null).create()
+               phraseDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+               phraseDialog.show()
+              }
              }
              2->{
               val chars=android.widget.EditText(this).apply{setText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");hint="الحروف والأرقام"}
@@ -228,9 +238,6 @@ class ClickAccessibilityService: AccessibilityService() {
            phraseDialog.show()
           }
          }else if(which==1){
-          if(clipText.isEmpty())android.widget.Toast.makeText(this,"حافظة الهاتف فارغة. لاختيار كلماتك المحفوظة اختر الخيار الأول",android.widget.Toast.LENGTH_LONG).show()
-          else savePasteStep(clipText,"لصق نص الحافظة")
-         }else{
           val chars=android.widget.EditText(this).apply{setText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");hint="الحروف والأرقام"}
           val len=android.widget.EditText(this).apply{setText("12");inputType=android.text.InputType.TYPE_CLASS_NUMBER;hint="طول النص"}
           val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(chars);addView(len)}
