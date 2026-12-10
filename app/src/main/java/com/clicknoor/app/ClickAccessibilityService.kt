@@ -358,7 +358,7 @@ class ClickAccessibilityService: AccessibilityService() {
         steps.put(org.json.JSONObject().put("type","scroll").put("text",values[selectedDirection])
          .put("direction",values[selectedDirection]).put("toEnd",toEnd).put("amount",amount)
          .put("speedMs",(speedInput.text.toString().toIntOrNull()?:420).coerceIn(100,2000))
-         .put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
+         .put("monitor",consumeNextStepMonitor()).put("recordedAt",System.currentTimeMillis()))
         prefs.edit().putInt("scrollSpeedMs",(speedInput.text.toString().toIntOrNull()?:420).coerceIn(100,2000)).putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
         statusLabel?.text="تم حفظ خطوة التمرير"
         android.widget.Toast.makeText(this,"تمت إضافة "+label+" للمسار",android.widget.Toast.LENGTH_SHORT).show()
@@ -818,6 +818,13 @@ class ClickAccessibilityService: AccessibilityService() {
    .putBoolean("pendingManualSwipe",false).apply()
   return finalIndex+1
  }
+ private fun consumeNextStepMonitor():Boolean{
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val monitor=consumeNextStepMonitor()
+  // The floating monitoring toggle applies to the next recorded step only.
+  if(!monitor)prefs.edit().putBoolean("monitorNextStep",true).apply()
+  return monitor
+ }
  private fun saveSkipRangeStep(startStep:Int,count:Int){
   val saved=commitPathStep(org.json.JSONObject().put("type","skip_range").put("skipStartStep",startStep).put("skipCount",count).put("text","تخطي من الخطوة "+startStep+" عدد "+count+" خطوة").put("monitor",false).put("recordedAt",System.currentTimeMillis()))
   statusLabel?.text="تم حفظ تعليمة التخطي في الخطوة "+saved
@@ -1218,7 +1225,7 @@ class ClickAccessibilityService: AccessibilityService() {
           .put("points",capturedPoints.joinToString(";"){"${it.first},${it.second}"})
           .put("text","سحب مسجل").put("monitor",prefs.getBoolean("monitorNextStep",true))
           .put("recordedAt",System.currentTimeMillis())
-        }else org.json.JSONObject().put("type","tap").put("monitor",prefs.getBoolean("monitorNextStep",true))
+        }else org.json.JSONObject().put("type","tap").put("monitor",consumeNextStepMonitor()).put("coordinateOnly",true)
           .put("x",x.toDouble()).put("y",y.toDouble()).put("text",targetLabel).put("targetLabel",targetLabel)
           .put("tapCount",if(replacement)1 else requestedCount).put("tapIntervalMs",requestedInterval)
           .put("longPressMs",if(longPress)heldMs else 0L).put("recordedAt",System.currentTimeMillis())
@@ -1460,7 +1467,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,5000L)
   // When monitoring is disabled, replay the exact recorded screen coordinates.
   // Do not require a label, accessibility node, screenshot, or visual similarity.
-  val coordinateOnly=!step.optBoolean("monitor",true)
+  val coordinateOnly=step.optBoolean("coordinateOnly",false)
   val labels=if(coordinateOnly) emptyList() else
    listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
     .map{it.trim()}.filter{it.isNotBlank()}.distinct()
