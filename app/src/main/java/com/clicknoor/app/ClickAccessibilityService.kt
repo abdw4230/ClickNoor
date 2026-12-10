@@ -1475,6 +1475,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val count=step.optInt("tapCount",1).coerceIn(1,20)
   val intervalMs=step.optLong("tapIntervalMs",1000L).coerceIn(100L,60000L)
   var completed=0
+  var attempts=0
   var finished=false
   lateinit var tap:Runnable
   tap=object:Runnable{
@@ -1492,6 +1493,7 @@ class ClickAccessibilityService: AccessibilityService() {
      val path=Path().apply{moveTo(targetX,targetY)}
      val gesture=GestureDescription.Builder()
       .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
+     attempts++
      val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
       override fun onCompleted(gesture:GestureDescription?){
        completed++
@@ -1500,18 +1502,18 @@ class ClickAccessibilityService: AccessibilityService() {
       }
       override fun onCancelled(gesture:GestureDescription?){
        if(!finished){
-        if(completed<3){
+        if(attempts<3){
          h.postDelayed(tap,650L)
         }else{finished=true;onComplete(false)}
        }
       }
      },h)
      if(!accepted && !finished){
-      if(completed<3)h.postDelayed(tap,650L)
+      if(attempts<3)h.postDelayed(tap,650L)
       else{finished=true;onComplete(false)}
      }
     }catch(_:Exception){
-     if(!finished){if(completed<3)h.postDelayed(tap,650L) else{finished=true;onComplete(false)}}
+     if(!finished){if(attempts<3)h.postDelayed(tap,650L) else{finished=true;onComplete(false)}}
     }
    }
   }
@@ -1519,7 +1521,6 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
-  if(handleTransientOverlay(steps,index))return
   if(aiPlanPauseRequested || aiPlanPaused){
    aiPlanPaused=true
    aiPlanPauseRequested=false
@@ -1527,6 +1528,7 @@ class ClickAccessibilityService: AccessibilityService() {
    statusLabel?.text="المسار متوقف مؤقتًا عند الخطوة "+(index+1)
    return
   }
+  if(handleTransientOverlay(steps,index))return
   var nextIndex=index
   while(nextIndex<steps.length() && nextIndex<=aiSkipThroughIndex){
    statusLabel?.text="تخطي الخطوة "+(nextIndex+1)
@@ -1823,6 +1825,7 @@ class ClickAccessibilityService: AccessibilityService() {
   return null
  }
  private fun handleTransientOverlay(steps:org.json.JSONArray,index:Int):Boolean{
+  if(index>=steps.length())return false
   val signature=aiWindowSignature().lowercase(java.util.Locale.ROOT)
   val adMarkers=listOf("إعلان","اعلان","advertisement","sponsored","skip ad","close ad","إعلان ممول")
   val looksLikeAd=adMarkers.any{signature.contains(it)}
