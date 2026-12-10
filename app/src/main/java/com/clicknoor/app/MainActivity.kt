@@ -352,7 +352,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها")); addView(skipFollowing)
-            addView(android.widget.Button(this).apply {
+            addView(android.widget.Button(this@MainActivity).apply {
                 text = "استبدال هذه الخطوة بحركة جديدة"
                 textSize = 15f
                 isAllCaps = false
