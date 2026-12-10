@@ -811,52 +811,29 @@ class ClickAccessibilityService: AccessibilityService() {
   return finalIndex+1
  }
  private fun saveSkipRangeStep(startStep:Int,count:Int){
-  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-  steps.put(org.json.JSONObject().put("type","skip_range").put("skipStartStep",startStep).put("skipCount",count)
-   .put("text","تخطي من الخطوة "+startStep+" عدد "+count+" خطوة").put("monitor",false).put("recordedAt",System.currentTimeMillis()))
-  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-  statusLabel?.text="تمت إضافة تعليمة تخطي للمسار"
-  android.widget.Toast.makeText(this,"تم حفظ التخطي داخل المسار؛ سيُنفّذ في كل تكرار",android.widget.Toast.LENGTH_LONG).show()
+  val saved=commitPathStep(org.json.JSONObject().put("type","skip_range").put("skipStartStep",startStep).put("skipCount",count).put("text","تخطي من الخطوة "+startStep+" عدد "+count+" خطوة").put("monitor",false).put("recordedAt",System.currentTimeMillis()))
+  statusLabel?.text="تم حفظ تعليمة التخطي في الخطوة "+saved
  }
  private fun savePasteStep(value:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-  steps.put(org.json.JSONObject().put("type","paste").put("content",value).put("text",label).put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
-  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-  statusLabel?.text="تمت إضافة خطوة لصق"
-  android.widget.Toast.makeText(this,"تم حفظ النص كما هو في الخطوة "+steps.length(),android.widget.Toast.LENGTH_SHORT).show()
+  val saved=commitPathStep(org.json.JSONObject().put("type","paste").put("content",value).put("text",label).put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()),steps)
+  statusLabel?.text="تم حفظ خطوة اللصق في "+saved
  }
  private fun saveRandomPasteStep(alphabet:String,length:Int){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-  steps.put(org.json.JSONObject().put("type","paste").put("pasteMode","random")
-   .put("alphabet",alphabet).put("length",length).put("text","لصق نص عشوائي جديد")
-   .put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
-  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-  statusLabel?.text="تمت إضافة خطوة لصق عشوائي"
-  android.widget.Toast.makeText(this,"تمت إضافة خطوة تولّد نصًا عشوائيًا جديدًا عند كل تشغيل",android.widget.Toast.LENGTH_SHORT).show()
+  commitPathStep(org.json.JSONObject().put("type","paste").put("pasteMode","random").put("alphabet",alphabet).put("length",length).put("text","لصق نص عشوائي جديد").put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()),steps)
  }
-  private fun saveRandomReplacePasteStep(alphabet:String,length:Int){
+ private fun saveRandomReplacePasteStep(alphabet:String,length:Int){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-  steps.put(org.json.JSONObject().put("type","paste").put("replaceExistingWord",true)
-   .put("pasteMode","random").put("alphabet",alphabet).put("length",length)
-   .put("text","استبدال محتوى الخانة بنص عشوائي")
-   .put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
-  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-  statusLabel?.text="تمت إضافة خطوة استبدال عشوائي"
-  android.widget.Toast.makeText(this,"سيتم استبدال محتوى الخانة بنص عشوائي جديد عند كل تشغيل",android.widget.Toast.LENGTH_SHORT).show()
+  commitPathStep(org.json.JSONObject().put("type","paste").put("replaceExistingWord",true).put("pasteMode","random").put("alphabet",alphabet).put("length",length).put("text","استبدال محتوى الخانة بنص عشوائي").put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()),steps)
  }
  private fun saveReplacePasteStep(replacement:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-  steps.put(org.json.JSONObject().put("type","paste").put("replaceExistingWord",true)
-   .put("content",replacement).put("text","استبدال محتوى خانة الكتابة بالكامل")
-   .put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))
-  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-  statusLabel?.text="تمت إضافة خطوة استبدال تلقائي"
-  android.widget.Toast.makeText(this,"تم حفظ خطوة الاستبدال التلقائي",android.widget.Toast.LENGTH_SHORT).show()
+  commitPathStep(org.json.JSONObject().put("type","paste").put("replaceExistingWord",true).put("content",replacement).put("text","استبدال محتوى خانة الكتابة بالكامل").put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()),steps)
  }
  private fun createRandomPasteValue(alphabet:String,length:Int):String{
   val chars=alphabet.toList().distinct().toMutableList()
@@ -865,14 +842,12 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun saveLearnedSystemAction(type:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  // System buttons are valid path steps in either AI learning or active touch recording.
-  if(!aiLearningMode && !prefs.getBoolean("learning_active",false) && !prefs.getBoolean("path_capture_active",false))return
+  if(prefs.getInt("replaceStepIndex",-1)<0 && !aiLearningMode && !prefs.getBoolean("learning_active",false) && !prefs.getBoolean("path_capture_active",false))return
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val monitor=prefs.getBoolean("monitorNextStep",true)
-  steps.put(org.json.JSONObject().put("type",type).put("text",label).put("systemAction",true).put("monitor",monitor).put("recordedAt",System.currentTimeMillis()))
-  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-  statusLabel?.text="تم تسجيل أمر النظام: "+label
-  android.widget.Toast.makeText(this,"تم تسجيل أمر: "+label+" (الخطوة "+steps.length()+")",android.widget.Toast.LENGTH_SHORT).show()
+  val saved=commitPathStep(org.json.JSONObject().put("type",type).put("text",label).put("systemAction",true).put("monitor",monitor).put("recordedAt",System.currentTimeMillis()),steps)
+  statusLabel?.text="تم حفظ الأمر في الخطوة "+saved
+  android.widget.Toast.makeText(this,"تم حفظ الأمر: "+label+" في الخطوة "+saved,android.widget.Toast.LENGTH_SHORT).show()
  }
  override fun onKeyEvent(event:android.view.KeyEvent):Boolean {
   // Observe Back while learning, but return false so Android performs its real Back action.
