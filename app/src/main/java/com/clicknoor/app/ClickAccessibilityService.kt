@@ -1940,7 +1940,7 @@ class ClickAccessibilityService: AccessibilityService() {
     skipFailedAiCycle(steps,index,targetLabel.ifBlank{step.optString("text")},"لم يظهر الزر المطلوب «"+targetLabel+"» بعد انتظار الشريط أو الإعلان لمدة 30 ثانية")
     return@Runnable
    }
-   h.postDelayed(this,900L)
+   h.postDelayed(poll,900L)
   }
   h.post(poll)
   return true
