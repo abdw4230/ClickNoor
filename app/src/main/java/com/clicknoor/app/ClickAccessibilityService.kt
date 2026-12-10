@@ -832,7 +832,9 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun savePasteStep(value:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-  val saved=commitPathStep(org.json.JSONObject().put("type","paste").put("content",value).put("text",label).put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()),steps)
+  // Keep the selected saved phrase inside the step itself; playback must not
+  // depend on whatever happens to be in Android's system clipboard later.
+  val saved=commitPathStep(org.json.JSONObject().put("type","paste").put("content",value).put("savedPhrase",value).put("text",label).put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()),steps)
   statusLabel?.text="تم حفظ خطوة اللصق في "+saved
  }
  private fun saveRandomPasteStep(alphabet:String,length:Int){
@@ -1615,7 +1617,17 @@ class ClickAccessibilityService: AccessibilityService() {
        val alphabet=step.optString("alphabet","ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
        val unique=alphabet.toList().distinct()
        createRandomPasteValue(alphabet,step.optInt("length",12).coerceIn(1,unique.size))
-      }else step.optString("content",text)
+      }else{
+       val explicit=step.optString("content").takeIf{it.isNotBlank()}
+        ?:step.optString("savedPhrase").takeIf{it.isNotBlank()}
+       if(explicit!=null) explicit else {
+        // Compatibility for older saved paths whose paste step did not store
+        // its selected phrase: recover the latest saved phrase, not the phone clipboard.
+        val saved=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("savedClipboardPhrases","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+        val latest=(0 until saved.length()).map{saved.optString(it)}.lastOrNull{it.isNotBlank()}
+        latest ?: text.takeIf{it.isNotBlank() && !it.startsWith("لصق كلمة محفوظة") && !it.startsWith("لصق نص عشوائي")}.orEmpty()
+       }
+      }
       h.postDelayed({
        val root=rootInActiveWindow
        var target:AccessibilityNodeInfo?=null
