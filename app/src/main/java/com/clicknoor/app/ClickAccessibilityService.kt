@@ -1499,17 +1499,27 @@ class ClickAccessibilityService: AccessibilityService() {
        else h.postDelayed(tap,intervalMs)
       }
       override fun onCancelled(gesture:GestureDescription?){
-       if(!finished){finished=true;onComplete(false)}
+       if(!finished){
+        if(completed<3){
+         h.postDelayed(tap,650L)
+        }else{finished=true;onComplete(false)}
+       }
       }
      },h)
-     if(!accepted && !finished){finished=true;onComplete(false)}
-    }catch(_:Exception){if(!finished){finished=true;onComplete(false)}}
+     if(!accepted && !finished){
+      if(completed<3)h.postDelayed(tap,650L)
+      else{finished=true;onComplete(false)}
+     }
+    }catch(_:Exception){
+     if(!finished){if(completed<3)h.postDelayed(tap,650L) else{finished=true;onComplete(false)}}
+    }
    }
   }
   h.post(tap)
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  if(handleTransientOverlay(steps,index))return
   if(aiPlanPauseRequested || aiPlanPaused){
    aiPlanPaused=true
    aiPlanPauseRequested=false
@@ -1798,6 +1808,56 @@ class ClickAccessibilityService: AccessibilityService() {
    if(aiPlanRunning) runAiStep(steps,index+1)
   }
  }
+
+ private fun findTransientDismissNode(node:AccessibilityNodeInfo,allowX:Boolean):AccessibilityNodeInfo?{
+  val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim().lowercase(java.util.Locale.ROOT)
+  val explicit=setOf("تخطي الإعلان","تخطي الاعلان","إغلاق الإعلان","اغلاق الاعلان","إغلاق","اغلاق","تخطي","skip ad","close ad","dismiss ad","skip","close")
+  val isX=allowX && label in setOf("x","×","✕","✖","close","dismiss")
+  if(node.isVisibleToUser && node.isEnabled && node.isClickable && (label in explicit || isX))
+   return AccessibilityNodeInfo.obtain(node)
+  for(i in 0 until node.childCount){
+   val child=node.getChild(i)?:continue
+   val found=try{findTransientDismissNode(child,allowX)}finally{child.recycle()}
+   if(found!=null)return found
+  }
+  return null
+ }
+ private fun handleTransientOverlay(steps:org.json.JSONArray,index:Int):Boolean{
+  val signature=aiWindowSignature().lowercase(java.util.Locale.ROOT)
+  val adMarkers=listOf("إعلان","اعلان","advertisement","sponsored","skip ad","close ad","إعلان ممول")
+  val looksLikeAd=adMarkers.any{signature.contains(it)}
+  if(!looksLikeAd)return false
+  val started=android.os.SystemClock.uptimeMillis()
+  lateinit var poll:Runnable
+  poll=Runnable{
+   if(!aiPlanRunning)return@Runnable
+   val current=aiWindowSignature().lowercase(java.util.Locale.ROOT)
+   val stillAd=adMarkers.any{current.contains(it)}
+   if(!stillAd){
+    statusLabel?.text="اختفى الشريط أو الإعلان — متابعة المسار"
+    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},350L)
+    return@Runnable
+   }
+   val root=rootInActiveWindow
+   var dismissed=false
+   try{
+    if(root!=null){
+     val button=findTransientDismissNode(root,true)
+     if(button!=null){
+      try{dismissed=button.performAction(AccessibilityNodeInfo.ACTION_CLICK)}finally{button.recycle()}
+     }
+    }
+   }finally{root?.recycle()}
+   statusLabel?.text=if(dismissed)"تم الضغط على تخطي/إغلاق الإعلان تلقائيًا — انتظار اختفائه" else "شريط أو إعلان يغطي الشاشة — انتظار اختفائه"
+   if(android.os.SystemClock.uptimeMillis()-started>=30000L){
+    skipFailedAiCycle(steps,index,steps.optJSONObject(index)?.optString("text").orEmpty(),"ظل الإعلان أو الشريط ظاهرًا ولم يختفِ خلال 30 ثانية")
+    return@Runnable
+   }
+   h.postDelayed(this,900L)
+  }
+  h.post(poll)
+  return true
+ }
  private fun aiWindowSignature():String {
   val root=rootInActiveWindow?:return ""
   val out=StringBuilder()
@@ -1887,7 +1947,7 @@ class ClickAccessibilityService: AccessibilityService() {
      lastRetryAt=now
      wasOffline=false
     }
-    if(now-startedAt>=60000L){
+    if(now-startedAt>=15000L){
      statusLabel?.text="تعثر تنفيذ الخطوة — تخطي التكرار الحالي"
      onTimeout()
      return
@@ -1897,11 +1957,11 @@ class ClickAccessibilityService: AccessibilityService() {
     previous=current
     // Retry an unresponsive tap at most three times, without duplicating a transition.
     if(requireScreenChange && !screenChanged && retryAction!=null &&
-       retryCount<3 && now-lastRetryAt>=12000L){
+       retryCount<3 && now-lastRetryAt>=1500L){
      retryCount++
      lastRetryAt=now
      stablePolls=0
-     statusLabel?.text="لم يتم رصد استجابة — إعادة المحاولة "+retryCount+"/3"
+     statusLabel?.text="لم يتم التأكد من نجاح الضغطة — إعادة المحاولة "+retryCount+"/3"
      retryAction.invoke()
     }
     if(stablePolls>=3 && (!requireScreenChange || screenChanged) && now-lastRetryAt>=700L){
