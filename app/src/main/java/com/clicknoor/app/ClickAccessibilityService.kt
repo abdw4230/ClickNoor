@@ -190,15 +190,21 @@ class ClickAccessibilityService: AccessibilityService() {
   addTileRow(listOf(
    Triple("＋","تسجيل الخطوة التالية",{
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",false).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
-     menu.visibility=View.GONE;startAiTapSelection("اضغط على المكان لتسجيل الخطوة التالية")
+     menu.visibility=View.GONE
+      val replacing=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("replaceStepIndex",-1)>=0
+      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingReplacementGesture","tap").apply()
+      sendBroadcast(Intent(AI_SELECT_TAP).setPackage(packageName).putExtra("prompt","اضغط على المكان لتسجيل النقرة").putExtra("replacement",replacing))
     }),
     Triple("⏱","تسجيل نقرة مطولة",{
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",true).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
-     menu.visibility=View.GONE;startAiTapSelection("اضغط مطولاً للمدة المطلوبة")
+     menu.visibility=View.GONE
+      val replacing=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("replaceStepIndex",-1)>=0
+      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingReplacementGesture","long").apply()
+      sendBroadcast(Intent(AI_SELECT_TAP).setPackage(packageName).putExtra("prompt","اضغط مطولاً لتسجيل الخطوة").putExtra("longPress",true).putExtra("replacement",replacing))
     }),
     Triple("↗","خطوة سحب يدوي",{
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-      .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",false)
+      .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("replaceStepIndex",-1)>=0)
       .putBoolean("pendingManualSwipe",true).putString("pendingReplacementGesture","swipe")
       .putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
      menu.visibility=View.GONE
@@ -1204,21 +1210,8 @@ class ClickAccessibilityService: AccessibilityService() {
           .put("x",x.toDouble()).put("y",y.toDouble()).put("text",targetLabel).put("targetLabel",targetLabel)
           .put("tapCount",if(replacement)1 else requestedCount).put("tapIntervalMs",requestedInterval)
           .put("longPressMs",if(longPress)heldMs else 0L).put("recordedAt",System.currentTimeMillis())
-        val stepCount=if(replacement && replacementIndex in 0 until steps.length()){
-         steps.put(replacementIndex,newStep)
-         prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length())
-          .putInt("replaceStepIndex",-1).putBoolean("pendingReplacement",false).apply()
-         if(savedPath.isNotBlank()){
-          val lib=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
-          val all=try{org.json.JSONObject(lib.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-          all.put(savedPath,steps)
-          lib.edit().putString("paths",all.toString()).apply()
-         }
-         replacementIndex+1
-        }else if(longPress || isSwipe){
-         steps.put(newStep)
-         prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-         steps.length()
+        val stepCount=if(replacement || longPress || isSwipe){
+         commitPathStep(newStep,steps)
         }else appendAiLearnedStep(x,y,targetLabel,requestedCount,requestedInterval)
         prefs.edit().putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L)
          .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",false).putBoolean("pendingManualSwipe",false).putString("pendingReplacementGesture","tap").apply()
@@ -1294,9 +1287,7 @@ class ClickAccessibilityService: AccessibilityService() {
    prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
    return steps.length()
   }
-  steps.put(org.json.JSONObject().put("type","tap").put("monitor",monitor).put("x",x.toDouble()).put("y",y.toDouble()).put("text",label).put("targetLabel",label).put("tapCount",count).put("tapIntervalMs",interval).put("recordedAt",System.currentTimeMillis()))
-  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-  return steps.length()
+  return commitPathStep(org.json.JSONObject().put("type","tap").put("monitor",monitor).put("x",x.toDouble()).put("y",y.toDouble()).put("text",label).put("targetLabel",label).put("tapCount",count).put("tapIntervalMs",interval).put("recordedAt",System.currentTimeMillis()),steps)
  }
  private fun broadcastAiContext(){
   val root=rootInActiveWindow
