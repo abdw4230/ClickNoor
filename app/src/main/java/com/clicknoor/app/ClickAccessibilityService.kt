@@ -1644,13 +1644,32 @@ class ClickAccessibilityService: AccessibilityService() {
            }finally{freshRoot?.recycle()}
           }
          }else{
+          // Ordinary paste: focus the editable field, set clipboard, then try
+          // both Android paste actions and the app's own visible Paste command.
           if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+          val beforeText=target.text?.toString().orEmpty()
           val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
           clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
           pasted=target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+          target.refresh()
+          pasted=pasted || target.text?.toString()!=beforeText
           if(!pasted){
            val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)}
-           pasted=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+           target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+           target.refresh()
+           pasted=target.text?.toString()!=beforeText
+          }
+          if(!pasted){
+           val freshRoot=rootInActiveWindow
+           try{
+            val pasteButton=freshRoot?.let{findTextActionNode(it,setOf("لصق","paste"))}
+            if(pasteButton!=null){
+             pasteButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+             pasteButton.recycle()
+             target.refresh()
+             pasted=target.text?.toString()!=beforeText
+            }
+           }finally{freshRoot?.recycle()}
           }
          }
         }else{
