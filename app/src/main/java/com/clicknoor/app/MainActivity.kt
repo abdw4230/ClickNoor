@@ -283,6 +283,37 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(dp(76), dp(46)).apply { marginStart = dp(8) })
         current.addView(repeatRow)
+        current.addView(space(12))
+        val speedTitle = TextView(this).apply {
+            text = "التحكم في السرعة بين الخطوات"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(white)
+        }
+        current.addView(speedTitle)
+        val savedGap = learning.getInt("globalStepIntervalMs", 0).coerceIn(0, 5000)
+        val speedValue = TextView(this).apply {
+            text = if (savedGap == 0) "بدون فاصل إضافي" else "$savedGap مللي ثانية"
+            textSize = 12f
+            setTextColor(cyan)
+        }
+        current.addView(speedValue)
+        val speedBar = SeekBar(this).apply {
+            max = 5000
+            progress = savedGap
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val snapped = ((progress + 25) / 50 * 50).coerceIn(0, 5000)
+                    if (snapped != progress) seekBar?.progress = snapped
+                    learning.edit().putInt("globalStepIntervalMs", snapped).apply()
+                    speedValue.text = if (snapped == 0) "بدون فاصل إضافي" else "$snapped مللي ثانية"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        current.addView(speedBar, full())
+        current.addView(note("حرّك المؤشر لزيادة أو تقليل الفاصل بين جميع خطوات المسار؛ 0 يحافظ على السرعة الحالية، والحد الأقصى 5 ثوانٍ."))
         current.addView(space(8))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         row.addView(action("▶ تشغيل", Color.rgb(22, 145, 116)) { runCurrentPath() }, weighted())
