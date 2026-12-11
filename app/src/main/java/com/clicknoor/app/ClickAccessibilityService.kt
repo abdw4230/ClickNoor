@@ -1537,7 +1537,7 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   // Do not dispatch a new action while Android reports critical memory pressure.
   // Keep the exact same step pending and retry only the readiness check, not the action.
-  if(isDeviceUnderPressure()){
+  if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("monitorUiStability",true) && isDeviceUnderPressure()){
    statusLabel?.text="الهاتف بطيء أو الذاكرة منخفضة — إيقاف مؤقت قبل الخطوة "+(index+1)
    val waitForDevice=object:Runnable{
     override fun run(){
@@ -1810,7 +1810,7 @@ class ClickAccessibilityService: AccessibilityService() {
    "tap"->{
     val monitor=step.optBoolean("monitor",true)
     val tapCount=step.optInt("tapCount",1).coerceIn(1,20)
-    if(!monitor || tapCount>1 || step.optLong("longPressMs",0L)>0L){
+    if(step.optBoolean("coordinateOnly",false) || !monitor || tapCount>1 || step.optLong("longPressMs",0L)>0L){
      statusLabel?.text=if(!monitor)"تنفيذ نقرات محفوظة بدون رصد" else "تنفيذ "+tapCount+" نقرات متتالية"
      dispatchCoordinateTapSequence(step){success->
       if(!success)skipFailedAiCycle(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
@@ -1897,6 +1897,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun handleTransientOverlay(steps:org.json.JSONArray,index:Int):Boolean{
   if(index>=steps.length())return false
   val step=steps.optJSONObject(index)?:return false
+  if(step.optBoolean("coordinateOnly",false))return false
   val targetLabel=step.optString("targetLabel").trim()
   val signature=aiWindowSignature().lowercase(java.util.Locale.ROOT)
   val adMarkers=listOf("إعلان","اعلان","advertisement","sponsored","skip ad","close ad","إعلان ممول")
@@ -2002,9 +2003,7 @@ class ClickAccessibilityService: AccessibilityService() {
   }
  }
  private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,offlineDelay:Long,onTimeout:()->Unit,onReady:()->Unit){
-  // A slow or overloaded phone is not a failed path. Wait until the UI is readable,
-  // stable and (when expected) has completed its transition. Never repeat a tap here:
-  // the first tap may still be queued and a retry could create an accidental duplicate.
+  // Keep the path-wide internet freeze independent from optional UI stability checks.
   if(!hasValidatedInternet() && !isAirplaneModeOn()){
    val current=aiWindowSignature()
    if((isInternetDependentForeground() || aiInternetAppInPath ||
@@ -2024,49 +2023,47 @@ class ClickAccessibilityService: AccessibilityService() {
     return
    }
   }
+  val stabilityEnabled=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   .getBoolean("monitorUiStability",true)
+  if(!stabilityEnabled){
+   h.postDelayed({if(aiPlanRunning)onReady()},offlineDelay.coerceIn(100L,700L))
+   return
+  }
+  // Do not wait for an unchanged page or a transition that is not required.
+  // Only pause if Android reports memory pressure or the accessibility UI
+  // becomes temporarily unreadable after the action has already completed.
   var previous=aiWindowSignature()
   var stablePolls=0
-  var startedAt=android.os.SystemClock.uptimeMillis()
-  var wasOffline=false
+  val initiallyReadable=previous.isNotBlank()
+  if(initiallyReadable && !isDeviceUnderPressure()){
+   h.postDelayed({if(aiPlanRunning)onReady()},offlineDelay.coerceIn(100L,700L))
+   return
+  }
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
-    val now=android.os.SystemClock.uptimeMillis()
     val current=aiWindowSignature()
     val offline=!isAirplaneModeOn() && !hasValidatedInternet() &&
      (isOfflineConnectionScreen(current) || aiInternetAppInPath) && !isSystemSettingsForeground()
     if(offline){
-     wasOffline=true
      statusLabel?.text="لا يوجد اتصال — ينتظر رجوع الإنترنت تلقائيًا"
      h.postDelayed(this,1000L)
      return
     }
-    if(wasOffline){
-     startedAt=now
-     stablePolls=0
-     wasOffline=false
-    }
     val readable=current.isNotBlank()
     val unchanged=readable && current==previous
-    if(unchanged)stablePolls++ else stablePolls=0
+    if(readable && unchanged && !isDeviceUnderPressure())stablePolls++ else stablePolls=0
     previous=current
-    val overloaded=isDeviceUnderPressure()
-    val transitionDone=!requireScreenChange || current!=signatureBefore
-    if(readable && stablePolls>=8 && transitionDone && !overloaded){
-     statusLabel?.text="استقرت الشاشة — متابعة المسار"
+    if(readable && stablePolls>=2 && !isDeviceUnderPressure()){
+     statusLabel?.text="عاد الهاتف للاستجابة — متابعة المسار"
      onReady()
      return
     }
-    val elapsed=(now-startedAt)/1000L
     statusLabel?.text=when{
-     overloaded->"الهاتف مشغول أو الذاكرة منخفضة — انتظار حتى يستقر"
-     !readable->"الشاشة لا تستجيب حاليًا — انتظار استعادة الاستجابة"
-     !transitionDone->"انتظار اكتمال انتقال الشاشة دون تكرار النقرة"
-     stablePolls<8->"انتظار استقرار الشاشة ("+stablePolls+"/8)"
-     else->"انتظار استقرار الهاتف — "+elapsed+" ثانية"
+     isDeviceUnderPressure()->"الهاتف تأخر بعد النقرة — انتظار عودة الاستجابة"
+     !readable->"تأخر الهاتف في تحديث الشاشة — انتظار الاستجابة"
+     else->"التحقق من عودة استجابة الهاتف..."
     }
-    // Deliberately no timeout: slow loading, animations, and temporary freezes
-    // must not be recorded as failed cycles or cause the next step to fire early.
     h.postDelayed(this,500L)
    }
   }
