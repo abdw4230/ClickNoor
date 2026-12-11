@@ -1432,6 +1432,25 @@ class ClickAccessibilityService: AccessibilityService() {
   aiPlanTimer=timer
   h.post(timer)
  }
+ private fun notifyAiCycleIssue(cycle:Int,step:Int,reason:String){
+  val message="التكرار رقم $cycle به مشكلة عند الخطوة $step. تم تخطيه ومتابعة باقي التكرارات."
+  android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show()
+  try{
+   val manager=getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+   val channelId="clicknoor_path_issues"
+   if(android.os.Build.VERSION.SDK_INT>=26){
+    val channel=android.app.NotificationChannel(channelId,"مشكلات المسارات",android.app.NotificationManager.IMPORTANCE_HIGH)
+    manager.createNotificationChannel(channel)
+   }
+   val notification=android.app.Notification.Builder(this,channelId)
+    .setSmallIcon(android.R.drawable.stat_notify_error)
+    .setContentTitle("ClickNoor: تعثر في التكرار $cycle")
+    .setContentText("الخطوة $step: $reason — تم تجاوز التكرار")
+    .setStyle(android.app.Notification.BigTextStyle().bigText(message+"\n"+reason))
+    .setAutoCancel(true).build()
+   manager.notify(7300+cycle%1000,notification)
+  }catch(_:Exception){}
+ }
  private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   if(label.isBlank())return null
   val root=rootInActiveWindow?:return null
