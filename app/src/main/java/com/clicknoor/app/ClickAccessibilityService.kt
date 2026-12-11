@@ -220,7 +220,8 @@ class ClickAccessibilityService: AccessibilityService() {
    Triple("＋","تسجيل الخطوة التالية",{
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",false).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
      menu.visibility=View.GONE
-      val replacing=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("replaceStepIndex",-1)>=0 || getInt("insertStepIndex",-1)>=0
+      val pathPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+      val replacing=pathPrefs.getInt("replaceStepIndex",-1)>=0 || pathPrefs.getInt("insertStepIndex",-1)>=0
       getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingReplacementGesture","tap").apply()
       sendBroadcast(Intent(AI_SELECT_TAP).setPackage(packageName).putExtra("prompt","اضغط على المكان لتسجيل النقرة").putExtra("replacement",replacing))
     }),
