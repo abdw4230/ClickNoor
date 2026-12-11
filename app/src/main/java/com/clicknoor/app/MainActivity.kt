@@ -368,7 +368,7 @@ class MainActivity : Activity() {
         val labels = rows.map { issue ->
             "التكرار ${issue.optInt("cycle")} • الخطوة ${issue.optInt("step")}\n${issue.optString("reason", "خطأ غير محدد")}"
         }.toTypedArray()
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("رسائل فشل المسارات (${rows.size})")
             .setItems(labels) { _, which ->
                 val issue = rows[which]
@@ -376,7 +376,7 @@ class MainActivity : Activity() {
                     java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm:ss", java.util.Locale.getDefault())
                         .format(java.util.Date(issue.optLong("time")))
                 } catch (_: Exception) { "وقت غير معروف" }
-                AlertDialog.Builder(this)
+                AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
                     .setTitle("تفاصيل المشكلة")
                     .setMessage(
                         "التكرار رقم: ${issue.optInt("cycle")}\n" +
@@ -422,7 +422,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("يمكنك تغيير رقم الخطوة التي يبدأ منها المسار"))
             addView(input)
         }
-        val dialog = AlertDialog.Builder(this).setTitle("تشغيل من الخطوة رقم")
+        val dialog = AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("تشغيل من الخطوة رقم")
             .setView(form).setNegativeButton("إلغاء", null)
             .setPositiveButton("تشغيل", null).create()
         dialog.setOnShowListener {
@@ -455,7 +455,7 @@ class MainActivity : Activity() {
             setText("مسار " + System.currentTimeMillis().toString().takeLast(6))
             setSingleLine(true)
         }
-        AlertDialog.Builder(this).setTitle("حفظ المسار على الهاتف")
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("حفظ المسار على الهاتف")
             .setView(input).setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ") { _, _ ->
                 val name = input.text.toString().trim()
@@ -484,25 +484,25 @@ class MainActivity : Activity() {
         val all = readLibrary()
         val names = pathNames(all)
         if (names.isEmpty()) {
-            AlertDialog.Builder(this).setTitle("المسارات المحفوظة")
+            AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("المسارات المحفوظة")
                 .setMessage("لا توجد مسارات محفوظة بعد. احفظ المسار الحالي أو استورد ملفًا من الهاتف.")
                 .setPositiveButton("حسنًا", null).show()
             return
         }
-        AlertDialog.Builder(this).setTitle("اختر مسارًا")
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر مسارًا")
             .setItems(names) { _, index -> showPathActions(names[index]) }
             .setNegativeButton("إغلاق", null).show()
     }
 
     private fun showPathActions(name: String) {
         val options = arrayOf("تحميل المسار الحالي", "تشغيل المسار", "تعديل نقرة داخله", "تصدير إلى ملف", "حذف المسار")
-        AlertDialog.Builder(this).setTitle(name).setItems(options) { _, which ->
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(name).setItems(options) { _, which ->
             when (which) {
                 0 -> loadPath(name)
                 1 -> { loadPath(name, false); runCurrentPath() }
                 2 -> showStepEditor(name)
                 3 -> exportPath(name)
-                4 -> AlertDialog.Builder(this).setMessage("حذف المسار " + name + "؟")
+                4 -> AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setMessage("حذف المسار " + name + "؟")
                     .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ ->
                         val all = readLibrary(); all.remove(name)
                         library.edit().putString("paths", all.toString()).apply()
@@ -535,7 +535,7 @@ class MainActivity : Activity() {
             } else step.optString("text", type)
             labels.add((i + 1).toString() + " ـ " + detail)
         }
-        AlertDialog.Builder(this).setTitle("اختر النقرة التي تريد تعديلها")
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر النقرة التي تريد تعديلها")
             .setItems(labels.toTypedArray()) { _, index ->
                 val step = source.optJSONObject(index) ?: JSONObject()
                 if (step.optString("type") != "tap") {
@@ -625,7 +625,7 @@ class MainActivity : Activity() {
                 minOf(dp(390), (resources.displayMetrics.heightPixels * 0.52f).toInt())
             )
         }
-        val dialog = AlertDialog.Builder(this).setTitle("تعديل النقرة رقم " + (index + 1))
+        val dialog = AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("تعديل النقرة رقم " + (index + 1))
             .setView(compactScroll).setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ التعديل") { _, _ ->
                 val nx = x.text.toString().toDoubleOrNull()
@@ -681,7 +681,7 @@ class MainActivity : Activity() {
 
     private fun showInsertionGesturePicker(steps: JSONArray, index: Int, savedName: String?) {
         val options = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير")
-        AlertDialog.Builder(this).setTitle("إضافة خطوة بعد الخطوة رقم " + (index + 1))
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إضافة خطوة بعد الخطوة رقم " + (index + 1))
             .setItems(options) { _, choice ->
                 learning.edit()
                     .putString("steps", steps.toString())
@@ -710,7 +710,7 @@ class MainActivity : Activity() {
 
     private fun showReplacementGesturePicker(steps: JSONArray, index: Int, savedName: String?) {
         val options = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير")
-        AlertDialog.Builder(this).setTitle("اختر نوع الخطوة الجديدة")
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر نوع الخطوة الجديدة")
             .setItems(options) { _, choice ->
                 learning.edit()
                     .putString("steps", steps.toString())
@@ -770,7 +770,7 @@ class MainActivity : Activity() {
             addView(skipFollowing)
             addView(note("إذا كانت الكلمة موجودة ينفذ ClickNoor الخطوة، وإذا لم يجدها يتخطى هذه الخطوة والعدد التالي الذي تحدده. اترك الكلمة فارغة لإلغاء الشرط."))
         }
-        AlertDialog.Builder(this).setTitle("شرط تخطي الخطوة " + (index + 1))
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("شرط تخطي الخطوة " + (index + 1))
             .setView(form).setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ الشرط") { _, _ ->
                 step.put("skipIfWordMissing", word.text.toString().trim())
@@ -827,7 +827,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "لا توجد مسارات محفوظة للتصدير", Toast.LENGTH_SHORT).show()
             return
         }
-        AlertDialog.Builder(this).setTitle("اختر مسارًا للتصدير")
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر مسارًا للتصدير")
             .setItems(names) { _, which -> exportPath(names[which]) }
             .setNegativeButton("إلغاء", null).show()
     }
