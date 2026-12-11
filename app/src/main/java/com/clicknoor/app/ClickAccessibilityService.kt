@@ -21,7 +21,7 @@ import android.net.NetworkCapabilities
 
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE"; const val AI_SELECT_TAP="com.clicknoor.AI_SELECT_TAP"; const val AI_TAP_RESULT="com.clicknoor.AI_TAP_RESULT"; const val AI_LEARNING_START="com.clicknoor.AI_LEARNING_START" }
- private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiPlanRunning=false; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiLearningMode=false; private var aiCurrentStepIndex=0; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiPlanRunning=false; private var aiLastOverlayDismissAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiLearningMode=false; private var aiCurrentStepIndex=0; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1))}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=i.getLongExtra("tapIntervalMs",1000L).coerceIn(100L,60000L)
@@ -1859,10 +1859,15 @@ class ClickAccessibilityService: AccessibilityService() {
 
  private fun findTransientDismissNode(node:AccessibilityNodeInfo,allowX:Boolean):AccessibilityNodeInfo?{
   val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim().lowercase(java.util.Locale.ROOT)
-  val explicit=setOf("تخطي الإعلان","تخطي الاعلان","إغلاق الإعلان","اغلاق الاعلان","إغلاق","اغلاق","تخطي","skip ad","close ad","dismiss ad","skip","close")
-  val isX=allowX && label in setOf("x","×","✕","✖","close","dismiss")
-  if(node.isVisibleToUser && node.isEnabled && node.isClickable && (label in explicit || isX))
-   return AccessibilityNodeInfo.obtain(node)
+  val skipLabels=setOf("تخطي الإعلان","تخطي الاعلان","تخطي","skip ad","skip")
+  val closeLabels=setOf("إغلاق الإعلان","اغلاق الاعلان","close ad","dismiss ad")
+  val xLabels=setOf("x","×","✕","✖")
+  val match=label in skipLabels || (allowX && (label in closeLabels || label in xLabels))
+  if(node.isVisibleToUser && node.isEnabled && node.isClickable && match){
+   val bounds=android.graphics.Rect()
+   node.getBoundsInScreen(bounds)
+   if(!bounds.isEmpty)return AccessibilityNodeInfo.obtain(node)
+  }
   for(i in 0 until node.childCount){
    val child=node.getChild(i)?:continue
    val found=try{findTransientDismissNode(child,allowX)}finally{child.recycle()}
@@ -1884,68 +1889,45 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun handleTransientOverlay(steps:org.json.JSONArray,index:Int):Boolean{
   if(index>=steps.length())return false
-  val step=steps.optJSONObject(index)?:return false
-  if(step.optBoolean("coordinateOnly",false))return false
-  val targetLabel=step.optString("targetLabel").trim()
-  val signature=aiWindowSignature().lowercase(java.util.Locale.ROOT)
-  val adMarkers=listOf("إعلان","اعلان","advertisement","sponsored","skip ad","close ad","إعلان ممول")
-  val looksLikeAd=adMarkers.any{signature.contains(it)}
-  var targetVisible=false
-  var hasDismissButton=false
-  val initialRoot=rootInActiveWindow
+  if(!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    .getBoolean("overlayGuardEnabled",true))return false
+  val now=android.os.SystemClock.uptimeMillis()
+  // Avoid repeatedly pressing a still-visible close control after it was
+  // already handled. A later, separate ad can still be dismissed normally.
+  if(now-aiLastOverlayDismissAt<3000L)return false
+  val root=rootInActiveWindow?:return false
+  var closeNode:AccessibilityNodeInfo?=null
+  var dismissed=false
   try{
-   if(initialRoot!=null){
-    targetVisible=hasVisibleLabel(initialRoot,targetLabel)
-    if(!targetVisible){
-     val close=findTransientDismissNode(initialRoot,true)
-     if(close!=null){hasDismissButton=true;close.recycle()}
-    }
-   }
-  }finally{initialRoot?.recycle()}
-  // A configured target name is authoritative: wait until that exact text is
-  // visible again, instead of clicking the old coordinates underneath an overlay.
-  if(targetLabel.isBlank() && !looksLikeAd)return false
-  if(targetLabel.isNotBlank() && targetVisible)return false
-  if(targetLabel.isBlank() && !looksLikeAd && !hasDismissButton)return false
-  val started=android.os.SystemClock.uptimeMillis()
-  lateinit var poll:Runnable
-  poll=Runnable{
-   if(!aiPlanRunning)return@Runnable
-   val root=rootInActiveWindow
-   var visible=false
-   var dismissed=false
-   var closeNode:AccessibilityNodeInfo?=null
-   try{
-    if(root!=null){
-     visible=hasVisibleLabel(root,targetLabel)
-     if(!visible){
-      closeNode=findTransientDismissNode(root,true)
-      if(closeNode!=null){
-       dismissed=try{closeNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)}catch(_:Exception){false}
-      }
+   val signature=aiWindowSignature().lowercase(java.util.Locale.ROOT)
+   val adMarkers=listOf("إعلان","اعلان","advertisement","sponsored","skip ad","close ad","ad choices","إعلان ممول")
+   val hasAdMarker=adMarkers.any{signature.contains(it)}
+   // A visible Skip control is actionable by itself. An unlabeled X is
+   // accepted only when the same screen contains a clear ad/sponsored marker.
+   closeNode=findTransientDismissNode(root,hasAdMarker)
+   if(closeNode!=null){
+    dismissed=try{closeNode!!.performAction(AccessibilityNodeInfo.ACTION_CLICK)}catch(_:Exception){false}
+    if(!dismissed){
+     val bounds=android.graphics.Rect()
+     closeNode!!.getBoundsInScreen(bounds)
+     if(!bounds.isEmpty){
+      val path=Path().apply{moveTo(bounds.exactCenterX(),bounds.exactCenterY())}
+      val gesture=GestureDescription.Builder()
+       .addStroke(GestureDescription.StrokeDescription(path,0L,70L)).build()
+      dismissed=dispatchGesture(gesture,null,h)
      }
     }
-   }finally{
-    closeNode?.recycle()
-    root?.recycle()
    }
-   if(visible){
-    statusLabel?.text="ظهر الزر المطلوب — متابعة النقر"
-    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},350L)
-    return@Runnable
-   }
-   statusLabel?.text=when{
-    dismissed->"تم الضغط على تخطي/إغلاق الشريط — انتظار ظهور الزر المطلوب"
-    targetLabel.isNotBlank()->"الزر «"+targetLabel+"» غير ظاهر أو مغطى — انتظار ظهوره"
-    else->"إعلان أو شريط ظاهر — انتظار اختفائه"
-   }
-   if(android.os.SystemClock.uptimeMillis()-started>=30000L){
-    skipFailedAiCycle(steps,index,targetLabel.ifBlank{step.optString("text")},"لم يظهر الزر المطلوب «"+targetLabel+"» بعد انتظار الشريط أو الإعلان لمدة 30 ثانية")
-    return@Runnable
-   }
-   h.postDelayed(poll,900L)
+  }finally{
+   closeNode?.recycle()
+   root.recycle()
   }
-  h.post(poll)
+  if(!dismissed)return false
+  aiLastOverlayDismissAt=now
+  statusLabel?.text="تم إغلاق الإعلان أو الضغط على تخطي — متابعة الخطوة"
+  // This is a one-shot dismissal, not a reason to wait for the target label
+  // or for the screen to look different.
+  h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},450L)
   return true
  }
  private fun aiWindowSignature():String {
