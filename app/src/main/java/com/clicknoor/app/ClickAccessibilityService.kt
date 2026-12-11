@@ -169,18 +169,45 @@ class ClickAccessibilityService: AccessibilityService() {
       inputType=android.text.InputType.TYPE_CLASS_NUMBER
       setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
      }
-     val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(number,LinearLayout.LayoutParams(-1,dp(54)))}
+     val form=LinearLayout(this).apply{
+      orientation=LinearLayout.VERTICAL
+      setPadding(dp(18),dp(8),dp(18),0)
+      addView(number,LinearLayout.LayoutParams(-1,dp(54)))
+      addView(android.widget.Button(this@ClickAccessibilityService).apply{
+       text="＋ إضافة خطوة بين الخطوات"
+       isAllCaps=false
+       setOnClickListener{
+        val n=number.text.toString().trim()
+         .replace('٠','0').replace('١','1').replace('٢','2').replace('٣','3')
+         .replace('٤','4').replace('٥','5').replace('٦','6').replace('٧','7')
+         .replace('٨','8').replace('٩','9').toIntOrNull()
+        if(n==null || n !in 1..steps.length()){
+         android.widget.Toast.makeText(this@ClickAccessibilityService,"رقم الخطوة غير صحيح",android.widget.Toast.LENGTH_SHORT).show()
+         return@setOnClickListener
+        }
+        prefs.edit().putInt("replaceStepIndex",-1).putInt("insertStepIndex",n)
+         .putBoolean("pendingReplacement",true).putBoolean("pendingManualSwipe",false)
+         .putString("pendingReplacementGesture","tap")
+         .putString("replaceSavedPath",prefs.getString("activeSavedPath","")?: "").apply()
+        dialog.dismiss();menu.visibility=View.VISIBLE
+        android.widget.Toast.makeText(this@ClickAccessibilityService,"وضع إضافة خطوة بعد الخطوة "+n+" جاهز — اختر نوع الخطوة من القائمة العائمة",android.widget.Toast.LENGTH_LONG).show()
+       }
+      },LinearLayout.LayoutParams(-1,dp(48)))
+     }
      val dialog=android.app.AlertDialog.Builder(this).setTitle("استبدال خطوة داخل المسار")
-      .setMessage("اكتب رقم الخطوة القديمة، ثم اختر من القائمة العائمة الحركة أو الأمر الجديد. سيتم حفظ البديل في نفس موضعه داخل المسار.")
+      .setMessage("اكتب رقم الخطوة القديمة للاستبدال، أو اضغط إضافة خطوة بين الخطوات لإدراج خطوة جديدة بعد الرقم المحدد.")
       .setView(form).setNegativeButton("إلغاء",null).setPositiveButton("اختيار",null).create()
      dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
      dialog.setOnShowListener{dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-      val n=number.text.toString().toIntOrNull()
+      val n=number.text.toString().trim()
+       .replace('٠','0').replace('١','1').replace('٢','2').replace('٣','3')
+       .replace('٤','4').replace('٥','5').replace('٦','6').replace('٧','7')
+       .replace('٨','8').replace('٩','9').toIntOrNull()
       if(n==null||n !in 1..steps.length()){
        android.widget.Toast.makeText(this,"رقم الخطوة غير صحيح",android.widget.Toast.LENGTH_SHORT).show()
        return@setOnClickListener
       }
-      prefs.edit().putInt("replaceStepIndex",n-1).putBoolean("pendingReplacement",true)
+      prefs.edit().putInt("replaceStepIndex",n-1).putInt("insertStepIndex",-1).putBoolean("pendingReplacement",true)
        .putString("replaceSavedPath",prefs.getString("activeSavedPath","")?: "").apply()
       dialog.dismiss();menu.visibility=View.VISIBLE
       android.widget.Toast.makeText(this,"وضع الاستبدال جاهز: اختر الآن أي خطوة من القائمة العائمة",android.widget.Toast.LENGTH_LONG).show()
@@ -193,7 +220,7 @@ class ClickAccessibilityService: AccessibilityService() {
    Triple("＋","تسجيل الخطوة التالية",{
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",false).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
      menu.visibility=View.GONE
-      val replacing=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("replaceStepIndex",-1)>=0
+      val replacing=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("replaceStepIndex",-1)>=0 || getInt("insertStepIndex",-1)>=0
       getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingReplacementGesture","tap").apply()
       sendBroadcast(Intent(AI_SELECT_TAP).setPackage(packageName).putExtra("prompt","اضغط على المكان لتسجيل النقرة").putExtra("replacement",replacing))
     }),
