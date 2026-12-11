@@ -1716,6 +1716,7 @@ class ClickAccessibilityService: AccessibilityService() {
    return
   }
   val step=steps.optJSONObject(index)?:run{h.post{runAiStep(steps,index+1)};return}
+  val customWaitMs=step.optLong("waitAfterMs",0L).coerceIn(0L,60000L)
   val type=step.optString("type")
   if(type=="skip_range"){
    statusLabel?.text="تعليمة تخطي محفوظة — تعمل في كل تكرار"
@@ -1875,7 +1876,7 @@ class ClickAccessibilityService: AccessibilityService() {
         skipFailedAiCycle(steps,index,text,reason)
        }else{
         statusLabel?.text=if(step.optBoolean("replaceExistingWord",false))"تم استبدال الكلمة داخل الخانة" else "تم تنفيذ خطوة اللصق"
-        if(aiPlanRunning)runAiStep(steps,index+1)
+        if(aiPlanRunning)h.postDelayed({runAiStep(steps,index+1)},customWaitMs)
        }
       },250L)
       return
