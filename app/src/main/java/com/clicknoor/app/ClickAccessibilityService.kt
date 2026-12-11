@@ -1535,22 +1535,6 @@ class ClickAccessibilityService: AccessibilityService() {
    statusLabel?.text="المسار متوقف مؤقتًا عند الخطوة "+(index+1)
    return
   }
-  // Do not dispatch a new action while Android reports critical memory pressure.
-  // Keep the exact same step pending and retry only the readiness check, not the action.
-  if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("monitorUiStability",true) && isDeviceUnderPressure()){
-   statusLabel?.text="الهاتف بطيء أو الذاكرة منخفضة — إيقاف مؤقت قبل الخطوة "+(index+1)
-   val waitForDevice=object:Runnable{
-    override fun run(){
-     if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested)return
-     if(!isDeviceUnderPressure()){
-      statusLabel?.text="الهاتف استعاد استقراره — متابعة الخطوة "+(index+1)
-      runAiStep(steps,index)
-     }else h.postDelayed(this,1000L)
-    }
-   }
-   h.postDelayed(waitForDevice,1000L)
-   return
-  }
   // Remember that this path is interacting with an online app. If its network
   // drops unexpectedly, freeze the ENTIRE path (including local steps) at this index.
   // Airplane mode is an intentional offline state: allow its setup/teardown steps.
@@ -1814,7 +1798,11 @@ class ClickAccessibilityService: AccessibilityService() {
      statusLabel?.text=if(!monitor)"تنفيذ نقرات محفوظة بدون رصد" else "تنفيذ "+tapCount+" نقرات متتالية"
      dispatchCoordinateTapSequence(step){success->
       if(!success)skipFailedAiCycle(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
-      else if(aiPlanRunning)runAiStep(steps,index+1)
+      else if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
+       skipFailedAiCycle(steps,index,text,"تعذر استعادة استجابة الهاتف بعد النقرة")
+      }){
+       if(aiPlanRunning)runAiStep(steps,index+1)
+      }
      }
      return
     }
@@ -2029,44 +2017,37 @@ class ClickAccessibilityService: AccessibilityService() {
    h.postDelayed({if(aiPlanRunning)onReady()},offlineDelay.coerceIn(100L,700L))
    return
   }
-  // Do not wait for an unchanged page or a transition that is not required.
-  // Only pause if Android reports memory pressure or the accessibility UI
-  // becomes temporarily unreadable after the action has already completed.
-  var previous=aiWindowSignature()
-  var stablePolls=0
-  val initiallyReadable=previous.isNotBlank()
-  if(initiallyReadable && !isDeviceUnderPressure()){
+  // Measure the accessibility response itself. A normal page (even one with
+  // no readable labels) proceeds immediately; wait only when the probe is slow
+  // or Android reports low-memory pressure after the action.
+  val probeStarted=android.os.SystemClock.uptimeMillis()
+  val initialSignature=aiWindowSignature()
+  val initialProbeMs=android.os.SystemClock.uptimeMillis()-probeStarted
+  if(!isDeviceUnderPressure() && initialProbeMs<250L){
    h.postDelayed({if(aiPlanRunning)onReady()},offlineDelay.coerceIn(100L,700L))
    return
   }
+  var responsivePolls=0
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
-    val current=aiWindowSignature()
-    val offline=!isAirplaneModeOn() && !hasValidatedInternet() &&
-     (isOfflineConnectionScreen(current) || aiInternetAppInPath) && !isSystemSettingsForeground()
-    if(offline){
-     statusLabel?.text="لا يوجد اتصال — ينتظر رجوع الإنترنت تلقائيًا"
-     h.postDelayed(this,1000L)
-     return
-    }
-    val readable=current.isNotBlank()
-    val unchanged=readable && current==previous
-    if(readable && unchanged && !isDeviceUnderPressure())stablePolls++ else stablePolls=0
-    previous=current
-    if(readable && stablePolls>=2 && !isDeviceUnderPressure()){
+    val started=android.os.SystemClock.uptimeMillis()
+    aiWindowSignature()
+    val probeMs=android.os.SystemClock.uptimeMillis()-started
+    val slow=isDeviceUnderPressure() || probeMs>=250L
+    if(!slow)responsivePolls++ else responsivePolls=0
+    if(responsivePolls>=2){
      statusLabel?.text="عاد الهاتف للاستجابة — متابعة المسار"
      onReady()
      return
     }
-    statusLabel?.text=when{
-     isDeviceUnderPressure()->"الهاتف تأخر بعد النقرة — انتظار عودة الاستجابة"
-     !readable->"تأخر الهاتف في تحديث الشاشة — انتظار الاستجابة"
-     else->"التحقق من عودة استجابة الهاتف..."
-    }
+    statusLabel?.text=if(isDeviceUnderPressure())
+     "الهاتف تأخر بعد تنفيذ الخطوة — انتظار عودة الاستجابة"
+    else "واجهة الهاتف تستجيب ببطء — انتظار قصير ثم المتابعة"
     h.postDelayed(this,500L)
    }
   }
+  statusLabel?.text="تم رصد تأخر بعد تنفيذ الخطوة — انتظار استعادة الاستجابة"
   h.postDelayed(poll,500L)
  }
  private fun isDeviceUnderPressure():Boolean{
