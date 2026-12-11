@@ -228,13 +228,14 @@ class ClickAccessibilityService: AccessibilityService() {
     Triple("⏱","تسجيل نقرة مطولة",{
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",true).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
      menu.visibility=View.GONE
-      val replacing=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("replaceStepIndex",-1)>=0
+      val pathPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+       val replacing=pathPrefs.getInt("replaceStepIndex",-1)>=0 || pathPrefs.getInt("insertStepIndex",-1)>=0
       getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingReplacementGesture","long").apply()
       sendBroadcast(Intent(AI_SELECT_TAP).setPackage(packageName).putExtra("prompt","اضغط مطولاً لتسجيل الخطوة").putExtra("longPress",true).putExtra("replacement",replacing))
     }),
     Triple("↗","خطوة سحب يدوي",{
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-      .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("replaceStepIndex",-1)>=0)
+      .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).let{it.getInt("replaceStepIndex",-1)>=0 || it.getInt("insertStepIndex",-1)>=0})
       .putBoolean("pendingManualSwipe",true).putString("pendingReplacementGesture","swipe")
       .putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
      menu.visibility=View.GONE
