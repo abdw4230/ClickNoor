@@ -156,6 +156,50 @@ class MainActivity : Activity() {
         parent.addView(title("ابدأ تنفيذ مهامك"))
         parent.addView(note("سجّل خطواتك بالترتيب، احفظ المسار، ثم شغّله وقتما تريد."))
         parent.addView(space(10))
+        val issuesCount = try {
+            JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty()).length()
+        } catch (_: Exception) { 0 }
+        val issuesButton = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = shape(Color.rgb(72, 35, 52), 14, Color.rgb(220, 85, 105))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showPathIssuesDialog() }
+        }
+        issuesButton.addView(TextView(this).apply {
+            text = "⚠"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(255, 190, 95))
+        }, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val issueText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        issueText.addView(TextView(this).apply {
+            text = "رسائل فشل المسارات والأخطاء"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(white)
+        })
+        issueText.addView(TextView(this).apply {
+            text = if (issuesCount == 0) "لا توجد أخطاء مسجلة" else "عدد الرسائل: $issuesCount"
+            textSize = 11f
+            setTextColor(muted)
+        })
+        issuesButton.addView(issueText, LinearLayout.LayoutParams(0, -2, 1f))
+        issuesButton.addView(TextView(this).apply {
+            text = issuesCount.toString()
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = shape(if (issuesCount == 0) Color.rgb(72, 82, 105) else Color.rgb(190, 48, 70), 30)
+        }, LinearLayout.LayoutParams(dp(34), dp(34)))
+        parent.addView(issuesButton, full())
+        parent.addView(space(10))
         val stabilityEnabled = learning.getBoolean("monitorUiStability", true)
         parent.addView(action(
             if (stabilityEnabled) "⏸ إيقاف متابعة استقرار الهاتف" else "▶ تشغيل متابعة استقرار الهاتف",
@@ -276,11 +320,60 @@ class MainActivity : Activity() {
         parent.addView(note("الأذونات مفعّلة ✓     •     ClickNoor"))
     }
 
+    private fun showPathIssuesDialog() {
+        val prefs = getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE)
+        val issues = try { JSONArray(prefs.getString("issues", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        if (issues.length() == 0) {
+            AlertDialog.Builder(this)
+                .setTitle("رسائل فشل المسارات والأخطاء")
+                .setMessage("لا توجد رسائل أخطاء مسجلة حتى الآن. عند تعثر أي تكرار ستظهر رسالته هنا.")
+                .setPositiveButton("حسنًا", null)
+                .show()
+            return
+        }
+        val rows = (0 until issues.length()).mapNotNull { index ->
+            try { issues.getJSONObject(index) } catch (_: Exception) { null }
+        }.reversed()
+        val labels = rows.map { issue ->
+            "التكرار ${issue.optInt("cycle")} • الخطوة ${issue.optInt("step")}\n${issue.optString("reason", "خطأ غير محدد")}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("رسائل فشل المسارات (${rows.size})")
+            .setItems(labels) { _, which ->
+                val issue = rows[which]
+                val time = try {
+                    java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm:ss", java.util.Locale.getDefault())
+                        .format(java.util.Date(issue.optLong("time")))
+                } catch (_: Exception) { "وقت غير معروف" }
+                AlertDialog.Builder(this)
+                    .setTitle("تفاصيل المشكلة")
+                    .setMessage(
+                        "التكرار رقم: ${issue.optInt("cycle")}\n" +
+                        "الخطوة رقم: ${issue.optInt("step")}\n" +
+                        "وصف الخطوة: ${issue.optString("description", "غير متاح")}\n" +
+                        "سبب المشكلة: ${issue.optString("reason", "غير محدد")}\n" +
+                        "وقت التسجيل: $time"
+                    )
+                    .setPositiveButton("رجوع") { _, _ -> showPathIssuesDialog() }
+                    .show()
+            }
+            .setPositiveButton("إغلاق", null)
+            .setNeutralButton("مسح السجل") { _, _ ->
+                prefs.edit().putString("issues", "[]").apply()
+                Toast.makeText(this, "تم مسح سجل الأخطاء", Toast.LENGTH_SHORT).show()
+                render()
+            }
+            .show()
+    }
+
     private fun currentSteps(): JSONArray = try {
         JSONArray(learning.getString("steps", "[]").orEmpty())
     } catch (_: Exception) { JSONArray() }
 
     private fun runCurrentPath() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7103)
+        }
         val steps = currentSteps()
         if (steps.length() == 0) {
             Toast.makeText(this, "ابدأ مسارًا جديدًا وسجّل خطوة أولاً", Toast.LENGTH_LONG).show()
