@@ -1535,6 +1535,22 @@ class ClickAccessibilityService: AccessibilityService() {
    statusLabel?.text="المسار متوقف مؤقتًا عند الخطوة "+(index+1)
    return
   }
+  // Do not dispatch a new action while Android reports critical memory pressure.
+  // Keep the exact same step pending and retry only the readiness check, not the action.
+  if(isDeviceUnderPressure()){
+   statusLabel?.text="الهاتف بطيء أو الذاكرة منخفضة — إيقاف مؤقت قبل الخطوة "+(index+1)
+   val waitForDevice=object:Runnable{
+    override fun run(){
+     if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested)return
+     if(!isDeviceUnderPressure()){
+      statusLabel?.text="الهاتف استعاد استقراره — متابعة الخطوة "+(index+1)
+      runAiStep(steps,index)
+     }else h.postDelayed(this,1000L)
+    }
+   }
+   h.postDelayed(waitForDevice,1000L)
+   return
+  }
   // Remember that this path is interacting with an online app. If its network
   // drops unexpectedly, freeze the ENTIRE path (including local steps) at this index.
   // Airplane mode is an intentional offline state: allow its setup/teardown steps.
