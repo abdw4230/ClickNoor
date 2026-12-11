@@ -199,6 +199,20 @@ class MainActivity : Activity() {
             background = shape(if (issuesCount == 0) Color.rgb(72, 82, 105) else Color.rgb(190, 48, 70), 30)
         }, LinearLayout.LayoutParams(dp(34), dp(34)))
         parent.addView(issuesButton, full())
+        parent.addView(space(10))
+        val stabilityEnabled = learning.getBoolean("monitorUiStability", true)
+        parent.addView(action(
+            if (stabilityEnabled) "⏸ إيقاف متابعة استقرار الهاتف" else "▶ تشغيل متابعة استقرار الهاتف",
+            if (stabilityEnabled) Color.rgb(45, 112, 153) else Color.rgb(22, 145, 116)
+        ) {
+            val next = !learning.getBoolean("monitorUiStability", true)
+            learning.edit().putBoolean("monitorUiStability", next).apply()
+            Toast.makeText(this, if (next) "تم تشغيل متابعة استقرار الهاتف" else "تم إيقاف متابعة استقرار الهاتف", Toast.LENGTH_SHORT).show()
+            render()
+        }, full())
+        parent.addView(note(if (stabilityEnabled)
+            "المتابعة تعمل عند اكتشاف بطء فعلي بعد تنفيذ الخطوة فقط، ولا تنتظر تغيّر شكل الصفحة."
+            else "المتابعة متوقفة؛ ينفذ المسار الخطوات دون انتظار فحص استقرار الهاتف."), full())
         parent.addView(space(12))
         val start = TextView(this).apply {
             text = "＋\nبدء مسار جديد"
@@ -465,6 +479,11 @@ class MainActivity : Activity() {
         val hold = editField(step.optLong("longPressMs", 0L).toString(), InputType.TYPE_CLASS_NUMBER)
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
+        val noTracking = CheckBox(this).apply {
+            text = "عدم رصد هذه النقرة (تنفيذها بالإحداثيات كنقرة عادية)"
+            setTextColor(white)
+            isChecked = step.optBoolean("coordinateOnly", false)
+        }
         val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         skipWord.hint = "مثال: تسجيل الدخول"
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
@@ -478,6 +497,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("الفاصل بين الضغطات (مللي ثانية)")); addView(interval)
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(fieldLabel("اسم الزر أو الكلمة المطلوب النقر عليها (للعثور عليها بعد اختفاء الشريط)")); addView(targetLabel)
+            addView(noTracking)
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها")); addView(skipFollowing)
             addView(android.widget.Button(this@MainActivity).apply {
@@ -515,7 +535,9 @@ class MainActivity : Activity() {
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
                     .put("tapIntervalMs", (interval.text.toString().toLongOrNull() ?: 1000L).coerceIn(100L, 60000L))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
-                    .put("targetLabel", targetLabel.text.toString().trim())
+                    .put("targetLabel", if (noTracking.isChecked) "" else targetLabel.text.toString().trim())
+                    .put("monitor", true)
+                    .put("coordinateOnly", noTracking.isChecked)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
                 steps.put(index, step)
