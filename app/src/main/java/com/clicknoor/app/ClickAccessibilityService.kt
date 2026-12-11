@@ -1719,7 +1719,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val type=step.optString("type")
   if(type=="skip_range"){
    statusLabel?.text="تعليمة تخطي محفوظة — تعمل في كل تكرار"
-   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},80L)
+   h.postDelayed({if(aiPlanRunning)h.postDelayed({runAiStep(steps,index+1)},customWaitMs)},80L)
    return
   }
   val persistentSkip=(0 until steps.length()).asSequence()
@@ -1914,7 +1914,7 @@ class ClickAccessibilityService: AccessibilityService() {
     }
     val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,duration)).build()}catch(_:Exception){null}
     if(gesture==null || !dispatchGesture(gesture,object:GestureResultCallback(){
-     override fun onCompleted(g:GestureDescription?){if(aiPlanRunning)h.postDelayed({runAiStep(steps,index+1)},250L)}
+     override fun onCompleted(g:GestureDescription?){if(aiPlanRunning)h.postDelayed({runAiStep(steps,index+1)},250L+customWaitMs)}
      override fun onCancelled(g:GestureDescription?){skipFailedAiCycle(steps,index,text,"تم إلغاء تنفيذ حركة السحب")}
     },h)){skipFailedAiCycle(steps,index,text,"تعذر بدء حركة السحب")}
     return
@@ -1975,13 +1975,13 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   if(!step.optBoolean("monitor",true)){
    statusLabel?.text="الخطوة "+(index+1)+": الرصد متوقف — متابعة بدون انتظار تغيّر الشاشة"
-   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},wait.coerceIn(250L,3000L))
+   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},wait.coerceIn(250L,3000L)+customWaitMs)
    return
   }
   waitForUiSettled(signatureBefore,requireScreenChange,retryAction,wait,onTimeout={
    skipFailedAiCycle(steps,index,text,"انتهت مهلة انتظار استجابة الشاشة")
   }) {
-   if(aiPlanRunning) runAiStep(steps,index+1)
+   if(aiPlanRunning)h.postDelayed({runAiStep(steps,index+1)},customWaitMs)
   }
  }
 
