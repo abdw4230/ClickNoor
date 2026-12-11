@@ -410,10 +410,38 @@ class MainActivity : Activity() {
             Toast.makeText(this, "ابدأ مسارًا جديدًا وسجّل خطوة أولاً", Toast.LENGTH_LONG).show()
             return
         }
-        val cycles = learning.getInt("repeatCount", 1).coerceIn(1, 100000)
-        sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
-            .putExtra("steps", steps.toString()).putExtra("cycles", cycles))
-        Toast.makeText(this, "بدأ تشغيل المسار", Toast.LENGTH_SHORT).show()
+        val currentNumber = learning.getInt("currentStepNumber", 1).coerceIn(1, steps.length())
+        val input = editField(currentNumber.toString(), InputType.TYPE_CLASS_NUMBER).apply {
+            hint = "رقم الخطوة"
+            selectAll()
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(note("الخطوة الحالية: $currentNumber من ${steps.length()}"))
+            addView(fieldLabel("يمكنك تغيير رقم الخطوة التي يبدأ منها المسار"))
+            addView(input)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("تشغيل من الخطوة رقم")
+            .setView(form).setNegativeButton("إلغاء", null)
+            .setPositiveButton("تشغيل", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val requested = parseNumber(input.text.toString(), -1)
+                if (requested !in 1..steps.length()) {
+                    Toast.makeText(this, "أدخل رقمًا من 1 إلى ${steps.length()}", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                val cycles = learning.getInt("repeatCount", 1).coerceIn(1, 100000)
+                sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
+                    .putExtra("steps", steps.toString())
+                    .putExtra("cycles", cycles)
+                    .putExtra("startIndex", requested - 1))
+                Toast.makeText(this, "بدأ التشغيل من الخطوة رقم $requested", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun saveCurrentPathDialog() {
@@ -553,11 +581,39 @@ class MainActivity : Activity() {
                     showReplacementGesturePicker(steps, index, savedName)
                 }
             })
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "＋ إضافة خطوة بين الخطوات"
+                textSize = 15f
+                isAllCaps = false
+                setOnClickListener { showInsertionGesturePicker(steps, index, savedName) }
+            })
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "حذف هذه النقرة"
+                textSize = 15f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.rgb(178, 55, 77))
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("تأكيد حذف النقرة")
+                        .setMessage("هل تريد حذف النقرة رقم ${index + 1}؟")
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("حذف") { _, _ ->
+                            val updated = JSONArray()
+                            for (i in 0 until steps.length()) if (i != index) updated.put(steps.get(i))
+                            saveEditedSteps(updated, savedName)
+                            Toast.makeText(this@MainActivity, "تم حذف النقرة وإعادة ترقيم الخطوات", Toast.LENGTH_LONG).show()
+                            render()
+                        }.show()
+                }
+            })
         }
         val compactScroll = ScrollView(this).apply {
             isFillViewport = false
             clipToPadding = false
             setPadding(0, 0, 0, dp(4))
+            setBackgroundColor(bg)
+            form.setBackgroundColor(bg)
             addView(form, android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -601,9 +657,52 @@ class MainActivity : Activity() {
             }.create()
         dialog.setOnShowListener {
             val width = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(260))
+            dialog.window?.setBackgroundDrawable(shape(panel, 18))
             dialog.window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         dialog.show()
+    }
+
+    private fun saveEditedSteps(steps: JSONArray, savedName: String?) {
+        if (savedName == null) {
+            learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+        } else {
+            val all = readLibrary()
+            all.put(savedName, steps)
+            library.edit().putString("paths", all.toString()).apply()
+            if (editingSavedPath == savedName) {
+                learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+            }
+        }
+    }
+
+    private fun showInsertionGesturePicker(steps: JSONArray, index: Int, savedName: String?) {
+        val options = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير")
+        AlertDialog.Builder(this).setTitle("إضافة خطوة بعد الخطوة رقم " + (index + 1))
+            .setItems(options) { _, choice ->
+                learning.edit()
+                    .putString("steps", steps.toString())
+                    .putInt("stepCount", steps.length())
+                    .putInt("replaceStepIndex", -1)
+                    .putInt("insertStepIndex", index + 1)
+                    .putString("replaceSavedPath", savedName ?: "")
+                    .putBoolean("pendingReplacement", true)
+                    .putString("pendingReplacementGesture", when (choice) {
+                        1 -> "long"
+                        2 -> "swipe"
+                        else -> "tap"
+                    }).apply()
+                val intent = Intent(ClickAccessibilityService.AI_SELECT_TAP).setPackage(packageName)
+                    .putExtra("prompt", when (choice) {
+                        1 -> "المس الشاشة مطولًا لتسجيل الخطوة الجديدة"
+                        2 -> "اسحب إصبعك لتسجيل خطوة السحب الجديدة"
+                        else -> "المس الشاشة لتحديد موضع الخطوة الجديدة"
+                    })
+                    .putExtra("longPress", choice == 1)
+                    .putExtra("replacement", true)
+                sendBroadcast(intent)
+                Toast.makeText(this, "حدد الخطوة الجديدة؛ ستُدرج بعد الخطوة الحالية دون استبدالها", Toast.LENGTH_LONG).show()
+            }.setNegativeButton("إلغاء", null).show()
     }
 
     private fun showReplacementGesturePicker(steps: JSONArray, index: Int, savedName: String?) {
