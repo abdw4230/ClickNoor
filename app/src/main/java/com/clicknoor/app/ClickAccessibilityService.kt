@@ -1341,7 +1341,10 @@ class ClickAccessibilityService: AccessibilityService() {
    if(!found.isNullOrBlank()) return found
   }
   val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim()
-  return label.ifBlank { null }
+  if(label.isNotBlank()) return label
+  val className=node.className?.toString().orEmpty()
+  if(node.isClickable && (className.contains("ImageButton",true) || className.contains("ImageView",true))) return "متعرف عليها"
+  return null
  }
  private fun appendAiLearnedStep(x:Float,y:Float,label:String,tapCount:Int=1,tapIntervalMs:Long=1000L):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
