@@ -1086,7 +1086,7 @@ class ClickAccessibilityService: AccessibilityService() {
  // A labelled icon can therefore be clicked at its new bounds instead of stale coordinates.
  private fun performAiTap(step:org.json.JSONObject):Boolean {
   val labels=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
-   .map{it.trim()}.filter{it.isNotBlank()}.distinct()
+   .map{it.trim()}.filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
   for(label in labels)if(clickText(label))return true
   val x=step.optDouble("x",-1.0).toFloat()
   val y=step.optDouble("y",-1.0).toFloat()
