@@ -713,6 +713,7 @@ class MainActivity : Activity() {
                     .putString("steps", steps.toString())
                     .putInt("stepCount", steps.length())
                     .putInt("replaceStepIndex", index)
+                    .putInt("insertStepIndex", -1)
                     .putString("replaceSavedPath", savedName ?: "")
                     .putString("pendingReplacementGesture", when (choice) {
                         1 -> "long"
