@@ -181,7 +181,7 @@ class MainActivity : Activity() {
         current.addView(title("المسار الحالي"))
         current.addView(note("عدد الخطوات المسجلة: " + currentCount))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        row.addView(action("▶ تشغيل", Color.rgb(22, 145, 116)) { runCurrentPath() }, weighted())
+        row.addView(action("▶ تشغيل من خطوة", Color.rgb(22, 145, 116)) { runCurrentPath() }, weighted())
         row.addView(spaceWidth(8))
         row.addView(action("✎ تعديل النقرات", panel2) { showStepEditor(null) }, weighted())
         current.addView(row)
@@ -226,10 +226,33 @@ class MainActivity : Activity() {
             Toast.makeText(this, "ابدأ مسارًا جديدًا وسجّل خطوة أولاً", Toast.LENGTH_LONG).show()
             return
         }
-        val cycles = learning.getInt("repeatCount", 1).coerceIn(1, 100000)
-        sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
-            .putExtra("steps", steps.toString()).putExtra("cycles", cycles))
-        Toast.makeText(this, "بدأ تشغيل المسار", Toast.LENGTH_SHORT).show()
+        val currentNumber = learning.getInt("currentStepNumber", 1).coerceIn(1, steps.length())
+        val input = editField(currentNumber.toString(), InputType.TYPE_CLASS_NUMBER).apply {
+            hint = "رقم الخطوة"
+            selectAll()
+        }
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(note("الخطوة الحالية المحفوظة: $currentNumber من ${steps.length()}"))
+            addView(fieldLabel("تشغيل من الخطوة رقم"))
+            addView(input)
+        }
+        AlertDialog.Builder(this).setTitle("تشغيل من خطوة محددة")
+            .setView(info).setNegativeButton("إلغاء", null)
+            .setPositiveButton("تشغيل") { _, _ ->
+                val requested = input.text.toString().toIntOrNull()
+                if (requested == null || requested !in 1..steps.length()) {
+                    Toast.makeText(this, "أدخل رقمًا من 1 إلى ${steps.length()}", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val cycles = learning.getInt("repeatCount", 1).coerceIn(1, 100000)
+                sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
+                    .putExtra("steps", steps.toString())
+                    .putExtra("cycles", cycles)
+                    .putExtra("startIndex", requested - 1))
+                Toast.makeText(this, "بدأ التشغيل من الخطوة رقم $requested", Toast.LENGTH_SHORT).show()
+            }.show()
     }
 
     private fun saveCurrentPathDialog() {
@@ -338,6 +361,21 @@ class MainActivity : Activity() {
         val count = editField(step.optInt("tapCount", 1).toString(), InputType.TYPE_CLASS_NUMBER)
         val interval = editField(step.optLong("tapIntervalMs", 1000L).toString(), InputType.TYPE_CLASS_NUMBER)
         val hold = editField(step.optLong("longPressMs", 0L).toString(), InputType.TYPE_CLASS_NUMBER)
+        val insert = action("＋ إضافة خطوة بين الخطوات", cyan) {
+            insertTapStepDialog(steps, index, step, savedName)
+        }
+        val delete = action("حذف هذه النقرة", Color.rgb(178, 55, 77)) {
+            AlertDialog.Builder(this).setTitle("تأكيد حذف النقرة")
+                .setMessage("هل تريد حذف النقرة رقم ${index + 1} نهائيًا من هذا المسار؟")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حذف") { _, _ ->
+                    val updated = JSONArray()
+                    for (i in 0 until steps.length()) if (i != index) updated.put(steps.get(i))
+                    persistEditedSteps(updated, savedName)
+                    Toast.makeText(this, "تم حذف النقرة وإعادة ترقيم الخطوات", Toast.LENGTH_LONG).show()
+                    render()
+                }.show()
+        }
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -346,6 +384,8 @@ class MainActivity : Activity() {
             addView(fieldLabel("عدد الضغطات")); addView(count)
             addView(fieldLabel("الفاصل بين الضغطات (مللي ثانية)")); addView(interval)
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
+            addView(space(8)); addView(insert, full())
+            addView(space(6)); addView(delete, full())
         }
         AlertDialog.Builder(this).setTitle("تعديل النقرة رقم " + (index + 1))
             .setView(form).setNegativeButton("إلغاء", null)
@@ -361,17 +401,61 @@ class MainActivity : Activity() {
                     .put("tapIntervalMs", (interval.text.toString().toLongOrNull() ?: 1000L).coerceIn(100L, 60000L))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
                 steps.put(index, step)
-                if (savedName == null) {
-                    learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
-                } else {
-                    val all = readLibrary()
-                    all.put(savedName, steps)
-                    library.edit().putString("paths", all.toString()).apply()
-                    if (editingSavedPath == savedName) {
-                        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
-                    }
-                }
+                persistEditedSteps(steps, savedName)
                 Toast.makeText(this, "تم تعديل النقرة رقم " + (index + 1), Toast.LENGTH_LONG).show()
+                render()
+            }.show()
+    }
+
+    private fun persistEditedSteps(steps: JSONArray, savedName: String?) {
+        if (savedName == null) {
+            learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+        } else {
+            val all = readLibrary()
+            all.put(savedName, steps)
+            library.edit().putString("paths", all.toString()).apply()
+            if (editingSavedPath == savedName) {
+                learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+            }
+        }
+    }
+
+    private fun insertTapStepDialog(steps: JSONArray, afterIndex: Int, template: JSONObject, savedName: String?) {
+        val x = editField(template.optDouble("x", 0.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val y = editField(template.optDouble("y", 0.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val count = editField("1", InputType.TYPE_CLASS_NUMBER)
+        val interval = editField("1000", InputType.TYPE_CLASS_NUMBER)
+        val hold = editField("0", InputType.TYPE_CLASS_NUMBER)
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(fieldLabel("موضع X للخطوة الجديدة")); addView(x)
+            addView(fieldLabel("موضع Y للخطوة الجديدة")); addView(y)
+            addView(fieldLabel("عدد الضغطات")); addView(count)
+            addView(fieldLabel("الفاصل بين الضغطات (مللي ثانية)")); addView(interval)
+            addView(fieldLabel("مدة الضغط المطول (0 = عادي)")); addView(hold)
+        }
+        AlertDialog.Builder(this).setTitle("إضافة خطوة بعد الخطوة رقم ${afterIndex + 1}")
+            .setView(form).setNegativeButton("إلغاء", null)
+            .setPositiveButton("إضافة") { _, _ ->
+                val nx = x.text.toString().toDoubleOrNull()
+                val ny = y.text.toString().toDoubleOrNull()
+                if (nx == null || ny == null || nx < 0 || ny < 0) {
+                    Toast.makeText(this, "أدخل إحداثيات صحيحة", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val added = JSONObject().put("type", "tap").put("x", nx).put("y", ny)
+                    .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
+                    .put("tapIntervalMs", (interval.text.toString().toLongOrNull() ?: 1000L).coerceIn(100L, 60000L))
+                    .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
+                    .put("monitor", template.optBoolean("monitor", true))
+                val updated = JSONArray()
+                for (i in 0 until steps.length()) {
+                    updated.put(steps.get(i))
+                    if (i == afterIndex) updated.put(added)
+                }
+                persistEditedSteps(updated, savedName)
+                Toast.makeText(this, "تمت إضافة خطوة جديدة بين الخطوات", Toast.LENGTH_LONG).show()
                 render()
             }.show()
     }
