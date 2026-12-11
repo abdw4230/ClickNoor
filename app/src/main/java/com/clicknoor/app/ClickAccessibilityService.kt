@@ -797,10 +797,24 @@ class ClickAccessibilityService: AccessibilityService() {
   }
  private fun commitPathStep(step:org.json.JSONObject, steps:org.json.JSONArray?=null):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val list=steps?:try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  var list=steps?:try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val replaceIndex=prefs.getInt("replaceStepIndex",-1)
+  val insertIndex=prefs.getInt("insertStepIndex",-1)
   val replacing=replaceIndex in 0 until list.length()
-  val finalIndex=if(replacing){list.put(replaceIndex,step);replaceIndex}else{list.put(step);list.length()-1}
+  val inserting=!replacing && insertIndex in 0..list.length()
+  val finalIndex=when{
+   replacing->{list.put(replaceIndex,step);replaceIndex}
+   inserting->{
+    val updated=org.json.JSONArray()
+    for(i in 0..list.length()){
+     if(i==insertIndex)updated.put(step)
+     if(i<list.length())updated.put(list.get(i))
+    }
+    list=updated
+    insertIndex
+   }
+   else->{list.put(step);list.length()-1}
+  }
   val savedPath=prefs.getString("replaceSavedPath",null)?.takeIf{it.isNotBlank()}
    ?:prefs.getString("activeSavedPath",null)?.takeIf{it.isNotBlank()}
   val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
@@ -813,7 +827,7 @@ class ClickAccessibilityService: AccessibilityService() {
   all.put(pathName,list)
   library.edit().putString("paths",all.toString()).apply()
   prefs.edit().putString("steps",list.toString()).putInt("stepCount",list.length())
-   .putString("activeSavedPath",pathName).putInt("replaceStepIndex",-1)
+   .putString("activeSavedPath",pathName).putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1)
    .remove("replaceSavedPath").putBoolean("pendingReplacement",false)
    .putBoolean("pendingManualSwipe",false).apply()
   return finalIndex+1
@@ -1229,12 +1243,14 @@ class ClickAccessibilityService: AccessibilityService() {
           .put("x",x.toDouble()).put("y",y.toDouble()).put("text",targetLabel).put("targetLabel",targetLabel)
           .put("tapCount",if(replacement)1 else requestedCount).put("tapIntervalMs",requestedInterval)
           .put("longPressMs",if(longPress)heldMs else 0L).put("recordedAt",System.currentTimeMillis())
+        val inserting=prefs.getInt("insertStepIndex",-1)>=0
         val stepCount=if(replacement || longPress || isSwipe){
          commitPathStep(newStep,steps)
         }else appendAiLearnedStep(x,y,targetLabel,requestedCount,requestedInterval)
         prefs.edit().putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L)
          .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",false).putBoolean("pendingManualSwipe",false).putString("pendingReplacementGesture","tap").apply()
-        val message=if(replacement) "تم استبدال الخطوة القديمة بخطوة جديدة في نفس الترتيب"
+        val message=if(inserting) "تمت إضافة خطوة جديدة بعد الخطوة المحددة في نفس ترتيب المسار"
+         else if(replacement) "تم استبدال الخطوة القديمة بخطوة جديدة في نفس الترتيب"
          else if(isSwipe) "تم تسجيل خطوة السحب رقم "+stepCount
          else if(longPress) "تم تسجيل نقرة مطولة لمدة "+heldMs+" مللي ثانية في الخطوة "+stepCount
          else if(requestedCount>1) "تمت إضافة "+requestedCount+" ضغطات في الخطوة "+stepCount+" بالفاصل "+(requestedInterval/1000f)+" ثانية."
