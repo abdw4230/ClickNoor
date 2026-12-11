@@ -355,7 +355,7 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE)
         val issues = try { JSONArray(prefs.getString("issues", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
         if (issues.length() == 0) {
-            AlertDialog.Builder(this)
+            AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
                 .setTitle("رسائل فشل المسارات والأخطاء")
                 .setMessage("لا توجد رسائل أخطاء مسجلة حتى الآن. عند تعثر أي تكرار ستظهر رسالته هنا.")
                 .setPositiveButton("حسنًا", null)
@@ -595,7 +595,7 @@ class MainActivity : Activity() {
                 setTextColor(Color.WHITE)
                 setBackgroundColor(Color.rgb(178, 55, 77))
                 setOnClickListener {
-                    AlertDialog.Builder(this@MainActivity)
+                    AlertDialog.Builder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
                         .setTitle("تأكيد حذف النقرة")
                         .setMessage("هل تريد حذف النقرة رقم ${index + 1}؟")
                         .setNegativeButton("إلغاء", null)
@@ -744,6 +744,26 @@ class MainActivity : Activity() {
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "حذف هذه الخطوة"
+                textSize = 15f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                background = shape(Color.rgb(190, 48, 76), 12)
+                setOnClickListener {
+                    AlertDialog.Builder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("تأكيد حذف الخطوة")
+                        .setMessage("هل تريد حذف الخطوة رقم ${index + 1}؟")
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("حذف") { _, _ ->
+                            val updated = JSONArray()
+                            for (i in 0 until steps.length()) if (i != index) updated.put(steps.get(i))
+                            saveEditedSteps(updated, savedName)
+                            Toast.makeText(this@MainActivity, "تم حذف الخطوة وإعادة ترقيم المسار", Toast.LENGTH_LONG).show()
+                            render()
+                        }.show()
+                }
+            })
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
             addView(word)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها"))
