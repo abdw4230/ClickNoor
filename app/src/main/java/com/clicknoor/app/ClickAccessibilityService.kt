@@ -1986,8 +1986,9 @@ class ClickAccessibilityService: AccessibilityService() {
   }
  }
  private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,offlineDelay:Long,onTimeout:()->Unit,onReady:()->Unit){
-  // Offline/system screens may not emit accessibility changes. Never retry a local action
-  // just because the screen signature remains unchanged.
+  // A slow or overloaded phone is not a failed path. Wait until the UI is readable,
+  // stable and (when expected) has completed its transition. Never repeat a tap here:
+  // the first tap may still be queued and a retry could create an accidental duplicate.
   if(!hasValidatedInternet() && !isAirplaneModeOn()){
    val current=aiWindowSignature()
    if((isInternetDependentForeground() || aiInternetAppInPath ||
@@ -2004,27 +2005,18 @@ class ClickAccessibilityService: AccessibilityService() {
      }
     }
     h.postDelayed(waitForNetwork,1200L)
-   }else{
-    // Settings remain usable so a recorded airplane-mode step can be completed.
-    statusLabel?.text="إعدادات النظام — متابعة خطوات الشبكة/الطيران"
-    h.postDelayed({if(aiPlanRunning)onReady()},offlineDelay.coerceIn(300L,3000L))
+    return
    }
-   return
   }
   var previous=aiWindowSignature()
   var stablePolls=0
-  var screenChanged=previous!=signatureBefore
-  var lastRetryAt=android.os.SystemClock.uptimeMillis()
-  var startedAt=lastRetryAt
+  var startedAt=android.os.SystemClock.uptimeMillis()
   var wasOffline=false
-  var retryCount=0
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
     val now=android.os.SystemClock.uptimeMillis()
     val current=aiWindowSignature()
-    // A recognized offline page pauses the timeout. System Settings stay actionable
-    // so the sequence can always continue to disable airplane mode.
     val offline=!isAirplaneModeOn() && !hasValidatedInternet() &&
      (isOfflineConnectionScreen(current) || aiInternetAppInPath) && !isSystemSettingsForeground()
     if(offline){
@@ -2035,34 +2027,42 @@ class ClickAccessibilityService: AccessibilityService() {
     }
     if(wasOffline){
      startedAt=now
-     lastRetryAt=now
+     stablePolls=0
      wasOffline=false
     }
-    if(now-startedAt>=15000L){
-     statusLabel?.text="تعثر تنفيذ الخطوة — تخطي التكرار الحالي"
-     onTimeout()
-     return
-    }
-    if(current!=signatureBefore)screenChanged=true
-    if(current==previous)stablePolls++ else stablePolls=0
+    val readable=current.isNotBlank()
+    val unchanged=readable && current==previous
+    if(unchanged)stablePolls++ else stablePolls=0
     previous=current
-    // Retry an unresponsive tap at most three times, without duplicating a transition.
-    if(requireScreenChange && !screenChanged && retryAction!=null &&
-       retryCount<3 && now-lastRetryAt>=1500L){
-     retryCount++
-     lastRetryAt=now
-     stablePolls=0
-     statusLabel?.text="لم يتم التأكد من نجاح الضغطة — إعادة المحاولة "+retryCount+"/3"
-     retryAction.invoke()
-    }
-    if(stablePolls>=3 && (!requireScreenChange || screenChanged) && now-lastRetryAt>=700L){
+    val overloaded=isDeviceUnderPressure()
+    val transitionDone=!requireScreenChange || current!=signatureBefore
+    if(readable && stablePolls>=8 && transitionDone && !overloaded){
+     statusLabel?.text="استقرت الشاشة — متابعة المسار"
      onReady()
      return
     }
-    h.postDelayed(this,250L)
+    val elapsed=(now-startedAt)/1000L
+    statusLabel?.text=when{
+     overloaded->"الهاتف مشغول أو الذاكرة منخفضة — انتظار حتى يستقر"
+     !readable->"الشاشة لا تستجيب حاليًا — انتظار استعادة الاستجابة"
+     !transitionDone->"انتظار اكتمال انتقال الشاشة دون تكرار النقرة"
+     stablePolls<8->"انتظار استقرار الشاشة ("+stablePolls+"/8)"
+     else->"انتظار استقرار الهاتف — "+elapsed+" ثانية"
+    }
+    // Deliberately no timeout: slow loading, animations, and temporary freezes
+    // must not be recorded as failed cycles or cause the next step to fire early.
+    h.postDelayed(this,500L)
    }
   }
-  h.postDelayed(poll,250L)
+  h.postDelayed(poll,500L)
+ }
+ private fun isDeviceUnderPressure():Boolean{
+  return try{
+   val manager=getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+   val memory=android.app.ActivityManager.MemoryInfo()
+   manager.getMemoryInfo(memory)
+   memory.lowMemory || memory.availMem < memory.threshold
+  }catch(_:Exception){false}
  }
  private fun isInternetDependentForeground():Boolean{
   val root=rootInActiveWindow ?: return false
