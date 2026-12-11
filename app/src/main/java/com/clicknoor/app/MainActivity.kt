@@ -782,9 +782,40 @@ class MainActivity : Activity() {
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
         val waitAfter = editField((step.optLong("waitAfterMs", 0L) / 1000.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         waitAfter.hint = "مثال: 1.5"
+        var conditionDialogRef: AlertDialog? = null
+        val saveCondition: () -> Unit = {
+            step.put("skipIfWordMissing", word.text.toString().trim())
+                .put("waitAfterMs", ((waitAfter.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 60000L))
+                .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
+            steps.put(index, step)
+            saveEditedSteps(steps, savedName)
+        }
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(android.widget.Button(this@MainActivity).apply {
+                    text = "← الخطوة السابقة"; isAllCaps = false
+                    layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
+                    isEnabled = index > 0
+                    setOnClickListener {
+                        saveCondition()
+                        conditionDialogRef?.dismiss()
+                        openStepEditorAt(steps, index - 1, savedName)
+                    }
+                })
+                addView(android.widget.Button(this@MainActivity).apply {
+                    text = "الخطوة التالية →"; isAllCaps = false
+                    layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
+                    isEnabled = index < steps.length() - 1
+                    setOnClickListener {
+                        saveCondition()
+                        conditionDialogRef?.dismiss()
+                        openStepEditorAt(steps, index + 1, savedName)
+                    }
+                })
+            })
             addView(android.widget.Button(this@MainActivity).apply {
                 text = "حذف هذه الخطوة"
                 textSize = 15f
@@ -813,26 +844,13 @@ class MainActivity : Activity() {
             addView(skipFollowing)
             addView(note("إذا كانت الكلمة موجودة ينفذ ClickNoor الخطوة، وإذا لم يجدها يتخطى هذه الخطوة والعدد التالي الذي تحدده. اترك الكلمة فارغة لإلغاء الشرط."))
         }
-        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("شرط تخطي الخطوة " + (index + 1))
+        conditionDialogRef = AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("تعديل الخطوة " + (index + 1))
             .setView(form).setNegativeButton("إلغاء", null)
-            .setPositiveButton("حفظ الشرط") { _, _ ->
-                step.put("skipIfWordMissing", word.text.toString().trim())
-                    .put("waitAfterMs", ((waitAfter.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 60000L))
-                    .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
-                steps.put(index, step)
-                if (savedName == null) {
-                    learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
-                } else {
-                    val all = readLibrary()
-                    all.put(savedName, steps)
-                    library.edit().putString("paths", all.toString()).apply()
-                    if (editingSavedPath == savedName) {
-                        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
-                    }
-                }
-                Toast.makeText(this, "تم حفظ شرط تخطي الخطوة", Toast.LENGTH_SHORT).show()
+            .setPositiveButton("حفظ التعديل") { _, _ ->
+                saveCondition()
+                Toast.makeText(this, "تم حفظ تعديل الخطوة", Toast.LENGTH_SHORT).show()
                 render()
-            }.show()
+            }.create().also { it.show() }
     }
 
     private fun parseNumber(value: String, fallback: Int): Int {
