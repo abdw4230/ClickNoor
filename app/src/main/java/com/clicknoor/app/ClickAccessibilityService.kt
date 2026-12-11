@@ -169,6 +169,7 @@ class ClickAccessibilityService: AccessibilityService() {
       inputType=android.text.InputType.TYPE_CLASS_NUMBER
       setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
      }
+     var stepNumberDialog:android.app.AlertDialog?=null
      val form=LinearLayout(this).apply{
       orientation=LinearLayout.VERTICAL
       setPadding(dp(18),dp(8),dp(18),0)
@@ -189,7 +190,7 @@ class ClickAccessibilityService: AccessibilityService() {
          .putBoolean("pendingReplacement",true).putBoolean("pendingManualSwipe",false)
          .putString("pendingReplacementGesture","tap")
          .putString("replaceSavedPath",prefs.getString("activeSavedPath","")?: "").apply()
-        dialog.dismiss();menu.visibility=View.VISIBLE
+        stepNumberDialog?.dismiss();menu.visibility=View.VISIBLE
         android.widget.Toast.makeText(this@ClickAccessibilityService,"وضع إضافة خطوة بعد الخطوة "+n+" جاهز — اختر نوع الخطوة من القائمة العائمة",android.widget.Toast.LENGTH_LONG).show()
        }
       },LinearLayout.LayoutParams(-1,dp(48)))
@@ -197,6 +198,7 @@ class ClickAccessibilityService: AccessibilityService() {
      val dialog=android.app.AlertDialog.Builder(this).setTitle("استبدال خطوة داخل المسار")
       .setMessage("اكتب رقم الخطوة القديمة للاستبدال، أو اضغط إضافة خطوة بين الخطوات لإدراج خطوة جديدة بعد الرقم المحدد.")
       .setView(form).setNegativeButton("إلغاء",null).setPositiveButton("اختيار",null).create()
+     stepNumberDialog=dialog
      dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
      dialog.setOnShowListener{dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
       val n=number.text.toString().trim()
