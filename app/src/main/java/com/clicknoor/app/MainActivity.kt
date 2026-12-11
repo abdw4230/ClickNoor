@@ -213,6 +213,20 @@ class MainActivity : Activity() {
         parent.addView(note(if (stabilityEnabled)
             "المتابعة تعمل عند اكتشاف بطء فعلي بعد تنفيذ الخطوة فقط، ولا تنتظر تغيّر شكل الصفحة."
             else "المتابعة متوقفة؛ ينفذ المسار الخطوات دون انتظار فحص استقرار الهاتف."), full())
+        parent.addView(space(8))
+        val overlayGuardEnabled = learning.getBoolean("overlayGuardEnabled", true)
+        parent.addView(action(
+            if (overlayGuardEnabled) "⏸ إيقاف تحديد النقرات المغطاة والإعلانات" else "▶ تشغيل فحص زر التخطي و X للإعلانات",
+            if (overlayGuardEnabled) Color.rgb(45, 112, 153) else Color.rgb(22, 145, 116)
+        ) {
+            val next = !learning.getBoolean("overlayGuardEnabled", true)
+            learning.edit().putBoolean("overlayGuardEnabled", next).apply()
+            Toast.makeText(this, if (next) "تم تشغيل فحص الإعلانات وأزرار التخطي" else "تم إيقاف فحص الأغطية والإعلانات", Toast.LENGTH_SHORT).show()
+            render()
+        }, full())
+        parent.addView(note(if (overlayGuardEnabled)
+            "لن ينتظر بسبب اختفاء اسم النقرة. عند ظهور تخطي أو X واضح يضغطه مرة واحدة ثم يكمل."
+            else "النقرات تعمل مباشرة دون فحص الأغطية أو الإعلانات."), full())
         parent.addView(space(12))
         val start = TextView(this).apply {
             text = "＋\nبدء مسار جديد"
