@@ -478,19 +478,7 @@ class ClickAccessibilityService: AccessibilityService() {
   ))
   addTileRow(listOf(
    Triple("▶","تشغيل من الخطوة الحالية",{
-    if(aiPlanRunning && !aiPlanPaused){
-     android.widget.Toast.makeText(this,"أوقف المسار مؤقتًا أولاً، ثم اضغط تشغيل من الخطوة الحالية",android.widget.Toast.LENGTH_LONG).show()
-    }else{
-     val steps=aiActiveSteps?:getSharedStepsForPlayback()
-     if(steps.length()==0)android.widget.Toast.makeText(this,"لا توجد خطوات محفوظة لتشغيلها",android.widget.Toast.LENGTH_SHORT).show()
-     else{
-      val startAt=aiCurrentStepIndex.coerceIn(0,steps.length()-1)
-      aiPlanRunning=true;aiPlanPaused=false;aiPlanPauseRequested=false;aiPausedAtIndex=startAt;aiActiveSteps=steps
-      aiSkipThroughIndex=-1
-      statusLabel?.text="بدء التشغيل من الخطوة "+(startAt+1)
-      runAiStep(steps,startAt)
-     }
-    }
+    showRunFromStepDialog()
    })
   ))
   addTileRow(listOf(
@@ -1394,6 +1382,67 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun getSharedStepsForPlayback():org.json.JSONArray{
   return try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
  }
+ private fun showRunFromStepDialog(){
+  if(aiPlanRunning && !aiPlanPaused){
+   android.widget.Toast.makeText(this,"أوقف المسار مؤقتًا أولاً، ثم اختر رقم الخطوة",android.widget.Toast.LENGTH_LONG).show()
+   return
+  }
+  val steps=aiActiveSteps?:getSharedStepsForPlayback()
+  if(steps.length()==0){
+   android.widget.Toast.makeText(this,"لا توجد خطوات محفوظة لتشغيلها",android.widget.Toast.LENGTH_SHORT).show()
+   return
+  }
+  val current=aiCurrentStepIndex.coerceIn(0,steps.length()-1)
+  val number=android.widget.EditText(this).apply{
+   setText((current+1).toString())
+   inputType=android.text.InputType.TYPE_CLASS_NUMBER
+   setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
+   selectAll()
+  }
+  val box=LinearLayout(this).apply{
+   orientation=LinearLayout.VERTICAL
+   setPadding(dp(20),dp(8),dp(20),0)
+   addView(android.widget.TextView(this@ClickAccessibilityService).apply{
+    text="الخطوة الحالية: "+(current+1)+" من "+steps.length()
+    setTextColor(Color.WHITE);textSize=14f
+   })
+   addView(android.widget.TextView(this@ClickAccessibilityService).apply{
+    text="اكتب رقم الخطوة التي تريد بدء التشغيل منها"
+    setTextColor(Color.LTGRAY);textSize=12f
+   })
+   addView(number,LinearLayout.LayoutParams(-1,dp(52)))
+  }
+  val dialog=android.app.AlertDialog.Builder(this)
+   .setTitle("تشغيل من الخطوة رقم")
+   .setView(box).setNegativeButton("إلغاء",null)
+   .setPositiveButton("تشغيل",null).create()
+  dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+  dialog.setOnShowListener{
+   dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+    val normalized=number.text.toString().trim()
+     .replace('٠','0').replace('١','1').replace('٢','2').replace('٣','3')
+     .replace('٤','4').replace('٥','5').replace('٦','6').replace('٧','7')
+     .replace('٨','8').replace('٩','9')
+    val requested=normalized.toIntOrNull()
+    if(requested==null || requested !in 1..steps.length()){
+     android.widget.Toast.makeText(this,"أدخل رقمًا من 1 إلى "+steps.length(),android.widget.Toast.LENGTH_LONG).show()
+     return@setOnClickListener
+    }
+    val startAt=requested-1
+    aiPlanStartIndex=startAt
+    aiPlanRunning=true;aiPlanPaused=false;aiPlanPauseRequested=false
+    aiPausedAtIndex=startAt;aiCurrentStepIndex=startAt;aiActiveSteps=steps
+    aiSkipThroughIndex=-1;aiLastStepStartedAt=0L
+    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("currentStepNumber",requested).apply()
+    statusLabel?.text="بدء التشغيل من الخطوة "+requested
+    if(aiPlanTimer==null)startAiPlanCountdown(steps,aiPlanCycles)
+    dialog.dismiss()
+    runAiStep(steps,startAt)
+   }
+  }
+  dialog.show()
+ }
+
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0){
   try{
    val steps=org.json.JSONArray(raw)
