@@ -122,20 +122,35 @@ class ClickAccessibilityService: AccessibilityService() {
      orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
      setPadding(dp(1),dp(2),dp(1),dp(2))
      contentDescription=item.second
-     background=GradientDrawable().apply{
-      setColor(when(item.first){
-       "＋","⤿"->Color.rgb(92,75,157)
-       "رصد"->if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("monitorNextStep",true)) Color.rgb(40,116,105) else Color.rgb(145,91,54)
-       "Aa"->Color.rgb(45,112,153)
-       "▤"->Color.rgb(117,83,145)
-       "▶"->Color.rgb(26,135,116)
-       "⏭"->Color.rgb(53,118,166)
-       "▾"->Color.rgb(72,105,145)
-       "⌂","‹","▣"->Color.rgb(58,91,130)
-       "✕"->Color.rgb(75,86,101)
-       else->Color.rgb(83,91,111)
-      });cornerRadius=dp(7).toFloat()
-      setStroke(dp(1),Color.argb(45,255,255,255))
+     val tileColors=when(item.second){
+      "استبدال خطوة برقم"->intArrayOf(Color.rgb(92,54,177),Color.rgb(57,39,116))
+      "تسجيل الخطوة التالية"->intArrayOf(Color.rgb(15,143,129),Color.rgb(8,91,101))
+      "تسجيل نقرة مطولة"->intArrayOf(Color.rgb(30,119,190),Color.rgb(24,69,139))
+      "خطوة سحب يدوي"->intArrayOf(Color.rgb(190,111,35),Color.rgb(137,70,22))
+      "إضافة خطوة لصق من الكلمات المحفوظة"->intArrayOf(Color.rgb(166,74,151),Color.rgb(104,45,119))
+      "إعداد تكرار المسار"->intArrayOf(Color.rgb(41,119,165),Color.rgb(29,73,121))
+      "تشغيل من الخطوة الحالية"->intArrayOf(Color.rgb(24,157,91),Color.rgb(12,104,67))
+      "إيقاف مؤقت"->intArrayOf(Color.rgb(190,128,37),Color.rgb(129,78,23))
+      "إيقاف"->intArrayOf(Color.rgb(193,55,76),Color.rgb(124,31,54))
+      else->{
+       val c=when(item.first){
+        "＋","⤿"->Color.rgb(92,75,157)
+        "رصد"->if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("monitorNextStep",true)) Color.rgb(40,116,105) else Color.rgb(145,91,54)
+        "Aa"->Color.rgb(45,112,153)
+        "▤"->Color.rgb(117,83,145)
+        "▶"->Color.rgb(26,135,116)
+        "⏭"->Color.rgb(53,118,166)
+        "▾"->Color.rgb(72,105,145)
+        "⌂","‹","▣"->Color.rgb(58,91,130)
+        "✕"->Color.rgb(75,86,101)
+        else->Color.rgb(83,91,111)
+       }
+       intArrayOf(c,Color.rgb((Color.red(c)*0.68f).toInt(),(Color.green(c)*0.68f).toInt(),(Color.blue(c)*0.68f).toInt()))
+      }
+     }
+     background=GradientDrawable(GradientDrawable.Orientation.TL_BR,tileColors).apply{
+      cornerRadius=dp(9).toFloat()
+      setStroke(dp(1),Color.argb(90,255,255,255))
      }
      elevation=dp(1).toFloat()
      val glyph=TextView(this@ClickAccessibilityService).apply{
@@ -195,7 +210,7 @@ class ClickAccessibilityService: AccessibilityService() {
        }
       },LinearLayout.LayoutParams(-1,dp(48)))
      }
-     val dialog=android.app.AlertDialog.Builder(this).setTitle("استبدال خطوة داخل المسار")
+     val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("استبدال خطوة داخل المسار")
       .setMessage("اكتب رقم الخطوة القديمة للاستبدال، أو اضغط إضافة خطوة بين الخطوات لإدراج خطوة جديدة بعد الرقم المحدد.")
       .setView(form).setNegativeButton("إلغاء",null).setPositiveButton("اختيار",null).create()
      stepNumberDialog=dialog
