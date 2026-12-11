@@ -530,9 +530,15 @@ class MainActivity : Activity() {
         for (i in 0 until source.length()) {
             val step = source.optJSONObject(i) ?: JSONObject()
             val type = step.optString("type", "خطوة")
-            val detail = if (type == "tap") {
-                "نقرة " + (step.optDouble("x", 0.0)).toInt() + "," + (step.optDouble("y", 0.0)).toInt()
-            } else step.optString("text", type)
+            val accessibleName = listOf("targetLabel", "text", "contentDescription", "recognizedImageName", "imageLabel", "visualLabel")
+                .map { step.optString(it).trim() }.firstOrNull { it.isNotBlank() }
+            val detail = when {
+                accessibleName != null && accessibleName != "سحب مسجل" -> accessibleName
+                step.optBoolean("imageRecognized", false) || step.optBoolean("visualMatch", false) -> "متعرف عليها"
+                type == "tap" -> "نقرة بدون كلمة"
+                type == "touch" -> "خطوة سحب"
+                else -> type
+            }
             labels.add((i + 1).toString() + " ـ " + detail)
         }
         AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر النقرة التي تريد تعديلها")
@@ -564,9 +570,57 @@ class MainActivity : Activity() {
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
         var editDialogRef: AlertDialog? = null
+        val saveTapEdits: () -> Boolean = {
+            val nx = x.text.toString().toDoubleOrNull()
+            val ny = y.text.toString().toDoubleOrNull()
+            if (nx == null || ny == null || nx < 0 || ny < 0) {
+                Toast.makeText(this, "أدخل إحداثيات صحيحة", Toast.LENGTH_SHORT).show()
+                false
+            } else {
+                step.put("x", nx).put("y", ny)
+                    .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
+                    .put("tapIntervalMs", (interval.text.toString().toLongOrNull() ?: 1000L).coerceIn(100L, 60000L))
+                    .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
+                    .put("waitAfterMs", ((waitAfter.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 60000L))
+                    .put("targetLabel", if (noTracking.isChecked) "" else targetLabel.text.toString().trim())
+                    .put("monitor", true)
+                    .put("coordinateOnly", noTracking.isChecked)
+                    .put("skipIfWordMissing", skipWord.text.toString().trim())
+                    .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
+                steps.put(index, step)
+                saveEditedSteps(steps, savedName)
+                true
+            }
+        }
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                weightSum = 2f
+                addView(android.widget.Button(this@MainActivity).apply {
+                    text = "← الخطوة السابقة"; isAllCaps = false
+                    layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
+                    isEnabled = index > 0
+                    setOnClickListener {
+                        if (saveTapEdits()) {
+                            editDialogRef?.dismiss()
+                            openStepEditorAt(steps, index - 1, savedName)
+                        }
+                    }
+                })
+                addView(android.widget.Button(this@MainActivity).apply {
+                    text = "الخطوة التالية →"; isAllCaps = false
+                    layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
+                    isEnabled = index < steps.length() - 1
+                    setOnClickListener {
+                        if (saveTapEdits()) {
+                            editDialogRef?.dismiss()
+                            openStepEditorAt(steps, index + 1, savedName)
+                        }
+                    }
+                })
+            })
             addView(fieldLabel("موضع X")); addView(x)
             addView(fieldLabel("موضع Y")); addView(y)
             addView(fieldLabel("عدد الضغطات")); addView(count)
@@ -631,34 +685,8 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("تعديل النقرة رقم " + (index + 1))
             .setView(compactScroll).setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ التعديل") { _, _ ->
-                val nx = x.text.toString().toDoubleOrNull()
-                val ny = y.text.toString().toDoubleOrNull()
-                if (nx == null || ny == null || nx < 0 || ny < 0) {
-                    Toast.makeText(this, "أدخل إحداثيات صحيحة", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                step.put("x", nx).put("y", ny)
-                    .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
-                    .put("tapIntervalMs", (interval.text.toString().toLongOrNull() ?: 1000L).coerceIn(100L, 60000L))
-                    .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
-                    .put("waitAfterMs", ((waitAfter.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 60000L))
-                    .put("targetLabel", if (noTracking.isChecked) "" else targetLabel.text.toString().trim())
-                    .put("monitor", true)
-                    .put("coordinateOnly", noTracking.isChecked)
-                    .put("skipIfWordMissing", skipWord.text.toString().trim())
-                    .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
-                steps.put(index, step)
-                if (savedName == null) {
-                    learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
-                } else {
-                    val all = readLibrary()
-                    all.put(savedName, steps)
-                    library.edit().putString("paths", all.toString()).apply()
-                    if (editingSavedPath == savedName) {
-                        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
-                    }
-                }
-                Toast.makeText(this, "تم تعديل النقرة رقم " + (index + 1), Toast.LENGTH_LONG).show()
+                if (!saveTapEdits()) return@setPositiveButton
+                Toast.makeText(this, "تم تعديل الخطوة رقم " + (index + 1), Toast.LENGTH_LONG).show()
                 render()
             }.create()
         editDialogRef = dialog
@@ -668,6 +696,13 @@ class MainActivity : Activity() {
             dialog.window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         dialog.show()
+    }
+
+    private fun openStepEditorAt(steps: JSONArray, index: Int, savedName: String?) {
+        if (index !in 0 until steps.length()) return
+        val step = steps.optJSONObject(index) ?: return
+        if (step.optString("type") == "tap") editTapStep(steps, index, step, savedName)
+        else editStepCondition(steps, index, step, savedName)
     }
 
     private fun saveEditedSteps(steps: JSONArray, savedName: String?) {
