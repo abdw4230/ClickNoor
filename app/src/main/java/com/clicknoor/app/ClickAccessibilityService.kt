@@ -1472,7 +1472,10 @@ class ClickAccessibilityService: AccessibilityService() {
   val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,5000L)
   // When monitoring is disabled, replay the exact recorded screen coordinates.
   // Do not require a label, accessibility node, screenshot, or visual similarity.
-  val coordinateOnly=step.optBoolean("coordinateOnly",false) && step.optString("targetLabel").isBlank()
+  // Respect the saved coordinate-only flag even when a label was captured.
+   // Otherwise replay silently switches to a text-node center and can press the wrong
+   // control (or fail) instead of replaying the recorded long-press location.
+   val coordinateOnly=step.optBoolean("coordinateOnly",false)
   val labels=if(coordinateOnly) emptyList() else
    listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
     .map{it.trim()}.filter{it.isNotBlank()}.distinct()
