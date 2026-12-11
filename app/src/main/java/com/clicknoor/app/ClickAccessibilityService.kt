@@ -1335,13 +1335,13 @@ class ClickAccessibilityService: AccessibilityService() {
   val bounds=android.graphics.Rect()
   node.getBoundsInScreen(bounds)
   if(!bounds.contains(x,y)) return null
+  val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim()
+  if(label.isNotBlank()) return label
   for(i in 0 until node.childCount){
    val child=node.getChild(i)?:continue
    val found=try{findLabelAtPoint(child,x,y)}finally{child.recycle()}
    if(!found.isNullOrBlank()) return found
   }
-  val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim()
-  if(label.isNotBlank()) return label
   val className=node.className?.toString().orEmpty()
   if(className.contains("ImageButton",true) || className.contains("ImageView",true)) return "متعرف عليها"
   return null
