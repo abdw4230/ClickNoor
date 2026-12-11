@@ -494,7 +494,7 @@ class ClickAccessibilityService: AccessibilityService() {
    })
   ))
   addTileRow(listOf(
-   Triple("رصد","تشغيل/إيقاف رصد الخطوة التالية",{
+   Triple("رصد","تشغيل/إيقاف الرصد",{
     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
     val next=!prefs.getBoolean("monitorNextStep",true)
     prefs.edit().putBoolean("monitorNextStep",next).apply()
@@ -503,7 +503,7 @@ class ClickAccessibilityService: AccessibilityService() {
      val row=tileGrid.getChildAt(r) as? LinearLayout ?: continue
      for(t in 0 until row.childCount){
       val monitorTile=row.getChildAt(t) as? LinearLayout ?: continue
-      if(monitorTile.contentDescription=="تشغيل/إيقاف رصد الخطوة التالية"){
+      if(monitorTile.contentDescription=="تشغيل/إيقاف الرصد"){
        monitorTile.background=GradientDrawable().apply{
         setColor(if(next)Color.rgb(40,116,105) else Color.rgb(145,91,54))
         cornerRadius=dp(7).toFloat();setStroke(dp(1),Color.argb(55,255,255,255))
@@ -819,11 +819,9 @@ class ClickAccessibilityService: AccessibilityService() {
   return finalIndex+1
  }
  private fun consumeNextStepMonitor():Boolean{
-  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val monitor=prefs.getBoolean("monitorNextStep",true)
-  // The floating monitoring toggle applies to the next recorded step only.
-  if(!monitor)prefs.edit().putBoolean("monitorNextStep",true).apply()
-  return monitor
+  // Monitoring remains in the selected state until the user toggles it again.
+  return getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   .getBoolean("monitorNextStep",true)
  }
  private fun saveSkipRangeStep(startStep:Int,count:Int){
   val saved=commitPathStep(org.json.JSONObject().put("type","skip_range").put("skipStartStep",startStep).put("skipCount",count).put("text","تخطي من الخطوة "+startStep+" عدد "+count+" خطوة").put("monitor",false).put("recordedAt",System.currentTimeMillis()))
