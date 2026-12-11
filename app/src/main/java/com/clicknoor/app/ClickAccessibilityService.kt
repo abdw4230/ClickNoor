@@ -1733,7 +1733,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
   if(persistentSkip!=null){
    statusLabel?.text="تخطي محفوظ داخل المسار — الخطوة "+(index+1)
-   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},100L)
+   h.postDelayed({if(aiPlanRunning)h.postDelayed({runAiStep(steps,index+1)},customWaitMs)},100L)
    return
   }
   val text=step.optString("text")
@@ -1930,7 +1930,7 @@ class ClickAccessibilityService: AccessibilityService() {
       else if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
        skipFailedAiCycle(steps,index,text,"تعذر استعادة استجابة الهاتف بعد النقرة")
       }){
-       if(aiPlanRunning)runAiStep(steps,index+1)
+       if(aiPlanRunning)h.postDelayed({runAiStep(steps,index+1)},customWaitMs)
       }
      }
      return
@@ -1942,7 +1942,7 @@ class ClickAccessibilityService: AccessibilityService() {
     val count=if(step.optBoolean("toEnd",false))30 else step.optInt("amount",1).coerceIn(1,100)
     statusLabel?.text="تمرير "+direction+" ("+(if(step.optBoolean("toEnd",false))"حتى النهاية" else count.toString()+" درجات")+")"
     runScrollGestures(direction,count,step.optInt("speedMs",420).coerceIn(100,2000)){
-     if(aiPlanRunning)runAiStep(steps,index+1)
+     if(aiPlanRunning)h.postDelayed({runAiStep(steps,index+1)},customWaitMs)
     }
     return
    }
