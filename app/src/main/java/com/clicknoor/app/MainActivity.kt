@@ -550,6 +550,8 @@ class MainActivity : Activity() {
         val count = editField(step.optInt("tapCount", 1).toString(), InputType.TYPE_CLASS_NUMBER)
         val interval = editField(step.optLong("tapIntervalMs", 1000L).toString(), InputType.TYPE_CLASS_NUMBER)
         val hold = editField(step.optLong("longPressMs", 0L).toString(), InputType.TYPE_CLASS_NUMBER)
+        val waitAfter = editField((step.optLong("waitAfterMs", 0L) / 1000.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        waitAfter.hint = "مثال: 1.5"
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
         val noTracking = CheckBox(this).apply {
@@ -570,6 +572,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("عدد الضغطات")); addView(count)
             addView(fieldLabel("الفاصل بين الضغطات (مللي ثانية)")); addView(interval)
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
+            addView(fieldLabel("انتظار بعد تنفيذ هذه الخطوة (بالثواني)")); addView(waitAfter)
             addView(fieldLabel("اسم الزر أو الكلمة المطلوب النقر عليها (للعثور عليها بعد اختفاء الشريط)")); addView(targetLabel)
             addView(noTracking)
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
@@ -638,6 +641,7 @@ class MainActivity : Activity() {
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
                     .put("tapIntervalMs", (interval.text.toString().toLongOrNull() ?: 1000L).coerceIn(100L, 60000L))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
+                    .put("waitAfterMs", ((waitAfter.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 60000L))
                     .put("targetLabel", if (noTracking.isChecked) "" else targetLabel.text.toString().trim())
                     .put("monitor", true)
                     .put("coordinateOnly", noTracking.isChecked)
@@ -741,6 +745,8 @@ class MainActivity : Activity() {
         word.hint = "مثال: متابعة"
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
+        val waitAfter = editField((step.optLong("waitAfterMs", 0L) / 1000.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        waitAfter.hint = "مثال: 1.5"
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -764,6 +770,8 @@ class MainActivity : Activity() {
                         }.show()
                 }
             })
+            addView(fieldLabel("انتظار بعد تنفيذ هذه الخطوة (بالثواني)"))
+            addView(waitAfter)
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
             addView(word)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها"))
@@ -774,6 +782,7 @@ class MainActivity : Activity() {
             .setView(form).setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ الشرط") { _, _ ->
                 step.put("skipIfWordMissing", word.text.toString().trim())
+                    .put("waitAfterMs", ((waitAfter.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 60000L))
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
                 steps.put(index, step)
                 if (savedName == null) {
