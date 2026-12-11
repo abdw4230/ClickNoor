@@ -561,6 +561,7 @@ class MainActivity : Activity() {
         skipWord.hint = "مثال: تسجيل الدخول"
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
+        var editDialogRef: AlertDialog? = null
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -602,6 +603,7 @@ class MainActivity : Activity() {
                             val updated = JSONArray()
                             for (i in 0 until steps.length()) if (i != index) updated.put(steps.get(i))
                             saveEditedSteps(updated, savedName)
+                            editDialogRef?.dismiss()
                             Toast.makeText(this@MainActivity, "تم حذف النقرة وإعادة ترقيم الخطوات", Toast.LENGTH_LONG).show()
                             render()
                         }.show()
@@ -655,6 +657,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "تم تعديل النقرة رقم " + (index + 1), Toast.LENGTH_LONG).show()
                 render()
             }.create()
+        editDialogRef = dialog
         dialog.setOnShowListener {
             val width = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(260))
             dialog.window?.setBackgroundDrawable(shape(panel, 18))
