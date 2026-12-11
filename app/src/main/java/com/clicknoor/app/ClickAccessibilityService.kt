@@ -494,7 +494,7 @@ class ClickAccessibilityService: AccessibilityService() {
    })
   ))
   addTileRow(listOf(
-   Triple("رصد","تشغيل/إيقاف الرصد",{
+   Triple("رصد","تشغيل/إيقاف رصد الخطوة التالية",{
     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
     val next=!prefs.getBoolean("monitorNextStep",true)
     prefs.edit().putBoolean("monitorNextStep",next).apply()
@@ -503,7 +503,7 @@ class ClickAccessibilityService: AccessibilityService() {
      val row=tileGrid.getChildAt(r) as? LinearLayout ?: continue
      for(t in 0 until row.childCount){
       val monitorTile=row.getChildAt(t) as? LinearLayout ?: continue
-      if(monitorTile.contentDescription=="تشغيل/إيقاف الرصد"){
+      if(monitorTile.contentDescription=="تشغيل/إيقاف رصد الخطوة التالية"){
        monitorTile.background=GradientDrawable().apply{
         setColor(if(next)Color.rgb(40,116,105) else Color.rgb(145,91,54))
         cornerRadius=dp(7).toFloat();setStroke(dp(1),Color.argb(55,255,255,255))
@@ -819,9 +819,11 @@ class ClickAccessibilityService: AccessibilityService() {
   return finalIndex+1
  }
  private fun consumeNextStepMonitor():Boolean{
-  // Monitoring remains in the selected state until the user toggles it again.
-  return getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getBoolean("monitorNextStep",true)
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val monitor=prefs.getBoolean("monitorNextStep",true)
+  // The floating monitoring toggle applies to the next recorded step only.
+  if(!monitor)prefs.edit().putBoolean("monitorNextStep",true).apply()
+  return monitor
  }
  private fun saveSkipRangeStep(startStep:Int,count:Int){
   val saved=commitPathStep(org.json.JSONObject().put("type","skip_range").put("skipStartStep",startStep).put("skipCount",count).put("text","تخطي من الخطوة "+startStep+" عدد "+count+" خطوة").put("monitor",false).put("recordedAt",System.currentTimeMillis()))
@@ -1432,25 +1434,6 @@ class ClickAccessibilityService: AccessibilityService() {
   aiPlanTimer=timer
   h.post(timer)
  }
- private fun notifyAiCycleIssue(cycle:Int,step:Int,reason:String){
-  val message="التكرار رقم $cycle به مشكلة عند الخطوة $step. تم تخطيه ومتابعة باقي التكرارات."
-  android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show()
-  try{
-   val manager=getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-   val channelId="clicknoor_path_issues"
-   if(android.os.Build.VERSION.SDK_INT>=26){
-    val channel=android.app.NotificationChannel(channelId,"مشكلات المسارات",android.app.NotificationManager.IMPORTANCE_HIGH)
-    manager.createNotificationChannel(channel)
-   }
-   val notification=android.app.Notification.Builder(this,channelId)
-    .setSmallIcon(android.R.drawable.stat_notify_error)
-    .setContentTitle("ClickNoor: تعثر في التكرار $cycle")
-    .setContentText("الخطوة $step: $reason — تم تجاوز التكرار")
-    .setStyle(android.app.Notification.BigTextStyle().bigText(message+"\n"+reason))
-    .setAutoCancel(true).build()
-   manager.notify(7300+cycle%1000,notification)
-  }catch(_:Exception){}
- }
  private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   if(label.isBlank())return null
   val root=rootInActiveWindow?:return null
@@ -1954,8 +1937,6 @@ class ClickAccessibilityService: AccessibilityService() {
   if(!aiPlanRunning)return
   val failedCycle=aiPlanCyclesDone+1
   if(!aiPlanFailedCycles.contains(failedCycle))aiPlanFailedCycles.add(failedCycle)
-  recordAiCycleIssue(failedCycle,stepIndex,description,reason)
-  notifyAiCycleIssue(failedCycle,stepIndex+1,reason)
   aiPlanCyclesDone++
   if(aiPlanCyclesDone>=aiPlanCycles){
    aiPlanRunning=false
@@ -2058,17 +2039,6 @@ class ClickAccessibilityService: AccessibilityService() {
     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
      caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
    }catch(_:Exception){false}
-  }
-  private fun recordAiCycleIssue(cycle:Int,stepIndex:Int,stepText:String,reason:String){
-   try{
-    val prefs=getSharedPreferences("clicknoor_ai_issues",MODE_PRIVATE)
-    val issues=try{org.json.JSONArray(prefs.getString("issues","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-    issues.put(org.json.JSONObject().put("cycle",cycle).put("step",stepIndex+1)
-     .put("description",stepText.take(180)).put("reason",reason).put("time",System.currentTimeMillis()))
-    val trimmed=org.json.JSONArray()
-    for(i in (issues.length()-100).coerceAtLeast(0) until issues.length()) trimmed.put(issues.getJSONObject(i))
-    prefs.edit().putString("issues",trimmed.toString()).apply()
-   }catch(_:Exception){}
   }
   private fun isSystemSettingsForeground():Boolean {
   val root=rootInActiveWindow ?: return false
