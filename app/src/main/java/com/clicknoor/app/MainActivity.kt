@@ -831,6 +831,7 @@ class MainActivity : Activity() {
                             val updated = JSONArray()
                             for (i in 0 until steps.length()) if (i != index) updated.put(steps.get(i))
                             saveEditedSteps(updated, savedName)
+                            conditionDialogRef?.dismiss()
                             Toast.makeText(this@MainActivity, "تم حذف الخطوة وإعادة ترقيم المسار", Toast.LENGTH_LONG).show()
                             render()
                         }.show()
