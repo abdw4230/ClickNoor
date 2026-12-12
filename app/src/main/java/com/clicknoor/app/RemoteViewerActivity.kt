@@ -18,6 +18,7 @@ import org.json.JSONObject
 import org.webrtc.SurfaceViewRenderer
 import kotlin.math.abs
 
+// In-app transport diagnostics are read-only and never expose ICE credentials.
 class RemoteViewerActivity : Activity() {
     private lateinit var renderer: SurfaceViewRenderer
     private var downX = 0f
