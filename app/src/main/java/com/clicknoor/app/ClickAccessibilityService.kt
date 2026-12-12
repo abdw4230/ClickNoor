@@ -745,6 +745,13 @@ class ClickAccessibilityService: AccessibilityService() {
     }
    })
   ))
+  addTileRow(listOf(
+   Triple("■","إيقاف المسار",{
+    sendBroadcast(Intent(STOP).setPackage(packageName))
+    statusLabel?.text="تم طلب إيقاف المسار"
+    android.widget.Toast.makeText(this,"تم إيقاف المسار",android.widget.Toast.LENGTH_SHORT).show()
+   })
+  ))
   // Navigation keys stay together as three independent, primary system actions.
   // LTR grid order is reversed so Back is on the right, Home in the middle, Recents on the left.
   addTileRow(listOf(
@@ -817,11 +824,16 @@ class ClickAccessibilityService: AccessibilityService() {
   val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق")
   val nav=grouped.filter{it.second in navNames}
   val system=grouped.filter{it.second in systemNames}
-  val movable=grouped.filterNot{it.second in navNames || it.second in systemNames} + listOf(addButton,runButton)
+  val stopItem=grouped.firstOrNull{it.second=="إيقاف المسار"}
+  val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
+  val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second=="إيقاف المسار" || it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
+  renderTileRow(listOf(addButton,runButton,pendingTiles.first{it.second=="أوامر المساعد الذكي"}))
+  if(resizeItems.isNotEmpty())renderTileRow(resizeItems)
+  if(stopItem!=null)renderTileRow(listOf(stopItem))
   val orderPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val savedOrder=try{org.json.JSONArray(orderPrefs.getString("floatingTileOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val order=(0 until savedOrder.length()).map{savedOrder.optString(it)}
-  movable.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p}.chunked(3).forEach{renderTileRow(it)}
+  otherGrouped.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p}.chunked(3).forEach{renderTileRow(it)}
   if(system.isNotEmpty())system.chunked(3).forEach{renderTileRow(it)}
   if(nav.size==3)renderTileRow(nav) else nav.chunked(3).forEach{renderTileRow(it)}
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
@@ -1125,20 +1137,34 @@ class ClickAccessibilityService: AccessibilityService() {
  // Re-resolve the intended control from the current accessibility tree on every attempt.
  // A labelled icon can therefore be clicked at its new bounds instead of stale coordinates.
  private fun performAiTap(step:org.json.JSONObject):Boolean {
-  val labels=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
-   .map{it.trim()}.filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
-  for(label in labels)if(clickText(label))return true
-  val x=step.optDouble("x",-1.0).toFloat()
-  val y=step.optDouble("y",-1.0).toFloat()
-  if(labels.isEmpty() && x>=0f && y>=0f){tap(x,y);return true}
-  return false
- }
+   val labels=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
+    .map{it.trim()}.filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
+   val x=step.optDouble("x",-1.0).toFloat()
+   val y=step.optDouble("y",-1.0).toFloat()
+   if(!step.optBoolean("monitor",true)){
+    if(x>=0f && y>=0f){tap(x,y);return true}
+    for(label in labels)if(clickText(label))return true
+    return false
+   }
+   for(label in labels)if(clickText(label))return true
+   if(labels.isEmpty() && x>=0f && y>=0f){tap(x,y);return true}
+   return false
+  }
 
  private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
-  val started=android.os.SystemClock.elapsedRealtime()
-  val beforeTap=aiWindowSignature()
-  val monitor=step.optBoolean("monitor",true)
-  val poll=object:Runnable{
+   val monitor=step.optBoolean("monitor",true)
+   if(!monitor){
+    statusLabel?.text="الخطوة "+(index+1)+": الرصد متوقف — محاولة فورية دون انتظار الاسم"
+    if(performAiTap(step)){
+     h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
+    }else{
+     skipFailedAiStep(steps,index,description,"الرصد متوقف ولم يكن الهدف ظاهرًا لحظة المحاولة؛ لم يتم الانتظار")
+    }
+    return
+   }
+   val started=android.os.SystemClock.elapsedRealtime()
+   val beforeTap=aiWindowSignature()
+   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
     if(aiPlanPauseRequested || aiPlanPaused){
@@ -2020,7 +2046,9 @@ val signatureBefore=aiWindowSignature()
   var wait=450L
   when(type){
    "tap_text"->{
-    val target=org.json.JSONObject().put("targetLabel",text).put("monitor",step.optBoolean("monitor",true))
+    val target=org.json.JSONObject(step.toString())
+     .put("targetLabel",step.optString("targetLabel",text))
+     .put("monitor",step.optBoolean("monitor",true))
     waitForAiTapTarget(steps,index,target,text)
     return
    }
