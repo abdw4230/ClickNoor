@@ -2182,15 +2182,11 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},180L)
    return
   }
-  if(step.optBoolean("waitForCoverToPass",false) &&
-     !(aiCoverWaitStepIndex==index && aiCoverWaitCycle==aiPlanCyclesDone)){
-   waitForCoverToPass(steps,index,step)
-   return
-  }
-  if(aiCoverWaitStepIndex==index && aiCoverWaitCycle==aiPlanCyclesDone){
-   aiCoverWaitStepIndex=-1
-   aiCoverWaitCycle=-1
-  }
+  // The edit-screen switch must use the same live target-detection loop as
+  // ordinary automatic tapping. waitForAiTapTarget() below waits for the
+  // target to become visible, checks for a cover immediately before dispatch,
+  // and retries rapidly if the cover is still present. Avoid a separate
+  // window-layer-only pre-wait, which behaved differently from auto mode.
 aiStepEventBaseline=aiStepUiEventCount
     aiStepLastEventType=""
     aiStepLastEventText=""
