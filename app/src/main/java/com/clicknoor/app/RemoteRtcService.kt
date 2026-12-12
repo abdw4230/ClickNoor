@@ -189,7 +189,7 @@ class RemoteRtcService : Service() {
     }
 
     private fun startScreenCapture(data: Intent) {
-        sharedEgl ?: error("EGL unavailable")
+        val egl = sharedEgl ?: error("EGL unavailable")
         val f = factory ?: error("WebRTC factory unavailable")
         capturer = ScreenCapturerAndroid(data, object : MediaProjection.Callback() {
             override fun onStop() {
