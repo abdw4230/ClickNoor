@@ -1204,6 +1204,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
+   val coverLabel=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription")).map{it.trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
    val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
@@ -1215,6 +1216,14 @@ class ClickAccessibilityService: AccessibilityService() {
      return
     }
     if(handleTransientOverlay(steps,index))return
+    // Last-millisecond cover check: do not send the tap if another banner appeared
+    // after the initial wait. Poll quickly so the tap follows the banner's disappearance.
+    if(step.optBoolean("waitForCoverToPass",false) &&
+       (coverLabel.isBlank() || !isTargetUncoveredByHigherWindow(coverLabel))){
+     statusLabel?.text="غطاء ظهر من جديد — إعادة الفحص السريع"
+     h.postDelayed(this,90L)
+     return
+    }
     aiStepEventBaseline=aiStepUiEventCount
     aiStepLastEventType=""
     aiStepLastEventText=""
@@ -1817,6 +1826,7 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   statusLabel?.text="مراقبة ظهور الهدف بعد مرور الشريط: "+label
   val started=android.os.SystemClock.elapsedRealtime()
+  var stableVisibleSamples=0
   val checker=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
@@ -1828,18 +1838,26 @@ class ClickAccessibilityService: AccessibilityService() {
      return
     }
     if(isTargetUncoveredByHigherWindow(label)){
-     statusLabel?.text="ظهر الهدف — تنفيذ نفس الخطوة"
-     aiCoverWaitStepIndex=index
-     aiCoverWaitCycle=aiPlanCyclesDone
-     runAiStep(steps,index)
-    }else if(android.os.SystemClock.elapsedRealtime()-started>=600000L){
-     pauseAiStepForConfirmation(steps,index,step.optString("text"),"لم أستطع تأكيد ظهور الهدف بعد انتظار طويل؛ تم الاحتفاظ بالخطوة دون تخطيها")
+     stableVisibleSamples++
+     if(stableVisibleSamples>=2){
+      statusLabel?.text="الغطاء اختفى — فحص سريع ثم النقر"
+      aiCoverWaitStepIndex=index
+      aiCoverWaitCycle=aiPlanCyclesDone
+      runAiStep(steps,index)
+      return
+     }
     }else{
-     h.postDelayed(this,400L)
+     stableVisibleSamples=0
+     statusLabel?.text="الشريط يغطي الهدف — انتظار زواله"
+    }
+    if(android.os.SystemClock.elapsedRealtime()-started>=600000L){
+     pauseAiStepForConfirmation(steps,index,step.optString("text"),"لم أستطع تأكيد اختفاء الغطاء؛ تم الاحتفاظ بالخطوة دون تخطيها")
+    }else{
+     h.postDelayed(this,100L)
     }
    }
   }
-  h.postDelayed(checker,250L)
+  h.postDelayed(checker,80L)
  }
 private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   if(label.isBlank())return null
