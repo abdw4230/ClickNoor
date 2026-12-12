@@ -56,7 +56,7 @@ export class ClickNoorRelay {
       ws.serializeAttachment({ deviceId: id }); await this.save(db);
       this.send(ws, { type: "device_registered", deviceId: id, deviceToken: token });
       this.send(ws, { type: "paired_devices", devices: [] });
-      return this.send(ws, { type: "ice_config", servers: await this.iceServers() });
+      return this.send(ws, { type: "ice_config", servers: await this.iceServers(request.headers.get("CF-Connecting-IP")) });
     }
     if (m.type === "authenticate") {
       let id = String(m.deviceId || "").toUpperCase();
@@ -90,7 +90,7 @@ export class ClickNoorRelay {
       for (const peerId of (record.pairedWith || [])) {
         await this.queue(db, peerId, { type: "paired_devices", devices: (db.devices[peerId]?.pairedWith || []).map(otherId => ({ deviceId: otherId, label: db.devices[otherId]?.label || "ClickNoor" })) });
       }
-      this.send(ws, { type: "ice_config", servers: await this.iceServers() });
+      this.send(ws, { type: "ice_config", servers: await this.iceServers(request.headers.get("CF-Connecting-IP")) });
       const inbox = (record.inbox || []).filter(x => x.expiresAt > Date.now()); record.inbox = [];
       await this.save(db); for (const item of inbox) this.send(ws, item.data);
       for (const session of Object.values(db.sessions)) if (session.ownerId === id || session.viewerId === id)
@@ -156,7 +156,32 @@ export class ClickNoorRelay {
     this.send(ws, { type:"error", message:"Action not allowed" });
   }
 
-  async iceServers() {
+  async iceServers(clientIp = null) {
+    // Turnix is optional: its project token stays exclusively in Worker secrets.
+    // Credentials are short-lived and are returned only to authenticated devices.
+    if (this.env.TURNIX_API_TOKEN) {
+      try {
+        const headers = {
+          Authorization: `Bearer ${this.env.TURNIX_API_TOKEN}`,
+          "Content-Type": "application/json"
+        };
+        if (clientIp) headers["X-TURN-CLIENT-IP"] = clientIp;
+        const response = await fetch("https://turnix.io/api/v1/credentials/ice", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ ttl: 3600 })
+        });
+        if (response.ok) {
+          const payload = await response.json();
+          if (Array.isArray(payload.iceServers) && payload.iceServers.length) {
+            return payload.iceServers;
+          }
+        }
+      } catch (_) {
+        // Fall through to the configured Cloudflare TURN/STUN fallback.
+      }
+    }
+
     const servers = [
       { urls:["stun:stun.cloudflare.com:3478"] },
       { urls:["stun:stun.l.google.com:19302"] }
