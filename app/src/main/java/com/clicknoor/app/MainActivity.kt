@@ -370,7 +370,8 @@ class MainActivity : Activity() {
             try { issues.getJSONObject(index) } catch (_: Exception) { null }
         }.reversed()
         val labels = rows.map { issue ->
-            "التكرار ${issue.optInt("cycle")} • الخطوة ${issue.optInt("step")}\n${issue.optString("reason", "خطأ غير محدد")}"
+            val state = if (issue.optString("status") == "needs_confirmation") "تحتاج تأكيد" else "فشل"
+            "$state • التكرار ${issue.optInt("cycle")} • الخطوة ${issue.optInt("step")}\n${issue.optString("reason", "خطأ غير محدد")}"
         }.toTypedArray()
         AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("رسائل فشل المسارات (${rows.size})")
