@@ -21,7 +21,7 @@ import android.net.NetworkCapabilities
 
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE"; const val AI_SELECT_TAP="com.clicknoor.AI_SELECT_TAP"; const val AI_TAP_RESULT="com.clicknoor.AI_TAP_RESULT"; const val AI_LEARNING_START="com.clicknoor.AI_LEARNING_START" }
- private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiPlanRunning=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiLearningMode=false; private var aiCurrentStepIndex=0; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiPlanRunning=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiLearningMode=false; private var aiCurrentStepIndex=0; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0))}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=i.getLongExtra("tapIntervalMs",1000L).coerceIn(100L,60000L)
@@ -1117,7 +1117,7 @@ class ClickAccessibilityService: AccessibilityService() {
       h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
      }else{
       waitForUiSettled(beforeTap,false,null,350L,{
-       skipFailedAiStep(steps,index,description,"لم تستجب الشاشة بعد تنفيذ النقرة")
+       pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة")
       }){
        if(aiPlanRunning)runAiStep(steps,index+1)
       }
@@ -1937,6 +1937,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    aiPreWaitCycle=-1
    aiPreWaitDeadlineMs=0L
   }
+aiStepEventBaseline=aiStepUiEventCount
 val signatureBefore=aiWindowSignature()
   // System navigation commands are semantic actions, not coordinate taps.
   // They must never be retried as screen clicks or wait forever for a UI-tree change.
@@ -2108,7 +2109,7 @@ val signatureBefore=aiWindowSignature()
      dispatchCoordinateTapSequence(step){success->
       if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
       else if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
-       skipFailedAiStep(steps,index,text,"تعذر استعادة استجابة الهاتف بعد النقرة")
+       pauseAiStepForConfirmation(steps,index,text,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة")
       }){
        if(aiPlanRunning)runAiStep(steps,index+1)
       }
@@ -2258,13 +2259,33 @@ val signatureBefore=aiWindowSignature()
    if(out.length>7000)break
   }
  }
+ private fun pauseAiStepForConfirmation(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
+  if(!aiPlanRunning)return
+  val step=steps.optJSONObject(stepIndex)
+  recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,description,reason,step,"needs_confirmation")
+  aiPlanPaused=true
+  aiPlanPauseRequested=false
+  aiPausedAtIndex=stepIndex
+  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+   .putInt("lastUnconfirmedStepIndex",stepIndex)
+   .putString("lastUnconfirmedReason",reason)
+   .putBoolean("interruptedRunPending",true).apply()
+  statusLabel?.text="الخطوة "+(stepIndex+1)+" تحتاج تأكيدك — لم يتم تخطيها"
+  android.widget.Toast.makeText(this,"الخطوة "+(stepIndex+1)+" غير مؤكدة: "+reason+"\nالمسار متوقف عندها. راجع الشاشة ثم استأنف أو عدّل الخطوة.",android.widget.Toast.LENGTH_LONG).show()
+ }
  private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
   if(!aiPlanRunning)return
-  val cycle=aiPlanCyclesDone+1
-  recordAiCycleIssue(cycle,stepIndex,description,reason)
-  statusLabel?.text="تعذر تنفيذ الخطوة "+(stepIndex+1)+" — تجاوزها ومتابعة المسار"
-  android.widget.Toast.makeText(this,"تعذر تنفيذ الخطوة "+(stepIndex+1)+": "+reason+" — سيتم متابعة الخطوة التالية",android.widget.Toast.LENGTH_LONG).show()
-  h.postDelayed({if(aiPlanRunning)runAiStep(steps,stepIndex+1)},450L)
+  val step=steps.optJSONObject(stepIndex)
+  recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,description,reason,step,"failed")
+  aiPlanPaused=true
+  aiPlanPauseRequested=false
+  aiPausedAtIndex=stepIndex
+  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+   .putInt("lastFailedStepIndex",stepIndex)
+   .putString("lastFailedReason",reason)
+   .putBoolean("interruptedRunPending",true).apply()
+  statusLabel?.text="فشل تنفيذ الخطوة "+(stepIndex+1)+" — توقف المسار عندها"
+  android.widget.Toast.makeText(this,"فشلت الخطوة "+(stepIndex+1)+": "+reason+"\nلم يتم تخطيها. أصلح السبب ثم استأنف.",android.widget.Toast.LENGTH_LONG).show()
  }
  private fun skipFailedAiCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
   if(!aiPlanRunning)return
@@ -2409,18 +2430,30 @@ private fun isDeviceUnderPressure():Boolean{
      caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
    }catch(_:Exception){false}
   }
-  private fun recordAiCycleIssue(cycle:Int,stepIndex:Int,stepText:String,reason:String){
+  private fun recordAiCycleIssue(cycle:Int,stepIndex:Int,stepText:String,reason:String,step:org.json.JSONObject?=null,status:String="failed"){
    try{
     val prefs=getSharedPreferences("clicknoor_ai_issues",MODE_PRIVATE)
     val issues=try{org.json.JSONArray(prefs.getString("issues","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-    issues.put(org.json.JSONObject().put("cycle",cycle).put("step",stepIndex+1)
-     .put("description",stepText.take(180)).put("reason",reason).put("time",System.currentTimeMillis()))
+    val root=rootInActiveWindow
+    val activePackage=try{root?.packageName?.toString().orEmpty()}finally{root?.recycle()}
+    val snapshot=aiWindowSignature()
+    issues.put(org.json.JSONObject()
+     .put("cycle",cycle).put("step",stepIndex+1)
+     .put("description",stepText.take(180)).put("reason",reason)
+     .put("status",status).put("stepType",step?.optString("type").orEmpty())
+     .put("target",step?.optString("targetLabel",step?.optString("text").orEmpty()).orEmpty().take(180))
+     .put("packageName",activePackage)
+     .put("screenSnapshot",snapshot.take(2200))
+     .put("lastUiEvent",aiStepLastEventType)
+     .put("lastUiEventText",aiStepLastEventText.take(180))
+     .put("uiEventsAfterStart",(aiStepUiEventCount-aiStepEventBaseline).coerceAtLeast(0))
+     .put("time",System.currentTimeMillis()))
     val trimmed=org.json.JSONArray()
     for(i in (issues.length()-100).coerceAtLeast(0) until issues.length()) trimmed.put(issues.getJSONObject(i))
     prefs.edit().putString("issues",trimmed.toString()).apply()
    }catch(_:Exception){}
   }
-  private fun isSystemSettingsForeground():Boolean {
+ private fun isSystemSettingsForeground():Boolean {
   val root=rootInActiveWindow ?: return false
   return try {
    val pkg=root.packageName?.toString().orEmpty()
