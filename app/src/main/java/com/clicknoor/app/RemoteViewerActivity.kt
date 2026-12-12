@@ -23,10 +23,16 @@ class RemoteViewerActivity : Activity() {
     private var downY = 0f
     private var downAt = 0L
     private var attached = false
+    private var sourceWidth = RemoteRtcService.remoteVideoWidth
+    private var sourceHeight = RemoteRtcService.remoteVideoHeight
     private val events = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 "com.clicknoor.remote.RTC_VIDEO_READY" -> attach()
+                "com.clicknoor.remote.RTC_VIDEO_DIMENSIONS" -> {
+                    sourceWidth = intent.getIntExtra("width", 0)
+                    sourceHeight = intent.getIntExtra("height", 0)
+                }
                 "com.clicknoor.remote.RTC_ENDED" -> finish()
             }
         }
@@ -57,6 +63,7 @@ class RemoteViewerActivity : Activity() {
         renderer.setOnTouchListener { _, event -> handleTouch(event) }
         val filter = IntentFilter().apply {
             addAction("com.clicknoor.remote.RTC_VIDEO_READY")
+            addAction("com.clicknoor.remote.RTC_VIDEO_DIMENSIONS")
             addAction("com.clicknoor.remote.RTC_ENDED")
         }
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(events, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -82,10 +89,12 @@ class RemoteViewerActivity : Activity() {
             MotionEvent.ACTION_UP -> {
                 val width = renderer.width.coerceAtLeast(1).toFloat()
                 val height = renderer.height.coerceAtLeast(1).toFloat()
-                val x1 = (downX / width).coerceIn(0f, 1f)
-                val y1 = (downY / height).coerceIn(0f, 1f)
-                val x2 = (event.x / width).coerceIn(0f, 1f)
-                val y2 = (event.y / height).coerceIn(0f, 1f)
+                val first = mapToSource(downX, downY, width, height) ?: return true
+                val second = mapToSource(event.x, event.y, width, height) ?: return true
+                val x1 = first.first
+                val y1 = first.second
+                val x2 = second.first
+                val y2 = second.second
                 val dx = abs(event.x - downX)
                 val dy = abs(event.y - downY)
                 val elapsed = System.currentTimeMillis() - downAt
@@ -105,6 +114,31 @@ class RemoteViewerActivity : Activity() {
             MotionEvent.ACTION_CANCEL -> return true
         }
         return true
+    }
+
+    private fun mapToSource(x: Float, y: Float, viewWidth: Float, viewHeight: Float): Pair<Float, Float>? {
+        if (sourceWidth <= 0 || sourceHeight <= 0) return (x / viewWidth).coerceIn(0f, 1f) to (y / viewHeight).coerceIn(0f, 1f)
+        val sourceAspect = sourceWidth.toFloat() / sourceHeight.toFloat()
+        val viewAspect = viewWidth / viewHeight
+        val contentWidth: Float
+        val contentHeight: Float
+        val left: Float
+        val top: Float
+        if (viewAspect > sourceAspect) {
+            contentHeight = viewHeight
+            contentWidth = viewHeight * sourceAspect
+            left = (viewWidth - contentWidth) / 2f
+            top = 0f
+        } else {
+            contentWidth = viewWidth
+            contentHeight = viewWidth / sourceAspect
+            left = 0f
+            top = (viewHeight - contentHeight) / 2f
+        }
+        val nx = (x - left) / contentWidth
+        val ny = (y - top) / contentHeight
+        if (nx !in 0f..1f || ny !in 0f..1f) return null
+        return nx to ny
     }
 
     override fun onDestroy() {
