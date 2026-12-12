@@ -44,13 +44,13 @@ function send(ws, data) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JS
 function validId(id) { return typeof id === "string" && /^[A-F0-9]{12}$/.test(id); }
 function deviceFor(ws) { return ws.deviceId && db.devices[ws.deviceId] ? { ...db.devices[ws.deviceId], deviceId: ws.deviceId } : null; }
 function emitDevice(id, data) { const ws = sockets.get(id); if (ws) send(ws, data); }
-function queueDevice(id, data) {
+function queueDevice(id, data, ttlMs = 24 * 60 * 60 * 1000) {
   const ws = sockets.get(id);
   if (ws) { send(ws, data); return true; }
   const record = db.devices[id];
   if (!record) return false;
   if (!Array.isArray(record.inbox)) record.inbox = [];
-  record.inbox.push({ data, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+  record.inbox.push({ data, expiresAt: Date.now() + ttlMs });
   record.inbox = record.inbox.slice(-30);
   saveDb();
   return false;
@@ -172,7 +172,7 @@ wss.on("connection", (ws, req) => {
       return;
     }
     if (m.type === "signal" && session.approved) {
-      queueDevice(own.deviceId === session.ownerId ? session.viewerId : session.ownerId, { type: "signal", sessionId: session.id, data: m.data });
+      queueDevice(own.deviceId === session.ownerId ? session.viewerId : session.ownerId, { type: "signal", sessionId: session.id, data: m.data }, 2 * 60 * 1000);
       return;
     }
     if (m.type === "end_session") return closeSession(session, "ended");
