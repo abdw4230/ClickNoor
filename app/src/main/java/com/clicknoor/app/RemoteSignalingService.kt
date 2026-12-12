@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -126,9 +127,12 @@ class RemoteSignalingService : Service() {
                                 updateNotification("انتهت جلسة التحكم")
                                 stopService(Intent(this@RemoteSignalingService, RemoteRtcService::class.java))
                             }
+                            "signal" -> RemoteRtcService.deliverSignal(this@RemoteSignalingService, text)
                             "error" -> updateNotification("خطأ في الربط: " + msg.optString("message"))
                         }
-                        sendBroadcast(Intent("com.clicknoor.remote.EVENT").setPackage(packageName).putExtra("payload", text))
+                        if (msg.optString("type") != "signal") {
+                            sendBroadcast(Intent("com.clicknoor.remote.EVENT").setPackage(packageName).putExtra("payload", text))
+                        }
                     } catch (_: Exception) { }
                 }
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { disconnected() }
@@ -171,6 +175,11 @@ class RemoteSignalingService : Service() {
             .putExtra("incoming_payload", raw)
         val requestKey = msg.optString("requestId", msg.optString("sessionId"))
         val pi = PendingIntent.getActivity(this, requestKey.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // With the one-time overlay permission, Android permits this incoming approval screen
+        // to appear immediately instead of requiring a notification tap.
+        if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) {
+            try { startActivity(open) } catch (_: Exception) { }
+        }
         val n = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle(title).setContentText(body).setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL).setAutoCancel(true).setContentIntent(pi)
