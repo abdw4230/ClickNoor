@@ -164,7 +164,7 @@ export class ClickNoorRelay {
 
     // Cloudflare Realtime TURN credentials are short-lived. Keep the signing
     // key only in Worker secrets; never send it to ClickNoor devices.
-    if (this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN) {
+    if (this.env.TURN_ENABLED === "true" && this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN) {
       try {
         const response = await fetch(
           `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(this.env.TURN_KEY_ID)}/credentials/generate-ice-servers`,
