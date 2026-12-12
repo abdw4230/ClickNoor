@@ -1885,7 +1885,11 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    return
   }
   aiCurrentStepIndex=index
-  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+  val progressPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  if(progressPrefs.getInt("lastFailedStepIndex",-1)>=0 && progressPrefs.getInt("lastFailedStepIndex",-1)!=index){
+   progressPrefs.edit().remove("lastFailedStepIndex").remove("lastFailedReason").apply()
+  }
+  progressPrefs.edit()
    .putInt("currentStepNumber",(index+1).coerceAtMost(steps.length()))
    .putString("interruptedRunSteps",steps.toString())
    .putInt("interruptedRunStepIndex",if(index>=steps.length())aiPlanStartIndex else index)
