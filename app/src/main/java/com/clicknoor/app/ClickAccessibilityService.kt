@@ -1241,7 +1241,7 @@ class ClickAccessibilityService: AccessibilityService() {
     // Last-millisecond cover check: do not send the tap if another banner appeared
     // after the initial wait. Poll quickly so the tap follows the banner's disappearance.
     if(step.optBoolean("waitForCoverToPass",false) &&
-       (coverLabel.isBlank() || !isTargetUncoveredByHigherWindow(coverLabel))){
+       !isTargetUncoveredByHigherWindow(coverLabel,step.optDouble("x",-1.0).toFloat(),step.optDouble("y",-1.0).toFloat())){
      statusLabel?.text="غطاء ظهر من جديد — إعادة الفحص السريع"
      h.postDelayed(this,25L)
      return
@@ -1809,20 +1809,27 @@ class ClickAccessibilityService: AccessibilityService() {
    manager.notify(7300+cycle%1000,notification)
   }catch(_:Exception){}
  }
- private fun isTargetUncoveredByHigherWindow(label:String):Boolean{
-  if(label.isBlank())return false
+ private fun isTargetUncoveredByHigherWindow(label:String,x:Float=-1f,y:Float=-1f):Boolean{
   val root=rootInActiveWindow?:return false
   val targetBounds=android.graphics.Rect()
   var found=false
   try{
-   val matches=root.findAccessibilityNodeInfosByText(label)
-   try{
-    val node=matches?.firstOrNull{it.isVisibleToUser&&it.isEnabled}
-    if(node!=null){
-     node.getBoundsInScreen(targetBounds)
-     found=!targetBounds.isEmpty
-    }
-   }finally{matches?.forEach{it.recycle()}}
+   if(label.isNotBlank()){
+    val matches=root.findAccessibilityNodeInfosByText(label)
+    try{
+     val node=matches?.firstOrNull{it.isVisibleToUser&&it.isEnabled}
+     if(node!=null){
+      node.getBoundsInScreen(targetBounds)
+      found=!targetBounds.isEmpty
+     }
+    }finally{matches?.forEach{it.recycle()}}
+   }
+   // Coordinate-only and unlabeled steps still need cover protection.
+   // Fall back to the saved target point when no accessible text node exists.
+   if(!found && x>=0f && y>=0f){
+    targetBounds.set(x.toInt()-2,y.toInt()-2,x.toInt()+3,y.toInt()+3)
+    found=true
+   }
    if(!found)return false
    val cx=targetBounds.centerX()
    val cy=targetBounds.centerY()
@@ -1843,8 +1850,10 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun waitForCoverToPass(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject){
   val label=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
    .map{it.trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
-  if(label.isBlank()){
-   pauseAiStepForConfirmation(steps,index,step.optString("text"),"لا يوجد اسم أو وصف للهدف حتى أتحقق من زوال الغطاء؛ لم يتم النقر أو التخطي")
+  val targetX=step.optDouble("x",-1.0).toFloat()
+  val targetY=step.optDouble("y",-1.0).toFloat()
+  if(label.isBlank() && (targetX<0f || targetY<0f)){
+   pauseAiStepForConfirmation(steps,index,step.optString("text"),"لا يوجد وصف أو إحداثيات للهدف حتى أتحقق من زوال الغطاء؛ لم يتم النقر أو التخطي")
    return
   }
   statusLabel?.text="مراقبة ظهور الهدف بعد مرور الشريط: "+label
@@ -1859,7 +1868,7 @@ class ClickAccessibilityService: AccessibilityService() {
      statusLabel?.text="متوقف عند انتظار ظهور الهدف — الخطوة "+(index+1)
      return
     }
-    if(isTargetUncoveredByHigherWindow(label)){
+    if(isTargetUncoveredByHigherWindow(label,targetX,targetY)){
      statusLabel?.text="الغطاء اختفى — تنفيذ النقرة فورًا"
      aiCoverWaitStepIndex=index
      aiCoverWaitCycle=aiPlanCyclesDone
@@ -2044,6 +2053,9 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    statusLabel?.text="المسار متوقف مؤقتًا عند الخطوة "+(index+1)
    return
   }
+  // Set the active step before any delayed overlay/cover checks so every
+  // step after the first remains eligible for the automatic cover watcher.
+  aiCurrentStepIndex=index
   // Adapt pacing to measured UI response time; no user-configured speed is used.
   val now=android.os.SystemClock.uptimeMillis()
   val autoGap=aiAdaptiveDelayMs.coerceIn(180L,1800L)
@@ -2089,7 +2101,6 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    h.post{if(aiPlanRunning)runAiStep(steps,nextIndex)}
    return
   }
-  aiCurrentStepIndex=index
   val progressPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   if(progressPrefs.getInt("lastFailedStepIndex",-1)>=0 && progressPrefs.getInt("lastFailedStepIndex",-1)!=index){
    progressPrefs.edit().remove("lastFailedStepIndex").remove("lastFailedReason").apply()
