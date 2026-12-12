@@ -149,7 +149,19 @@ class RemoteRtcService : Service() {
         peer = factory?.createPeerConnection(config, object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
-                updateNotification("حالة اتصال WebRTC: $state")
+                when (state) {
+                    PeerConnection.IceConnectionState.DISCONNECTED,
+                    PeerConnection.IceConnectionState.FAILED -> {
+                        adaptScreenBandwidth(220_000, 6)
+                        updateNotification("الشبكة ضعيفة — تم تقليل جودة البث لتثبيت الاتصال")
+                    }
+                    PeerConnection.IceConnectionState.CONNECTED,
+                    PeerConnection.IceConnectionState.COMPLETED -> {
+                        adaptScreenBandwidth(500_000, 10)
+                        updateNotification("اتصال الشاشة نشط")
+                    }
+                    else -> updateNotification("حالة اتصال WebRTC: $state")
+                }
                 if (state == PeerConnection.IceConnectionState.FAILED || state == PeerConnection.IceConnectionState.CLOSED) {
                     getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", false).apply()
                 }
@@ -227,12 +239,21 @@ class RemoteRtcService : Service() {
         getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", false).apply()
     }
 
-    private fun tuneScreenSender(sender: RtpSender) {
+    private fun tuneScreenSender(sender: RtpSender) = setEncodingLimits(sender, 500_000, 10)
+
+    private fun adaptScreenBandwidth(maxBitrate: Int, fps: Int) {
+        if (!host) return
+        peer?.senders?.forEach { sender ->
+            if (sender.track()?.kind() == "video") setEncodingLimits(sender, maxBitrate, fps)
+        }
+    }
+
+    private fun setEncodingLimits(sender: RtpSender, maxBitrate: Int, fps: Int) {
         try {
             val parameters = sender.parameters
             parameters.encodings?.forEach { encoding ->
-                encoding.maxBitrateBps = 500_000
-                encoding.maxFramerate = 10
+                encoding.maxBitrateBps = maxBitrate
+                encoding.maxFramerate = fps
             }
             sender.setParameters(parameters)
         } catch (_: Exception) {
