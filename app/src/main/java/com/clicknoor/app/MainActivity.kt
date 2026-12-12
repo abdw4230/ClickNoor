@@ -558,6 +558,11 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("waitForCoverToPass", false)
         }
+        val coordinateOnly = CheckBox(this).apply {
+            text = "منع الرصد عن هذه الخطوة — نفّذها بالإحداثيات المحفوظة فقط"
+            setTextColor(white)
+            isChecked = !step.optBoolean("monitor", true) || step.optBoolean("coordinateOnly", false)
+        }
         val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         skipWord.hint = "مثال: تسجيل الدخول"
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
@@ -579,9 +584,9 @@ class MainActivity : Activity() {
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
                     .put("targetLabel", learnedLabel)
-                    .put("monitor", true)
-                    .put("coordinateOnly", learnedLabel.isBlank())
-                    .put("waitForCoverToPass", waitForCover.isChecked)
+                    .put("monitor", !coordinateOnly.isChecked)
+                    .put("coordinateOnly", coordinateOnly.isChecked || learnedLabel.isBlank())
+                    .put("waitForCoverToPass", waitForCover.isChecked && !coordinateOnly.isChecked)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
                     steps.put(index, step)
@@ -628,6 +633,8 @@ class MainActivity : Activity() {
             addView(note("يتعرّف ClickNoor تلقائيًا على الهدف إذا كان له اسم أو وصف واضح. إذا لم توجد هوية قابلة للتعرّف، يحفظ النقرة بالإحداثيات كما هي دون اختراع اسم."))
             addView(fieldLabel("الاسم الذي تم التقاطه تلقائيًا (للعرض فقط)")); targetLabel.isEnabled = false; addView(targetLabel)
             addView(waitForCover)
+            addView(coordinateOnly)
+            addView(note("عند تفعيل منع الرصد، لن يبحث التطبيق عن الكلمة أو يحاول نقل النقرة إلى مكان العنصر؛ سينفّذ X وY المحفوظين مباشرة. يتوقف انتظار ظهور الكلمة/مرور الغطاء لهذه الخطوة."))
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها")); addView(skipFollowing)
             addView(android.widget.Button(this@MainActivity).apply {
