@@ -10,6 +10,7 @@ const DB_FILE = path.join(DATA_DIR, "devices.json");
 const rooms = new Map();
 const sockets = new Map();
 const attempts = new Map();
+const pendingPairs = new Map();
 const MAX_PAYLOAD = 64 * 1024;
 let db = { devices: {} };
 
@@ -94,14 +95,17 @@ wss.on("connection", (ws, req) => {
       const targetId = String(m.targetId || "").toUpperCase();
       if (!validId(targetId) || !db.devices[targetId] || targetId === own.deviceId) return send(ws, { type: "error", message: "Unknown device ID" });
       const requestId = crypto.randomBytes(16).toString("hex");
+      pendingPairs.set(requestId, { fromId: own.deviceId, toId: targetId, expiresAt: Date.now() + 120000 });
       emitDevice(targetId, { type: "pair_request", requestId, fromId: own.deviceId, fromLabel: own.label, expiresIn: 120000 });
       return send(ws, { type: "pair_request_sent", requestId, targetOnline: sockets.has(targetId) });
     }
     if (m.type === "pair_decision") {
       const requestId = String(m.requestId || "");
       const peerId = String(m.peerId || "").toUpperCase();
+      const pending = pendingPairs.get(requestId);
       if (m.accept !== true && m.accept !== false) return;
-      if (!validId(peerId) || !db.devices[peerId]) return;
+      if (!pending || pending.expiresAt < Date.now() || pending.toId !== own.deviceId || pending.fromId !== peerId || !validId(peerId) || !db.devices[peerId]) return send(ws, { type: "error", message: "Pair request expired or invalid" });
+      pendingPairs.delete(requestId);
       if (m.accept) {
         for (const id of [own.deviceId, peerId]) {
           const rec = db.devices[id];
@@ -155,6 +159,7 @@ const heartbeat = setInterval(() => {
   const now = Date.now();
   for (const [id, session] of rooms) if (session.expiresAt < now) closeSession(session, "expired");
   for (const [ip, value] of attempts) if (now - value.at > 120000) attempts.delete(ip);
+  for (const [id, value] of pendingPairs) if (value.expiresAt < now) pendingPairs.delete(id);
 }, 30000);
 server.listen(PORT, "0.0.0.0", () => console.log("ClickNoor remote relay listening on " + PORT));
 process.on("SIGTERM", () => { clearInterval(heartbeat); server.close(() => process.exit(0)); });
