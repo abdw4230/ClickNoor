@@ -258,6 +258,8 @@ class RemoteControlActivity : Activity() {
                 else send(JSONObject().put("type", "session_decision").put("sessionId", msg.optString("sessionId")).put("accept", false))
             }.setCancelable(false).create()
         dialog.show()
+        styleDialogButton(dialog.getButton(AlertDialog.BUTTON_POSITIVE), Color.rgb(18, 150, 105), Color.rgb(82, 205, 130))
+        styleDialogButton(dialog.getButton(AlertDialog.BUTTON_NEGATIVE), Color.rgb(190, 48, 83), Color.rgb(235, 92, 120))
         dialog.window?.let { window ->
             window.setBackgroundDrawable(GradientDrawable().apply {
                 setColor(Color.rgb(18, 25, 48)); cornerRadius = 28f; setStroke(2, Color.rgb(112, 91, 245))
@@ -269,6 +271,29 @@ class RemoteControlActivity : Activity() {
             }
         }
     }
+    private fun styleDialogButton(button: Button?, start: Int, end: Int) {
+        button ?: return
+        val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(start, end)).apply {
+            cornerRadius = 16f
+            setStroke(1, Color.argb(70, 255, 255, 255))
+        }
+        button.background = gradient
+        button.setTextColor(Color.WHITE)
+        val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 2200L
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            addUpdateListener { value ->
+                val color = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, start, end) as Int
+                gradient.setColors(intArrayOf(color, Color.rgb((Color.red(color) * .65f).toInt(), (Color.green(color) * .65f).toInt(), (Color.blue(color) * .65f).toInt())))
+            }
+        }
+        button.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: android.view.View) { animator.start() }
+            override fun onViewDetachedFromWindow(v: android.view.View) { animator.cancel() }
+        })
+    }
+
     private fun requestScreenCapture() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         @Suppress("DEPRECATION") startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
