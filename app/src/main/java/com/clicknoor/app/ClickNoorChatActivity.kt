@@ -83,6 +83,16 @@ class ClickNoorChatActivity : Activity() {
   val rep=Regex("(?:كرر|كرّر|عدد التكرارات)\\s*(\\d+)").find(q)
   if(rep!=null){val n=rep.groupValues[1].toIntOrNull()?.coerceIn(1,100000)?:1;learning.edit().putInt("repeatCount",n).apply();return "تم ضبط التكرار إلى "+n+" مرة."}
   if(q.contains("الرصد")&&(q.contains("شغل")||q.contains("فعّل")||q.contains("أوقف")||q.contains("ايقاف"))){val on=!(q.contains("أوقف")||q.contains("ايقاف"));learning.edit().putBoolean("monitorNextStep",on).apply();return if(on)"تم تشغيل الرصد." else "تم إيقاف الرصد."}
+  val disableStepMonitor=Regex("(?:امنع|أوقف|اوقف|عطّل|عطل)\\s+الرصد\\s+عن\\s+(?:هذه\\s+)?الخطوة\\s*(\\d+)").find(q)
+  if(disableStepMonitor!=null){
+   val n=disableStepMonitor.groupValues[1].toIntOrNull()?:return "رقم الخطوة غير صحيح."
+   val a=steps()
+   if(n !in 1..a.length())return "لا توجد خطوة رقم "+n+"."
+   val step=a.optJSONObject(n-1)?:return "تعذر قراءة الخطوة "+n+"."
+   step.put("monitor",false).put("monitorDisabledByAssistant",true)
+   saveSteps(a)
+   return "تم منع الرصد عن الخطوة "+n+". عند تشغيلها سيحاول التطبيق النقر فورًا دون انتظار ظهور الاسم؛ وإذا كانت لها إحداثيات محفوظة فسيستخدمها مباشرة حتى لو كان اسم الهدف مكتوبًا."
+  }
   val speed=Regex("(?:سرعة|الفاصل).*?(\\d+)").find(q)
   if(speed!=null){val ms=speed.groupValues[1].toLongOrNull()?.coerceIn(180,1800)?:return "قيمة السرعة غير صحيحة.";learning.edit().putLong("adaptiveDelayMs",ms).apply();return "تم ضبط الفاصل التكيفي إلى "+ms+" مللي ثانية."}
   if(q.contains("نقرة")||q.contains("اضغط على")||q.contains("سحب")||q.contains("اسحب")){val long=q.contains("مطول")||q.contains("مطوّل");val swipe=q.contains("سحب")||q.contains("اسحب");learning.edit().putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).putString("replaceSavedPath","").putBoolean("pendingReplacement",swipe).putBoolean("pendingManualSwipe",swipe).putString("pendingReplacementGesture",if(swipe)"swipe" else "tap").apply();sendBroadcast(Intent(ClickAccessibilityService.AI_SELECT_TAP).setPackage(packageName).putExtra("prompt",if(swipe)"اسحب لتسجيل الخطوة" else if(long)"اضغط مطولًا لتسجيل الخطوة" else "المس لتحديد موضع النقرة").putExtra("longPress",long).putExtra("replacement",swipe));return if(swipe)"حدد مسار السحب على الشاشة." else if(long)"اضغط مطولًا على الموضع المطلوب." else "المس موضع النقرة المطلوب."}
@@ -125,6 +135,7 @@ class ClickNoorChatActivity : Activity() {
   button("إضافة تخطي داخل المسار"){askQuickCommand("التخطي: البداية والعدد","مثال: 3 2"){v->val p=v.split(Regex("\\s+"));if(p.size<2)"أضف تخطي من الخطوة 3 عدد 2" else "أضف تخطي من الخطوة ${p[0]} عدد ${p[1]}"}}
   button("حذف خطوة"){askQuickCommand("حذف خطوة","رقم الخطوة"){ "احذف الخطوة $it" }}
   button("ضبط انتظار قبل خطوة"){askQuickCommand("الانتظار قبل خطوة","رقم الخطوة ثم عدد الثواني، مثال: 3 5"){v->val p=v.split(Regex("\\s+"));if(p.size<2)"بطّئ الخطوة 3 لمدة 5 ثوانٍ" else "بطّئ الخطوة ${p[0]} لمدة ${p[1]} ثانية"}}
+  button("منع الرصد عن خطوة"){askQuickCommand("منع الرصد عن خطوة","رقم الخطوة، مثال: 3"){ "امنع الرصد عن الخطوة $it" }}
   button("عدد الخطوات"){runQuickCommand("عدد الخطوات")}
   section("التشغيل والتحكم")
   button("تشغيل المسار بالكامل"){runQuickCommand("شغّل المسار")}
