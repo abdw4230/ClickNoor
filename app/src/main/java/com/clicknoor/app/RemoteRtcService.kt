@@ -212,13 +212,32 @@ class RemoteRtcService : Service() {
         capturer!!.initialize(textureHelper, applicationContext, videoSource!!.capturerObserver)
         videoTrack = f.createVideoTrack("clicknoor-screen", videoSource!!)
         videoTrack!!.setEnabled(true)
-        peer?.addTrack(videoTrack!!, listOf("clicknoor-screen-stream"))
+        val sender = peer?.addTrack(videoTrack!!, listOf("clicknoor-screen-stream"))
+        // Keep screen sharing usable on weak mobile connections: cap the long edge
+        // at 720 px and start at 10 fps. WebRTC can then spend bandwidth on text clarity.
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION") (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        captureWidth = metrics.widthPixels.coerceAtLeast(320)
-        captureHeight = metrics.heightPixels.coerceAtLeast(320)
-        capturer!!.startCapture(captureWidth, captureHeight, 15)
+        val sourceWidth = metrics.widthPixels.coerceAtLeast(320)
+        val sourceHeight = metrics.heightPixels.coerceAtLeast(320)
+        val scale = minOf(1f, 720f / maxOf(sourceWidth, sourceHeight).toFloat())
+        captureWidth = ((sourceWidth * scale).toInt() / 2 * 2).coerceAtLeast(320)
+        captureHeight = ((sourceHeight * scale).toInt() / 2 * 2).coerceAtLeast(320)
+        sender?.let { tuneScreenSender(it) }
+        capturer!!.startCapture(captureWidth, captureHeight, 10)
         getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", false).apply()
+    }
+
+    private fun tuneScreenSender(sender: RtpSender) {
+        try {
+            val parameters = sender.parameters
+            parameters.encodings?.forEach { encoding ->
+                encoding.maxBitrateBps = 500_000
+                encoding.maxFramerate = 10
+            }
+            sender.setParameters(parameters)
+        } catch (_: Exception) {
+            // Older device codecs may reject runtime encoding limits; capture remains capped.
+        }
     }
 
     private fun createOffer(iceRestart: Boolean = false) {
