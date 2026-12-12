@@ -758,10 +758,28 @@ class ClickAccessibilityService: AccessibilityService() {
    })
   ))
   addTileRow(listOf(
-   Triple("■","إيقاف المسار",{
-    sendBroadcast(Intent(STOP).setPackage(packageName))
-    statusLabel?.text="تم طلب إيقاف المسار"
-    android.widget.Toast.makeText(this,"تم إيقاف المسار",android.widget.Toast.LENGTH_SHORT).show()
+   Triple("Ⅱ","استوب / إيقاف مؤقت واستئناف",{
+    if(!aiPlanRunning){
+     if(!resumeInterruptedAiPlan()){
+      android.widget.Toast.makeText(this,"لا يوجد مسار محفوظ لاستئنافه",android.widget.Toast.LENGTH_SHORT).show()
+     }
+    }else if(aiPlanPaused){
+     val activeSteps=aiActiveSteps?:getSharedStepsForPlayback()
+     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+     val unconfirmed=prefs.getInt("lastUnconfirmedStepIndex",-1)
+     if(unconfirmed>=0)showAiUnconfirmedDecision(activeSteps,unconfirmed)
+     else{
+      aiPlanPaused=false
+      aiPlanPauseRequested=false
+      statusLabel?.text="استئناف من الخطوة "+(aiPausedAtIndex+1)
+      android.widget.Toast.makeText(this,"تم استئناف المسار من نفس الخطوة",android.widget.Toast.LENGTH_SHORT).show()
+      runAiStep(activeSteps,aiPausedAtIndex)
+     }
+    }else{
+     aiPlanPauseRequested=true
+     statusLabel?.text="سيتم الإيقاف مؤقتًا بعد انتهاء الخطوة الحالية"
+     android.widget.Toast.makeText(this,"جارٍ إيقاف المسار مؤقتًا بعد الخطوة الحالية",android.widget.Toast.LENGTH_SHORT).show()
+    }
    })
   ))
   // Navigation keys stay together as three independent, primary system actions.
@@ -829,7 +847,7 @@ class ClickAccessibilityService: AccessibilityService() {
    "توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد"
   )
   val runNames=setOf(
-   "تشغيل آخر خطوة","تشغيل المسار بالكامل","إيقاف مؤقت / استئناف المسار",
+   "تشغيل آخر خطوة","تشغيل المسار بالكامل",
    "تشغيل من الخطوة الحالية","تشغيل/إيقاف رصد الخطوة التالية"
   )
   val addItems=pendingTiles.filter{it.second in addNames}
@@ -847,7 +865,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val system=grouped.filter{it.second in systemNames}
   val stopItem=grouped.firstOrNull{it.second=="إيقاف المسار"}
   val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
-  val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second in setOf("إيقاف المسار","أوامر المساعد الذكي","تصغير الأزرار","تكبير الأزرار")}
+  val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second in setOf("إيقاف المسار","استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","أوامر المساعد الذكي","تصغير الأزرار","تكبير الأزرار")}
   // Swap only the assistant and add-step positions; keep Run/Control centered.
   renderTileRow(listOf(pendingTiles.first{it.second=="أوامر المساعد الذكي"},runButton,addButton))
   if(resizeItems.isNotEmpty())renderTileRow(resizeItems)
