@@ -288,36 +288,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(76), dp(46)).apply { marginStart = dp(8) })
         current.addView(repeatRow)
         current.addView(space(12))
-        val speedTitle = TextView(this).apply {
-            text = "التحكم في السرعة بين الخطوات"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(white)
-        }
-        current.addView(speedTitle)
-        val savedGap = learning.getInt("globalStepIntervalMs", 0).coerceIn(0, 5000)
-        val speedValue = TextView(this).apply {
-            text = if (savedGap == 0) "بدون فاصل إضافي" else "$savedGap مللي ثانية"
-            textSize = 12f
-            setTextColor(cyan)
-        }
-        current.addView(speedValue)
-        val speedBar = SeekBar(this).apply {
-            max = 5000
-            progress = savedGap
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val snapped = ((progress + 25) / 50 * 50).coerceIn(0, 5000)
-                    if (snapped != progress) seekBar?.progress = snapped
-                    learning.edit().putInt("globalStepIntervalMs", snapped).apply()
-                    speedValue.text = if (snapped == 0) "بدون فاصل إضافي" else "$snapped مللي ثانية"
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-            })
-        }
-        current.addView(speedBar, full())
-        current.addView(note("حرّك المؤشر لزيادة أو تقليل الفاصل بين جميع خطوات المسار؛ 0 يحافظ على السرعة الحالية، والحد الأقصى 5 ثوانٍ."))
+        current.addView(note("سرعة التنفيذ والانتظار يحددهما ClickNoor تلقائيًا حسب استجابة الشاشة؛ لا تحتاج لضبطهما يدويًا."))
         current.addView(space(8))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         row.addView(action("▶ تشغيل", Color.rgb(22, 145, 116)) { runCurrentPath() }, weighted())
@@ -571,17 +542,9 @@ class MainActivity : Activity() {
         val x = editField(step.optDouble("x", 0.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val y = editField(step.optDouble("y", 0.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val count = editField(step.optInt("tapCount", 1).toString(), InputType.TYPE_CLASS_NUMBER)
-        val interval = editField(step.optLong("tapIntervalMs", 1000L).toString(), InputType.TYPE_CLASS_NUMBER)
         val hold = editField(step.optLong("longPressMs", 0L).toString(), InputType.TYPE_CLASS_NUMBER)
-        val waitAfter = editField((step.optLong("waitBeforeMs", step.optLong("waitAfterMs", 0L)) / 1000.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        waitAfter.hint = "مثال: 1.5"
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
-        val noTracking = CheckBox(this).apply {
-            text = "عدم رصد هذه النقرة (تنفيذها بالإحداثيات كنقرة عادية)"
-            setTextColor(white)
-            isChecked = step.optBoolean("coordinateOnly", false)
-        }
         val waitForCover = CheckBox(this).apply {
             text = "انتظر مرور الشريط المغطي على الكلمة ثم انقر عند ظهورها"
             setTextColor(white)
@@ -598,18 +561,18 @@ class MainActivity : Activity() {
             if (nx == null || ny == null || nx < 0 || ny < 0) {
                 Toast.makeText(this, "أدخل إحداثيات صحيحة", Toast.LENGTH_SHORT).show()
                 false
-            } else if (waitForCover.isChecked && (noTracking.isChecked || targetLabel.text.toString().trim().isBlank())) {
-                Toast.makeText(this, "اكتب اسم الكلمة أو الزر وأبقِ رصد النقرة مفعّلًا لاستخدام انتظار مرور الشريط", Toast.LENGTH_LONG).show()
-                false
             } else {
-                step.put("x", nx).put("y", ny)
+                val learnedLabel = targetLabel.text.toString().trim()
+                if (waitForCover.isChecked && learnedLabel.isBlank()) {
+                    Toast.makeText(this, "لا توجد هوية نصية محفوظة لهذا الهدف؛ لا يمكن تفعيل انتظار ظهوره بالاسم", Toast.LENGTH_LONG).show()
+                    false
+                } else {
+                    step.put("x", nx).put("y", ny)
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
-                    .put("tapIntervalMs", (interval.text.toString().toLongOrNull() ?: 1000L).coerceIn(100L, 60000L))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
-                    .put("waitBeforeMs", ((waitAfter.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 60000L))
-                    .put("targetLabel", if (noTracking.isChecked) "" else targetLabel.text.toString().trim())
+                    .put("targetLabel", learnedLabel)
                     .put("monitor", true)
-                    .put("coordinateOnly", noTracking.isChecked)
+                    .put("coordinateOnly", learnedLabel.isBlank())
                     .put("waitForCoverToPass", waitForCover.isChecked)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
@@ -650,13 +613,10 @@ class MainActivity : Activity() {
             addView(fieldLabel("موضع X")); addView(x)
             addView(fieldLabel("موضع Y")); addView(y)
             addView(fieldLabel("عدد الضغطات")); addView(count)
-            addView(fieldLabel("الفاصل بين الضغطات (مللي ثانية)")); addView(interval)
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
-            addView(fieldLabel("انتظار قبل تنفيذ هذه الخطوة (بالثواني)")); addView(waitAfter)
-            addView(fieldLabel("اسم الزر أو الكلمة المطلوب النقر عليها (للعثور عليها بعد اختفاء الشريط)")); addView(targetLabel)
+            addView(note("يتعرّف ClickNoor تلقائيًا على الهدف إذا كان له اسم أو وصف واضح. إذا لم توجد هوية قابلة للتعرّف، يحفظ النقرة بالإحداثيات كما هي دون اختراع اسم."))
+            addView(fieldLabel("الاسم الذي تم التقاطه تلقائيًا (للعرض فقط)")); targetLabel.isEnabled = false; addView(targetLabel)
             addView(waitForCover)
-            addView(note("يراقب ClickNoor نوافذ الشاشة المتداخلة، وينفذ النقرة بعد زوال النافذة التي تغطي موضع الكلمة. يلزم تحديد اسم الكلمة أو الزر."))
-            addView(noTracking)
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها")); addView(skipFollowing)
             addView(android.widget.Button(this@MainActivity).apply {
@@ -808,12 +768,9 @@ class MainActivity : Activity() {
         word.hint = "مثال: متابعة"
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
-        val waitAfter = editField((step.optLong("waitBeforeMs", step.optLong("waitAfterMs", 0L)) / 1000.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        waitAfter.hint = "مثال: 1.5"
         var conditionDialogRef: AlertDialog? = null
         val saveCondition: () -> Unit = {
             step.put("skipIfWordMissing", word.text.toString().trim())
-                .put("waitBeforeMs", ((waitAfter.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 60000L))
                 .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
             steps.put(index, step)
             saveEditedSteps(steps, savedName)
@@ -865,8 +822,6 @@ class MainActivity : Activity() {
                         }.show()
                 }
             })
-            addView(fieldLabel("انتظار قبل تنفيذ هذه الخطوة (بالثواني)"))
-            addView(waitAfter)
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
             addView(word)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها"))
