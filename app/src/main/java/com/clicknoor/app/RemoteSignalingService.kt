@@ -147,8 +147,9 @@ class RemoteSignalingService : Service() {
         val i = Intent(this, RemoteRtcService::class.java).setAction(RemoteRtcService.ACTION_VIEWER)
             .putExtra(RemoteRtcService.EXTRA_SESSION, sessionId)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
-        val open = Intent(this, RemoteViewerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val open = Intent(this, RemoteViewerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(this, sessionId.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        try { startActivity(open) } catch (_: Exception) { /* Full-screen notification remains available if background launch is restricted. */ }
         val n = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle("تمت الموافقة على جلسة ClickNoor").setContentText("اضغط لعرض الشاشة والتحكم").setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true).setContentIntent(pi).build()
@@ -171,9 +172,9 @@ class RemoteSignalingService : Service() {
         val requestKey = msg.optString("requestId", msg.optString("sessionId"))
         val pi = PendingIntent.getActivity(this, requestKey.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_warning)
-            .setContentTitle(title).setContentText(body).setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentTitle(title).setContentText(body).setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL).setAutoCancel(true).setContentIntent(pi)
-            .addAction(0, "فتح للموافقة", pi).build()
+            .setFullScreenIntent(pi, true).addAction(0, "فتح للموافقة", pi).build()
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(requestKey.hashCode(), n)
     }
     private fun statusNotification(text: String): Notification = NotificationCompat.Builder(this, CHANNEL)

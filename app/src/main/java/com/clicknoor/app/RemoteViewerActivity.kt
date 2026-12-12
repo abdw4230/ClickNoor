@@ -25,10 +25,14 @@ class RemoteViewerActivity : Activity() {
     private var attached = false
     private var sourceWidth = RemoteRtcService.remoteVideoWidth
     private var sourceHeight = RemoteRtcService.remoteVideoHeight
+    private lateinit var overlay: TextView
+    private var videoReady = false
+    private var channelReady = false
     private val events = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                "com.clicknoor.remote.RTC_VIDEO_READY" -> attach()
+                "com.clicknoor.remote.RTC_VIDEO_READY" -> { videoReady = true; attach(); updateOverlay() }
+                "com.clicknoor.remote.RTC_CHANNEL_STATE" -> { channelReady = intent?.getBooleanExtra("open", false) == true; updateOverlay() }
                 "com.clicknoor.remote.RTC_VIDEO_DIMENSIONS" -> {
                     sourceWidth = intent?.getIntExtra("width", 0) ?: 0
                     sourceHeight = intent?.getIntExtra("height", 0) ?: 0
@@ -59,10 +63,17 @@ class RemoteViewerActivity : Activity() {
             setPadding(14, 8, 14, 8)
         }
         root.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        overlay = TextView(this).apply {
+            text = "جاري الاتصال بالهاتف واستقبال الشاشة…"
+            setTextColor(Color.WHITE); textSize = 16f; gravity = Gravity.CENTER
+            setPadding(24, 18, 24, 18); setBackgroundColor(0xCC17213D.toInt())
+        }
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         setContentView(root)
         renderer.setOnTouchListener { _, event -> handleTouch(event) }
         val filter = IntentFilter().apply {
             addAction("com.clicknoor.remote.RTC_VIDEO_READY")
+            addAction("com.clicknoor.remote.RTC_CHANNEL_STATE")
             addAction("com.clicknoor.remote.RTC_VIDEO_DIMENSIONS")
             addAction("com.clicknoor.remote.RTC_ENDED")
         }
@@ -75,6 +86,15 @@ class RemoteViewerActivity : Activity() {
         if (!attached && RemoteRtcService.remoteVideoTrack != null) {
             RemoteRtcService.attachRenderer(renderer)
             attached = true
+        }
+    }
+
+    private fun updateOverlay() {
+        overlay.visibility = if (videoReady && channelReady) View.GONE else View.VISIBLE
+        overlay.text = when {
+            !videoReady -> "تم الاتصال • جاري استقبال صورة الشاشة…"
+            !channelReady -> "الصورة وصلت • جاري تجهيز قناة التحكم…"
+            else -> "متصل وجاهز للتحكم"
         }
     }
 

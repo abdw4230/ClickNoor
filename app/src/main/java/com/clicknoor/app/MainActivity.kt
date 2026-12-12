@@ -1119,11 +1119,23 @@ class MainActivity : Activity() {
     private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
         text = value; isAllCaps = false; textSize = 13f
         typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
-        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+        val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(color, Color.rgb((Color.red(color) * .72f).toInt(), (Color.green(color) * .72f).toInt(), (Color.blue(color) * .72f).toInt()))).apply {
             cornerRadius = dp(14).toFloat()
-            setStroke(dp(1), Color.argb(55, 255, 255, 255))
+            setStroke(dp(1), Color.argb(65, 255, 255, 255))
         }
+        background = gradient
+        val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 3000L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
+            addUpdateListener { value ->
+                val c = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, color, Color.rgb(45, 190, 205)) as Int
+                gradient.colors = intArrayOf(c, Color.rgb((Color.red(c) * .70f).toInt(), (Color.green(c) * .70f).toInt(), (Color.blue(c) * .70f).toInt()))
+            }
+        }
+        addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { animator.start() }
+            override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
+        })
         minHeight = dp(48); stateListAnimator = null
         setOnClickListener { run() }
     }

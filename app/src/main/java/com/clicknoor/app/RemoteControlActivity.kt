@@ -8,6 +8,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.view.WindowManager
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.*
@@ -95,18 +99,25 @@ class RemoteControlActivity : Activity() {
         val fixedId = RemoteIdentityStore.id(this)
         deviceIdLabel = TextView(this).apply {
             text = if (fixedId.isNullOrBlank()) "معرّف هذا الهاتف: في انتظار التسجيل" else "معرّف هذا الهاتف الثابت: $fixedId"
-            textSize = 17f; setTextColor(Color.rgb(90, 220, 190)); setPadding(0, 18, 0, 14)
+            textSize = 17f; setTextColor(Color.rgb(90, 220, 190)); setPadding(0, 18, 0, 8)
         }
         root.addView(deviceIdLabel)
+        root.addView(button("نسخ معرّف هذا الهاتف") {
+            val current = RemoteIdentityStore.id(this).orEmpty()
+            if (current.isNotBlank()) {
+                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("ClickNoor ID", current))
+                toast("تم نسخ معرّف الهاتف")
+            } else toast("انتظر تسجيل الهاتف أولًا")
+        })
         idInput = EditText(this).apply {
-            hint = "معرّف الهاتف الآخر (12 خانة)"; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            hint = "معرّف الهاتف الآخر (6 أرقام)"; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
         }
         root.addView(idInput)
         root.addView(button("اختيار هاتف مرتبط ومحفوظ") { showPairedDevices() })
         root.addView(button("إرسال طلب ربط") {
             val id = idInput?.text?.toString()?.trim()?.uppercase().orEmpty()
-            if (!id.matches(Regex("[A-F0-9]{12}"))) { toast("المعرّف يجب أن يتكون من 12 خانة"); return@button }
+            if (!id.matches(Regex("\\d{6}"))) { toast("المعرّف يجب أن يتكون من 6 أرقام"); return@button }
             send(JSONObject().put("type", "pair_request").put("targetId", id)); toast("أُرسل طلب الربط إذا كان الهاتف متصلًا")
         })
         root.addView(button("طلب التحكم في الهاتف المرتبط") {
@@ -153,7 +164,7 @@ class RemoteControlActivity : Activity() {
         for (i in 0 until devices.length()) {
             val item = devices.optJSONObject(i) ?: continue
             val id = item.optString("deviceId")
-            if (id.matches(Regex("[A-F0-9]{12}"))) {
+            if (id.matches(Regex("\\d{6}"))) {
                 ids.add(id)
                 labels.add(item.optString("label", "ClickNoor") + " • " + id)
             }
@@ -179,7 +190,7 @@ class RemoteControlActivity : Activity() {
         val title = if (pair) "الموافقة على ربط هاتف" else "الموافقة على التحكم عن بُعد"
         val details = if (pair) "هل توافق على ربط الهاتف صاحب المعرّف " + msg.optString("fromId") + "؟"
             else "هل تسمح للهاتف " + msg.optString("fromId") + " بطلب عرض الشاشة والتحكم؟"
-        AlertDialog.Builder(this).setTitle(title).setMessage(details)
+        val dialog = AlertDialog.Builder(this).setTitle(title).setMessage(details)
             .setPositiveButton("موافقة") { _, _ ->
                 if (pair) send(JSONObject().put("type", "pair_decision").put("requestId", msg.optString("requestId"))
                     .put("peerId", msg.optString("fromId")).put("accept", true))
@@ -194,7 +205,16 @@ class RemoteControlActivity : Activity() {
                 if (pair) send(JSONObject().put("type", "pair_decision").put("requestId", msg.optString("requestId"))
                     .put("peerId", msg.optString("fromId")).put("accept", false))
                 else send(JSONObject().put("type", "session_decision").put("sessionId", msg.optString("sessionId")).put("accept", false))
-            }.setCancelable(false).show()
+            }.setCancelable(false).create()
+        dialog.show()
+        dialog.window?.let { window ->
+            val metrics = resources.displayMetrics
+            window.setLayout((metrics.widthPixels * 0.90f).toInt(), (metrics.heightPixels * 0.48f).toInt())
+            window.setGravity(Gravity.CENTER)
+            window.setBackgroundDrawable(GradientDrawable().apply {
+                setColor(Color.rgb(18, 25, 48)); cornerRadius = 28f; setStroke(2, Color.rgb(112, 91, 245))
+            })
+        }
     }
     private fun requestScreenCapture() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -221,7 +241,21 @@ class RemoteControlActivity : Activity() {
             .putExtra(RemoteSignalingService.EXTRA_MESSAGE, json.toString()))
     }
     private fun button(label: String, click: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false; setTextColor(Color.WHITE); setBackgroundColor(accent); setOnClickListener { click() }
+        text = label; isAllCaps = false; setTextColor(Color.WHITE); textSize = 14f
+        val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(accent, Color.rgb(38, 190, 190))).apply { cornerRadius = 18f; setStroke(1, Color.argb(65, 255, 255, 255)) }
+        background = gradient; stateListAnimator = null
+        val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 2600L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
+            addUpdateListener { value ->
+                val c = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, accent, Color.rgb(35, 190, 205)) as Int
+                gradient.colors = intArrayOf(c, Color.rgb((Color.red(c) * .55f).toInt(), (Color.green(c) * .55f).toInt(), (Color.blue(c) * .55f).toInt()))
+            }
+        }
+        addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: android.view.View) { animator.start() }
+            override fun onViewDetachedFromWindow(v: android.view.View) { animator.cancel() }
+        })
+        setOnClickListener { click() }
     }
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 }

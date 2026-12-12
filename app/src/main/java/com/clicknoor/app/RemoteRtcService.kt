@@ -322,10 +322,11 @@ class RemoteRtcService : Service() {
             "answer" -> {
                 remoteDescriptionReady = false
                 pc.setRemoteDescription(object : SimpleSdpObserver() {
-                override fun onSetSuccess() {
-                    remoteDescriptionReady = true
-                    flushRemoteIce(pc)
-                }
+                    override fun onSetSuccess() {
+                        remoteDescriptionReady = true
+                        flushRemoteIce(pc)
+                    }
+                    override fun onSetFailure(error: String) { updateNotification("فشل تثبيت رد WebRTC: $error") }
                 }, SessionDescription(SessionDescription.Type.ANSWER, data.optString("sdp")))
             }
             "ice" -> {
@@ -351,6 +352,7 @@ class RemoteRtcService : Service() {
                 val open = channel.state() == DataChannel.State.OPEN
                 getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", host && open).apply()
                 updateNotification(if (open) "قناة التحكم الآمن جاهزة" else "قناة التحكم غير متصلة")
+                sendBroadcast(Intent("com.clicknoor.remote.RTC_CHANNEL_STATE").setPackage(packageName).putExtra("open", open))
             }
             override fun onMessage(buffer: DataChannel.Buffer) {
                 if (!host || !buffer.binary) return

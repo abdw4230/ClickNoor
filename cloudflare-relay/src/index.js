@@ -34,7 +34,7 @@ export class ClickNoorRelay {
     const hash = await crypto.subtle.digest("SHA-256", bytes);
     return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
   }
-  validId(id) { return typeof id === "string" && /^[A-F0-9]{12}$/.test(id); }
+  validId(id) { return typeof id === "string" && (/^\d{6}$/.test(id) || /^[A-F0-9]{12}$/.test(id)); }
   async queue(db, id, message, ttl = 86400000) {
     const device = db.devices[id]; if (!device) return false;
     const ws = this.online(id);
@@ -50,7 +50,7 @@ export class ClickNoorRelay {
     const db = await this.db();
     const attachment = this.attachment(ws);
     if (m.type === "register_device") {
-      let id; do { id = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, "0")).join("").toUpperCase(); } while (db.devices[id]);
+      let id; do { id = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); } while (db.devices[id]);
       const token = this.token();
       db.devices[id] = { tokenHash: await this.digest(token), createdAt: Date.now(), label: String(m.label || "ClickNoor device").slice(0,48), pairedWith: [], inbox: [] };
       ws.serializeAttachment({ deviceId: id }); await this.save(db);
@@ -59,9 +59,31 @@ export class ClickNoorRelay {
       return this.send(ws, { type: "ice_config", servers: this.iceServers() });
     }
     if (m.type === "authenticate") {
-      const id = String(m.deviceId || "").toUpperCase(), record = this.validId(id) ? db.devices[id] : null;
+      let id = String(m.deviceId || "").toUpperCase();
+      let record = this.validId(id) ? db.devices[id] : null;
       if (!record || typeof m.deviceToken !== "string" || await this.digest(m.deviceToken) !== record.tokenHash)
         return this.send(ws, { type: "error", message: "Device authentication failed" });
+      // Upgrade old hexadecimal IDs to six numeric digits without losing pairings or sessions.
+      if (!/^\d{6}$/.test(id)) {
+        const oldId = id;
+        let newId;
+        do { newId = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); } while (db.devices[newId]);
+        db.devices[newId] = record;
+        delete db.devices[oldId];
+        for (const device of Object.values(db.devices)) {
+          device.pairedWith = (device.pairedWith || []).map(peer => peer === oldId ? newId : peer);
+        }
+        for (const session of Object.values(db.sessions)) {
+          if (session.ownerId === oldId) session.ownerId = newId;
+          if (session.viewerId === oldId) session.viewerId = newId;
+        }
+        for (const pair of Object.values(db.pairs)) {
+          if (pair.fromId === oldId) pair.fromId = newId;
+          if (pair.toId === oldId) pair.toId = newId;
+        }
+        id = newId;
+        this.send(ws, { type: "device_registered", deviceId: id, deviceToken: m.deviceToken });
+      }
       ws.serializeAttachment({ deviceId: id });
       this.send(ws, { type: "authenticated", deviceId: id });
       this.send(ws, { type: "paired_devices", devices: (record.pairedWith || []).map(peerId => ({ deviceId: peerId, label: db.devices[peerId]?.label || "ClickNoor" })) });
