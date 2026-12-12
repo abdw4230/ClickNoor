@@ -151,6 +151,9 @@ class RemoteRtcService : Service() {
             override fun onAddTrack(receiver: RtpReceiver, mediaStreams: Array<out MediaStream>) {
                 (receiver.track() as? VideoTrack)?.let(::showRemoteVideo)
             }
+            override fun onTrack(transceiver: RtpTransceiver) {
+                (transceiver.receiver.track() as? VideoTrack)?.let(::showRemoteVideo)
+            }
         }) ?: error("PeerConnection creation failed")
     }
 
@@ -168,7 +171,7 @@ class RemoteRtcService : Service() {
         videoTrack?.setEnabled(true)
         peer?.addTrack(videoTrack, listOf("clicknoor-screen-stream"))
         capturer!!.startCapture(1280, 720, 15)
-        getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", true).apply()
+        getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", false).apply()
     }
 
     private fun createOffer() {
@@ -235,6 +238,7 @@ class RemoteRtcService : Service() {
 
     private fun showRemoteVideo(track: VideoTrack) {
         remoteVideoTrack = track
+        sendBroadcast(Intent("com.clicknoor.remote.RTC_VIDEO_READY").setPackage(packageName))
         updateNotification("تم استلام بث الشاشة")
     }
 
@@ -258,8 +262,9 @@ class RemoteRtcService : Service() {
         }
         val stop = PendingIntent.getService(this, 8144, Intent(this, RemoteRtcService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val openViewer = PendingIntent.getActivity(this, 8146, Intent(this, RemoteViewerActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, channelId).setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("ClickNoor • جلسة WebRTC").setContentText(text).setOngoing(true)
+            .setContentTitle("ClickNoor • جلسة WebRTC").setContentText(text).setContentIntent(openViewer).setOngoing(true)
             .addAction(0, "إيقاف الجلسة", stop).build()
     }
 
@@ -268,6 +273,11 @@ class RemoteRtcService : Service() {
     }
 
     private fun stopSession() {
+        if (sessionId.isNotBlank()) {
+            val end = JSONObject().put("type", "end_session").put("sessionId", sessionId)
+            startService(Intent(this, RemoteSignalingService::class.java).setAction(RemoteSignalingService.ACTION_SEND)
+                .putExtra(RemoteSignalingService.EXTRA_MESSAGE, end.toString()))
+        }
         getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", false).apply()
         try { capturer?.stopCapture() } catch (_: Exception) {}
         try { capturer?.dispose() } catch (_: Exception) {}
