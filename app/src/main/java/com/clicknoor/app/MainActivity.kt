@@ -1035,7 +1035,8 @@ class MainActivity : Activity() {
                 val offset = if (directory.parentFile != null) 1 else 0
                 val selected = visible.getOrNull(which - offset) ?: return@setAdapter
                 if (selected.isDirectory) browsePhoneDirectory(selected)
-                else if (selected.extension.equals("json", true)) confirmImportPhoneFile(selected)\n                else Toast.makeText(this, "هذا الملف ليس ملف مسار JSON", Toast.LENGTH_SHORT).show()
+                else if (selected.extension.equals("json", true)) confirmImportPhoneFile(selected)
+                else Toast.makeText(this, "هذا الملف ليس ملف مسار JSON", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("إغلاق", null)
             .create()
