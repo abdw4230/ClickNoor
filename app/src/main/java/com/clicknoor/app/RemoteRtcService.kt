@@ -1,0 +1,301 @@
+package com.clicknoor.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjection
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import org.json.JSONObject
+import org.webrtc.*
+import java.nio.ByteBuffer
+
+class RemoteRtcService : Service() {
+    companion object {
+        const val ACTION_HOST = "com.clicknoor.remote.RTC_HOST"
+        const val ACTION_VIEWER = "com.clicknoor.remote.RTC_VIEWER"
+        const val ACTION_STOP = "com.clicknoor.remote.RTC_STOP"
+        const val EXTRA_SESSION = "rtc_session_id"
+        const val EXTRA_RESULT = "rtc_result_code"
+        const val EXTRA_PROJECTION = "rtc_projection_data"
+        const val ACTION_REMOTE_GESTURE = "com.clicknoor.remote.GESTURE"
+        @Volatile var remoteVideoTrack: VideoTrack? = null
+        @Volatile var sharedEgl: EglBase? = null
+        @Volatile private var instance: RemoteRtcService? = null
+        fun attachRenderer(renderer: SurfaceViewRenderer) {
+            val egl = sharedEgl ?: return
+            renderer.init(egl.eglBaseContext, null)
+            renderer.setEnableHardwareScaler(true)
+            renderer.setMirror(false)
+            remoteVideoTrack?.addSink(renderer)
+        }
+        fun detachRenderer(renderer: SurfaceViewRenderer) {
+            remoteVideoTrack?.removeSink(renderer)
+            renderer.release()
+        }
+        fun sendGesture(payload: JSONObject): Boolean = instance?.sendData(payload.toString()) ?: false
+    }
+
+    private var sessionId = ""
+    private var host = false
+    private var factory: PeerConnectionFactory? = null
+    private var peer: PeerConnection? = null
+    private var capturer: ScreenCapturerAndroid? = null
+    private var videoSource: VideoSource? = null
+    private var videoTrack: VideoTrack? = null
+    private var dataChannel: DataChannel? = null
+    private var projection: MediaProjection? = null
+    private var receiverRegistered = false
+
+    private val signalingReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val raw = intent?.getStringExtra("payload") ?: return
+            try {
+                val envelope = JSONObject(raw)
+                if (envelope.optString("type") != "signal" || envelope.optString("sessionId") != sessionId) return
+                handleSignal(envelope.optJSONObject("data") ?: return)
+            } catch (_: Exception) { }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        val filter = IntentFilter("com.clicknoor.remote.EVENT")
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(signalingReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(signalingReceiver, filter)
+        receiverRegistered = true
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSession()
+            return START_NOT_STICKY
+        }
+        if (peer != null) return START_STICKY
+        sessionId = intent?.getStringExtra(EXTRA_SESSION).orEmpty()
+        if (sessionId.isBlank()) { stopSelf(); return START_NOT_STICKY }
+        host = intent.action == ACTION_HOST
+        val notification = notification(if (host) "مشاركة الشاشة نشطة بموافقتك" else "متصل بجلسة المشاهدة")
+        if (Build.VERSION.SDK_INT >= 29 && host) {
+            startForeground(8143, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(8143, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } else startForeground(8143, notification)
+        try {
+            initializePeer()
+            if (host) {
+                val result = intent.getIntExtra(EXTRA_RESULT, 0)
+                val data = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(EXTRA_PROJECTION, Intent::class.java)
+                    else @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_PROJECTION)
+                if (result != android.app.Activity.RESULT_OK || data == null) {
+                    updateNotification("لم يتم منح إذن مشاركة الشاشة")
+                    stopSession()
+                    return START_NOT_STICKY
+                }
+                startScreenCapture(result, data)
+                createOffer()
+            }
+        } catch (e: Exception) {
+            updateNotification("تعذر بدء جلسة WebRTC: ${e.message ?: "خطأ غير معروف"}")
+            stopSession()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
+
+    private fun initializePeer() {
+        if (factory != null) return
+        PeerConnectionFactory.initialize(
+            PeerConnectionFactory.InitializationOptions.builder(applicationContext).createInitializationOptions()
+        )
+        val egl = EglBase.create()
+        sharedEgl = egl
+        val encoder = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
+        val decoder = DefaultVideoDecoderFactory(egl.eglBaseContext)
+        factory = PeerConnectionFactory.builder().setVideoEncoderFactory(encoder)
+            .setVideoDecoderFactory(decoder).createPeerConnectionFactory()
+        val ice = listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+        val config = PeerConnection.RTCConfiguration(ice).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+        }
+        peer = factory?.createPeerConnection(config, object : PeerConnection.Observer {
+            override fun onSignalingChange(state: PeerConnection.SignalingState) {}
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
+                updateNotification("حالة اتصال WebRTC: $state")
+                if (state == PeerConnection.IceConnectionState.FAILED || state == PeerConnection.IceConnectionState.CLOSED) {
+                    getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", false).apply()
+                }
+            }
+            override fun onIceConnectionReceivingChange(receiving: Boolean) {}
+            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {}
+            override fun onIceCandidate(candidate: IceCandidate) {
+                sendSignal(JSONObject().put("kind", "ice").put("sdpMid", candidate.sdpMid)
+                    .put("sdpMLineIndex", candidate.sdpMLineIndex).put("candidate", candidate.sdp))
+            }
+            override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}
+            override fun onAddStream(stream: MediaStream) { stream.videoTracks.firstOrNull()?.let(::showRemoteVideo) }
+            override fun onRemoveStream(stream: MediaStream) { remoteVideoTrack = null }
+            override fun onDataChannel(channel: DataChannel) { observeDataChannel(channel) }
+            override fun onRenegotiationNeeded() {}
+            override fun onAddTrack(receiver: RtpReceiver, mediaStreams: Array<out MediaStream>) {
+                (receiver.track() as? VideoTrack)?.let(::showRemoteVideo)
+            }
+        }) ?: error("PeerConnection creation failed")
+        if (!host) peer?.registerDefaultCodec?()
+    }
+
+    private fun startScreenCapture(resultCode: Int, data: Intent) {
+        val egl = sharedEgl ?: error("EGL unavailable")
+        val f = factory ?: error("WebRTC factory unavailable")
+        capturer = ScreenCapturerAndroid(data, object : MediaProjection.Callback() {
+            override fun onStop() {
+                updateNotification("تم إيقاف مشاركة الشاشة من النظام")
+                stopSession()
+            }
+        })
+        videoSource = f.createVideoSource(capturer!!.isScreencast)
+        videoTrack = f.createVideoTrack("clicknoor-screen", videoSource)
+        videoTrack?.setEnabled(true)
+        peer?.addTrack(videoTrack, listOf("clicknoor-screen-stream"))
+        capturer!!.initialize(SurfaceTextureHelper.create("ClickNoorScreenCapture", egl.eglBaseContext), applicationContext, videoSource!!.capturerObserver)
+        capturer!!.startCapture(1280, 720, 15)
+        getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", true).apply()
+    }
+
+    private fun createOffer() {
+        val pc = peer ?: return
+        pc.createDataChannel("clicknoor-control", DataChannel.Init()).also(::observeDataChannel)
+        pc.createOffer(object : SimpleSdpObserver() {
+            override fun onCreateSuccess(description: SessionDescription) {
+                pc.setLocalDescription(object : SimpleSdpObserver() {
+                    override fun onSetSuccess() {
+                        sendSignal(JSONObject().put("kind", "offer").put("sdp", description.description))
+                    }
+                    override fun onSetFailure(error: String) { updateNotification("تعذر تجهيز عرض الشاشة: $error") }
+                }, description)
+            }
+            override fun onCreateFailure(error: String) { updateNotification("تعذر إنشاء اتصال الشاشة: $error") }
+        }, MediaConstraints())
+    }
+
+    private fun handleSignal(data: JSONObject) {
+        val pc = peer ?: return
+        when (data.optString("kind")) {
+            "offer" -> {
+                val desc = SessionDescription(SessionDescription.Type.OFFER, data.optString("sdp"))
+                pc.setRemoteDescription(object : SimpleSdpObserver() {
+                    override fun onSetSuccess() {
+                        pc.createAnswer(object : SimpleSdpObserver() {
+                            override fun onCreateSuccess(answer: SessionDescription) {
+                                pc.setLocalDescription(object : SimpleSdpObserver() {
+                                    override fun onSetSuccess() {
+                                        sendSignal(JSONObject().put("kind", "answer").put("sdp", answer.description))
+                                    }
+                                }, answer)
+                            }
+                            override fun onCreateFailure(error: String) { updateNotification("تعذر إنشاء رد الاتصال: $error") }
+                        }, MediaConstraints())
+                    }
+                }, desc)
+            }
+            "answer" -> pc.setRemoteDescription(SimpleSdpObserver(), SessionDescription(SessionDescription.Type.ANSWER, data.optString("sdp")))
+            "ice" -> {
+                val mid = data.optString("sdpMid").takeIf { it != "null" }
+                pc.addIceCandidate(IceCandidate(mid, data.optInt("sdpMLineIndex"), data.optString("candidate")))
+            }
+        }
+    }
+
+    private fun observeDataChannel(channel: DataChannel) {
+        dataChannel = channel
+        channel.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(previousAmount: Long) {}
+            override fun onStateChange() {
+                val open = channel.state() == DataChannel.State.OPEN
+                getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", host && open).apply()
+                updateNotification(if (open) "قناة التحكم الآمن جاهزة" else "قناة التحكم غير متصلة")
+            }
+            override fun onMessage(buffer: DataChannel.Buffer) {
+                if (!host || !buffer.binary) return
+                val bytes = ByteArray(buffer.data.remaining())
+                buffer.data.get(bytes)
+                sendBroadcast(Intent(ACTION_REMOTE_GESTURE).setPackage(packageName).putExtra("payload", String(bytes, Charsets.UTF_8)))
+            }
+        })
+    }
+
+    private fun showRemoteVideo(track: VideoTrack) {
+        remoteVideoTrack = track
+        updateNotification("تم استلام بث الشاشة")
+    }
+
+    private fun sendData(raw: String): Boolean {
+        val channel = dataChannel ?: return false
+        if (channel.state() != DataChannel.State.OPEN) return false
+        return channel.send(DataChannel.Buffer(ByteBuffer.wrap(raw.toByteArray(Charsets.UTF_8)), true))
+    }
+
+    private fun sendSignal(data: JSONObject) {
+        val envelope = JSONObject().put("type", "signal").put("sessionId", sessionId).put("data", data)
+        startService(Intent(this, RemoteSignalingService::class.java).setAction(RemoteSignalingService.ACTION_SEND)
+            .putExtra(RemoteSignalingService.EXTRA_MESSAGE, envelope.toString()))
+    }
+
+    private fun notification(text: String): Notification {
+        val channelId = "clicknoor_remote_rtc"
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(channelId, "جلسة التحكم عن بُعد", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+        val stop = PendingIntent.getService(this, 8144, Intent(this, RemoteRtcService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, channelId).setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("ClickNoor • جلسة WebRTC").setContentText(text).setOngoing(true)
+            .addAction(0, "إيقاف الجلسة", stop).build()
+    }
+
+    private fun updateNotification(text: String) {
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(8143, notification(text))
+    }
+
+    private fun stopSession() {
+        getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", false).apply()
+        try { capturer?.stopCapture() } catch (_: Exception) {}
+        try { capturer?.dispose() } catch (_: Exception) {}
+        try { videoTrack?.dispose() } catch (_: Exception) {}
+        try { videoSource?.dispose() } catch (_: Exception) {}
+        try { dataChannel?.dispose() } catch (_: Exception) {}
+        try { peer?.close(); peer?.dispose() } catch (_: Exception) {}
+        try { factory?.dispose() } catch (_: Exception) {}
+        try { sharedEgl?.release() } catch (_: Exception) {}
+        capturer = null; videoTrack = null; videoSource = null; dataChannel = null; peer = null; factory = null
+        remoteVideoTrack = null; sharedEgl = null
+        sendBroadcast(Intent("com.clicknoor.remote.RTC_ENDED").setPackage(packageName))
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        if (receiverRegistered) try { unregisterReceiver(signalingReceiver) } catch (_: Exception) {}
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+    override fun onBind(intent: Intent?): IBinder? = null
+}
+
+open class SimpleSdpObserver : SdpObserver {
+    override fun onCreateSuccess(description: SessionDescription) {}
+    override fun onSetSuccess() {}
+    override fun onCreateFailure(error: String) {}
+    override fun onSetFailure(error: String) {}
+}
