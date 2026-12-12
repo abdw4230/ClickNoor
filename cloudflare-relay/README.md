@@ -5,10 +5,10 @@ This is the no-paid-plan alternative for ClickNoor's WebSocket signaling relay.
 ## Deploy on Cloudflare Workers Free
 1. Create a free Cloudflare account (do not select Workers Paid).
 2. Open Workers & Pages -> Create application -> Workers -> start with Hello World.
-3. Create the Worker named `clicknoor-remote-relay`.
+3. Create the Worker named `clicknoor`.
 4. In the Worker editor, replace the starter code with the contents of `src/index.js`, then deploy.
 5. In Settings -> Bindings, add a Durable Object binding: variable `RELAY`, class `ClickNoorRelay`. Apply the SQLite migration from `wrangler.toml` (or use the Git-connected deployment flow that applies this migration).
-6. The Worker URL will look like `https://clicknoor-remote-relay.<your-subdomain>.workers.dev`. Enter that URL in ClickNoor's remote-control server field; the app converts HTTPS to WSS.
+6. The Worker URL will look like `https://clicknoor.<your-subdomain>.workers.dev`. Enter that URL in ClickNoor's remote-control server field; the app converts HTTPS to WSS.
 
 Recommended: connect this repository in Workers Builds and set the root directory to `cloudflare-relay`. Ensure the SQLite Durable Object migration in wrangler.toml is applied before using the service.
 
