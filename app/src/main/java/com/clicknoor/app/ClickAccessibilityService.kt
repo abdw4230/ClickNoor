@@ -1566,10 +1566,20 @@ class ClickAccessibilityService: AccessibilityService() {
   statusLabel?.text="استعادة المسار المحفوظ من الخطوة "+(resumeAt+1)
   android.widget.Toast.makeText(this,"تم استرجاع المسار من آخر خطوة محفوظة",android.widget.Toast.LENGTH_LONG).show()
   val unconfirmed=prefs.getInt("lastUnconfirmedStepIndex",-1)
+  val failed=prefs.getInt("lastFailedStepIndex",-1)
   if(unconfirmed>=0){
    aiPlanPaused=true
    showAiUnconfirmedDecision(steps,unconfirmed.coerceIn(0,steps.length()-1))
-  }else runAiStep(steps,resumeAt)
+  }else if(failed>=0){
+   runAiStep(steps,failed.coerceIn(0,steps.length()-1))
+  }else{
+   // A process interruption can happen after the action was sent but before its result was saved.
+   // Never repeat a potentially sensitive action automatically after a crash/restart.
+   prefs.edit().putInt("lastUnconfirmedStepIndex",resumeAt)
+    .putString("lastUnconfirmedReason","توقف التطبيق أثناء تنفيذ هذه الخطوة؛ يلزم تأكيد هل تمت قبل إعادة المحاولة").apply()
+   aiPlanPaused=true
+   showAiUnconfirmedDecision(steps,resumeAt)
+  }
   return true
  }
  private fun showAiUnconfirmedDecision(steps:org.json.JSONArray,stepIndex:Int){
@@ -1602,7 +1612,7 @@ class ClickAccessibilityService: AccessibilityService() {
    val steps=org.json.JSONArray(raw)
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
-   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=0;aiPlanFailedCycles.clear();aiPlanRunning=true;aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
+   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=0;aiPlanFailedCycles.clear();aiPlanRunning=true;aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
    aiCurrentStepIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L
    startAiPlanCountdown(steps,aiPlanCycles)
    runAiStep(steps,aiPlanStartIndex)
@@ -1885,7 +1895,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    aiPlanCyclesDone++
    if(aiPlanCyclesDone>=aiPlanCycles){
     aiPlanRunning=false
-    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply()
+    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply()
     aiPlanTimer?.let{h.removeCallbacks(it)}
     countdownLabel?.text="اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles
     val summary=if(aiPlanFailedCycles.isEmpty()) "اكتمل تنفيذ المسار: "+aiPlanCyclesDone+" مرة"
