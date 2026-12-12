@@ -1125,21 +1125,12 @@ class MainActivity : Activity() {
     }
 
     private var nextAnimatedButtonPalette = 0
-    private val animatedButtonPalettes = arrayOf(
-        intArrayOf(Color.rgb(104, 65, 220), Color.rgb(183, 74, 220)),
-        intArrayOf(Color.rgb(20, 105, 205), Color.rgb(32, 190, 220)),
-        intArrayOf(Color.rgb(15, 135, 91), Color.rgb(105, 195, 65)),
-        intArrayOf(Color.rgb(205, 91, 35), Color.rgb(242, 173, 45)),
-        intArrayOf(Color.rgb(190, 48, 83), Color.rgb(242, 105, 133)),
-        intArrayOf(Color.rgb(55, 70, 165), Color.rgb(112, 133, 225)),
-        intArrayOf(Color.rgb(0, 125, 125), Color.rgb(66, 190, 165)),
-        intArrayOf(Color.rgb(160, 50, 135), Color.rgb(220, 105, 185))
-    )
 
     private fun animateButtonColors(button: android.widget.Button, base: Int? = null) {
-        val palette = if (base == null) animatedButtonPalettes[nextAnimatedButtonPalette++ % animatedButtonPalettes.size] else intArrayOf(base, Color.rgb((Color.red(base) * .62f).toInt(), (Color.green(base) * .62f).toInt(), (Color.blue(base) * .62f).toInt()))
-        val startColor = palette[0]
-        val endColor = palette[1]
+        val hue = (nextAnimatedButtonPalette++ * 47f) % 360f
+        val startColor = base ?: Color.HSVToColor(floatArrayOf(hue, 0.74f, 0.88f))
+        val endColor = if (base == null) Color.HSVToColor(floatArrayOf((hue + 24f) % 360f, 0.68f, 0.96f))
+            else Color.rgb((Color.red(base) * 0.62f).toInt(), (Color.green(base) * 0.62f).toInt(), (Color.blue(base) * 0.62f).toInt())
         button.setTextColor(Color.WHITE)
         val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(startColor, endColor)).apply {
             cornerRadius = dp(14).toFloat()
