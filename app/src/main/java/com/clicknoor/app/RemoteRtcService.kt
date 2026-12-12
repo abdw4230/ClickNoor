@@ -89,10 +89,11 @@ class RemoteRtcService : Service() {
             stopSession(false)
             return START_NOT_STICKY
         }
+        val startIntent = intent ?: run { stopSelf(); return START_NOT_STICKY }
         if (peer != null) return START_STICKY
-        sessionId = intent?.getStringExtra(EXTRA_SESSION).orEmpty()
+        sessionId = startIntent.getStringExtra(EXTRA_SESSION).orEmpty()
         if (sessionId.isBlank()) { stopSelf(); return START_NOT_STICKY }
-        host = intent.action == ACTION_HOST
+        host = startIntent.action == ACTION_HOST
         val notification = notification(if (host) "مشاركة الشاشة نشطة بموافقتك" else "متصل بجلسة المشاهدة")
         if (Build.VERSION.SDK_INT >= 29 && host) {
             startForeground(8143, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
@@ -102,9 +103,9 @@ class RemoteRtcService : Service() {
         try {
             initializePeer()
             if (host) {
-                val result = intent.getIntExtra(EXTRA_RESULT, 0)
-                val data = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(EXTRA_PROJECTION, Intent::class.java)
-                    else @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_PROJECTION)
+                val result = startIntent.getIntExtra(EXTRA_RESULT, 0)
+                val data = if (Build.VERSION.SDK_INT >= 33) startIntent.getParcelableExtra(EXTRA_PROJECTION, Intent::class.java)
+                    else @Suppress("DEPRECATION") startIntent.getParcelableExtra(EXTRA_PROJECTION)
                 if (result != android.app.Activity.RESULT_OK || data == null) {
                     updateNotification("لم يتم منح إذن مشاركة الشاشة")
                     stopSession()
@@ -132,7 +133,6 @@ class RemoteRtcService : Service() {
         val decoder = DefaultVideoDecoderFactory(egl.eglBaseContext)
         factory = PeerConnectionFactory.builder().setVideoEncoderFactory(encoder)
             .setVideoDecoderFactory(decoder).createPeerConnectionFactory()
-        factory?.setVideoHwAccelerationOptions(egl.eglBaseContext, egl.eglBaseContext)
         val ice = buildIceServers()
         val config = PeerConnection.RTCConfiguration(ice).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
@@ -197,7 +197,9 @@ class RemoteRtcService : Service() {
                 stopSession()
             }
         })
-        videoSource = f.createVideoSource(capturer!!)
+        val textureHelper = SurfaceTextureHelper.create("ClickNoorScreenCapture", egl.eglBaseContext)
+        videoSource = f.createVideoSource(true)
+        capturer!!.initialize(textureHelper, applicationContext, videoSource!!.capturerObserver)
         videoTrack = f.createVideoTrack("clicknoor-screen", videoSource!!)
         videoTrack!!.setEnabled(true)
         peer?.addTrack(videoTrack!!, listOf("clicknoor-screen-stream"))
