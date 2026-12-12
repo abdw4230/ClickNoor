@@ -7,7 +7,8 @@ WebSocket signaling service and Android pairing client foundation.
 - Android token encryption at rest using an AES-GCM key held by Android Keystore.
 - Token-based device authentication after reconnect.
 - Pair requests by fixed ID; the receiving device explicitly accepts or rejects.
-- Pair relationships and offline request inbox persisted in `DATA_DIR/devices.json`.
+- Pair relationships, pending pair approvals, offline inbox messages, and unexpired session metadata persisted in `DATA_DIR/devices.json`.
+- Offline inbox is flushed after device authentication; delayed signaling messages expire after two minutes to avoid replaying stale negotiation data.
 - Incoming-session approval; signaling is only forwarded after approval.
 - The Android app includes a remote pairing screen, a foreground signaling service, incoming request notifications, and exponential reconnect attempts.
 
@@ -22,7 +23,7 @@ Health endpoint: `/health`. Use a persistent mounted volume for `DATA_DIR`; ephe
 Build the included Dockerfile and deploy it behind HTTPS/WSS. Mount a persistent volume at `/data` and set `DATA_DIR=/data`. The Android app needs the public WSS URL entered in its remote-control screen. The relay has not been deployed from this repository, and no public server URL is preconfigured.
 
 ## Important feature boundary
-This commit is **not yet a complete AnyDesk-style remote control**. It currently implements device identity, pairing, approval notifications while the Android foreground signaling service is alive, and signaling/reconnect foundations. It does **not yet implement WebRTC screen video, remote touch/data-channel control, or end-to-end session recovery after a relay-server restart**.
+This commit is **not yet a complete AnyDesk-style remote control**. It currently implements device identity, pairing, approval notifications while the Android foreground signaling service is alive, signaling/reconnect foundations, and server-side session metadata restoration. It does **not yet implement WebRTC screen video, remote touch/data-channel control, or automatic WebRTC peer-connection/media recovery after a relay-server restart**.
 
 For reliable notifications while Android has stopped the app process or the device is offline, Firebase Cloud Messaging (FCM) must be configured with an actual Firebase project and credentials; none are available in this repository. The app must also be exempted from aggressive battery restrictions on some Android devices. A notification opens the approval page; the app does not silently approve or capture the screen.
 
