@@ -48,9 +48,7 @@ class RemoteSignalingService : Service() {
                 intent.getStringExtra(EXTRA_MESSAGE)?.let {
                     val active = socket
                     if (active == null || !active.send(it)) pendingOutgoing.add(it)
-                    if (socket == null && serverUrl.isNotBlank()) connect()
                 }
-                return START_STICKY
             }
             ACTION_START -> {
                 stopped = false
