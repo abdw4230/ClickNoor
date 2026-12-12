@@ -123,6 +123,7 @@ class RemoteRtcService : Service() {
         val decoder = DefaultVideoDecoderFactory(egl.eglBaseContext)
         factory = PeerConnectionFactory.builder().setVideoEncoderFactory(encoder)
             .setVideoDecoderFactory(decoder).createPeerConnectionFactory()
+        factory?.setVideoHwAccelerationOptions(egl.eglBaseContext, egl.eglBaseContext)
         val ice = listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
         val config = PeerConnection.RTCConfiguration(ice).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
@@ -151,7 +152,6 @@ class RemoteRtcService : Service() {
                 (receiver.track() as? VideoTrack)?.let(::showRemoteVideo)
             }
         }) ?: error("PeerConnection creation failed")
-        if (!host) peer?.registerDefaultCodec?()
     }
 
     private fun startScreenCapture(resultCode: Int, data: Intent) {
@@ -163,11 +163,10 @@ class RemoteRtcService : Service() {
                 stopSession()
             }
         })
-        videoSource = f.createVideoSource(capturer!!.isScreencast)
+        videoSource = f.createVideoSource(capturer!!)
         videoTrack = f.createVideoTrack("clicknoor-screen", videoSource)
         videoTrack?.setEnabled(true)
         peer?.addTrack(videoTrack, listOf("clicknoor-screen-stream"))
-        capturer!!.initialize(SurfaceTextureHelper.create("ClickNoorScreenCapture", egl.eglBaseContext), applicationContext, videoSource!!.capturerObserver)
         capturer!!.startCapture(1280, 720, 15)
         getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", true).apply()
     }
