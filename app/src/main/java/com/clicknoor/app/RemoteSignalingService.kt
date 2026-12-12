@@ -102,6 +102,10 @@ class RemoteSignalingService : Service() {
                                 getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit()
                                     .putString("ice_servers", msg.optJSONArray("servers")?.toString()).apply()
                             }
+                            "paired_devices" -> {
+                                getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit()
+                                    .putString("paired_devices", msg.optJSONArray("devices")?.toString() ?: "[]").apply()
+                            }
                             "authenticated" -> {
                                 authenticated = true
                                 flushOutgoing(webSocket)
