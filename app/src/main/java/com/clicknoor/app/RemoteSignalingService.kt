@@ -119,7 +119,7 @@ class RemoteSignalingService : Service() {
                             }
                             "session_ended", "session_rejected" -> {
                                 updateNotification("انتهت جلسة التحكم")
-                                startService(Intent(this@RemoteSignalingService, RemoteRtcService::class.java).setAction(RemoteRtcService.ACTION_REMOTE_END))
+                                stopService(Intent(this@RemoteSignalingService, RemoteRtcService::class.java))
                             }
                             "error" -> updateNotification("خطأ في الربط: " + msg.optString("message"))
                         }
