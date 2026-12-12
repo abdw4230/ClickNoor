@@ -1586,11 +1586,11 @@ class ClickAccessibilityService: AccessibilityService() {
    if(!found)return false
    val cx=targetBounds.centerX()
    val cy=targetBounds.centerY()
-   val visibleWindows=try{getWindows()}catch(_:Exception){null}?:return true
+   val visibleWindows=try{getWindows()}catch(_:Exception){null}?:return false
    try{
     val activeLayer=visibleWindows.firstOrNull{it.id==root.windowId}?.layer
      ?:visibleWindows.firstOrNull{it.isActive}?.layer
-     ?:return true
+     ?:return false
     return visibleWindows.none{window->
      if(window.id==root.windowId || window.layer<=activeLayer)return@none false
      val bounds=android.graphics.Rect()
