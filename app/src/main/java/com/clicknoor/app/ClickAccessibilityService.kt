@@ -86,11 +86,23 @@ class ClickAccessibilityService: AccessibilityService() {
    elevation=dp(9).toFloat();layoutDirection=View.LAYOUT_DIRECTION_LTR
   }
   root.addView(menu,LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)})
-  val header=TextView(this).apply{
+  val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+  val headerTitle=TextView(this).apply{
    text="✦ Noor AI";textSize=9f;typeface=android.graphics.Typeface.DEFAULT_BOLD
-   setTextColor(Color.WHITE);gravity=Gravity.CENTER
-   setPadding(dp(2),dp(2),dp(2),dp(4))
+   setTextColor(Color.WHITE);gravity=Gravity.CENTER;setPadding(dp(2),dp(2),dp(2),dp(4))
   }
+  header.addView(headerTitle,LinearLayout.LayoutParams(0,dp(30),1f))
+  val collapseButton=TextView(this).apply{
+   text="⌄";textSize=16f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
+   contentDescription="تصغير القائمة العائمة إلى جانب الشاشة"
+   background=GradientDrawable().apply{setColor(Color.rgb(65,83,111));cornerRadius=dp(7).toFloat()}
+   setOnClickListener{
+    menu.visibility=View.GONE
+    bubbleButton.layoutParams=LinearLayout.LayoutParams(dp(18),dp(38))
+    bubbleButton.text="＋";bubbleButton.contentDescription="المس لفتح قائمة ClickNoor"
+   }
+  }
+  header.addView(collapseButton,LinearLayout.LayoutParams(dp(26),dp(26)).apply{leftMargin=dp(3)})
   menu.addView(header,LinearLayout.LayoutParams(-1,-2))
   statusLabel=TextView(this).apply{
    text="جاهز";textSize=8f;setTextColor(Color.LTGRAY);gravity=Gravity.CENTER
@@ -116,7 +128,9 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
    val slots=items.size.coerceAtMost(3)
-   repeat((3-slots)/2){row.addView(View(this),LinearLayout.LayoutParams(dp(39),dp(47)))}
+   val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",43).coerceIn(34,58)
+   val tileWidth=LinearLayout.LayoutParams(0,dp(tileSize),1f).apply{setMargins(dp(2),dp(2),dp(2),dp(2))}
+   repeat((3-slots)/2){row.addView(View(this),LinearLayout.LayoutParams(0,dp(tileSize),1f))}
    items.take(3).forEach{item->
     val tile=LinearLayout(this).apply{
      orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
@@ -168,11 +182,9 @@ class ClickAccessibilityService: AccessibilityService() {
      addView(caption,LinearLayout.LayoutParams(-1,dp(17)))
      setOnClickListener{item.third.invoke()}
     }
-    val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",43).coerceIn(34,58)
-    val lp=LinearLayout.LayoutParams(dp((tileSize*0.86f).toInt()),dp(tileSize)).apply{setMargins(dp(1),dp(2),dp(1),dp(2))}
-    row.addView(tile,lp)
+    row.addView(tile,LinearLayout.LayoutParams(tileWidth))
    }
-   repeat(3-slots-(3-slots)/2){row.addView(View(this),LinearLayout.LayoutParams(dp(39),dp(47)))}
+   repeat(3-slots-(3-slots)/2){row.addView(View(this),LinearLayout.LayoutParams(0,dp(tileSize),1f))}
   }
 
   addTileRow(listOf(
@@ -797,7 +809,16 @@ class ClickAccessibilityService: AccessibilityService() {
     if(dragged){params.x=(startX-dx).toInt().coerceAtLeast(0);params.y=(startY+dy).toInt().coerceAtLeast(0);try{wm.updateViewLayout(root,params)}catch(_:Exception){}}
     true
    }
-   MotionEvent.ACTION_UP->{if(!dragged)menu.visibility=if(menu.visibility==View.VISIBLE)View.GONE else View.VISIBLE;true}
+   MotionEvent.ACTION_UP->{
+    if(!dragged){
+     val opening=menu.visibility!=View.VISIBLE
+     menu.visibility=if(opening)View.VISIBLE else View.GONE
+     bubbleButton.layoutParams=if(opening)LinearLayout.LayoutParams(dp(30),dp(30)) else LinearLayout.LayoutParams(dp(18),dp(38))
+     bubbleButton.text=if(opening)"✦" else "＋"
+     bubbleButton.contentDescription=if(opening)"فتح قائمة ClickNoor AI" else "المس لفتح قائمة ClickNoor"
+    }
+    true
+   }
    else->true
   }}
   // جمع أدوات إضافة الخطوات في زر واحد، وأدوات التشغيل في زر مستقل.
@@ -827,7 +848,8 @@ class ClickAccessibilityService: AccessibilityService() {
   val stopItem=grouped.firstOrNull{it.second=="إيقاف المسار"}
   val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
   val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second in setOf("إيقاف المسار","أوامر المساعد الذكي","تصغير الأزرار","تكبير الأزرار")}
-  renderTileRow(listOf(addButton,runButton,pendingTiles.first{it.second=="أوامر المساعد الذكي"}))
+  // Swap only the assistant and add-step positions; keep Run/Control centered.
+  renderTileRow(listOf(pendingTiles.first{it.second=="أوامر المساعد الذكي"},runButton,addButton))
   if(resizeItems.isNotEmpty())renderTileRow(resizeItems)
   if(stopItem!=null)renderTileRow(listOf(stopItem))
   val orderPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -1896,15 +1918,20 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      val path=Path().apply{moveTo(targetX,targetY)}
      val gesture=GestureDescription.Builder()
       .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
+     // Temporarily remove the floating panel only when it covers this target.
+     // The panel remains interactive between gestures and returns immediately.
+     val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(targetX,targetY)
      attempts++
      val retryDelay=(450L*(1L shl (attempts-1).coerceAtMost(3))).coerceAtMost(3600L)
      val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
       override fun onCompleted(gesture:GestureDescription?){
+       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
        completed++
        if(completed>=count){finished=true;onComplete(true)}
        else h.postDelayed(tap,intervalMs)
       }
       override fun onCancelled(gesture:GestureDescription?){
+       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
        if(!finished){
         if(attempts<8){
          statusLabel?.text="تعذر إرسال اللمسة مؤقتًا — إعادة المحاولة على نفس الخطوة"
@@ -1914,6 +1941,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       }
      },h)
      if(!accepted && !finished){
+      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
       if(attempts<8)h.postDelayed(tap,retryDelay)
       else{finished=true;onComplete(false)}
      }
@@ -1923,6 +1951,17 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    }
   }
   h.post(tap)
+ }
+ private fun temporarilyHideFloatingOverlayForTarget(x:Float,y:Float):Boolean{
+  val overlay=bubble?:return false
+  if(overlay.visibility!=View.VISIBLE)return false
+  val bounds=android.graphics.Rect()
+  if(!overlay.getGlobalVisibleRect(bounds) || !bounds.contains(x.toInt(),y.toInt()))return false
+  overlay.visibility=View.INVISIBLE
+  return true
+ }
+ private fun restoreFloatingOverlayAfterTarget(){
+  h.post{bubble?.visibility=View.VISIBLE}
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
