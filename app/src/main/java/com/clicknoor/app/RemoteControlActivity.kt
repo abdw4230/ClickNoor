@@ -122,7 +122,7 @@ class RemoteControlActivity : Activity() {
         })
         root.addView(button("طلب التحكم في الهاتف المرتبط") {
             val id = idInput?.text?.toString()?.trim()?.uppercase().orEmpty()
-            if (!id.matches(Regex("[A-F0-9]{12}"))) { toast("أدخل معرّف الهاتف المرتبط"); return@button }
+            if (!id.matches(Regex("\\d{6}"))) { toast("أدخل معرّف الهاتف المرتبط المكوّن من 6 أرقام"); return@button }
             send(JSONObject().put("type", "start_session").put("peerId", id)); toast("أُرسل طلب جلسة التحكم")
         })
         root.addView(button("إيقاف استقبال الطلبات") {
@@ -133,6 +133,11 @@ class RemoteControlActivity : Activity() {
         root.addView(status)
         setContentView(ScrollView(this).apply { addView(root) })
         renderStatus()
+    }
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent?.getStringExtra("incoming_payload")?.let { showApproval(it) }
     }
     override fun onResume() {
         super.onResume()

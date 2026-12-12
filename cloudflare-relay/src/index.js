@@ -87,6 +87,9 @@ export class ClickNoorRelay {
       ws.serializeAttachment({ deviceId: id });
       this.send(ws, { type: "authenticated", deviceId: id });
       this.send(ws, { type: "paired_devices", devices: (record.pairedWith || []).map(peerId => ({ deviceId: peerId, label: db.devices[peerId]?.label || "ClickNoor" })) });
+      for (const peerId of (record.pairedWith || [])) {
+        await this.queue(db, peerId, { type: "paired_devices", devices: (db.devices[peerId]?.pairedWith || []).map(otherId => ({ deviceId: otherId, label: db.devices[otherId]?.label || "ClickNoor" })) });
+      }
       this.send(ws, { type: "ice_config", servers: this.iceServers() });
       const inbox = (record.inbox || []).filter(x => x.expiresAt > Date.now()); record.inbox = [];
       await this.save(db); for (const item of inbox) this.send(ws, item.data);

@@ -34,6 +34,7 @@ class RemoteRtcService : Service() {
         @Volatile var sharedEgl: EglBase? = null
         @Volatile var remoteVideoWidth: Int = 0
         @Volatile var remoteVideoHeight: Int = 0
+        @Volatile var controlChannelOpen: Boolean = false
         @Volatile private var instance: RemoteRtcService? = null
         fun attachRenderer(renderer: SurfaceViewRenderer) {
             val egl = sharedEgl ?: return
@@ -350,6 +351,7 @@ class RemoteRtcService : Service() {
             override fun onBufferedAmountChange(previousAmount: Long) {}
             override fun onStateChange() {
                 val open = channel.state() == DataChannel.State.OPEN
+                controlChannelOpen = open
                 getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", host && open).apply()
                 updateNotification(if (open) "قناة التحكم الآمن جاهزة" else "قناة التحكم غير متصلة")
                 sendBroadcast(Intent("com.clicknoor.remote.RTC_CHANNEL_STATE").setPackage(packageName).putExtra("open", open))
@@ -416,7 +418,7 @@ class RemoteRtcService : Service() {
         try { factory?.dispose() } catch (_: Exception) {}
         try { sharedEgl?.release() } catch (_: Exception) {}
         capturer = null; videoTrack = null; videoSource = null; dataChannel = null; peer = null; factory = null
-        remoteVideoTrack = null; sharedEgl = null; remoteVideoWidth = 0; remoteVideoHeight = 0
+        remoteVideoTrack = null; sharedEgl = null; remoteVideoWidth = 0; remoteVideoHeight = 0; controlChannelOpen = false
         captureWidth = 0; captureHeight = 0; remoteDescriptionReady = false; pendingRemoteIce.clear()
         sendBroadcast(Intent("com.clicknoor.remote.RTC_ENDED").setPackage(packageName))
         stopForeground(STOP_FOREGROUND_REMOVE)

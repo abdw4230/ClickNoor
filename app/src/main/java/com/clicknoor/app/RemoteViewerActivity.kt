@@ -26,8 +26,8 @@ class RemoteViewerActivity : Activity() {
     private var sourceWidth = RemoteRtcService.remoteVideoWidth
     private var sourceHeight = RemoteRtcService.remoteVideoHeight
     private lateinit var overlay: TextView
-    private var videoReady = false
-    private var channelReady = false
+    private var videoReady = RemoteRtcService.remoteVideoTrack != null
+    private var channelReady = RemoteRtcService.controlChannelOpen
     private val events = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
