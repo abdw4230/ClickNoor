@@ -733,6 +733,18 @@ class ClickAccessibilityService: AccessibilityService() {
    val ok=performGlobalAction(globalAction)
    if(!ok)android.widget.Toast.makeText(this,"تعذر تنفيذ الأمر: "+label,android.widget.Toast.LENGTH_SHORT).show()
   }
+  addTileRow(listOf(
+   Triple("✦","أوامر المساعد الذكي",{
+    menu.visibility=View.GONE
+    try{
+     startActivity(Intent(this,ClickNoorChatActivity::class.java)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      .putExtra("openCommandButtons",true))
+    }catch(_:Exception){
+     android.widget.Toast.makeText(this,"تعذر فتح أزرار أوامر المساعد",android.widget.Toast.LENGTH_SHORT).show()
+    }
+   })
+  ))
   // Navigation keys stay together as three independent, primary system actions.
   // LTR grid order is reversed so Back is on the right, Home in the middle, Recents on the left.
   addTileRow(listOf(
