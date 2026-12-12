@@ -21,7 +21,7 @@ import android.net.NetworkCapabilities
 
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE"; const val AI_SELECT_TAP="com.clicknoor.AI_SELECT_TAP"; const val AI_TAP_RESULT="com.clicknoor.AI_TAP_RESULT"; const val AI_LEARNING_START="com.clicknoor.AI_LEARNING_START" }
- private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiPlanRunning=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiLearningMode=false; private var aiCurrentStepIndex=0; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiPlanRunning=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiLearningMode=false; private var aiCurrentStepIndex=0; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0))}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=i.getLongExtra("tapIntervalMs",1000L).coerceIn(100L,60000L)
@@ -1604,29 +1604,41 @@ class ClickAccessibilityService: AccessibilityService() {
   val label=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
    .map{it.trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
   if(label.isBlank()){
-   skipFailedAiCycle(steps,index,step.optString("text"),"انتظار مرور الشريط يحتاج اسم الكلمة أو الزر")
+   statusLabel?.text="لا يمكن التحقق من ظهور الهدف — إيقاف مؤقت عند نفس الخطوة"
+   aiPlanPaused=true
+   aiPausedAtIndex=index
    return
   }
-  statusLabel?.text="انتظار مرور الشريط وظهور: "+label
-  val started=android.os.SystemClock.uptimeMillis()
+  statusLabel?.text="مراقبة ظهور الهدف بعد مرور الشريط: "+label
+  val started=android.os.SystemClock.elapsedRealtime()
   val checker=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
+    if(aiPlanPauseRequested || aiPlanPaused){
+     aiPlanPaused=true
+     aiPlanPauseRequested=false
+     aiPausedAtIndex=index
+     statusLabel?.text="متوقف عند انتظار ظهور الهدف — الخطوة "+(index+1)
+     return
+    }
     if(isTargetUncoveredByHigherWindow(label)){
-     statusLabel?.text="ظهرت الكلمة بعد مرور الشريط — تنفيذ النقرة"
+     statusLabel?.text="ظهر الهدف — تنفيذ نفس الخطوة"
      aiCoverWaitStepIndex=index
      aiCoverWaitCycle=aiPlanCyclesDone
      runAiStep(steps,index)
-    }else if(android.os.SystemClock.uptimeMillis()-started>=60000L){
-     skipFailedAiCycle(steps,index,step.optString("text"),"لم يمر الشريط عن موضع الكلمة خلال 60 ثانية")
+    }else if(android.os.SystemClock.elapsedRealtime()-started>=600000L){
+     aiPlanPaused=true
+     aiPausedAtIndex=index
+     statusLabel?.text="لم أستطع تأكيد ظهور الهدف — توقفت عند نفس الخطوة دون تخطيها"
+     android.widget.Toast.makeText(this@ClickAccessibilityService,"ClickNoor أوقف المسار مؤقتًا عند الخطوة "+(index+1)+" حتى لا ينقر في مكان مغطى. أصلح الشاشة ثم اضغط استئناف.",android.widget.Toast.LENGTH_LONG).show()
     }else{
-     h.postDelayed(this,250L)
+     h.postDelayed(this,400L)
     }
    }
   }
   h.postDelayed(checker,250L)
  }
- private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
+private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   if(label.isBlank())return null
   val root=rootInActiveWindow?:return null
   return try{
@@ -1830,17 +1842,28 @@ class ClickAccessibilityService: AccessibilityService() {
    aiCoverWaitCycle=-1
   }
   val configuredPreWaitMs=step.optLong("waitBeforeMs",step.optLong("waitAfterMs",0L)).coerceIn(0L,60000L)
-  if(aiPreWaitStepIndex==index && aiPreWaitCycle==aiPlanCyclesDone){
+  if(configuredPreWaitMs>0L){
+   val samePendingWait=aiPreWaitStepIndex==index && aiPreWaitCycle==aiPlanCyclesDone
+   if(!samePendingWait){
+    aiPreWaitStepIndex=index
+    aiPreWaitCycle=aiPlanCyclesDone
+    aiPreWaitDeadlineMs=android.os.SystemClock.elapsedRealtime()+configuredPreWaitMs
+   }
+   val remaining=(aiPreWaitDeadlineMs-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+   if(remaining>0L){
+    statusLabel?.text="انتظار فعلي قبل الخطوة "+(index+1)+": "+String.format(java.util.Locale.ROOT,"%.1f",remaining/1000.0)+" ثانية"
+    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},remaining.coerceAtMost(500L))
+    return
+   }
    aiPreWaitStepIndex=-1
    aiPreWaitCycle=-1
-  }else if(configuredPreWaitMs>0L){
-   aiPreWaitStepIndex=index
-   aiPreWaitCycle=aiPlanCyclesDone
-   statusLabel?.text="انتظار "+(configuredPreWaitMs/1000.0)+" ثانية قبل تنفيذ الخطوة "+(index+1)
-   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},configuredPreWaitMs)
-   return
+   aiPreWaitDeadlineMs=0L
+  }else{
+   aiPreWaitStepIndex=-1
+   aiPreWaitCycle=-1
+   aiPreWaitDeadlineMs=0L
   }
-  val signatureBefore=aiWindowSignature()
+val signatureBefore=aiWindowSignature()
   // System navigation commands are semantic actions, not coordinate taps.
   // They must never be retried as screen clicks or wait forever for a UI-tree change.
   // A tap may be followed by another tap elsewhere on the same page.
@@ -2177,23 +2200,36 @@ class ClickAccessibilityService: AccessibilityService() {
   }
  }
  private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,offlineDelay:Long,onTimeout:()->Unit,onReady:()->Unit){
-  // Keep the path-wide internet freeze independent from optional UI stability checks.
+  fun waitForNetworkRecovery(){
+   aiWaitingForInternet=true
+   statusLabel?.text="انقطع الإنترنت — تجميد الخطوة الحالية حتى عودة الاتصال"
+   val waitForNetwork=object:Runnable{
+    override fun run(){
+     if(!aiPlanRunning)return
+     if(aiPlanPaused || aiPlanPauseRequested){
+      aiPlanPaused=true
+      aiPlanPauseRequested=false
+      aiPausedAtIndex=aiCurrentStepIndex
+      return
+     }
+     val current=aiWindowSignature()
+     if(hasValidatedInternet() || isAirplaneModeOn() || isSystemSettingsForeground()){
+      aiWaitingForInternet=false
+      statusLabel?.text="عاد الاتصال — استكمال نفس الخطوة"
+      h.postDelayed({if(aiPlanRunning)onReady()},300L)
+     }else{
+      statusLabel?.text=if(isOfflineConnectionScreen(current))"الشاشة تعرض انقطاع الاتصال — الاحتفاظ بالخطوة وانتظار الشبكة" else "انتظار عودة الإنترنت دون تخطي الخطوة"
+      h.postDelayed(this,1200L)
+     }
+    }
+   }
+   h.postDelayed(waitForNetwork,1200L)
+  }
   if(!hasValidatedInternet() && !isAirplaneModeOn()){
    val current=aiWindowSignature()
    if((isInternetDependentForeground() || aiInternetAppInPath ||
        isOfflineConnectionScreen(current)) && !isSystemSettingsForeground()){
-    aiWaitingForInternet=true
-    statusLabel?.text="انقطع الإنترنت — تجميد المسار بالكامل حتى عودة الاتصال"
-    val waitForNetwork=object:Runnable{
-     override fun run(){
-      if(!aiPlanRunning)return
-      if(hasValidatedInternet() || isAirplaneModeOn() || isSystemSettingsForeground()){
-       aiWaitingForInternet=false
-       h.postDelayed({if(aiPlanRunning)onReady()},300L)
-      }else h.postDelayed(this,1200L)
-     }
-    }
-    h.postDelayed(waitForNetwork,1200L)
+    waitForNetworkRecovery()
     return
    }
   }
@@ -2203,40 +2239,59 @@ class ClickAccessibilityService: AccessibilityService() {
    h.postDelayed({if(aiPlanRunning)onReady()},offlineDelay.coerceIn(100L,700L))
    return
   }
-  // Measure the accessibility response itself. A normal page (even one with
-  // no readable labels) proceeds immediately; wait only when the probe is slow
-  // or Android reports low-memory pressure after the action.
-  val probeStarted=android.os.SystemClock.uptimeMillis()
-  val initialSignature=aiWindowSignature()
-  val initialProbeMs=android.os.SystemClock.uptimeMillis()-probeStarted
-  if(!isDeviceUnderPressure() && initialProbeMs<250L){
-   h.postDelayed({if(aiPlanRunning)onReady()},offlineDelay.coerceIn(100L,700L))
-   return
-  }
+  val startedAt=android.os.SystemClock.elapsedRealtime()
   var responsivePolls=0
-  val poll=object:Runnable{
-   override fun run(){
-    if(!aiPlanRunning)return
-    val started=android.os.SystemClock.uptimeMillis()
-    aiWindowSignature()
-    val probeMs=android.os.SystemClock.uptimeMillis()-started
-    val slow=isDeviceUnderPressure() || probeMs>=250L
-    if(!slow)responsivePolls++ else responsivePolls=0
-    if(responsivePolls>=2){
-     statusLabel?.text="عاد الهاتف للاستجابة — متابعة المسار"
-     onReady()
-     return
-    }
-    statusLabel?.text=if(isDeviceUnderPressure())
-     "الهاتف تأخر بعد تنفيذ الخطوة — انتظار عودة الاستجابة"
-    else "واجهة الهاتف تستجيب ببطء — انتظار قصير ثم المتابعة"
-    h.postDelayed(this,500L)
+  var retryCount=0
+  lateinit var poll:Runnable
+  poll=Runnable{
+   if(!aiPlanRunning)return@Runnable
+   if(aiPlanPaused || aiPlanPauseRequested){
+    aiPlanPaused=true
+    aiPlanPauseRequested=false
+    aiPausedAtIndex=aiCurrentStepIndex
+    statusLabel?.text="إيقاف مؤقت عند الخطوة الحالية"
+    return@Runnable
    }
+   if(!hasValidatedInternet() && !isAirplaneModeOn()){
+    val current=aiWindowSignature()
+    if((aiInternetAppInPath || isInternetDependentForeground() || isOfflineConnectionScreen(current)) && !isSystemSettingsForeground()){
+     waitForNetworkRecovery()
+     return@Runnable
+    }
+   }
+   val probeStarted=android.os.SystemClock.uptimeMillis()
+   val currentSignature=aiWindowSignature()
+   val probeMs=android.os.SystemClock.uptimeMillis()-probeStarted
+   val slow=isDeviceUnderPressure() || probeMs>=250L
+   val signatureChanged=currentSignature.isNotBlank() && currentSignature!=signatureBefore
+   if(!slow)responsivePolls++ else responsivePolls=0
+   val elapsed=android.os.SystemClock.elapsedRealtime()-startedAt
+   val neededPolls=if(requireScreenChange && signatureChanged)2 else 3
+   if(responsivePolls>=neededPolls && elapsed>=offlineDelay.coerceIn(100L,700L)){
+    statusLabel?.text=if(signatureChanged)"استقرت الشاشة بعد التغيير — متابعة الخطوة التالية" else "الهاتف مستجيب — متابعة المسار"
+    onReady()
+    return@Runnable
+   }
+   if(elapsed>=8000L){
+    if(retryAction!=null && retryCount<1){
+     retryCount++
+     statusLabel?.text="لم تستقر الواجهة — إعادة محاولة نفس النقرة مرة واحدة"
+     try{retryAction.invoke()}catch(_:Exception){}
+     responsivePolls=0
+     h.postDelayed(poll,650L)
+    }else{
+     statusLabel?.text="تعذر التأكد من استجابة الخطوة — حفظ موضعها"
+     onTimeout()
+    }
+    return@Runnable
+   }
+   statusLabel?.text=if(slow)"الهاتف بطيء — مراقبة الشاشة وانتظار استجابتها" else "مراقبة تغيّر الشاشة قبل الخطوة التالية"
+   h.postDelayed(poll,if(slow)700L else 300L)
   }
-  statusLabel?.text="تم رصد تأخر بعد تنفيذ الخطوة — انتظار استعادة الاستجابة"
-  h.postDelayed(poll,500L)
+  statusLabel?.text="مراقبة استجابة الهاتف بعد تنفيذ الخطوة"
+  h.postDelayed(poll,offlineDelay.coerceIn(100L,700L))
  }
- private fun isDeviceUnderPressure():Boolean{
+private fun isDeviceUnderPressure():Boolean{
   return try{
    val manager=getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
    val memory=android.app.ActivityManager.MemoryInfo()
