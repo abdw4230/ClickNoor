@@ -7,7 +7,11 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri\nimport android.os.Environment\nimport android.os.Build\nimport android.provider.Settings as SystemSettings\nimport java.io.File
+import android.net.Uri
+import android.os.Environment
+import android.os.Build
+import android.provider.Settings as SystemSettings
+import java.io.File
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -890,27 +894,97 @@ class MainActivity : Activity() {
             Toast.makeText(this, "لا توجد مسارات محفوظة للتصدير", Toast.LENGTH_SHORT).show()
             return
         }
-        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر مسارًا للتصدير")
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("اختر مسارًا للتصدير")
             .setItems(names) { _, which -> exportPath(names[which]) }
             .setNegativeButton("إلغاء", null).show()
     }
 
     private fun exportPath(name: String) {
         val steps = readLibrary().optJSONArray(name) ?: JSONArray()
-        if (steps.length() == 0) return
+        if (steps.length() == 0) {
+            Toast.makeText(this, "المسار لا يحتوي على خطوات", Toast.LENGTH_SHORT).show()
+            return
+        }
         exportJson = JSONObject().put("format", "clicknoor-path-v1").put("name", name).put("steps", steps).toString(2)
         exportName = name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
-            putExtra(Intent.EXTRA_TITLE, exportName)
+        showExportFileNameDialog()
+    }
+
+    private fun showExportFileNameDialog() {
+        val input = editField(exportName.removeSuffix(".json"), InputType.TYPE_CLASS_TEXT)
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("اسم ملف التصدير")
+            .setView(input)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("اختيار مجلد الحفظ") { _, _ ->
+                val base = input.text.toString().trim().ifBlank { "ClickNoor-path" }
+                exportName = if (base.endsWith(".json", true)) base else "$base.json"
+                if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+                    showPhoneFileBrowser()
+                    return@setPositiveButton
+                }
+                if (Build.VERSION.SDK_INT in 23..29 &&
+                    checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 7103)
+                    return@setPositiveButton
+                }
+                browseExportDirectory(Environment.getExternalStorageDirectory())
+            }.show()
+    }
+
+    private fun browseExportDirectory(directory: File) {
+        if (!directory.isDirectory || !directory.canWrite()) {
+            Toast.makeText(this, "لا يمكن الحفظ داخل هذا المجلد", Toast.LENGTH_SHORT).show()
+            return
         }
-        startActivityForResult(intent, REQUEST_EXPORT_PATH)
+        val dirs = directory.listFiles()?.filter { it.isDirectory && it.canWrite() }
+            ?.sortedBy { it.name.lowercase() } ?: emptyList()
+        val labels = mutableListOf<String>()
+        if (directory.parentFile != null) labels.add("⬆ .. (المجلد السابق)")
+        dirs.forEach { labels.add("📁 " + it.name) }
+        labels.add("✓ حفظ الملف هنا")
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("اختر مجلد الحفظ\\n" + directory.absolutePath)
+            .setItems(labels.toTypedArray()) { _, which ->
+                val offset = if (directory.parentFile != null) 1 else 0
+                when {
+                    directory.parentFile != null && which == 0 -> browseExportDirectory(directory.parentFile!!)
+                    which == labels.lastIndex -> {
+                        val target = File(directory, exportName)
+                        if (target.exists()) {
+                            AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                                .setTitle("الملف موجود بالفعل")
+                                .setMessage("هل تريد استبدال " + target.name + "؟")
+                                .setNegativeButton("إلغاء", null)
+                                .setPositiveButton("استبدال") { _, _ -> writeExportFile(target) }.show()
+                        } else writeExportFile(target)
+                    }
+                    else -> dirs.getOrNull(which - offset)?.let { browseExportDirectory(it) }
+                }
+            }
+            .setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun writeExportFile(target: File) {
+        try {
+            target.writeText(exportJson ?: return, Charsets.UTF_8)
+            exportJson = null
+            Toast.makeText(this, "تم تصدير المسار إلى: " + target.absolutePath, Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "فشل التصدير: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun hasAllFilesAccess(): Boolean =
         Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
 
     private fun showPhoneFileBrowser() {
+        if (Build.VERSION.SDK_INT in 23..29 &&
+            checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), 7104)
+            return
+        }
         if (!hasAllFilesAccess()) {
             AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
                 .setTitle("السماح بالوصول إلى ملفات الهاتف")
@@ -926,6 +1000,16 @@ class MainActivity : Activity() {
             return
         }
         browsePhoneDirectory(Environment.getExternalStorageDirectory())
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            when (requestCode) {
+                7103 -> browseExportDirectory(Environment.getExternalStorageDirectory())
+                7104 -> browsePhoneDirectory(Environment.getExternalStorageDirectory())
+            }
+        } else Toast.makeText(this, "لم يتم منح إذن التخزين", Toast.LENGTH_LONG).show()
     }
 
     private fun browsePhoneDirectory(directory: File) {
