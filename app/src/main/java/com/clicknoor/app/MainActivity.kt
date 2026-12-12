@@ -936,7 +936,7 @@ class MainActivity : Activity() {
         val entries = directory.listFiles()?.sortedWith(
             compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })
         ) ?: emptyList()
-        val visible = entries.filter { it.isDirectory || it.extension.equals("json", true) }
+        val visible = entries
         val labels = mutableListOf<String>()
         if (directory.parentFile != null) labels.add("⬆ .. (المجلد السابق)")
         visible.forEach { labels.add((if (it.isDirectory) "📁 " else "📄 ") + it.name) }
@@ -951,7 +951,7 @@ class MainActivity : Activity() {
                 val offset = if (directory.parentFile != null) 1 else 0
                 val selected = visible.getOrNull(which - offset) ?: return@setAdapter
                 if (selected.isDirectory) browsePhoneDirectory(selected)
-                else confirmImportPhoneFile(selected)
+                else if (selected.extension.equals("json", true)) confirmImportPhoneFile(selected)\n                else Toast.makeText(this, "هذا الملف ليس ملف مسار JSON", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("إغلاق", null)
             .create()
