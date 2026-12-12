@@ -252,7 +252,7 @@ class RemoteRtcService : Service() {
                 }
             }, SessionDescription(SessionDescription.Type.ANSWER, data.optString("sdp")))
             "ice" -> {
-                val mid = data.optString("sdpMid").takeIf { it != "null" }
+                val mid = data.optString("sdpMid").takeIf { it.isNotBlank() && it != "null" }
                 val candidate = IceCandidate(mid, data.optInt("sdpMLineIndex"), data.optString("candidate"))
                 if (remoteDescriptionReady) pc.addIceCandidate(candidate) else pendingRemoteIce.add(candidate)
             }
@@ -260,7 +260,10 @@ class RemoteRtcService : Service() {
     }
 
     private fun flushRemoteIce(pc: PeerConnection) {
-        while (true) pc.addIceCandidate(pendingRemoteIce.poll() ?: break)
+        while (true) {
+            val candidate = pendingRemoteIce.poll() ?: break
+            pc.addIceCandidate(candidate)
+        }
     }
 
     private fun observeDataChannel(channel: DataChannel) {
