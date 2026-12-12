@@ -117,7 +117,10 @@ class RemoteSignalingService : Service() {
                                 updateNotification("تمت الموافقة على الاتصال")
                                 if (msg.optString("role") == "viewer") startViewerSession(msg.optString("sessionId"))
                             }
-                            "session_ended", "session_rejected" -> updateNotification("انتهت جلسة التحكم")
+                            "session_ended", "session_rejected" -> {
+                                updateNotification("انتهت جلسة التحكم")
+                                startService(Intent(this@RemoteSignalingService, RemoteRtcService::class.java).setAction(RemoteRtcService.ACTION_REMOTE_END))
+                            }
                             "error" -> updateNotification("خطأ في الربط: " + msg.optString("message"))
                         }
                         sendBroadcast(Intent("com.clicknoor.remote.EVENT").setPackage(packageName).putExtra("payload", text))
