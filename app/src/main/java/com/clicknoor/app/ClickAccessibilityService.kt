@@ -2525,7 +2525,7 @@ val signatureBefore=aiWindowSignature()
     AccessibilityEvent.TYPE_VIEW_LONG_CLICKED->"view_long_clicked"
     AccessibilityEvent.TYPE_VIEW_SCROLLED->"view_scrolled"
     AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED->"view_text_changed"
-    else->"event_\${event.eventType}"
+    else->"event_${event.eventType}"
    }
    aiStepLastEventText=(event.text?.joinToString(" ") ?: event.contentDescription?.toString().orEmpty()).trim().take(180)
   }
