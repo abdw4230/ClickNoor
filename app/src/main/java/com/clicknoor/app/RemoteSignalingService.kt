@@ -171,7 +171,7 @@ class RemoteSignalingService : Service() {
     private val reconnect = Runnable { if (!stopped) connect() }
     private fun showIncoming(title: String, body: String, msg: JSONObject) {
         val raw = msg.toString()
-        val open = Intent(this, RemoteControlActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val open = Intent(this, RemoteControlActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("incoming_payload", raw)
         val requestKey = msg.optString("requestId", msg.optString("sessionId"))
         val pi = PendingIntent.getActivity(this, requestKey.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
