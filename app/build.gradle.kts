@@ -13,4 +13,5 @@ dependencies {
     implementation("org.opencv:opencv:4.10.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("io.github.webrtc-sdk:android:150.7871.10")
 }
