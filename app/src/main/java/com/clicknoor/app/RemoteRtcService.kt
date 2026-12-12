@@ -218,7 +218,7 @@ class RemoteRtcService : Service() {
         val pc = peer ?: return
         val constraints = MediaConstraints()
         if (iceRestart) constraints.mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
-        pc.createDataChannel("clicknoor-control", DataChannel.Init()).also(::observeDataChannel)
+        if (!iceRestart) pc.createDataChannel("clicknoor-control", DataChannel.Init()).also(::observeDataChannel)
         pc.createOffer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(description: SessionDescription) {
                 pc.setLocalDescription(object : SimpleSdpObserver() {
