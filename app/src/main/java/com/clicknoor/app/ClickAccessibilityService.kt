@@ -1118,6 +1118,8 @@ class ClickAccessibilityService: AccessibilityService() {
     }
     if(handleTransientOverlay(steps,index))return
     aiStepEventBaseline=aiStepUiEventCount
+    aiStepLastEventType=""
+    aiStepLastEventText=""
     if(performAiTap(step)){
      statusLabel?.text="تم العثور على الهدف وتنفيذ النقرة — فحص استجابة الشاشة"
      if(!monitor){
@@ -1984,6 +1986,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    aiPreWaitDeadlineMs=0L
   }
 aiStepEventBaseline=aiStepUiEventCount
+    aiStepLastEventType=""
+    aiStepLastEventText=""
 val signatureBefore=aiWindowSignature()
   // System navigation commands are semantic actions, not coordinate taps.
   // They must never be retried as screen clicks or wait forever for a UI-tree change.
