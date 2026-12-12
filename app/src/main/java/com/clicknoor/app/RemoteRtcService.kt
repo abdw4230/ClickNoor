@@ -197,6 +197,7 @@ class RemoteRtcService : Service() {
                     }
                     else -> updateNotification("حالة اتصال WebRTC: $state")
                 }
+                sendBroadcast(Intent("com.clicknoor.remote.RTC_ICE_STATE").setPackage(packageName).putExtra("state", state.name))
                 if (state == PeerConnection.IceConnectionState.FAILED || state == PeerConnection.IceConnectionState.CLOSED) {
                     getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", false).apply()
                 }
