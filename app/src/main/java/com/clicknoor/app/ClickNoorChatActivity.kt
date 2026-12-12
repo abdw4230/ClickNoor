@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.widget.*
 import org.json.JSONArray
@@ -19,6 +20,21 @@ class ClickNoorChatActivity : Activity() {
  private lateinit var input: EditText
  private val history = JSONArray()
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+ private fun styledButton(label:String, action:()->Unit)=Button(this).apply{
+  text=label;isAllCaps=false;textSize=13f;setTextColor(Color.WHITE)
+  val gradient=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xff704be8.toInt(),0xff27aebd.toInt())).apply{cornerRadius=dp(14).toFloat();setStroke(dp(1),0x55ffffff)}
+  background=gradient
+  val animator=android.animation.ValueAnimator.ofFloat(0f,1f).apply{
+   duration=2800L;repeatCount=android.animation.ValueAnimator.INFINITE;repeatMode=android.animation.ValueAnimator.REVERSE
+   addUpdateListener{v->val c=android.animation.ArgbEvaluator().evaluate(v.animatedValue as Float,0xff704be8.toInt(),0xff27aebd.toInt()) as Int;gradient.setColors(intArrayOf(c,Color.rgb((Color.red(c)*.65f).toInt(),(Color.green(c)*.65f).toInt(),(Color.blue(c)*.65f).toInt())))}
+  }
+  addOnAttachStateChangeListener(object:android.view.View.OnAttachStateChangeListener{
+   override fun onViewAttachedToWindow(v:android.view.View){animator.start()}
+   override fun onViewDetachedFromWindow(v:android.view.View){animator.cancel()}
+  })
+  setOnClickListener{action()}
+ }
+
 
  override fun onCreate(savedInstanceState:Bundle?) {
   super.onCreate(savedInstanceState)
@@ -27,13 +43,13 @@ class ClickNoorChatActivity : Activity() {
   val root=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(0xff080d1e.toInt());layoutDirection=android.view.View.LAYOUT_DIRECTION_RTL}
   val head=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
   head.addView(TextView(this).apply{text="مساعد ClickNoor للتحكم";textSize=20f;setTextColor(Color.WHITE)},LinearLayout.LayoutParams(0,-2,1f))
-  head.addView(Button(this).apply{text="أزرار الأوامر";isAllCaps=false;setOnClickListener{showCommandButtons()}})
+  head.addView(styledButton("أزرار الأوامر"){showCommandButtons()})
   root.addView(head)
   root.addView(TextView(this).apply{text="تحكم محلي دون إنترنت أو مفتاح API أو اشتراك";textSize=12f;setTextColor(0xffaab6d3.toInt());setPadding(0,dp(6),0,dp(8))})
   val scroll=ScrollView(this);log=LinearLayout(this).apply{orientation=1};scroll.addView(log);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   input=EditText(this).apply{hint="اكتب أمرًا للتحكم في ClickNoor";setTextColor(Color.WHITE);setHintTextColor(0xff9aa8c8.toInt());minLines=2};root.addView(input)
-  root.addView(Button(this).apply{text="تنفيذ الأمر";isAllCaps=false;setOnClickListener{sendMessage()}})
-  root.addView(Button(this).apply{text="مسح المحادثة";isAllCaps=false;setOnClickListener{chat.edit().remove("history").apply();while(history.length()>0)history.remove(0);log.removeAllViews()}})
+  root.addView(styledButton("تنفيذ الأمر"){sendMessage()})
+  root.addView(styledButton("مسح المحادثة"){chat.edit().remove("history").apply();while(history.length()>0)history.remove(0);log.removeAllViews()})
   setContentView(root);restoreHistory()
   if(intent.getBooleanExtra("openCommandButtons",false)) root.post{showCommandButtons()}
   if(history.length()==0){val w="أهلًا بك. أستطيع التحكم في المسارات والخطوات والتشغيل والتسجيل وبعض الإعدادات. اكتب «كل الأوامر».";addMessage(w,false);save(w,false)}
@@ -117,7 +133,7 @@ class ClickNoorChatActivity : Activity() {
    panel.addView(TextView(this).apply{text=name;textSize=14f;setTextColor(0xff79d8d0.toInt());setPadding(0,dp(9),0,dp(4));typeface=android.graphics.Typeface.DEFAULT_BOLD})
   }
   fun button(label:String,action:()->Unit){
-   panel.addView(Button(this).apply{text=label;isAllCaps=false;textSize=13f;setOnClickListener{action()}},
+   panel.addView(styledButton(label, action),
     LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(4)})
   }
   section("المسارات")

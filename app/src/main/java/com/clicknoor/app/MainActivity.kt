@@ -597,6 +597,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 weightSum = 2f
                 addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this)
                     text = "← الخطوة السابقة"; isAllCaps = false
                     layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
                     isEnabled = index > 0
@@ -608,6 +609,7 @@ class MainActivity : Activity() {
                     }
                 })
                 addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this)
                     text = "الخطوة التالية →"; isAllCaps = false
                     layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
                     isEnabled = index < steps.length() - 1
@@ -790,6 +792,7 @@ class MainActivity : Activity() {
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this)
                     text = "← الخطوة السابقة"; isAllCaps = false
                     layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
                     isEnabled = index > 0
@@ -800,6 +803,7 @@ class MainActivity : Activity() {
                     }
                 })
                 addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this)
                     text = "الخطوة التالية →"; isAllCaps = false
                     layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
                     isEnabled = index < steps.length() - 1
@@ -1114,6 +1118,26 @@ class MainActivity : Activity() {
     private fun note(value: String) = TextView(this).apply {
         text = value; textSize = 13f; setTextColor(muted)
         setPadding(0, 0, 0, dp(12))
+    }
+
+    private fun animateButtonColors(button: android.widget.Button, base: Int = cyan) {
+        button.setTextColor(Color.WHITE)
+        val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(base, Color.rgb(35, 175, 195))).apply {
+            cornerRadius = dp(14).toFloat()
+            setStroke(dp(1), Color.argb(65, 255, 255, 255))
+        }
+        button.background = gradient
+        val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 2800L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
+            addUpdateListener { value ->
+                val next = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, base, Color.rgb(45, 190, 205)) as Int
+                gradient.setColors(intArrayOf(next, Color.rgb((Color.red(next) * .68f).toInt(), (Color.green(next) * .68f).toInt(), (Color.blue(next) * .68f).toInt())))
+            }
+        }
+        button.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { animator.start() }
+            override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
+        })
     }
 
     private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
