@@ -116,7 +116,7 @@ class RemoteRtcService : Service() {
             }
         } catch (e: Exception) {
             updateNotification("تعذر بدء جلسة WebRTC: ${e.message ?: "خطأ غير معروف"}")
-            stopSession()
+            stopSession(true)
             return START_NOT_STICKY
         }
         return START_STICKY
@@ -193,8 +193,10 @@ class RemoteRtcService : Service() {
         val f = factory ?: error("WebRTC factory unavailable")
         capturer = ScreenCapturerAndroid(data, object : MediaProjection.Callback() {
             override fun onStop() {
-                updateNotification("تم إيقاف مشاركة الشاشة من النظام")
-                stopSession()
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    updateNotification("تم إيقاف مشاركة الشاشة من النظام")
+                    stopSession(true)
+                }
             }
         })
         val textureHelper = SurfaceTextureHelper.create("ClickNoorScreenCapture", egl.eglBaseContext)
