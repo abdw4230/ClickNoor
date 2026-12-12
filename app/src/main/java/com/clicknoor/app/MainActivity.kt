@@ -569,6 +569,11 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("coordinateOnly", false)
         }
+        val waitForCover = CheckBox(this).apply {
+            text = "انتظر مرور الشريط المغطي على الكلمة ثم انقر عند ظهورها"
+            setTextColor(white)
+            isChecked = step.optBoolean("waitForCoverToPass", false)
+        }
         val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         skipWord.hint = "مثال: تسجيل الدخول"
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
@@ -580,6 +585,9 @@ class MainActivity : Activity() {
             if (nx == null || ny == null || nx < 0 || ny < 0) {
                 Toast.makeText(this, "أدخل إحداثيات صحيحة", Toast.LENGTH_SHORT).show()
                 false
+            } else if (waitForCover.isChecked && (noTracking.isChecked || targetLabel.text.toString().trim().isBlank())) {
+                Toast.makeText(this, "اكتب اسم الكلمة أو الزر وأبقِ رصد النقرة مفعّلًا لاستخدام انتظار مرور الشريط", Toast.LENGTH_LONG).show()
+                false
             } else {
                 step.put("x", nx).put("y", ny)
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
@@ -589,6 +597,7 @@ class MainActivity : Activity() {
                     .put("targetLabel", if (noTracking.isChecked) "" else targetLabel.text.toString().trim())
                     .put("monitor", true)
                     .put("coordinateOnly", noTracking.isChecked)
+                    .put("waitForCoverToPass", waitForCover.isChecked)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
                 steps.put(index, step)
@@ -632,6 +641,8 @@ class MainActivity : Activity() {
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(fieldLabel("انتظار قبل تنفيذ هذه الخطوة (بالثواني)")); addView(waitAfter)
             addView(fieldLabel("اسم الزر أو الكلمة المطلوب النقر عليها (للعثور عليها بعد اختفاء الشريط)")); addView(targetLabel)
+            addView(waitForCover)
+            addView(note("يراقب ClickNoor نوافذ الشاشة المتداخلة، وينفذ النقرة بعد زوال النافذة التي تغطي موضع الكلمة. يلزم تحديد اسم الكلمة أو الزر."))
             addView(noTracking)
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها")); addView(skipFollowing)
