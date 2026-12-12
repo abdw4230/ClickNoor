@@ -126,7 +126,7 @@ class RemoteRtcService : Service() {
         factory = PeerConnectionFactory.builder().setVideoEncoderFactory(encoder)
             .setVideoDecoderFactory(decoder).createPeerConnectionFactory()
         factory?.setVideoHwAccelerationOptions(egl.eglBaseContext, egl.eglBaseContext)
-        val ice = listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+        val ice = buildIceServers()
         val config = PeerConnection.RTCConfiguration(ice).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
@@ -157,6 +157,28 @@ class RemoteRtcService : Service() {
                 (transceiver.receiver.track() as? VideoTrack)?.let(::showRemoteVideo)
             }
         }) ?: error("PeerConnection creation failed")
+    }
+
+    private fun buildIceServers(): List<PeerConnection.IceServer> {
+        val result = ArrayList<PeerConnection.IceServer>()
+        val raw = getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).getString("ice_servers", null)
+        try {
+            val servers = if (raw.isNullOrBlank()) null else org.json.JSONArray(raw)
+            if (servers != null) for (i in 0 until servers.length()) {
+                val item = servers.optJSONObject(i) ?: continue
+                val urls = item.optJSONArray("urls")
+                val values = if (urls != null) (0 until urls.length()).mapNotNull { urls.optString(it).takeIf(String::isNotBlank) }
+                    else listOf(item.optString("urls")).filter(String::isNotBlank)
+                for (url in values) {
+                    val builder = PeerConnection.IceServer.builder(url)
+                    if (item.has("username")) builder.setUsername(item.optString("username"))
+                    if (item.has("credential")) builder.setPassword(item.optString("credential"))
+                    result.add(builder.createIceServer())
+                }
+            }
+        } catch (_: Exception) { }
+        if (result.isEmpty()) result.add(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+        return result
     }
 
     private fun startScreenCapture(data: Intent) {
