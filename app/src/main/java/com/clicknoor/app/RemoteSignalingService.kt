@@ -42,7 +42,7 @@ class RemoteSignalingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopped = true; authenticated = false; handler.removeCallbacksAndMessages(null); socket?.close(1000, "User stopped")
+                stopped = true; authenticated = false; getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_listening_enabled", false).apply(); handler.removeCallbacksAndMessages(null); socket?.close(1000, "User stopped")
                 stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY
             }
             ACTION_SEND -> {
@@ -53,6 +53,7 @@ class RemoteSignalingService : Service() {
             }
             ACTION_START -> {
                 stopped = false
+                getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_listening_enabled", true).apply()
                 authenticated = false
                 serverUrl = intent.getStringExtra(EXTRA_SERVER).orEmpty().trim()
                 if (serverUrl.isNotBlank()) getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putString("server_url", serverUrl).apply()
