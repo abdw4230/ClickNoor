@@ -27,7 +27,7 @@ class ClickNoorChatActivity : Activity() {
   val root=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(0xff080d1e.toInt());layoutDirection=android.view.View.LAYOUT_DIRECTION_RTL}
   val head=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
   head.addView(TextView(this).apply{text="مساعد ClickNoor للتحكم";textSize=20f;setTextColor(Color.WHITE)},LinearLayout.LayoutParams(0,-2,1f))
-  head.addView(Button(this).apply{text="كل الأوامر";isAllCaps=false;setOnClickListener{showHelp()}})
+  head.addView(Button(this).apply{text="أزرار الأوامر";isAllCaps=false;setOnClickListener{showCommandButtons()}})
   root.addView(head)
   root.addView(TextView(this).apply{text="تحكم محلي دون إنترنت أو مفتاح API أو اشتراك";textSize=12f;setTextColor(0xffaab6d3.toInt());setPadding(0,dp(6),0,dp(8))})
   val scroll=ScrollView(this);log=LinearLayout(this).apply{orientation=1};scroll.addView(log);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
@@ -35,6 +35,7 @@ class ClickNoorChatActivity : Activity() {
   root.addView(Button(this).apply{text="تنفيذ الأمر";isAllCaps=false;setOnClickListener{sendMessage()}})
   root.addView(Button(this).apply{text="مسح المحادثة";isAllCaps=false;setOnClickListener{chat.edit().remove("history").apply();while(history.length()>0)history.remove(0);log.removeAllViews()}})
   setContentView(root);restoreHistory()
+  if(intent.getBooleanExtra("openCommandButtons",false)) root.post{showCommandButtons()}
   if(history.length()==0){val w="أهلًا بك. أستطيع التحكم في المسارات والخطوات والتشغيل والتسجيل وبعض الإعدادات. اكتب «كل الأوامر».";addMessage(w,false);save(w,false)}
  }
  private fun addMessage(s:String,user:Boolean){val t=TextView(this).apply{text=s;textSize=15f;setTextColor(Color.WHITE);setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(if(user)0xff493691.toInt() else 0xff1f2f4b.toInt())};log.addView(LinearLayout(this).apply{gravity=if(user)Gravity.START else Gravity.END;setPadding(0,dp(4),0,dp(4));addView(t,LinearLayout.LayoutParams((resources.displayMetrics.widthPixels*.84f).toInt(),-2))})}
@@ -88,5 +89,59 @@ class ClickNoorChatActivity : Activity() {
   return "لم أتعرف على الأمر، لذلك لم أنفذه. اكتب «كل الأوامر» لعرض الصيغ المدعومة. بعض الوظائف المتقدمة مثل الاستيراد والتصدير وتعديل خصائص كل نوع خطوة ما زالت تحتاج واجهتها الأصلية."
  }
  private fun help()="الأوامر المدعومة حاليًا:\n• اعرض المسارات / حمّل مسار الاسم / احذف المسار الاسم / أعد تسمية المسار القديم إلى الجديد.\n• احفظ المسار الحالي باسم الاسم.\n• ابدأ مسار جديد / أضف نقرة / أضف ضغطة مطولة / أضف سحب.\n• أضف خطوة لصق النص / أضف تخطي من الخطوة 3 عدد 2.\n• احذف الخطوة 3 / بطّئ الخطوة 3 لمدة 5 ثوانٍ / عدد الخطوات.\n• شغّل المسار / شغّل من الخطوة 3 / إيقاف مؤقت / استكمل / أوقف.\n• كرر 5 / سرعة 500 / شغل الرصد / أوقف الرصد.\n• ابدأ التسجيل / أوقف التسجيل / شغّل التسجيل.\n\nالأوامر غير المذكورة لم يتم توصيلها للمحادثة بعد. هذا مساعد أوامر محلي وليس نموذج محادثة عام."
+
+ private fun runQuickCommand(q:String){
+  val answer=command(q)
+  addMessage(q,true);save(q,true);addMessage(answer,false);save(answer,false)
+ }
+ private fun askQuickCommand(title:String,hint:String,build:(String)->String){
+  val field=EditText(this).apply{this.hint=hint;setTextColor(Color.WHITE);setHintTextColor(0xff9aa8c8.toInt())}
+  AlertDialog.Builder(this).setTitle(title).setView(field).setNegativeButton("إلغاء",null)
+   .setPositiveButton("تنفيذ"){_,_->val value=field.text.toString().trim();if(value.isNotBlank())runQuickCommand(build(value))}
+   .show()
+ }
+ private fun showCommandButtons(){
+  val panel=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(10),dp(8));setBackgroundColor(0xff101b30.toInt())}
+  val scroll=ScrollView(this).apply{addView(panel)}
+  fun section(name:String){
+   panel.addView(TextView(this).apply{text=name;textSize=14f;setTextColor(0xff79d8d0.toInt());setPadding(0,dp(9),0,dp(4));typeface=android.graphics.Typeface.DEFAULT_BOLD})
+  }
+  fun button(label:String,action:()->Unit){
+   panel.addView(Button(this).apply{text=label;isAllCaps=false;textSize=13f;setOnClickListener{action()}},
+    LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(4)})
+  }
+  section("المسارات")
+  button("عرض المسارات المحفوظة"){runQuickCommand("اعرض المسارات")}
+  button("تحميل مسار"){askQuickCommand("تحميل مسار","اكتب اسم المسار"){ "حمّل المسار $it" }}
+  button("حفظ المسار الحالي"){askQuickCommand("حفظ المسار باسم","اسم المسار"){ "احفظ المسار الحالي باسم $it" }}
+  button("حذف مسار"){askQuickCommand("حذف مسار","اسم المسار"){ "احذف المسار $it" }}
+  button("إعادة تسمية مسار"){askQuickCommand("إعادة تسمية","الاسم القديم إلى الاسم الجديد"){ "أعد تسمية المسار $it" }}
+  button("بدء مسار جديد"){runQuickCommand("ابدأ مسار جديد")}
+  section("إضافة وتعديل الخطوات")
+  button("إضافة نقرة"){runQuickCommand("أضف نقرة")}
+  button("إضافة ضغطة مطولة"){runQuickCommand("أضف ضغطة مطولة")}
+  button("إضافة سحب"){runQuickCommand("أضف سحب")}
+  button("إضافة خطوة لصق"){askQuickCommand("نص الخطوة","اكتب النص المراد لصقه"){ "أضف خطوة لصق $it" }}
+  button("إضافة تخطي داخل المسار"){askQuickCommand("التخطي: البداية والعدد","مثال: 3 2"){v->val p=v.split(Regex("\\s+"));if(p.size<2)"أضف تخطي من الخطوة 3 عدد 2" else "أضف تخطي من الخطوة ${p[0]} عدد ${p[1]}"}}
+  button("حذف خطوة"){askQuickCommand("حذف خطوة","رقم الخطوة"){ "احذف الخطوة $it" }}
+  button("ضبط انتظار قبل خطوة"){askQuickCommand("الانتظار قبل خطوة","رقم الخطوة ثم عدد الثواني، مثال: 3 5"){v->val p=v.split(Regex("\\s+"));if(p.size<2)"بطّئ الخطوة 3 لمدة 5 ثوانٍ" else "بطّئ الخطوة ${p[0]} لمدة ${p[1]} ثانية"}}
+  button("عدد الخطوات"){runQuickCommand("عدد الخطوات")}
+  section("التشغيل والتحكم")
+  button("تشغيل المسار بالكامل"){runQuickCommand("شغّل المسار")}
+  button("تشغيل من خطوة محددة"){askQuickCommand("تشغيل من الخطوة","رقم الخطوة"){ "شغّل من الخطوة $it" }}
+  button("إيقاف مؤقت"){runQuickCommand("إيقاف مؤقت")}
+  button("استكمال المسار"){runQuickCommand("استكمل المسار")}
+  button("إيقاف المسار"){runQuickCommand("أوقف")}
+  button("ضبط عدد التكرارات"){askQuickCommand("عدد التكرارات","اكتب عدد المرات"){ "كرر $it" }}
+  button("ضبط سرعة التنفيذ"){askQuickCommand("الفاصل بالمللي ثانية","مثال: 500"){ "سرعة $it" }}
+  button("تشغيل الرصد"){runQuickCommand("شغل الرصد")}
+  button("إيقاف الرصد"){runQuickCommand("أوقف الرصد")}
+  section("تسجيل اللمسات")
+  button("بدء التسجيل"){runQuickCommand("ابدأ التسجيل")}
+  button("إيقاف التسجيل"){runQuickCommand("أوقف التسجيل")}
+  button("تشغيل التسجيل المحفوظ"){runQuickCommand("شغّل التسجيل")}
+  AlertDialog.Builder(this).setTitle("أوامر المساعد الذكي").setView(scroll)
+   .setNegativeButton("إغلاق",null).show()
+ }
  private fun showHelp(){AlertDialog.Builder(this).setTitle("أوامر مساعد ClickNoor").setMessage(help()).setPositiveButton("حسنًا",null).show()}
 }
