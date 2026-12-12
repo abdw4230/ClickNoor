@@ -97,6 +97,10 @@ class RemoteSignalingService : Service() {
                                 flushOutgoing(webSocket)
                                 updateNotification("معرّف الهاتف الثابت: $id")
                             }
+                            "ice_config" -> {
+                                getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit()
+                                    .putString("ice_servers", msg.optJSONArray("servers")?.toString()).apply()
+                            }
                             "authenticated" -> {
                                 authenticated = true
                                 flushOutgoing(webSocket)
