@@ -108,7 +108,7 @@ class RemoteRtcService : Service() {
                     else @Suppress("DEPRECATION") startIntent.getParcelableExtra(EXTRA_PROJECTION)
                 if (result != android.app.Activity.RESULT_OK || data == null) {
                     updateNotification("لم يتم منح إذن مشاركة الشاشة")
-                    stopSession()
+                    stopSession(true)
                     return START_NOT_STICKY
                 }
                 startScreenCapture(data)
