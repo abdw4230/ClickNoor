@@ -1,0 +1,110 @@
+package com.clicknoor.app
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.*
+import org.json.JSONObject
+
+class RemoteControlActivity : Activity() {
+    private val prefs by lazy { getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE) }
+    private val bg = Color.rgb(8, 13, 30)
+    private val accent = Color.rgb(111, 74, 230)
+    private var serverInput: EditText? = null
+    private var idInput: EditText? = null
+    private var status: TextView? = null
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        render()
+        intent.getStringExtra("incoming_payload")?.let { showApproval(it) }
+    }
+    private fun render() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP; setPadding(28, 30, 28, 28)
+            setBackgroundColor(bg); layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+        }
+        root.addView(TextView(this).apply { text = "التحكم عن بُعد"; textSize = 24f; setTextColor(Color.WHITE) })
+        root.addView(TextView(this).apply {
+            text = "اربط هاتفك مرة واحدة بمعرّف ثابت، ثم اطلب الاتصال به عند الحاجة."
+            textSize = 14f; setTextColor(Color.LTGRAY); setPadding(0, 12, 0, 18)
+        })
+        serverInput = EditText(this).apply {
+            hint = "عنوان خادم الربط المنشور"; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            setText(prefs.getString("server_url", ""))
+        }
+        root.addView(serverInput)
+        root.addView(button("تشغيل استقبال طلبات الربط") {
+            val url = serverInput?.text?.toString()?.trim().orEmpty()
+            if (url.isBlank()) { toast("أدخل عنوان الخادم أولًا"); return@button }
+            val i = Intent(this, RemoteSignalingService::class.java).setAction(RemoteSignalingService.ACTION_START)
+                .putExtra(RemoteSignalingService.EXTRA_SERVER, url)
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+            prefs.edit().putString("server_url", url).apply()
+            toast("بدأ استقبال طلبات الربط")
+            renderStatus()
+        })
+        val fixedId = RemoteIdentityStore.id(this)
+        root.addView(TextView(this).apply {
+            text = if (fixedId.isNullOrBlank()) "معرّف هذا الهاتف: في انتظار التسجيل" else "معرّف هذا الهاتف الثابت: $fixedId"
+            textSize = 17f; setTextColor(Color.rgb(90, 220, 190)); setPadding(0, 18, 0, 14)
+        })
+        idInput = EditText(this).apply {
+            hint = "معرّف الهاتف الآخر (12 خانة)"; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+        }
+        root.addView(idInput)
+        root.addView(button("إرسال طلب ربط") {
+            val id = idInput?.text?.toString()?.trim()?.uppercase().orEmpty()
+            if (!id.matches(Regex("[A-F0-9]{12}"))) { toast("المعرّف يجب أن يتكون من 12 خانة"); return@button }
+            send(JSONObject().put("type", "pair_request").put("targetId", id)); toast("أُرسل طلب الربط إذا كان الهاتف متصلًا")
+        })
+        root.addView(button("طلب التحكم في الهاتف المرتبط") {
+            val id = idInput?.text?.toString()?.trim()?.uppercase().orEmpty()
+            if (!id.matches(Regex("[A-F0-9]{12}"))) { toast("أدخل معرّف الهاتف المرتبط"); return@button }
+            send(JSONObject().put("type", "start_session").put("peerId", id)); toast("أُرسل طلب جلسة التحكم")
+        })
+        root.addView(button("إيقاف استقبال الطلبات") {
+            startService(Intent(this, RemoteSignalingService::class.java).setAction(RemoteSignalingService.ACTION_STOP))
+            toast("تم إيقاف خدمة الربط")
+        })
+        status = TextView(this).apply { setTextColor(Color.LTGRAY); textSize = 13f; setPadding(0, 18, 0, 0) }
+        root.addView(status)
+        setContentView(ScrollView(this).apply { addView(root) })
+        renderStatus()
+    }
+    private fun renderStatus() {
+        val id = RemoteIdentityStore.id(this)
+        status?.text = if (id == null) "الحالة: لم يتم تسجيل هذا الهاتف بعد" else
+            "معرّف الهاتف: $id\nرمز المصادقة محفوظ مشفرًا باستخدام Android Keystore."
+    }
+    private fun showApproval(raw: String) {
+        val msg = try { JSONObject(raw) } catch (_: Exception) { return }
+        val pair = msg.optString("type") == "pair_request"
+        val title = if (pair) "الموافقة على ربط هاتف" else "الموافقة على التحكم عن بُعد"
+        val details = if (pair) "هل توافق على ربط الهاتف صاحب المعرّف " + msg.optString("fromId") + "؟"
+            else "هل تسمح للهاتف " + msg.optString("fromId") + " بطلب عرض الشاشة والتحكم؟"
+        AlertDialog.Builder(this).setTitle(title).setMessage(details)
+            .setPositiveButton("موافقة") { _, _ ->
+                if (pair) send(JSONObject().put("type", "pair_decision").put("requestId", msg.optString("requestId"))
+                    .put("peerId", msg.optString("fromId")).put("accept", true))
+                else send(JSONObject().put("type", "session_decision").put("sessionId", msg.optString("sessionId")).put("accept", true))
+                toast("تم إرسال الموافقة")
+            }
+            .setNegativeButton("رفض") { _, _ ->
+                if (pair) send(JSONObject().put("type", "pair_decision").put("requestId", msg.optString("requestId"))
+                    .put("peerId", msg.optString("fromId")).put("accept", false))
+                else send(JSONObject().put("type", "session_decision").put("sessionId", msg.optString("sessionId")).put("accept", false))
+            }.setCancelable(false).show()
+    }
+    private fun send(json: JSONObject) {
+        startService(Intent(this, RemoteSignalingService::class.java).setAction(RemoteSignalingService.ACTION_SEND)
+            .putExtra(RemoteSignalingService.EXTRA_MESSAGE, json.toString()))
+    }
+    private fun button(label: String, click: () -> Unit) = Button(this).apply {
+        text = label; isAllCaps = false; setTextColor(Color.WHITE); setBackgroundColor(accent); setOnClickListener { click() }
+    }
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+}
