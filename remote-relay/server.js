@@ -166,9 +166,9 @@ wss.on("connection", (ws, req) => {
     if (m.type === "session_decision" && own.deviceId === session.ownerId) {
       session.approved = m.accept === true;
       saveDb();
-      queueDevice(session.viewerId, { type: session.approved ? "session_approved" : "session_rejected", sessionId: session.id });
+      queueDevice(session.viewerId, { type: session.approved ? "session_approved" : "session_rejected", sessionId: session.id, role: "viewer" });
       if (!session.approved) closeSession(session, "rejected");
-      else send(ws, { type: "session_approved", sessionId: session.id });
+      else send(ws, { type: "session_approved", sessionId: session.id, role: "owner" });
       return;
     }
     if (m.type === "signal" && session.approved) {
