@@ -1,46 +1,224 @@
 package com.clicknoor.app
-import android.app.*
+
+import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.graphics.Color
 import android.view.Gravity
 import android.widget.*
-import android.text.InputType
-import org.json.*
-import java.net.HttpURLConnection
-import java.net.URL
-import javax.crypto.*
-import javax.crypto.spec.GCMParameterSpec
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
-import kotlin.concurrent.thread
-class ClickNoorChatActivity:Activity(){
- val p by lazy{getSharedPreferences("clicknoor_chat",0)}
- lateinit var log:LinearLayout
- lateinit var edit:EditText
- lateinit var send:Button
- val history=JSONArray()
- var busy=false
- fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
- fun add(s:String,u:Boolean){val t=TextView(this).apply{text=s;textSize=15f;setTextColor(-1);setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(if(u)0xff493691.toInt() else 0xff1f2f4b.toInt())};log.addView(LinearLayout(this).apply{gravity=if(u)Gravity.START else Gravity.END;addView(t)})}
- override fun onCreate(b:Bundle?){super.onCreate(b);window.statusBarColor=0xff080d1e.toInt();window.navigationBarColor=0xff080d1e.toInt()
- val root=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(0xff080d1e.toInt());layoutDirection=2}
- val bar=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
- bar.addView(TextView(this).apply{text="مساعد ClickNoor";textSize=22f;setTextColor(-1)},LinearLayout.LayoutParams(0,-2,1f))
- bar.addView(Button(this).apply{text="إعداد API";isAllCaps=false;setOnClickListener{settings()}},LinearLayout.LayoutParams(dp(100),dp(46)));root.addView(bar)
- val scroll=ScrollView(this);log=LinearLayout(this).apply{orientation=1};scroll.addView(log);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
- edit=EditText(this).apply{hint="اكتب طلبك";setTextColor(-1);minLines=2};root.addView(edit)
- send=Button(this).apply{text="إرسال";isAllCaps=false;setOnClickListener{sendMsg()}};root.addView(send)
- root.addView(Button(this).apply{text="مسح المحادثة";isAllCaps=false;setOnClickListener{p.edit().remove("history").apply();while(history.length()>0)history.remove(0);log.removeAllViews()}})
- setContentView(root)
- try{val a=JSONArray(p.getString("history","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);add(o.getString("text"),o.getBoolean("user"));history.put(JSONObject().put("role",if(o.getBoolean("user"))"user" else "model").put("parts",JSONArray().put(JSONObject().put("text",o.getString("text")))))}}catch(e:Exception){}
- }
- fun save(s:String,u:Boolean){val a=try{JSONArray(p.getString("history","[]"))}catch(e:Exception){JSONArray()};a.put(JSONObject().put("text",s).put("user",u));while(a.length()>40)a.remove(0);p.edit().putString("history",a.toString()).apply();history.put(JSONObject().put("role",if(u)"user" else "model").put("parts",JSONArray().put(JSONObject().put("text",s))));while(history.length()>16)history.remove(0)}
- fun secret():SecretKey{val k=java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null)};val old=k.getKey("CNGemini",null) as? SecretKey;if(old!=null)return old;val g=KeyGenerator.getInstance("AES","AndroidKeyStore");g.init(KeyGenParameterSpec.Builder("CNGemini",3).setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());return g.generateKey()}
- fun encrypt(s:String):String{val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(1,secret());return Base64.encodeToString(c.iv,2)+"."+Base64.encodeToString(c.doFinal(s.toByteArray()),2)}
- fun key():String?=try{val a=p.getString("key",null)?.split(".")?:return null;val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(2,secret(),GCMParameterSpec(128,Base64.decode(a[0],2)));String(c.doFinal(Base64.decode(a[1],2)))}catch(e:Exception){null}
- fun settings(){val f=EditText(this).apply{hint="Gemini API Key";inputType=129;setText(key().orEmpty());setTextColor(Color.BLACK)};AlertDialog.Builder(this).setTitle("مفتاح Gemini").setMessage("أنشئ المفتاح من Google AI Studio. سيُحفظ مشفرًا على الجهاز.").setView(f).setNegativeButton("إلغاء",null).setNeutralButton("حذف"){_,_->p.edit().remove("key").apply()}.setPositiveButton("حفظ"){_,_->try{p.edit().putString("key",encrypt(f.text.toString().trim())).apply()}catch(e:Exception){Toast.makeText(this,"تعذر حفظ المفتاح",1).show()}}.show()}
- fun sendMsg(){if(busy)return;val q=edit.text.toString().trim();if(q.isEmpty())return;edit.setText("");add(q,true);save(q,true);val local=local(q);if(local!=null){add(local,false);save(local,false);return};val k=key();if(k.isNullOrBlank()){add("أضف مفتاح Gemini من إعداد API أولًا.",false);return};busy=true;send.isEnabled=false;add("جاري التفكير...",false);thread{val ans=try{ask(k)}catch(e:Exception){"تعذر الاتصال بـ Gemini: "+e.message};runOnUiThread{if(log.childCount>0)log.removeViewAt(log.childCount-1);add(ans,false);save(ans,false);busy=false;send.isEnabled=true}}}
- fun local(q:String):String?{val s=q.replace('٠','0').replace('١','1').replace('٢','2').replace('٣','3').replace('٤','4').replace('٥','5').replace('٦','6').replace('٧','7').replace('٨','8').replace('٩','9');val m=Regex("(?:بطئ|بطّئ|زود الانتظار)\\s*(?:في\\s*)?(?:الخطوة|خطوه)\\s*(\\d+)(?:\\s*(?:ب|لمدة)\\s*(\\d+)\\s*(?:ثانية|ثواني))?").find(s)?:return null;val n=m.groupValues[1].toInt();val sec=(m.groupValues[2].toIntOrNull()?:2).coerceIn(1,120);val pref=getSharedPreferences("clicknoor_ai_learning",0);val steps=JSONArray(pref.getString("steps","[]"));if(n<1||n>steps.length())return "الخطوة غير موجودة. عدد الخطوات: "+steps.length();val step=steps.getJSONObject(n-1);step.put("preDelayMs",sec*1000L);steps.put(n-1,step);pref.edit().putString("steps",steps.toString()).apply();return "تم ضبط انتظار إضافي "+sec+" ثانية قبل الخطوة "+n+" في المسار الحالي."}
- fun ask(k:String):String{val count=try{JSONArray(getSharedPreferences("clicknoor_ai_learning",0).getString("steps","[]")).length()}catch(e:Exception){0};val a=JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text","أنت مساعد عربي متخصص في ClickNoor. أجب بالمصرية. اشرح التطبيق وحل مشكلاته ولا تدّع تنفيذ أوامر. الأمر المحلي المتاح: بطئ الخطوة رقم X لمدة Y ثانية. لا تطلب بيانات خاصة. عدد الخطوات الحالي: "+count))));for(i in (history.length()-12).coerceAtLeast(0) until history.length())a.put(history.getJSONObject(i));val body=JSONObject().put("contents",a).put("generationConfig",JSONObject().put("maxOutputTokens",900));val c=URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent").openConnection() as HttpURLConnection;c.requestMethod="POST";c.connectTimeout=20000;c.readTimeout=45000;c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("x-goog-api-key",k);c.doOutput=true;try{c.outputStream.use{it.write(body.toString().toByteArray())};val code=c.responseCode;val raw=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()};if(code !in 200..299)throw Exception("HTTP "+code+" "+raw.take(140));return JSONObject(raw).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")}finally{c.disconnect()}}
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Offline ClickNoor helper. No cloud API, API key, billing, or network requests.
+ * It intentionally executes only locally implemented, validated commands.
+ */
+class ClickNoorChatActivity : Activity() {
+    private val prefs by lazy { getSharedPreferences("clicknoor_chat", MODE_PRIVATE) }
+    private lateinit var log: LinearLayout
+    private lateinit var input: EditText
+    private lateinit var send: Button
+    private val history = JSONArray()
+    private var busy = false
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = 0xff080d1e.toInt()
+        window.navigationBarColor = 0xff080d1e.toInt()
+
+        // Remove any obsolete Gemini credential from the previous implementation.
+        prefs.edit().remove("key").apply()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setBackgroundColor(0xff080d1e.toInt())
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+        }
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(TextView(this).apply {
+            text = "مساعد ClickNoor المحلي"
+            textSize = 21f
+            setTextColor(Color.WHITE)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(Button(this).apply {
+            text = "الأوامر"
+            isAllCaps = false
+            setOnClickListener { showHelp() }
+        })
+        root.addView(header)
+
+        root.addView(TextView(this).apply {
+            text = "يعمل بدون إنترنت أو مفتاح API أو اشتراك. ينفذ الأوامر المحلية المدعومة فقط."
+            textSize = 12f
+            setTextColor(0xffaab6d3.toInt())
+            setPadding(0, dp(6), 0, dp(10))
+        })
+
+        val scroll = ScrollView(this)
+        log = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(log)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        input = EditText(this).apply {
+            hint = "اكتب أمرًا أو اسأل عن ClickNoor"
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xff9aa8c8.toInt())
+            minLines = 2
+        }
+        root.addView(input)
+        send = Button(this).apply {
+            text = "إرسال"
+            isAllCaps = false
+            setOnClickListener { sendMessage() }
+        }
+        root.addView(send)
+        root.addView(Button(this).apply {
+            text = "مسح المحادثة"
+            isAllCaps = false
+            setOnClickListener {
+                prefs.edit().remove("history").apply()
+                while (history.length() > 0) history.remove(0)
+                log.removeAllViews()
+            }
+        })
+        setContentView(root)
+        restoreHistory()
+        if (history.length() == 0) {
+            val welcome = "أهلًا بك! أنا المساعد المحلي في ClickNoor. أستطيع تنفيذ الأوامر المبرمجة داخل التطبيق، مثل ضبط انتظار خطوة. اضغط «الأوامر» لمعرفة ما هو مدعوم."
+            appendMessage(welcome, false)
+            saveMessage(welcome, false)
+        }
+    }
+
+    private fun addBubble(message: String, fromUser: Boolean) {
+        val bubble = TextView(this).apply {
+            text = message
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(if (fromUser) 0xff493691.toInt() else 0xff1f2f4b.toInt())
+        }
+        log.addView(LinearLayout(this).apply {
+            gravity = if (fromUser) Gravity.START else Gravity.END
+            setPadding(0, dp(4), 0, dp(4))
+            addView(bubble, LinearLayout.LayoutParams(-2, -2).apply { width = (resources.displayMetrics.widthPixels * 0.82f).toInt() })
+        })
+    }
+
+    private fun appendMessage(message: String, fromUser: Boolean) {
+        addBubble(message, fromUser)
+    }
+
+    private fun saveMessage(message: String, fromUser: Boolean) {
+        val saved = try { JSONArray(prefs.getString("history", "[]")) } catch (_: Exception) { JSONArray() }
+        saved.put(JSONObject().put("text", message).put("user", fromUser))
+        while (saved.length() > 40) saved.remove(0)
+        prefs.edit().putString("history", saved.toString()).apply()
+        history.put(JSONObject().put("text", message).put("user", fromUser))
+        while (history.length() > 40) history.remove(0)
+    }
+
+    private fun restoreHistory() {
+        try {
+            val saved = JSONArray(prefs.getString("history", "[]"))
+            for (i in 0 until saved.length()) {
+                val item = saved.getJSONObject(i)
+                val text = item.optString("text")
+                val user = item.optBoolean("user")
+                addBubble(text, user)
+                history.put(JSONObject().put("text", text).put("user", user))
+            }
+        } catch (_: Exception) {
+            prefs.edit().remove("history").apply()
+        }
+    }
+
+    private fun normalizeDigits(value: String): String {
+        val arabic = "٠١٢٣٤٥٦٧٨٩"
+        val persian = "۰۱۲۳۴۵۶۷۸۹"
+        var result = value
+        for (i in 0..9) {
+            result = result.replace(arabic[i], ('0'.code + i).toChar())
+                .replace(persian[i], ('0'.code + i).toChar())
+        }
+        return result
+    }
+
+    private fun sendMessage() {
+        if (busy) return
+        val question = input.text.toString().trim()
+        if (question.isEmpty()) return
+        input.setText("")
+        appendMessage(question, true)
+        saveMessage(question, true)
+        val answer = handleLocalCommand(question)
+        appendMessage(answer, false)
+        saveMessage(answer, false)
+    }
+
+    private fun handleLocalCommand(original: String): String {
+        val query = normalizeDigits(original).lowercase()
+
+        val delayMatch = Regex(
+            "(?:بطئ|بطّئ|بطء|زود الانتظار|انتظر)\\s*(?:في\\s*)?(?:الخطوة|خطوه)\\s*(\\d+)(?:\\s*(?:ب|لمدة|مقدار)\\s*(\\d+)\\s*(?:ثانية|ثواني|ثانيه))?"
+        ).find(query)
+        if (delayMatch != null) {
+            val stepNumber = delayMatch.groupValues[1].toIntOrNull()
+                ?: return "رقم الخطوة غير صحيح."
+            val seconds = (delayMatch.groupValues[2].toIntOrNull() ?: 2).coerceIn(1, 120)
+            val stepPrefs = getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE)
+            return try {
+                val steps = JSONArray(stepPrefs.getString("steps", "[]"))
+                if (stepNumber !in 1..steps.length()) {
+                    "الخطوة رقم $stepNumber غير موجودة. عدد الخطوات الحالي: ${steps.length()}."
+                } else {
+                    val step = steps.getJSONObject(stepNumber - 1)
+                    step.put("preDelayMs", seconds * 1000L)
+                    steps.put(stepNumber - 1, step)
+                    stepPrefs.edit().putString("steps", steps.toString()).apply()
+                    "تم ضبط انتظار إضافي قدره $seconds ثانية قبل الخطوة رقم $stepNumber في بيانات الخطوات الحالية."
+                }
+            } catch (_: Exception) {
+                "لم أستطع قراءة الخطوات الحالية. افتح المسار وتأكد من حفظه ثم أعد المحاولة."
+            }
+        }
+
+        if (query.contains("عدد الخطوات") || query.contains("كم خطوة") || query.contains("كام خطوة")) {
+            val count = try {
+                JSONArray(getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).getString("steps", "[]")).length()
+            } catch (_: Exception) { 0 }
+            return "عدد الخطوات المسجلة في بيانات التشغيل الحالية هو $count."
+        }
+
+        if (query.contains("مساعدة") || query == "الأوامر" || query == "اوامر" || query.contains("تقدر تعمل")) {
+            return helpText()
+        }
+
+        if (query.contains("جيميناي") || query.contains("gemini") || query.contains("مفتاح") || query.contains("فيزا") || query.contains("اشتراك")) {
+            return "تم الاستغناء عن Gemini ومفتاح API في هذه النسخة. المساعد الحالي يعمل محليًا دون فيزا أو اشتراك أو اتصال بخدمة ذكاء اصطناعي."
+        }
+
+        if (query.contains("مرحبا") || query.contains("اهلا") || query.contains("السلام عليكم")) {
+            return "أهلًا بك! اكتب «مساعدة» لمعرفة الأوامر المحلية المتاحة."
+        }
+
+        return "أنا أعمل محليًا دون إنترنت، لكن لا أمتلك حاليًا نموذج محادثة توليديًا عامًا. أستطيع تنفيذ الأوامر المحددة داخل ClickNoor فقط. اكتب «مساعدة» لعرضها، ولن أدّعي تنفيذ أمر غير مدعوم."
+    }
+
+    private fun helpText(): String =
+        "الأوامر المحلية المتاحة حاليًا:\n" +
+        "• «بطّئ الخطوة 3 لمدة 5 ثوانٍ»: يضيف انتظارًا قبل الخطوة المحددة (من 1 إلى 120 ثانية).\n" +
+        "• «عدد الخطوات»: يعرض عدد الخطوات في بيانات التشغيل الحالية.\n\n" +
+        "باقي أوامر تعديل المسارات وتشغيلها وإيقافها ليست موصولة بالمساعد بعد. هذه نسخة محلية قائمة على أوامر محددة وليست نموذج محادثة عامًا."
+
+    private fun showHelp() {
+        AlertDialog.Builder(this)
+            .setTitle("الأوامر المدعومة")
+            .setMessage(helpText())
+            .setPositiveButton("حسنًا", null)
+            .show()
+    }
 }
