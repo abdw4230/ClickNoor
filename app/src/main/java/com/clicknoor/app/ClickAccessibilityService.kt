@@ -1810,42 +1810,53 @@ class ClickAccessibilityService: AccessibilityService() {
   }catch(_:Exception){}
  }
  private fun isTargetUncoveredByHigherWindow(label:String,x:Float=-1f,y:Float=-1f):Boolean{
-  val root=rootInActiveWindow?:return false
+  // Accessibility can briefly return no active root while an app redraws.
+  // That is an unknown snapshot, not proof that a cover is still present.
+  val root=rootInActiveWindow
   val targetBounds=android.graphics.Rect()
   var found=false
   try{
-   if(label.isNotBlank()){
-    val matches=root.findAccessibilityNodeInfosByText(label)
+   if(label.isNotBlank() && root!=null){
+    val matches=try{root.findAccessibilityNodeInfosByText(label)}catch(_:Exception){null}
     try{
      val node=matches?.firstOrNull{it.isVisibleToUser&&it.isEnabled}
      if(node!=null){
       node.getBoundsInScreen(targetBounds)
       found=!targetBounds.isEmpty
      }
-    }finally{matches?.forEach{it.recycle()}}
+    }finally{matches?.forEach{try{it.recycle()}catch(_:Exception){}}}
    }
-   // Coordinate-only and unlabeled steps still need cover protection.
-   // Fall back to the saved target point when no accessible text node exists.
+   // Prefer the live text bounds, but retain saved coordinates when the
+   // target is temporarily absent from the accessibility tree.
    if(!found && x>=0f && y>=0f){
     targetBounds.set(x.toInt()-2,y.toInt()-2,x.toInt()+3,y.toInt()+3)
     found=true
    }
-   if(!found)return false
+   // No usable target geometry means the window test is inconclusive.
+   // Let the normal target finder decide whether a semantic/coordinate tap is possible.
+   if(!found)return true
    val cx=targetBounds.centerX()
    val cy=targetBounds.centerY()
-   val visibleWindows=try{getWindows()}catch(_:Exception){null}?:return false
+   val visibleWindows=try{getWindows()}catch(_:Exception){null}
+   // A temporarily unavailable window snapshot must not trap playback forever.
+   if(visibleWindows.isNullOrEmpty())return true
    try{
-    val activeLayer=visibleWindows.firstOrNull{it.id==root.windowId}?.layer
+    val activeWindow=if(root!=null)visibleWindows.firstOrNull{it.id==root.windowId} else null
+    val activeLayer=activeWindow?.layer
      ?:visibleWindows.firstOrNull{it.isActive}?.layer
-     ?:return false
+     // If Android omitted the active-window flag during a redraw, use the
+     // lowest visible layer as the foreground baseline rather than "covered".
+     ?:visibleWindows.minOfOrNull{it.layer}
+     ?:return true
+    val activeWindowId=activeWindow?.id ?: visibleWindows.firstOrNull{it.isActive}?.id ?: -1
     return visibleWindows.none{window->
-     if(window.id==root.windowId || window.layer<=activeLayer)return@none false
+     if(window.id==activeWindowId || window.layer<=activeLayer)return@none false
      val bounds=android.graphics.Rect()
      window.getBoundsInScreen(bounds)
      !bounds.isEmpty && bounds.contains(cx,cy)
     }
    }finally{visibleWindows.forEach{try{it.recycle()}catch(_:Exception){}}}
-  }finally{root.recycle()}
+  }finally{try{root?.recycle()}catch(_:Exception){}}
  }
  private fun waitForCoverToPass(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject){
   val label=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
