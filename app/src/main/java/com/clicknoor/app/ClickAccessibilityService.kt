@@ -781,17 +781,56 @@ class ClickAccessibilityService: AccessibilityService() {
    MotionEvent.ACTION_UP->{if(!dragged)menu.visibility=if(menu.visibility==View.VISIBLE)View.GONE else View.VISIBLE;true}
    else->true
   }}
-  // Render all controls as one continuous three-column grid.
+  // جمع أدوات إضافة الخطوات في زر واحد، وأدوات التشغيل في زر مستقل.
+  val addNames=setOf(
+   "استبدال خطوة برقم","تسجيل الخطوة التالية","تسجيل نقرة مطولة","خطوة سحب يدوي",
+   "إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي","إعداد تمرير للمسار",
+   "إضافة تخطي داخل المسار","إضافة نقرات متعددة للمسار",
+   "توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد"
+  )
+  val runNames=setOf(
+   "تشغيل آخر خطوة","تشغيل المسار بالكامل","إيقاف مؤقت / استئناف المسار",
+   "تشغيل من الخطوة الحالية","تشغيل/إيقاف رصد الخطوة التالية"
+  )
+  val addItems=pendingTiles.filter{it.second in addNames}
+  val runItems=pendingTiles.filter{it.second in runNames}
+  val grouped=pendingTiles.filterNot{it.second in addNames || it.second in runNames}
+  val addButton=Triple("＋","إضافة خطوة",{
+   showFloatingTileChooser("اختر نوع الخطوة المراد إضافتها",addItems)
+  })
+  val runButton=Triple("▶","تشغيل وتحكم",{
+   showFloatingTileChooser("تشغيل المسار والتحكم فيه",runItems)
+  })
   val navNames=setOf("التطبيقات الأخيرة","الرئيسية","رجوع")
-  val nav=pendingTiles.filter{it.second in navNames}
-  val movable=pendingTiles.filterNot{it.second in navNames}
+  val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق")
+  val nav=grouped.filter{it.second in navNames}
+  val system=grouped.filter{it.second in systemNames}
+  val movable=grouped.filterNot{it.second in navNames || it.second in systemNames} + listOf(addButton,runButton)
   val orderPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val savedOrder=try{org.json.JSONArray(orderPrefs.getString("floatingTileOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val order=(0 until savedOrder.length()).map{savedOrder.optString(it)}
   movable.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p}.chunked(3).forEach{renderTileRow(it)}
+  if(system.isNotEmpty())system.chunked(3).forEach{renderTileRow(it)}
   if(nav.size==3)renderTileRow(nav) else nav.chunked(3).forEach{renderTileRow(it)}
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
+   private fun showFloatingTileChooser(title:String,items:List<Triple<String,String,()->Unit>>){
+    if(items.isEmpty()){
+     android.widget.Toast.makeText(this,"لا توجد أوامر متاحة في هذه المجموعة",android.widget.Toast.LENGTH_SHORT).show()
+     return
+    }
+    val labels=items.map{it.second}.toTypedArray()
+    val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+     .setTitle(title)
+     .setItems(labels){d,which->
+      d.dismiss()
+      items.getOrNull(which)?.third?.invoke()
+     }
+     .setNegativeButton("إغلاق",null)
+     .create()
+    dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+    dialog.show()
+   }
    private fun resizeFloatingMenu(delta:Int){
    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    val old=prefs.getInt("floatingTileSize",43).coerceIn(34,58)
