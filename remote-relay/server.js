@@ -12,16 +12,27 @@ const sockets = new Map();
 const attempts = new Map();
 const pendingPairs = new Map();
 const MAX_PAYLOAD = 64 * 1024;
-let db = { devices: {} };
+let db = { devices: {}, pendingPairs: {}, sessions: [] };
 
 function loadDb() {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     if (fs.existsSync(DB_FILE)) db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
   } catch (e) { console.error("Database load failed:", e.message); }
-  if (!db || typeof db.devices !== "object") db = { devices: {} };
+  if (!db || typeof db.devices !== "object") db = { devices: {}, pendingPairs: {}, sessions: [] };
+  if (!db.pendingPairs || typeof db.pendingPairs !== "object") db.pendingPairs = {};
+  if (!Array.isArray(db.sessions)) db.sessions = [];
+  for (const [id, request] of Object.entries(db.pendingPairs)) {
+    if (request && request.expiresAt > Date.now()) pendingPairs.set(id, request);
+    else delete db.pendingPairs[id];
+  }
+  for (const session of db.sessions) {
+    if (session && session.id && session.expiresAt > Date.now()) rooms.set(session.id, session);
+  }
 }
 function saveDb() {
+  db.pendingPairs = Object.fromEntries(pendingPairs.entries());
+  db.sessions = Array.from(rooms.values());
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = DB_FILE + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(db), { mode: 0o600 });
@@ -48,8 +59,18 @@ function closeSession(session, reason) {
   if (!session) return;
   for (const id of [session.ownerId, session.viewerId]) emitDevice(id, { type: "session_ended", reason });
   rooms.delete(session.id);
+  saveDb();
 }
 function makeSessionId() { return crypto.randomBytes(18).toString("hex"); }
+function flushInbox(id) {
+  const record = db.devices[id];
+  if (!record || !Array.isArray(record.inbox) || !record.inbox.length) return;
+  const now = Date.now();
+  const pending = record.inbox.filter(item => item && item.expiresAt > now);
+  record.inbox = [];
+  saveDb();
+  for (const item of pending) send(sockets.get(id), item.data);
+}
 
 loadDb();
 const server = http.createServer((req, res) => {
@@ -92,6 +113,7 @@ wss.on("connection", (ws, req) => {
       ws.deviceId = id;
       sockets.set(id, ws);
       send(ws, { type: "authenticated", deviceId: id });
+      flushInbox(id);
       for (const session of rooms.values()) {
         if (session.ownerId === id || session.viewerId === id) {
           emitDevice(id, { type: "session_restore", sessionId: session.id, role: session.ownerId === id ? "owner" : "viewer", peerOnline: sockets.has(session.ownerId === id ? session.viewerId : session.ownerId), approved: session.approved });
@@ -107,6 +129,7 @@ wss.on("connection", (ws, req) => {
       if (!validId(targetId) || !db.devices[targetId] || targetId === own.deviceId) return send(ws, { type: "error", message: "Unknown device ID" });
       const requestId = crypto.randomBytes(16).toString("hex");
       pendingPairs.set(requestId, { fromId: own.deviceId, toId: targetId, expiresAt: Date.now() + 120000 });
+      saveDb();
       queueDevice(targetId, { type: "pair_request", requestId, fromId: own.deviceId, fromLabel: own.label, expiresIn: 120000 });
       return send(ws, { type: "pair_request_sent", requestId, targetOnline: sockets.has(targetId) });
     }
@@ -124,7 +147,8 @@ wss.on("connection", (ws, req) => {
         }
         saveDb();
       }
-      emitDevice(peerId, { type: "pair_decision", requestId, accepted: m.accept, byId: own.deviceId });
+      queueDevice(peerId, { type: "pair_decision", requestId, accepted: m.accept, byId: own.deviceId });
+      saveDb();
       return send(ws, { type: "pair_decision_saved", accepted: m.accept });
     }
     if (m.type === "start_session") {
@@ -133,6 +157,7 @@ wss.on("connection", (ws, req) => {
       const id = makeSessionId();
       const session = { id, ownerId: peerId, viewerId: own.deviceId, approved: false, createdAt: Date.now(), expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
       rooms.set(id, session);
+      saveDb();
       queueDevice(peerId, { type: "incoming_session", sessionId: id, fromId: own.deviceId, fromLabel: own.label });
       return send(ws, { type: "session_requested", sessionId: id, targetOnline: sockets.has(peerId) });
     }
@@ -140,13 +165,14 @@ wss.on("connection", (ws, req) => {
     if (!session || (own.deviceId !== session.ownerId && own.deviceId !== session.viewerId)) return send(ws, { type: "error", message: "Session unavailable" });
     if (m.type === "session_decision" && own.deviceId === session.ownerId) {
       session.approved = m.accept === true;
-      emitDevice(session.viewerId, { type: session.approved ? "session_approved" : "session_rejected", sessionId: session.id });
+      saveDb();
+      queueDevice(session.viewerId, { type: session.approved ? "session_approved" : "session_rejected", sessionId: session.id });
       if (!session.approved) closeSession(session, "rejected");
       else send(ws, { type: "session_approved", sessionId: session.id });
       return;
     }
     if (m.type === "signal" && session.approved) {
-      emitDevice(own.deviceId === session.ownerId ? session.viewerId : session.ownerId, { type: "signal", sessionId: session.id, data: m.data });
+      queueDevice(own.deviceId === session.ownerId ? session.viewerId : session.ownerId, { type: "signal", sessionId: session.id, data: m.data });
       return;
     }
     if (m.type === "end_session") return closeSession(session, "ended");
@@ -171,6 +197,7 @@ const heartbeat = setInterval(() => {
   for (const [id, session] of rooms) if (session.expiresAt < now) closeSession(session, "expired");
   for (const [ip, value] of attempts) if (now - value.at > 120000) attempts.delete(ip);
   for (const [id, value] of pendingPairs) if (value.expiresAt < now) pendingPairs.delete(id);
+  saveDb();
 }, 30000);
 server.listen(PORT, "0.0.0.0", () => console.log("ClickNoor remote relay listening on " + PORT));
 process.on("SIGTERM", () => { clearInterval(heartbeat); server.close(() => process.exit(0)); });
