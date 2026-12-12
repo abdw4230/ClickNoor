@@ -31,16 +31,6 @@ class RemoteControlActivity : Activity() {
     private var pendingIncomingPayload = ""
     private var overlayPromptShown = false
     private var nextButtonColor = 0
-    private val buttonPalettes = arrayOf(
-        intArrayOf(Color.rgb(104, 65, 220), Color.rgb(183, 74, 220)),
-        intArrayOf(Color.rgb(20, 105, 205), Color.rgb(32, 190, 220)),
-        intArrayOf(Color.rgb(15, 135, 91), Color.rgb(105, 195, 65)),
-        intArrayOf(Color.rgb(205, 91, 35), Color.rgb(242, 173, 45)),
-        intArrayOf(Color.rgb(190, 48, 83), Color.rgb(242, 105, 133)),
-        intArrayOf(Color.rgb(55, 70, 165), Color.rgb(112, 133, 225)),
-        intArrayOf(Color.rgb(0, 125, 125), Color.rgb(66, 190, 165)),
-        intArrayOf(Color.rgb(160, 50, 135), Color.rgb(220, 105, 185))
-    )
     private val remoteEvents = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val raw = intent?.getStringExtra("payload") ?: return
@@ -305,9 +295,9 @@ class RemoteControlActivity : Activity() {
     }
     private fun button(label: String, click: () -> Unit) = Button(this).apply {
         text = label; isAllCaps = false; setTextColor(Color.WHITE); textSize = 14f
-        val palette = buttonPalettes[nextButtonColor++ % buttonPalettes.size]
-        val base = palette[0]
-        val target = palette[1]
+        val hue = (nextButtonColor++ * 47f) % 360f
+        val base = Color.HSVToColor(floatArrayOf(hue, 0.74f, 0.88f))
+        val target = Color.HSVToColor(floatArrayOf((hue + 24f) % 360f, 0.68f, 0.96f))
         val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(base, target)).apply { cornerRadius = 18f; setStroke(1, Color.argb(65, 255, 255, 255)) }
         background = gradient; stateListAnimator = null
         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
