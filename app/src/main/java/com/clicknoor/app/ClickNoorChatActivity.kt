@@ -2,6 +2,7 @@ package com.clicknoor.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.graphics.Color
 import android.view.Gravity
@@ -9,216 +10,83 @@ import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Offline ClickNoor helper. No cloud API, API key, billing, or network requests.
- * It intentionally executes only locally implemented, validated commands.
- */
+/** Offline command bridge to existing ClickNoor features. No cloud/API key/network. */
 class ClickNoorChatActivity : Activity() {
-    private val prefs by lazy { getSharedPreferences("clicknoor_chat", MODE_PRIVATE) }
-    private lateinit var log: LinearLayout
-    private lateinit var input: EditText
-    private lateinit var send: Button
-    private val history = JSONArray()
-    private var busy = false
+ private val chat by lazy { getSharedPreferences("clicknoor_chat", MODE_PRIVATE) }
+ private val learning by lazy { getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE) }
+ private val library by lazy { getSharedPreferences("clicknoor_ai_library", MODE_PRIVATE) }
+ private lateinit var log: LinearLayout
+ private lateinit var input: EditText
+ private val history = JSONArray()
+ private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
 
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+ override fun onCreate(savedInstanceState:Bundle?) {
+  super.onCreate(savedInstanceState)
+  window.statusBarColor=0xff080d1e.toInt(); window.navigationBarColor=0xff080d1e.toInt()
+  chat.edit().remove("key").remove("api_key").apply()
+  val root=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(0xff080d1e.toInt());layoutDirection=android.view.View.LAYOUT_DIRECTION_RTL}
+  val head=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
+  head.addView(TextView(this).apply{text="مساعد ClickNoor للتحكم";textSize=20f;setTextColor(Color.WHITE)},LinearLayout.LayoutParams(0,-2,1f))
+  head.addView(Button(this).apply{text="كل الأوامر";isAllCaps=false;setOnClickListener{showHelp()}})
+  root.addView(head)
+  root.addView(TextView(this).apply{text="تحكم محلي دون إنترنت أو مفتاح API أو اشتراك";textSize=12f;setTextColor(0xffaab6d3.toInt());setPadding(0,dp(6),0,dp(8))})
+  val scroll=ScrollView(this);log=LinearLayout(this).apply{orientation=1};scroll.addView(log);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  input=EditText(this).apply{hint="اكتب أمرًا للتحكم في ClickNoor";setTextColor(Color.WHITE);setHintTextColor(0xff9aa8c8.toInt());minLines=2};root.addView(input)
+  root.addView(Button(this).apply{text="تنفيذ الأمر";isAllCaps=false;setOnClickListener{sendMessage()}})
+  root.addView(Button(this).apply{text="مسح المحادثة";isAllCaps=false;setOnClickListener{chat.edit().remove("history").apply();while(history.length()>0)history.remove(0);log.removeAllViews()}})
+  setContentView(root);restoreHistory()
+  if(history.length()==0){val w="أهلًا بك. أستطيع التحكم في المسارات والخطوات والتشغيل والتسجيل وبعض الإعدادات. اكتب «كل الأوامر».";addMessage(w,false);save(w,false)}
+ }
+ private fun addMessage(s:String,user:Boolean){val t=TextView(this).apply{text=s;textSize=15f;setTextColor(Color.WHITE);setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(if(user)0xff493691.toInt() else 0xff1f2f4b.toInt())};log.addView(LinearLayout(this).apply{gravity=if(user)Gravity.START else Gravity.END;setPadding(0,dp(4),0,dp(4));addView(t,LinearLayout.LayoutParams((resources.displayMetrics.widthPixels*.84f).toInt(),-2))})}
+ private fun save(s:String,user:Boolean){val a=try{JSONArray(chat.getString("history","[]"))}catch(_:Exception){JSONArray()};a.put(JSONObject().put("text",s).put("user",user));while(a.length()>40)a.remove(0);chat.edit().putString("history",a.toString()).apply();history.put(JSONObject().put("text",s).put("user",user));while(history.length()>40)history.remove(0)}
+ private fun restoreHistory(){try{val a=JSONArray(chat.getString("history","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);addMessage(o.optString("text"),o.optBoolean("user"));history.put(o)}}catch(_:Exception){chat.edit().remove("history").apply()}}
+ private fun norm(v:String):String{val a="٠١٢٣٤٥٦٧٨٩";val p="۰۱۲۳۴۵۶۷۸۹";var s=v.trim().lowercase();for(i in 0..9)s=s.replace(a[i],('0'.code+i).toChar()).replace(p[i],('0'.code+i).toChar());return s}
+ private fun sendMessage(){val q=input.text.toString().trim();if(q.isEmpty())return;input.setText("");addMessage(q,true);save(q,true);val a=command(q);addMessage(a,false);save(a,false)}
+ private fun steps()=try{JSONArray(learning.getString("steps","[]"))}catch(_:Exception){JSONArray()}
+ private fun paths()=try{JSONObject(library.getString("paths","{}"))}catch(_:Exception){JSONObject()}
+ private fun names(o:JSONObject=paths()):List<String>{val a=ArrayList<String>();val it=o.keys();while(it.hasNext())a.add(it.next());return a.sorted()}
+ private fun saveSteps(a:JSONArray){val active=learning.getString("activeSavedPath","").orEmpty();learning.edit().putString("steps",a.toString()).putInt("stepCount",a.length()).apply();if(active.isNotBlank()){val all=paths();all.put(active,a);library.edit().putString("paths",all.toString()).apply()}}
+ private fun sendAction(a:String){sendBroadcast(Intent(a).setPackage(packageName))}
+ private fun runPlan(start:Int):String{val a=steps();if(a.length()==0)return "لا توجد خطوات في المسار الحالي.";if(start !in 0 until a.length())return "رقم البداية غير صحيح. عدد الخطوات: "+a.length();sendAction(ClickAccessibilityService.SHOW_CONTROLS);sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName).putExtra("steps",a.toString()).putExtra("cycles",learning.getInt("repeatCount",1).coerceIn(1,100000)).putExtra("startIndex",start));return "أُرسل أمر تشغيل المسار من الخطوة "+(start+1)+". تحقق من تفعيل خدمة إمكانية الوصول."}
+ private fun addStep(o:JSONObject):String{val a=steps();a.put(o);saveSteps(a);return "تمت إضافة الخطوة رقم "+a.length()+" وحفظها في المسار الحالي."}
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        window.statusBarColor = 0xff080d1e.toInt()
-        window.navigationBarColor = 0xff080d1e.toInt()
-
-        // Remove any obsolete Gemini credential from the previous implementation.
-        prefs.edit().remove("key").apply()
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            setBackgroundColor(0xff080d1e.toInt())
-            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
-        }
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(TextView(this).apply {
-            text = "مساعد ClickNoor المحلي"
-            textSize = 21f
-            setTextColor(Color.WHITE)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(Button(this).apply {
-            text = "الأوامر"
-            isAllCaps = false
-            setOnClickListener { showHelp() }
-        })
-        root.addView(header)
-
-        root.addView(TextView(this).apply {
-            text = "يعمل بدون إنترنت أو مفتاح API أو اشتراك. ينفذ الأوامر المحلية المدعومة فقط."
-            textSize = 12f
-            setTextColor(0xffaab6d3.toInt())
-            setPadding(0, dp(6), 0, dp(10))
-        })
-
-        val scroll = ScrollView(this)
-        log = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(log)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        input = EditText(this).apply {
-            hint = "اكتب أمرًا أو اسأل عن ClickNoor"
-            setTextColor(Color.WHITE)
-            setHintTextColor(0xff9aa8c8.toInt())
-            minLines = 2
-        }
-        root.addView(input)
-        send = Button(this).apply {
-            text = "إرسال"
-            isAllCaps = false
-            setOnClickListener { sendMessage() }
-        }
-        root.addView(send)
-        root.addView(Button(this).apply {
-            text = "مسح المحادثة"
-            isAllCaps = false
-            setOnClickListener {
-                prefs.edit().remove("history").apply()
-                while (history.length() > 0) history.remove(0)
-                log.removeAllViews()
-            }
-        })
-        setContentView(root)
-        restoreHistory()
-        if (history.length() == 0) {
-            val welcome = "أهلًا بك! أنا المساعد المحلي في ClickNoor. أستطيع تنفيذ الأوامر المبرمجة داخل التطبيق، مثل ضبط انتظار خطوة. اضغط «الأوامر» لمعرفة ما هو مدعوم."
-            appendMessage(welcome, false)
-            saveMessage(welcome, false)
-        }
-    }
-
-    private fun addBubble(message: String, fromUser: Boolean) {
-        val bubble = TextView(this).apply {
-            text = message
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setBackgroundColor(if (fromUser) 0xff493691.toInt() else 0xff1f2f4b.toInt())
-        }
-        log.addView(LinearLayout(this).apply {
-            gravity = if (fromUser) Gravity.START else Gravity.END
-            setPadding(0, dp(4), 0, dp(4))
-            addView(bubble, LinearLayout.LayoutParams(-2, -2).apply { width = (resources.displayMetrics.widthPixels * 0.82f).toInt() })
-        })
-    }
-
-    private fun appendMessage(message: String, fromUser: Boolean) {
-        addBubble(message, fromUser)
-    }
-
-    private fun saveMessage(message: String, fromUser: Boolean) {
-        val saved = try { JSONArray(prefs.getString("history", "[]")) } catch (_: Exception) { JSONArray() }
-        saved.put(JSONObject().put("text", message).put("user", fromUser))
-        while (saved.length() > 40) saved.remove(0)
-        prefs.edit().putString("history", saved.toString()).apply()
-        history.put(JSONObject().put("text", message).put("user", fromUser))
-        while (history.length() > 40) history.remove(0)
-    }
-
-    private fun restoreHistory() {
-        try {
-            val saved = JSONArray(prefs.getString("history", "[]"))
-            for (i in 0 until saved.length()) {
-                val item = saved.getJSONObject(i)
-                val text = item.optString("text")
-                val user = item.optBoolean("user")
-                addBubble(text, user)
-                history.put(JSONObject().put("text", text).put("user", user))
-            }
-        } catch (_: Exception) {
-            prefs.edit().remove("history").apply()
-        }
-    }
-
-    private fun normalizeDigits(value: String): String {
-        val arabic = "٠١٢٣٤٥٦٧٨٩"
-        val persian = "۰۱۲۳۴۵۶۷۸۹"
-        var result = value
-        for (i in 0..9) {
-            result = result.replace(arabic[i], ('0'.code + i).toChar())
-                .replace(persian[i], ('0'.code + i).toChar())
-        }
-        return result
-    }
-
-    private fun sendMessage() {
-        if (busy) return
-        val question = input.text.toString().trim()
-        if (question.isEmpty()) return
-        input.setText("")
-        appendMessage(question, true)
-        saveMessage(question, true)
-        val answer = handleLocalCommand(question)
-        appendMessage(answer, false)
-        saveMessage(answer, false)
-    }
-
-    private fun handleLocalCommand(original: String): String {
-        val query = normalizeDigits(original).lowercase()
-
-        val delayMatch = Regex(
-            "(?:بطئ|بطّئ|بطء|زود الانتظار|انتظر)\\s*(?:في\\s*)?(?:الخطوة|خطوه)\\s*(\\d+)(?:\\s*(?:ب|لمدة|مقدار)\\s*(\\d+)\\s*(?:ثانية|ثواني|ثانيه))?"
-        ).find(query)
-        if (delayMatch != null) {
-            val stepNumber = delayMatch.groupValues[1].toIntOrNull()
-                ?: return "رقم الخطوة غير صحيح."
-            val seconds = (delayMatch.groupValues[2].toIntOrNull() ?: 2).coerceIn(1, 120)
-            val stepPrefs = getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE)
-            return try {
-                val steps = JSONArray(stepPrefs.getString("steps", "[]"))
-                if (stepNumber !in 1..steps.length()) {
-                    "الخطوة رقم $stepNumber غير موجودة. عدد الخطوات الحالي: ${steps.length()}."
-                } else {
-                    val step = steps.getJSONObject(stepNumber - 1)
-                    step.put("preDelayMs", seconds * 1000L)
-                    steps.put(stepNumber - 1, step)
-                    stepPrefs.edit().putString("steps", steps.toString()).apply()
-                    "تم ضبط انتظار إضافي قدره $seconds ثانية قبل الخطوة رقم $stepNumber في بيانات الخطوات الحالية."
-                }
-            } catch (_: Exception) {
-                "لم أستطع قراءة الخطوات الحالية. افتح المسار وتأكد من حفظه ثم أعد المحاولة."
-            }
-        }
-
-        if (query.contains("عدد الخطوات") || query.contains("كم خطوة") || query.contains("كام خطوة")) {
-            val count = try {
-                JSONArray(getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).getString("steps", "[]")).length()
-            } catch (_: Exception) { 0 }
-            return "عدد الخطوات المسجلة في بيانات التشغيل الحالية هو $count."
-        }
-
-        if (query.contains("مساعدة") || query == "الأوامر" || query == "اوامر" || query.contains("تقدر تعمل")) {
-            return helpText()
-        }
-
-        if (query.contains("جيميناي") || query.contains("gemini") || query.contains("مفتاح") || query.contains("فيزا") || query.contains("اشتراك")) {
-            return "تم الاستغناء عن Gemini ومفتاح API في هذه النسخة. المساعد الحالي يعمل محليًا دون فيزا أو اشتراك أو اتصال بخدمة ذكاء اصطناعي."
-        }
-
-        if (query.contains("مرحبا") || query.contains("اهلا") || query.contains("السلام عليكم")) {
-            return "أهلًا بك! اكتب «مساعدة» لمعرفة الأوامر المحلية المتاحة."
-        }
-
-        return "أنا أعمل محليًا دون إنترنت، لكن لا أمتلك حاليًا نموذج محادثة توليديًا عامًا. أستطيع تنفيذ الأوامر المحددة داخل ClickNoor فقط. اكتب «مساعدة» لعرضها، ولن أدّعي تنفيذ أمر غير مدعوم."
-    }
-
-    private fun helpText(): String =
-        "الأوامر المحلية المتاحة حاليًا:\n" +
-        "• «بطّئ الخطوة 3 لمدة 5 ثوانٍ»: يضيف انتظارًا قبل الخطوة المحددة (من 1 إلى 120 ثانية).\n" +
-        "• «عدد الخطوات»: يعرض عدد الخطوات في بيانات التشغيل الحالية.\n\n" +
-        "باقي أوامر تعديل المسارات وتشغيلها وإيقافها ليست موصولة بالمساعد بعد. هذه نسخة محلية قائمة على أوامر محددة وليست نموذج محادثة عامًا."
-
-    private fun showHelp() {
-        AlertDialog.Builder(this)
-            .setTitle("الأوامر المدعومة")
-            .setMessage(helpText())
-            .setPositiveButton("حسنًا", null)
-            .show()
-    }
+ private fun command(raw:String):String{
+  val q=norm(raw);val all=paths();val ns=names(all)
+  if(q=="الأوامر"||q=="اوامر"||q.contains("مساعدة")||q.contains("كل الأوامر"))return help()
+  if(q.contains("جيميناي")||q.contains("gemini")||q.contains("فيزا")||q.contains("مفتاح api"))return "تم حذف Gemini ومفتاح API من المساعد."
+  if(q.contains("اعرض المسارات")||q.contains("قائمة المسارات")||q.contains("كل المسارات"))return if(ns.isEmpty())"لا توجد مسارات محفوظة." else "المسارات المحفوظة:\n"+ns.mapIndexed{i,n->(i+1).toString()+". "+n+" ("+(all.optJSONArray(n)?.length()?:0)+" خطوة)"}.joinToString("\n")
+  val load=Regex("(?:حمّل|حمل|افتح)\\s+(?:المسار\\s+)?[«\"]?(.+?)[»\"]?$").find(q)
+  if(load!=null){val wanted=load.groupValues[1].trim();val n=ns.firstOrNull{it.equals(wanted,true)||it.contains(wanted,true)}?:return "لم أجد هذا المسار. اكتب اعرض المسارات.";val a=all.optJSONArray(n)?:JSONArray();learning.edit().putString("steps",a.toString()).putInt("stepCount",a.length()).putString("activeSavedPath",n).apply();return "تم تحميل المسار "+n+" وعدد خطواته "+a.length()+"."}
+  val delPath=Regex("(?:احذف|حذف)\\s+(?:المسار\\s+)?(.+)$").find(q)
+  if(delPath!=null&&!q.contains("الخطوة")){val wanted=delPath.groupValues[1].trim();val n=ns.firstOrNull{it.equals(wanted,true)||it.contains(wanted,true)}?:return "لم أجد المسار المطلوب.";all.remove(n);library.edit().putString("paths",all.toString()).apply();if(learning.getString("activeSavedPath","")==n)learning.edit().remove("activeSavedPath").putString("steps","[]").putInt("stepCount",0).apply();return "تم حذف المسار "+n+"."}
+  val rename=Regex("(?:أعد تسمية|اعد تسمية|غيّر اسم|غير اسم)\\s+(?:المسار\\s+)?(.+?)\\s+(?:إلى|الى)\\s+(.+)$").find(q)
+  if(rename!=null){val old=ns.firstOrNull{it.equals(rename.groupValues[1].trim(),true)||it.contains(rename.groupValues[1].trim(),true)}?:return "لم أجد المسار القديم.";val new=rename.groupValues[2].trim().trim('«','»','"');if(new.isBlank()||all.has(new))return "الاسم الجديد فارغ أو مستخدم.";val data=all.optJSONArray(old)?:JSONArray();all.remove(old);all.put(new,data);library.edit().putString("paths",all.toString()).apply();if(learning.getString("activeSavedPath","")==old)learning.edit().putString("activeSavedPath",new).apply();return "تمت إعادة تسمية المسار إلى "+new+"."}
+  if(q.contains("احفظ المسار")){val a=steps();if(a.length()==0)return "لا توجد خطوات لحفظها.";val n=Regex("(?:باسم|اسمه)\\s+(.+)$").find(q)?.groupValues?.get(1)?.trim()?.trim('«','»','"')?:"مسار ClickNoor "+System.currentTimeMillis().toString().takeLast(4);if(all.has(n))return "يوجد مسار بهذا الاسم بالفعل.";all.put(n,a);library.edit().putString("paths",all.toString()).apply();learning.edit().putString("activeSavedPath",n).apply();return "تم حفظ المسار باسم "+n+"."}
+  if(q.contains("ابدأ مسار جديد")||q.contains("ابدأ مسار")||q.contains("سجل مسار")){learning.edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();sendAction(ClickAccessibilityService.AI_LEARNING_START);return "بدأ تسجيل مسار جديد. استخدم القائمة العائمة لتسجيل الخطوات."}
+  if(q.contains("إيقاف مؤقت")||q.contains("وقف مؤقت")){sendAction(ClickAccessibilityService.AI_PAUSE);return "أُرسل طلب الإيقاف المؤقت بعد الخطوة الحالية."}
+  if(q.contains("استكمل")||q.contains("استأنف")||q.contains("استكمال")){sendAction(ClickAccessibilityService.AI_RESUME);return "أُرسل طلب استكمال المسار. قد يطلب التطبيق تأكيد نتيجة آخر خطوة."}
+  if(q=="أوقف"||q=="اوقف"||q.contains("إيقاف المسار")||q.contains("وقف المسار")||q=="stop"){sendAction(ClickAccessibilityService.STOP);return "أُرسل أمر إيقاف المسار."}
+  if(q.contains("شغّل التسجيل")||q.contains("اعادة تشغيل التسجيل")){val ms=Regex("(\\d+)\\s*مللي").find(q)?.groupValues?.get(1)?.toLongOrNull()?:1000L;sendBroadcast(Intent(ClickAccessibilityService.REC_PLAY).setPackage(packageName).putExtra("delay",ms.coerceIn(250,60000)));return "أُرسل أمر إعادة تشغيل التسجيل."}
+  if(q.contains("ابدأ التسجيل")||q.contains("سجل الشاشة")){sendAction(ClickAccessibilityService.REC_START);return "أُرسل أمر بدء تسجيل اللمسات."}
+  if(q.contains("أوقف التسجيل")||q.contains("انه التسجيل")){sendAction(ClickAccessibilityService.REC_STOP);return "أُرسل أمر إنهاء التسجيل."}
+  if(q.contains("شغّل")||q.contains("شغل")||q.contains("تشغيل المسار")){val n=Regex("(?:من|ابتداء من)\\s+الخطوة\\s+(\\d+)").find(q)?.groupValues?.get(1)?.toIntOrNull()?:1;return runPlan(n-1)}
+  if(q.contains("عدد الخطوات")||q.contains("كم خطوة")||q.contains("كام خطوة"))return "المسار الحالي يحتوي على "+steps().length()+" خطوة."
+  val del=Regex("(?:احذف|حذف|امسح)\\s+(?:الخطوة\\s*)?(\\d+)").find(q)
+  if(del!=null){val n=del.groupValues[1].toIntOrNull()?:return "رقم الخطوة غير صحيح.";val a=steps();if(n !in 1..a.length())return "لا توجد خطوة رقم "+n+".";val b=JSONArray();for(i in 0 until a.length())if(i!=n-1)b.put(a.get(i));saveSteps(b);return "حُذفت الخطوة "+n+". العدد الآن "+b.length()+"."}
+  val wait=Regex("(?:بطّئ|بطئ|زود الانتظار|انتظر)\\s*(?:في\\s*)?الخطوة\\s*(\\d+).*?(\\d+)\\s*(?:ثانية|ثواني|ثانيه)").find(q)
+  if(wait!=null){val n=wait.groupValues[1].toIntOrNull()?:return "رقم الخطوة غير صحيح.";val sec=wait.groupValues[2].toIntOrNull()?.coerceIn(0,120)?:return "مدة الانتظار غير صحيحة.";val a=steps();if(n !in 1..a.length())return "لا توجد خطوة رقم "+n+".";val o=a.getJSONObject(n-1);o.put("preDelayMs",sec*1000L);a.put(n-1,o);saveSteps(a);return "تم ضبط الانتظار قبل الخطوة "+n+" إلى "+sec+" ثانية."}
+  val skip=Regex("(?:أضف|اضف)\\s+تخطي\\s+من\\s+الخطوة\\s+(\\d+)\\s+عدد\\s+(\\d+)").find(q)
+  if(skip!=null){val start=skip.groupValues[1].toIntOrNull()?:1;val count=skip.groupValues[2].toIntOrNull()?.coerceIn(1,100)?:1;return addStep(JSONObject().put("type","skip_range").put("skipStartStep",start).put("skipCount",count).put("text","تخطي من الخطوة "+start+" عدد "+count+" خطوة").put("monitor",false).put("recordedAt",System.currentTimeMillis()))}
+  val pasteAt=raw.indexOf("لصق")
+  if((q.contains("أضف خطوة لصق")||q.contains("اضف خطوة لصق"))&&pasteAt>=0){val value=raw.substring(pasteAt+4).trim();if(value.isBlank())return "اكتب النص بعد عبارة خطوة لصق.";return addStep(JSONObject().put("type","paste").put("content",value).put("savedPhrase",value).put("text","لصق نص محفوظ").put("monitor",learning.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))}
+  val rep=Regex("(?:كرر|كرّر|عدد التكرارات)\\s*(\\d+)").find(q)
+  if(rep!=null){val n=rep.groupValues[1].toIntOrNull()?.coerceIn(1,100000)?:1;learning.edit().putInt("repeatCount",n).apply();return "تم ضبط التكرار إلى "+n+" مرة."}
+  if(q.contains("الرصد")&&(q.contains("شغل")||q.contains("فعّل")||q.contains("أوقف")||q.contains("ايقاف"))){val on=!(q.contains("أوقف")||q.contains("ايقاف"));learning.edit().putBoolean("monitorNextStep",on).apply();return if(on)"تم تشغيل الرصد." else "تم إيقاف الرصد."}
+  val speed=Regex("(?:سرعة|الفاصل).*?(\\d+)").find(q)
+  if(speed!=null){val ms=speed.groupValues[1].toLongOrNull()?.coerceIn(180,1800)?:return "قيمة السرعة غير صحيحة.";learning.edit().putLong("adaptiveDelayMs",ms).apply();return "تم ضبط الفاصل التكيفي إلى "+ms+" مللي ثانية."}
+  if(q.contains("نقرة")||q.contains("اضغط على")||q.contains("سحب")||q.contains("اسحب")){val long=q.contains("مطول")||q.contains("مطوّل");val swipe=q.contains("سحب")||q.contains("اسحب");learning.edit().putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).putString("replaceSavedPath","").putBoolean("pendingReplacement",swipe).putBoolean("pendingManualSwipe",swipe).putString("pendingReplacementGesture",if(swipe)"swipe" else "tap").apply();sendBroadcast(Intent(ClickAccessibilityService.AI_SELECT_TAP).setPackage(packageName).putExtra("prompt",if(swipe)"اسحب لتسجيل الخطوة" else if(long)"اضغط مطولًا لتسجيل الخطوة" else "المس لتحديد موضع النقرة").putExtra("longPress",long).putExtra("replacement",swipe));return if(swipe)"حدد مسار السحب على الشاشة." else if(long)"اضغط مطولًا على الموضع المطلوب." else "المس موضع النقرة المطلوب."}
+  return "لم أتعرف على الأمر، لذلك لم أنفذه. اكتب «كل الأوامر» لعرض الصيغ المدعومة. بعض الوظائف المتقدمة مثل الاستيراد والتصدير وتعديل خصائص كل نوع خطوة ما زالت تحتاج واجهتها الأصلية."
+ }
+ private fun help()="الأوامر المدعومة حاليًا:\n• اعرض المسارات / حمّل مسار الاسم / احذف المسار الاسم / أعد تسمية المسار القديم إلى الجديد.\n• احفظ المسار الحالي باسم الاسم.\n• ابدأ مسار جديد / أضف نقرة / أضف ضغطة مطولة / أضف سحب.\n• أضف خطوة لصق النص / أضف تخطي من الخطوة 3 عدد 2.\n• احذف الخطوة 3 / بطّئ الخطوة 3 لمدة 5 ثوانٍ / عدد الخطوات.\n• شغّل المسار / شغّل من الخطوة 3 / إيقاف مؤقت / استكمل / أوقف.\n• كرر 5 / سرعة 500 / شغل الرصد / أوقف الرصد.\n• ابدأ التسجيل / أوقف التسجيل / شغّل التسجيل.\n\nالأوامر غير المذكورة لم يتم توصيلها للمحادثة بعد. هذا مساعد أوامر محلي وليس نموذج محادثة عام."
+ private fun showHelp(){AlertDialog.Builder(this).setTitle("أوامر مساعد ClickNoor").setMessage(help()).setPositiveButton("حسنًا",null).show()}
 }
