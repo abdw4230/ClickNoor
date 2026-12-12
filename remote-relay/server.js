@@ -52,6 +52,16 @@ function send(ws, data) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JS
 function validId(id) { return typeof id === "string" && /^[A-F0-9]{12}$/.test(id); }
 function deviceFor(ws) { return ws.deviceId && db.devices[ws.deviceId] ? { ...db.devices[ws.deviceId], deviceId: ws.deviceId } : null; }
 function emitDevice(id, data) { const ws = sockets.get(id); if (ws) send(ws, data); }
+function bindDeviceSocket(id, ws) {
+  const previous = sockets.get(id);
+  if (previous && previous !== ws && previous.readyState === WebSocket.OPEN) {
+    // A device has one active signaling connection. Closing the old socket must
+    // not make peers believe the newly connected device went offline.
+    previous.close(4001, "Replaced by a newer device connection");
+  }
+  ws.deviceId = id;
+  sockets.set(id, ws);
+}
 function queueDevice(id, data, ttlMs = 24 * 60 * 60 * 1000) {
   const ws = sockets.get(id);
   if (ws) { send(ws, data); return true; }
@@ -108,8 +118,7 @@ wss.on("connection", (ws, req) => {
       const token = randomToken();
       db.devices[id] = { tokenHash: hash(token), createdAt: Date.now(), label: String(m.label || "ClickNoor device").slice(0, 48), pairedWith: [] };
       saveDb();
-      ws.deviceId = id;
-      sockets.set(id, ws);
+      bindDeviceSocket(id, ws);
       send(ws, { type: "device_registered", deviceId: id, deviceToken: token });
       return send(ws, { type: "ice_config", servers: iceServersFromEnv() });
     }
@@ -119,8 +128,7 @@ wss.on("connection", (ws, req) => {
       if (!record || typeof m.deviceToken !== "string" || hash(m.deviceToken) !== record.tokenHash) {
         return send(ws, { type: "error", message: "Device authentication failed" });
       }
-      ws.deviceId = id;
-      sockets.set(id, ws);
+      bindDeviceSocket(id, ws);
       send(ws, { type: "authenticated", deviceId: id });
       send(ws, { type: "ice_config", servers: iceServersFromEnv() });
       flushInbox(id);
@@ -189,7 +197,10 @@ wss.on("connection", (ws, req) => {
     send(ws, { type: "error", message: "Action not allowed" });
   });
   ws.on("close", () => {
-    if (ws.deviceId && sockets.get(ws.deviceId) === ws) sockets.delete(ws.deviceId);
+    // Ignore close events from superseded sockets. Only the currently registered
+    // socket is allowed to publish an offline transition for this device.
+    if (!ws.deviceId || sockets.get(ws.deviceId) !== ws) return;
+    sockets.delete(ws.deviceId);
     // Keep approved sessions alive across transient network loss; peers reconnect with their device token.
     for (const session of rooms.values()) {
       if (session.ownerId === ws.deviceId || session.viewerId === ws.deviceId) {
