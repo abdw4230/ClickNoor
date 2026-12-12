@@ -34,6 +34,11 @@ class RemoteControlActivity : Activity() {
                         status?.text = "تم تسجيل الهاتف وحفظ هويته. جاهز لاستقبال طلبات الربط."
                     }
                     "authenticated" -> status?.text = "متصل بالخادم وجاهز لاستقبال الطلبات."
+                    "paired_devices" -> {
+                        val devices = msg.optJSONArray("devices") ?: org.json.JSONArray()
+                        prefs.edit().putString("paired_devices", devices.toString()).apply()
+                        status?.text = "تم تحديث قائمة الهواتف المرتبطة: ${devices.length()}"
+                    }
                     "pair_request_sent" -> status?.text = if (msg.optBoolean("targetOnline"))
                         "وصل طلب الربط إلى الهاتف الآخر؛ في انتظار موافقته."
                     else "تم حفظ طلب الربط وسيصل للهاتف الآخر عند عودته للإنترنت."
@@ -56,6 +61,10 @@ class RemoteControlActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         render()
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8146)
+        }
         intent.getStringExtra("incoming_payload")?.let { showApproval(it) }
     }
     private fun render() {
@@ -94,6 +103,7 @@ class RemoteControlActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT
         }
         root.addView(idInput)
+        root.addView(button("اختيار هاتف مرتبط ومحفوظ") { showPairedDevices() })
         root.addView(button("إرسال طلب ربط") {
             val id = idInput?.text?.toString()?.trim()?.uppercase().orEmpty()
             if (!id.matches(Regex("[A-F0-9]{12}"))) { toast("المعرّف يجب أن يتكون من 12 خانة"); return@button }
@@ -130,6 +140,33 @@ class RemoteControlActivity : Activity() {
             remoteReceiverRegistered = false
         }
         super.onPause()
+    }
+    private fun showPairedDevices() {
+        val raw = prefs.getString("paired_devices", "[]").orEmpty()
+        val devices = try { org.json.JSONArray(raw) } catch (_: Exception) { org.json.JSONArray() }
+        if (devices.length() == 0) {
+            toast("لا توجد هواتف مرتبطة بعد. أرسل طلب ربط أولًا.")
+            return
+        }
+        val labels = ArrayList<String>()
+        val ids = ArrayList<String>()
+        for (i in 0 until devices.length()) {
+            val item = devices.optJSONObject(i) ?: continue
+            val id = item.optString("deviceId")
+            if (id.matches(Regex("[A-F0-9]{12}"))) {
+                ids.add(id)
+                labels.add(item.optString("label", "ClickNoor") + " • " + id)
+            }
+        }
+        if (ids.isEmpty()) {
+            toast("قائمة الهواتف المرتبطة فارغة")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("اختر الهاتف المرتبط")
+            .setItems(labels.toTypedArray()) { _, which ->
+                idInput?.setText(ids[which])
+                status?.text = "تم اختيار الهاتف: ${ids[which]}"
+            }.setNegativeButton("إلغاء", null).show()
     }
     private fun renderStatus() {
         val id = RemoteIdentityStore.id(this)
