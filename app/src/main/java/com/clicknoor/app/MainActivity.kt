@@ -1166,7 +1166,7 @@ class MainActivity : Activity() {
             duration = 3000L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
             addUpdateListener { value ->
                 val c = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, uniqueColor, Color.rgb((Color.red(uniqueColor) * .55f + 110).toInt().coerceAtMost(255), (Color.green(uniqueColor) * .55f + 90).toInt().coerceAtMost(255), (Color.blue(uniqueColor) * .55f + 90).toInt().coerceAtMost(255))) as Int
-                gradient.setColors(intArrayOf(c, Color.rgb((Color.red(c) * .70f).toInt(), (Color.green(c) * .70f).toInt(), (Color.blue(c) * .70f).toInt()))
+                gradient.setColors(intArrayOf(c, Color.rgb((Color.red(c) * .70f).toInt(), (Color.green(c) * .70f).toInt(), (Color.blue(c) * .70f).toInt())))
             }
         }
         addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
