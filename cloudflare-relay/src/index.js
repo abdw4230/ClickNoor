@@ -53,10 +53,11 @@ export class ClickNoorRelay {
       let id; do { id = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); } while (db.devices[id]);
       const token = this.token();
       db.devices[id] = { tokenHash: await this.digest(token), createdAt: Date.now(), label: String(m.label || "ClickNoor device").slice(0,48), pairedWith: [], inbox: [] };
-      ws.serializeAttachment({ deviceId: id }); await this.save(db);
+      ws.serializeAttachment({ deviceId: id, clientIp: attachment.clientIp || null }); await this.save(db);
+      const iceServers = await this.iceServers(attachment.clientIp);
+      this.send(ws, { type: "ice_config", servers: iceServers });
       this.send(ws, { type: "device_registered", deviceId: id, deviceToken: token });
-      this.send(ws, { type: "paired_devices", devices: [] });
-      return this.send(ws, { type: "ice_config", servers: await this.iceServers(attachment.clientIp) });
+      return this.send(ws, { type: "paired_devices", devices: [] });
     }
     if (m.type === "authenticate") {
       let id = String(m.deviceId || "").toUpperCase();
@@ -84,13 +85,14 @@ export class ClickNoorRelay {
         id = newId;
         this.send(ws, { type: "device_registered", deviceId: id, deviceToken: m.deviceToken });
       }
-      ws.serializeAttachment({ deviceId: id });
+      ws.serializeAttachment({ deviceId: id, clientIp: attachment.clientIp || null });
+      const iceServers = await this.iceServers(attachment.clientIp);
+      this.send(ws, { type: "ice_config", servers: iceServers });
       this.send(ws, { type: "authenticated", deviceId: id });
       this.send(ws, { type: "paired_devices", devices: (record.pairedWith || []).map(peerId => ({ deviceId: peerId, label: db.devices[peerId]?.label || "ClickNoor" })) });
       for (const peerId of (record.pairedWith || [])) {
         await this.queue(db, peerId, { type: "paired_devices", devices: (db.devices[peerId]?.pairedWith || []).map(otherId => ({ deviceId: otherId, label: db.devices[otherId]?.label || "ClickNoor" })) });
       }
-      this.send(ws, { type: "ice_config", servers: await this.iceServers(attachment.clientIp) });
       const inbox = (record.inbox || []).filter(x => x.expiresAt > Date.now()); record.inbox = [];
       await this.save(db); for (const item of inbox) this.send(ws, item.data);
       for (const session of Object.values(db.sessions)) if (session.ownerId === id || session.viewerId === id)
