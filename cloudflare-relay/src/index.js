@@ -157,7 +157,10 @@ export class ClickNoorRelay {
   }
 
   iceServers() {
-    const servers = [{ urls:["stun:stun.l.google.com:19302"] }];
+    const servers = [
+      { urls:["stun:stun.cloudflare.com:3478"] },
+      { urls:["stun:stun.l.google.com:19302"] }
+    ];
     const urls = String(this.env.TURN_URLS || "").split(",").map(x=>x.trim()).filter(Boolean);
     if (urls.length && this.env.TURN_USERNAME && this.env.TURN_CREDENTIAL)
       servers.push({ urls, username:this.env.TURN_USERNAME, credential:this.env.TURN_CREDENTIAL });
