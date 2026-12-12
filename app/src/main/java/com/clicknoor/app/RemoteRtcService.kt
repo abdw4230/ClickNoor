@@ -45,13 +45,25 @@ class RemoteRtcService : Service() {
                 context.sendBroadcast(Intent("com.clicknoor.remote.EVENT").setPackage(context.packageName).putExtra("payload", raw))
             }
         }
-        fun attachRenderer(renderer: SurfaceViewRenderer) {
-            val egl = sharedEgl ?: return
-            renderer.init(egl.eglBaseContext, null)
-            renderer.setEnableHardwareScaler(true)
-            renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
-            renderer.setMirror(false)
-            remoteVideoTrack?.addSink(renderer)
+        fun attachRenderer(renderer: SurfaceViewRenderer): Boolean {
+            val egl = sharedEgl ?: return false
+            return try {
+                renderer.init(egl.eglBaseContext, null)
+                renderer.setEnableHardwareScaler(true)
+                renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                renderer.setMirror(false)
+                remoteVideoTrack?.let { track ->
+                    track.setEnabled(true)
+                    track.addSink(renderer)
+                } ?: run {
+                    renderer.release()
+                    return false
+                }
+                true
+            } catch (_: Exception) {
+                try { renderer.release() } catch (_: Exception) { }
+                false
+            }
         }
         fun detachRenderer(renderer: SurfaceViewRenderer) {
             remoteVideoTrack?.removeSink(renderer)
@@ -390,6 +402,7 @@ class RemoteRtcService : Service() {
     }
 
     private fun showRemoteVideo(track: VideoTrack) {
+        track.setEnabled(true)
         remoteVideoTrack = track
         sendBroadcast(Intent("com.clicknoor.remote.RTC_VIDEO_READY").setPackage(packageName))
         updateNotification("تم استلام بث الشاشة")
