@@ -30,7 +30,7 @@ class ClickAccessibilityService: AccessibilityService() {
    .putBoolean("pendingLongPress",i.getBooleanExtra("longPress",false))
    .putBoolean("pendingReplacement",i.getBooleanExtra("replacement",false)).apply()
   startAiTapSelection(i.getStringExtra("prompt").orEmpty())
- }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;val matchedEvent=pendingPlaybackEvent;val eventType=matchedEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ matchedEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply(); stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;val matchedEvent=pendingPlaybackEvent;val eventType=matchedEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ matchedEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
   if(maxCycles>0 && cycles>=maxCycles){stop();return}
@@ -511,7 +511,9 @@ class ClickAccessibilityService: AccessibilityService() {
   addTileRow(listOf(
    Triple("Ⅱ","إيقاف مؤقت / استئناف المسار",{
     if(!aiPlanRunning){
-     android.widget.Toast.makeText(this,"لا يوجد مسار قيد التشغيل",android.widget.Toast.LENGTH_SHORT).show()
+     if(!resumeInterruptedAiPlan()){
+      android.widget.Toast.makeText(this,"لا يوجد مسار محفوظ لاستئنافه",android.widget.Toast.LENGTH_SHORT).show()
+     }
     }else if(aiPlanPaused){
      aiPlanPaused=false
      aiPlanPauseRequested=false
@@ -1495,6 +1497,33 @@ class ClickAccessibilityService: AccessibilityService() {
   dialog.show()
  }
 
+ private fun resumeInterruptedAiPlan():Boolean{
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  if(!prefs.getBoolean("interruptedRunPending",false))return false
+  val steps=try{org.json.JSONArray(prefs.getString("interruptedRunSteps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  if(steps.length()==0){prefs.edit().putBoolean("interruptedRunPending",false).apply();return false}
+  aiPlanCycles=prefs.getInt("interruptedRunCycles",1).coerceIn(1,100000)
+  aiPlanCyclesDone=prefs.getInt("interruptedRunCyclesDone",0).coerceIn(0,aiPlanCycles)
+  if(aiPlanCyclesDone>=aiPlanCycles){prefs.edit().putBoolean("interruptedRunPending",false).apply();return false}
+  aiPlanStartIndex=prefs.getInt("interruptedRunStartIndex",0).coerceIn(0,steps.length()-1)
+  val resumeAt=prefs.getInt("interruptedRunStepIndex",aiPlanStartIndex).coerceIn(0,steps.length()-1)
+  aiPlanFailedCycles.clear()
+  aiPlanRunning=true
+  aiPlanPaused=false
+  aiPlanPauseRequested=false
+  aiWaitingForInternet=false
+  aiInternetAppInPath=false
+  aiActiveSteps=steps
+  aiCurrentStepIndex=resumeAt
+  aiPausedAtIndex=resumeAt
+  aiSkipThroughIndex=-1
+  aiLastStepStartedAt=0L
+  startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
+  statusLabel?.text="استعادة المسار المحفوظ من الخطوة "+(resumeAt+1)
+  android.widget.Toast.makeText(this,"تم استرجاع المسار من آخر خطوة محفوظة",android.widget.Toast.LENGTH_LONG).show()
+  runAiStep(steps,resumeAt)
+  return true
+ }
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0){
   try{
    val steps=org.json.JSONArray(raw)
@@ -1771,11 +1800,19 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    return
   }
   aiCurrentStepIndex=index
-  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("currentStepNumber",(index+1).coerceAtMost(steps.length())).apply()
+  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+   .putInt("currentStepNumber",(index+1).coerceAtMost(steps.length()))
+   .putString("interruptedRunSteps",steps.toString())
+   .putInt("interruptedRunStepIndex",if(index>=steps.length())aiPlanStartIndex else index)
+   .putInt("interruptedRunCycles",aiPlanCycles)
+   .putInt("interruptedRunCyclesDone",aiPlanCyclesDone)
+   .putInt("interruptedRunStartIndex",aiPlanStartIndex)
+   .putBoolean("interruptedRunPending",true).apply()
   if(index>=steps.length()){
    aiPlanCyclesDone++
    if(aiPlanCyclesDone>=aiPlanCycles){
     aiPlanRunning=false
+    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply()
     aiPlanTimer?.let{h.removeCallbacks(it)}
     countdownLabel?.text="اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles
     val summary=if(aiPlanFailedCycles.isEmpty()) "اكتمل تنفيذ المسار: "+aiPlanCyclesDone+" مرة"
