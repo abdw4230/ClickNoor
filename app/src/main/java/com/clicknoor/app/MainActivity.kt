@@ -945,7 +945,7 @@ class MainActivity : Activity() {
         dirs.forEach { labels.add("📁 " + it.name) }
         labels.add("✓ حفظ الملف هنا")
         AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("اختر مجلد الحفظ\\n" + directory.absolutePath)
+            .setTitle("اختر مجلد الحفظ\n" + directory.absolutePath)
             .setItems(labels.toTypedArray()) { _, which ->
                 val offset = if (directory.parentFile != null) 1 else 0
                 when {
@@ -1046,7 +1046,7 @@ class MainActivity : Activity() {
     private fun confirmImportPhoneFile(file: File) {
         AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("استيراد المسار")
-            .setMessage("هل تريد استيراد الملف؟\\n" + file.name)
+            .setMessage("هل تريد استيراد الملف؟\n" + file.name)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("استيراد") { _, _ ->
                 try {
