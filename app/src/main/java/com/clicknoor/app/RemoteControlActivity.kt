@@ -12,6 +12,8 @@ import android.graphics.drawable.GradientDrawable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.view.WindowManager
+import android.provider.Settings
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.*
@@ -26,6 +28,19 @@ class RemoteControlActivity : Activity() {
     private var status: TextView? = null
     private var deviceIdLabel: TextView? = null
     private var remoteReceiverRegistered = false
+    private var pendingIncomingPayload = ""
+    private var overlayPromptShown = false
+    private var nextButtonColor = 0
+    private val buttonPalettes = arrayOf(
+        intArrayOf(Color.rgb(104, 65, 220), Color.rgb(183, 74, 220)),
+        intArrayOf(Color.rgb(20, 105, 205), Color.rgb(32, 190, 220)),
+        intArrayOf(Color.rgb(15, 135, 91), Color.rgb(105, 195, 65)),
+        intArrayOf(Color.rgb(205, 91, 35), Color.rgb(242, 173, 45)),
+        intArrayOf(Color.rgb(190, 48, 83), Color.rgb(242, 105, 133)),
+        intArrayOf(Color.rgb(55, 70, 165), Color.rgb(112, 133, 225)),
+        intArrayOf(Color.rgb(0, 125, 125), Color.rgb(66, 190, 165)),
+        intArrayOf(Color.rgb(160, 50, 135), Color.rgb(220, 105, 185))
+    )
     private val remoteEvents = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val raw = intent?.getStringExtra("payload") ?: return
@@ -69,7 +84,7 @@ class RemoteControlActivity : Activity() {
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8146)
         }
-        intent.getStringExtra("incoming_payload")?.let { showApproval(it) }
+        handleIncomingPayload(intent.getStringExtra("incoming_payload"))
     }
     private fun render() {
         val root = LinearLayout(this).apply {
@@ -137,7 +152,38 @@ class RemoteControlActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent?.getStringExtra("incoming_payload")?.let { showApproval(it) }
+        handleIncomingPayload(intent?.getStringExtra("incoming_payload"))
+    }
+
+    private fun canShowOverlays(): Boolean =
+        android.os.Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
+
+    private fun handleIncomingPayload(payload: String?) {
+        if (payload.isNullOrBlank()) return
+        if (!canShowOverlays()) {
+            pendingIncomingPayload = payload
+            promptOverlayPermission()
+            return
+        }
+        pendingIncomingPayload = ""
+        showApproval(payload)
+    }
+
+    private fun promptOverlayPermission() {
+        if (overlayPromptShown || isFinishing) return
+        overlayPromptShown = true
+        AlertDialog.Builder(this)
+            .setTitle("السماح بنافذة الموافقة الفورية")
+            .setMessage("حتى تظهر نافذة طلب الربط أو التحكم في منتصف الشاشة فور وصوله دون فتح الإشعار، فعّل إذن الظهور فوق التطبيقات مرة واحدة.")
+            .setPositiveButton("تفعيل الإذن") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    toast("افتح إعدادات ClickNoor وفعّل الظهور فوق التطبيقات")
+                }
+            }
+            .setNegativeButton("ليس الآن", null)
+            .show()
     }
     override fun onResume() {
         super.onResume()
@@ -149,6 +195,11 @@ class RemoteControlActivity : Activity() {
         }
         val id = RemoteIdentityStore.id(this)
         deviceIdLabel?.text = if (id.isNullOrBlank()) "معرّف هذا الهاتف: في انتظار التسجيل" else "معرّف هذا الهاتف الثابت: $id"
+        if (pendingIncomingPayload.isNotBlank() && canShowOverlays()) {
+            val payload = pendingIncomingPayload
+            pendingIncomingPayload = ""
+            showApproval(payload)
+        }
     }
     override fun onPause() {
         if (remoteReceiverRegistered) {
@@ -213,12 +264,14 @@ class RemoteControlActivity : Activity() {
             }.setCancelable(false).create()
         dialog.show()
         dialog.window?.let { window ->
-            val metrics = resources.displayMetrics
-            window.setLayout((metrics.widthPixels * 0.90f).toInt(), (metrics.heightPixels * 0.48f).toInt())
-            window.setGravity(Gravity.CENTER)
             window.setBackgroundDrawable(GradientDrawable().apply {
                 setColor(Color.rgb(18, 25, 48)); cornerRadius = 28f; setStroke(2, Color.rgb(112, 91, 245))
             })
+            window.decorView.post {
+                val metrics = resources.displayMetrics
+                window.setLayout((metrics.widthPixels * 0.90f).toInt(), (metrics.heightPixels * 0.48f).toInt())
+                window.setGravity(Gravity.CENTER)
+            }
         }
     }
     private fun requestScreenCapture() {
@@ -247,13 +300,16 @@ class RemoteControlActivity : Activity() {
     }
     private fun button(label: String, click: () -> Unit) = Button(this).apply {
         text = label; isAllCaps = false; setTextColor(Color.WHITE); textSize = 14f
-        val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(accent, Color.rgb(38, 190, 190))).apply { cornerRadius = 18f; setStroke(1, Color.argb(65, 255, 255, 255)) }
+        val palette = buttonPalettes[nextButtonColor++ % buttonPalettes.size]
+        val base = palette[0]
+        val target = palette[1]
+        val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(base, target)).apply { cornerRadius = 18f; setStroke(1, Color.argb(65, 255, 255, 255)) }
         background = gradient; stateListAnimator = null
         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 2600L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
             addUpdateListener { value ->
-                val c = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, accent, Color.rgb(35, 190, 205)) as Int
-                gradient.setColors(intArrayOf(c, Color.rgb((Color.red(c) * .55f).toInt(), (Color.green(c) * .55f).toInt(), (Color.blue(c) * .55f).toInt()))
+                val color = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, base, target) as Int
+                gradient.setColors(intArrayOf(color, Color.rgb((Color.red(color) * .58f).toInt(), (Color.green(color) * .58f).toInt(), (Color.blue(color) * .58f).toInt())))
             }
         }
         addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
