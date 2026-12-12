@@ -2349,25 +2349,8 @@ val signatureBefore=aiWindowSignature()
   android.widget.Toast.makeText(this,"فشلت الخطوة "+(stepIndex+1)+": "+reason+"\nلم يتم تخطيها. أصلح السبب ثم استأنف.",android.widget.Toast.LENGTH_LONG).show()
  }
  private fun skipFailedAiCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
-  if(!aiPlanRunning)return
-  val failedCycle=aiPlanCyclesDone+1
-  if(!aiPlanFailedCycles.contains(failedCycle))aiPlanFailedCycles.add(failedCycle)
-  recordAiCycleIssue(failedCycle,stepIndex,description,reason)
-  notifyAiCycleIssue(failedCycle,stepIndex+1,reason)
-  aiPlanCyclesDone++
-  if(aiPlanCyclesDone>=aiPlanCycles){
-   aiPlanRunning=false
-   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply()
-   aiPlanTimer?.let{h.removeCallbacks(it)}
-   countdownLabel?.text="اكتمل مع تعثر: "+aiPlanCyclesDone+"/"+aiPlanCycles
-   val summary="انتهى المسار. التكرارات المتعثرة: "+aiPlanFailedCycles.joinToString(", ")
-   statusLabel?.text="اكتمل مع تعثر"
-   android.widget.Toast.makeText(this,summary,android.widget.Toast.LENGTH_LONG).show()
-  }else{
-   statusLabel?.text="تم تجاوز التكرار "+failedCycle+" — بدء التكرار التالي"
-   performGlobalAction(GLOBAL_ACTION_HOME)
-   h.postDelayed({if(aiPlanRunning)runAiStep(steps,0)},1800L)
-  }
+  // Compatibility wrapper: a failed step must never skip the rest of its cycle.
+  skipFailedAiStep(steps,stepIndex,description,reason)
  }
  private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,offlineDelay:Long,onTimeout:()->Unit,onReady:()->Unit){
   fun waitForNetworkRecovery(){
