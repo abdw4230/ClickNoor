@@ -2064,17 +2064,19 @@ val signatureBefore=aiWindowSignature()
      }
    "type"->{
     val root=rootInActiveWindow
+    var typed=false
     try{
      var target=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-     if(target==null && root!=null) target=findEditableNode(root)
+     if(target==null && root!=null)target=findEditableNode(root)
      try{
-      if(target!=null){
+      if(target!=null && target.isEditable && target.isEnabled){
        if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
        val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text)}
-       target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+       typed=target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
       }
      }finally{target?.recycle()}
     }finally{root?.recycle()}
+    if(!typed){skipFailedAiStep(steps,index,text,"لم يتم العثور على خانة كتابة قابلة للتعديل أو رفضت تنفيذ الكتابة");return}
     wait=350L
    }
    "touch"->{
@@ -2096,7 +2098,11 @@ val signatureBefore=aiWindowSignature()
     }
     val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,duration)).build()}catch(_:Exception){null}
     if(gesture==null || !dispatchGesture(gesture,object:GestureResultCallback(){
-     override fun onCompleted(g:GestureDescription?){if(aiPlanRunning)h.postDelayed({runAiStep(steps,index+1)},250L)}
+     override fun onCompleted(g:GestureDescription?){
+      if(aiPlanRunning)waitForUiSettled(signatureBefore,true,null,250L,{
+       pauseAiStepForConfirmation(steps,index,text,"اكتملت حركة اللمس لكن لم يصل حدث يؤكد أثرها")
+      }){if(aiPlanRunning)runAiStep(steps,index+1)}
+     }
      override fun onCancelled(g:GestureDescription?){skipFailedAiStep(steps,index,text,"تم إلغاء تنفيذ حركة السحب")}
     },h)){skipFailedAiStep(steps,index,text,"تعذر بدء حركة السحب")}
     return
@@ -2124,7 +2130,9 @@ val signatureBefore=aiWindowSignature()
     val count=if(step.optBoolean("toEnd",false))30 else step.optInt("amount",1).coerceIn(1,100)
     statusLabel?.text="تمرير "+direction+" ("+(if(step.optBoolean("toEnd",false))"حتى النهاية" else count.toString()+" درجات")+")"
     runScrollGestures(direction,count,step.optInt("speedMs",420).coerceIn(100,2000)){
-     if(aiPlanRunning)runAiStep(steps,index+1)
+     if(aiPlanRunning)waitForUiSettled(signatureBefore,true,null,250L,{
+      pauseAiStepForConfirmation(steps,index,text,"اكتمل التمرير لكن لم يصل حدث يؤكد تغير موضع الصفحة")
+     }){if(aiPlanRunning)runAiStep(steps,index+1)}
     }
     return
    }
@@ -2153,7 +2161,12 @@ val signatureBefore=aiWindowSignature()
     }finally{root?.recycle()}
     wait=700L
    }
-   "wait"->{wait=step.optLong("value",1000L).coerceIn(250L,10000L)}
+   "wait"->{
+    val duration=step.optLong("value",1000L).coerceIn(25L,60000L)
+    statusLabel?.text="انتظار المدة المحددة: "+duration+" مللي ثانية"
+    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},duration)
+    return
+   }
    "launch_app"->{launchAppByName(text);wait=1800L}
   }
   if(!step.optBoolean("monitor",true)){
@@ -2162,7 +2175,7 @@ val signatureBefore=aiWindowSignature()
    return
   }
   waitForUiSettled(signatureBefore,requireScreenChange,retryAction,wait,onTimeout={
-   skipFailedAiStep(steps,index,text,"انتهت مهلة انتظار استجابة الشاشة")
+   pauseAiStepForConfirmation(steps,index,text,"لم يصل حدث واضح يؤكد نتيجة الإجراء خلال مهلة التحقق")
   }) {
    if(aiPlanRunning)runAiStep(steps,index+1)
   }
