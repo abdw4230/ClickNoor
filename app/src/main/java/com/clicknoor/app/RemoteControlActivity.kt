@@ -31,9 +31,21 @@ class RemoteControlActivity : Activity() {
                     "device_registered" -> {
                         val id = msg.optString("deviceId")
                         deviceIdLabel?.text = "معرّف هذا الهاتف الثابت: $id"
-                        renderStatus()
+                        status?.text = "تم تسجيل الهاتف وحفظ هويته. جاهز لاستقبال طلبات الربط."
                     }
-                    "authenticated" -> renderStatus()
+                    "authenticated" -> status?.text = "متصل بالخادم وجاهز لاستقبال الطلبات."
+                    "pair_request_sent" -> status?.text = if (msg.optBoolean("targetOnline"))
+                        "وصل طلب الربط إلى الهاتف الآخر؛ في انتظار موافقته."
+                    else "تم حفظ طلب الربط وسيصل للهاتف الآخر عند عودته للإنترنت."
+                    "pair_decision" -> status?.text = if (msg.optBoolean("accepted"))
+                        "تمت الموافقة على ربط الهاتفين بنجاح."
+                    else "تم رفض طلب الربط."
+                    "session_requested" -> status?.text = if (msg.optBoolean("targetOnline"))
+                        "تم إرسال طلب جلسة التحكم؛ في انتظار موافقة الهاتف الآخر."
+                    else "تم حفظ طلب الجلسة وسيظهر للهاتف الآخر عند اتصاله."
+                    "session_approved" -> status?.text = "وافق الهاتف الآخر؛ جاري تجهيز جلسة العرض والتحكم."
+                    "session_rejected" -> status?.text = "رفض الهاتف الآخر جلسة التحكم."
+                    "peer_temporarily_offline" -> status?.text = "انقطع اتصال الطرف الآخر مؤقتًا؛ ستتم محاولة الاستعادة تلقائيًا."
                     "error" -> status?.text = "حالة الربط: " + msg.optString("message")
                 }
             } catch (_: Exception) { }
