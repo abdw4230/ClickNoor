@@ -2359,6 +2359,8 @@ val signatureBefore=aiWindowSignature()
   }
   val startedAt=android.os.SystemClock.elapsedRealtime()
   val baseline=aiStepEventBaseline
+  var previousSignature=signatureBefore
+  var stablePolls=0
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
@@ -2376,23 +2378,44 @@ val signatureBefore=aiWindowSignature()
       return
      }
     }
+    val currentSignature=aiWindowSignature()
+    val signatureChanged=signatureBefore.isNotBlank() && currentSignature.isNotBlank() && currentSignature!=signatureBefore
+    if(currentSignature==previousSignature)stablePolls++ else {stablePolls=0;previousSignature=currentSignature}
     val elapsed=android.os.SystemClock.elapsedRealtime()-startedAt
     val eventSeen=aiStepUiEventCount>baseline
-    if(eventSeen && elapsed>=offlineDelay.coerceIn(100L,700L)){
-     statusLabel?.text="وصل تأكيد من واجهة التطبيق ("+aiStepLastEventType+") — متابعة الخطوة التالية"
+    val adaptiveFloor=aiAdaptiveDelayMs.coerceIn(220L,1800L)
+    if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen)){
+     aiLastUiLatencyMs=elapsed
+     aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.55+elapsed*0.45).toLong().coerceIn(220L,2200L)
+     statusLabel?.text="استقرت الشاشة بعد "+elapsed+" مللي ثانية — متابعة المسار"
      onReady()
      return
     }
-    if(elapsed>=5000L){
-     statusLabel?.text="لم يصل تأكيد واضح لنتيجة الخطوة — إيقاف عند نفس الخطوة"
+    // Coordinate taps often intentionally leave the screen unchanged. Gesture dispatch
+    // is sufficient evidence to continue after a learned safety interval; do not call it failure.
+    if(!requireScreenChange && elapsed>=adaptiveFloor+180L){
+     if(eventSeen){
+      aiLastUiLatencyMs=elapsed
+      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.7+elapsed*0.3).toLong().coerceIn(220L,1800L)
+     }
+     statusLabel?.text="اكتملت مهلة التحقق التلقائي للنقرة — متابعة الخطوة التالية"
+     onReady()
+     return
+    }
+    if(elapsed>=8000L){
+     statusLabel?.text="لم أستطع تأكيد تغير الشاشة — الاحتفاظ بالخطوة دون تخطيها"
      onTimeout()
      return
     }
-    statusLabel?.text=if(eventSeen) "وصل حدث للشاشة — التحقق من اكتمال التغيير" else "انتظار حدث حقيقي من الشاشة لتأكيد نتيجة الخطوة"
-    h.postDelayed(this,180L)
+    statusLabel?.text=when{
+     signatureChanged->"الشاشة تتغير — انتظار استقرارها قبل الخطوة التالية"
+     eventSeen->"وصل حدث من التطبيق — التحقق من استقرار الشاشة"
+     else->"مراقبة استجابة الشاشة وتحديد وقت الخطوة التالية تلقائيًا"
+    }
+    h.postDelayed(this,150L)
    }
   }
-  statusLabel?.text="التحقق من نتيجة الخطوة من أحداث واجهة الهاتف"
+  statusLabel?.text="تحليل استجابة الشاشة وتقدير زمن الخطوة تلقائيًا"
   h.postDelayed(poll,offlineDelay.coerceIn(100L,700L))
  }
  private fun isDeviceUnderPressure():Boolean{
