@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: clicknoor-remote-relay
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerContext: ./remote-relay
+    dockerfilePath: ./remote-relay/Dockerfile
+    healthCheckPath: /health
+    disk:
+      name: clicknoor-relay-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: DATA_DIR
+        value: /data
+      - key: TURN_URLS
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false
