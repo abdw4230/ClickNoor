@@ -2,6 +2,7 @@ package com.clicknoor.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.media.projection.MediaProjectionManager
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -16,6 +17,8 @@ class RemoteControlActivity : Activity() {
     private var serverInput: EditText? = null
     private var idInput: EditText? = null
     private var status: TextView? = null
+    private var pendingHostSessionId = ""
+    private val captureRequestCode = 8145
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         render()
@@ -90,7 +93,11 @@ class RemoteControlActivity : Activity() {
             .setPositiveButton("موافقة") { _, _ ->
                 if (pair) send(JSONObject().put("type", "pair_decision").put("requestId", msg.optString("requestId"))
                     .put("peerId", msg.optString("fromId")).put("accept", true))
-                else send(JSONObject().put("type", "session_decision").put("sessionId", msg.optString("sessionId")).put("accept", true))
+                else {
+                    pendingHostSessionId = msg.optString("sessionId")
+                    send(JSONObject().put("type", "session_decision").put("sessionId", pendingHostSessionId).put("accept", true))
+                    requestScreenCapture()
+                }
                 toast("تم إرسال الموافقة")
             }
             .setNegativeButton("رفض") { _, _ ->
@@ -98,6 +105,26 @@ class RemoteControlActivity : Activity() {
                     .put("peerId", msg.optString("fromId")).put("accept", false))
                 else send(JSONObject().put("type", "session_decision").put("sessionId", msg.optString("sessionId")).put("accept", false))
             }.setCancelable(false).show()
+    }
+    private fun requestScreenCapture() {
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        @Suppress("DEPRECATION") startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
+    }
+    @Deprecated("Activity result callback used for MediaProjection consent")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != captureRequestCode) return
+        if (resultCode != RESULT_OK || data == null) {
+            toast("لم تتم الموافقة على مشاركة الشاشة؛ لم تبدأ الجلسة")
+            send(JSONObject().put("type", "end_session").put("sessionId", pendingHostSessionId))
+            return
+        }
+        val service = Intent(this, RemoteRtcService::class.java).setAction(RemoteRtcService.ACTION_HOST)
+            .putExtra(RemoteRtcService.EXTRA_SESSION, pendingHostSessionId)
+            .putExtra(RemoteRtcService.EXTRA_RESULT, resultCode)
+            .putExtra(RemoteRtcService.EXTRA_PROJECTION, data)
+        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+        toast("بدأت مشاركة الشاشة بعد موافقتك")
     }
     private fun send(json: JSONObject) {
         startService(Intent(this, RemoteSignalingService::class.java).setAction(RemoteSignalingService.ACTION_SEND)
