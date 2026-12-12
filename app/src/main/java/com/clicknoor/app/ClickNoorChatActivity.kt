@@ -31,7 +31,7 @@ class ClickNoorChatActivity:Activity(){
  val scroll=ScrollView(this);log=LinearLayout(this).apply{orientation=1};scroll.addView(log);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
  edit=EditText(this).apply{hint="اكتب طلبك";setTextColor(-1);minLines=2};root.addView(edit)
  send=Button(this).apply{text="إرسال";isAllCaps=false;setOnClickListener{sendMsg()}};root.addView(send)
- root.addView(Button(this).apply{text="مسح المحادثة";isAllCaps=false;setOnClickListener{p.edit().remove("history").apply();history.clear();log.removeAllViews()}})
+ root.addView(Button(this).apply{text="مسح المحادثة";isAllCaps=false;setOnClickListener{p.edit().remove("history").apply();while(history.length()>0)history.remove(0);log.removeAllViews()}})
  setContentView(root)
  try{val a=JSONArray(p.getString("history","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);add(o.getString("text"),o.getBoolean("user"));history.put(JSONObject().put("role",if(o.getBoolean("user"))"user" else "model").put("parts",JSONArray().put(JSONObject().put("text",o.getString("text")))))}}catch(e:Exception){}
  }
