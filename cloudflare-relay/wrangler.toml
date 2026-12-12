@@ -1,0 +1,11 @@
+name = "clicknoor-remote-relay"
+main = "src/index.js"
+compatibility_date = "2026-12-12"
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "ClickNoorRelay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ClickNoorRelay"]
