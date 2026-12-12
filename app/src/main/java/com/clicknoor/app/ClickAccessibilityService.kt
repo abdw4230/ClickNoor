@@ -92,14 +92,20 @@ class ClickAccessibilityService: AccessibilityService() {
    setTextColor(Color.WHITE);gravity=Gravity.CENTER;setPadding(dp(2),dp(2),dp(2),dp(4))
   }
   header.addView(headerTitle,LinearLayout.LayoutParams(0,dp(30),1f))
+  var menuMinimized=false
   val collapseButton=TextView(this).apply{
    text="⌄";textSize=16f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
-   contentDescription="تصغير القائمة العائمة إلى جانب الشاشة"
+   contentDescription="تصغير جميع أزرار القائمة العائمة مع إبقائها ظاهرة"
    background=GradientDrawable().apply{setColor(Color.rgb(65,83,111));cornerRadius=dp(7).toFloat()}
    setOnClickListener{
-    menu.visibility=View.GONE
-    bubbleButton.layoutParams=LinearLayout.LayoutParams(dp(18),dp(38))
-    bubbleButton.text="＋";bubbleButton.contentDescription="المس لفتح قائمة ClickNoor"
+    menuMinimized=true
+    menu.visibility=View.VISIBLE
+    menu.animate().cancel()
+    menu.scaleX=0.28f;menu.scaleY=0.28f
+    bubbleButton.layoutParams=LinearLayout.LayoutParams(dp(14),dp(14))
+    bubbleButton.text="+";bubbleButton.textSize=9f
+    bubbleButton.contentDescription="المس لتكبير القائمة العائمة"
+    statusLabel?.text="القائمة مصغرة جدًا — المس علامة + للتكبير"
    }
   }
   header.addView(collapseButton,LinearLayout.LayoutParams(dp(26),dp(26)).apply{leftMargin=dp(3)})
@@ -829,15 +835,28 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    MotionEvent.ACTION_UP->{
     if(!dragged){
-     val opening=menu.visibility!=View.VISIBLE
-     menu.visibility=if(opening)View.VISIBLE else View.GONE
-     bubbleButton.layoutParams=if(opening)LinearLayout.LayoutParams(dp(30),dp(30)) else LinearLayout.LayoutParams(dp(18),dp(38))
-     bubbleButton.text=if(opening)"✦" else "＋"
-     bubbleButton.contentDescription=if(opening)"فتح قائمة ClickNoor AI" else "المس لفتح قائمة ClickNoor"
+     if(menuMinimized){
+      menuMinimized=false
+      menu.visibility=View.VISIBLE
+      menu.animate().cancel()
+      menu.scaleX=1f;menu.scaleY=1f
+      bubbleButton.layoutParams=LinearLayout.LayoutParams(dp(30),dp(30))
+      bubbleButton.text="✦";bubbleButton.textSize=16f
+      bubbleButton.contentDescription="فتح قائمة ClickNoor AI"
+      statusLabel?.text="القائمة العائمة بالحجم الطبيعي"
+     }else{
+      val opening=menu.visibility!=View.VISIBLE
+      menu.visibility=if(opening)View.VISIBLE else View.GONE
+      menu.scaleX=1f;menu.scaleY=1f
+      bubbleButton.layoutParams=if(opening)LinearLayout.LayoutParams(dp(30),dp(30)) else LinearLayout.LayoutParams(dp(18),dp(38))
+      bubbleButton.text=if(opening)"✦" else "＋"
+      bubbleButton.textSize=16f
+      bubbleButton.contentDescription=if(opening)"فتح قائمة ClickNoor AI" else "المس لفتح قائمة ClickNoor"
+     }
     }
     true
    }
-   else->true
+      else->true
   }}
   // جمع أدوات إضافة الخطوات في زر واحد، وأدوات التشغيل في زر مستقل.
   val addNames=setOf(
