@@ -826,7 +826,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val system=grouped.filter{it.second in systemNames}
   val stopItem=grouped.firstOrNull{it.second=="إيقاف المسار"}
   val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
-  val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second=="إيقاف المسار" || it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
+  val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second in setOf("إيقاف المسار","أوامر المساعد الذكي","تصغير الأزرار","تكبير الأزرار")}
   renderTileRow(listOf(addButton,runButton,pendingTiles.first{it.second=="أوامر المساعد الذكي"}))
   if(resizeItems.isNotEmpty())renderTileRow(resizeItems)
   if(stopItem!=null)renderTileRow(listOf(stopItem))
