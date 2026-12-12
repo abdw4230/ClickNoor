@@ -37,6 +37,8 @@ class RemoteRtcService : Service() {
         @Volatile var controlChannelOpen: Boolean = false
         @Volatile private var instance: RemoteRtcService? = null
         private val pendingSignalEnvelopes = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        private val diagnosticValues = java.util.concurrent.ConcurrentHashMap<String, String>()
+        fun diagnosticSnapshot(): Map<String, String> = HashMap(diagnosticValues)
         fun deliverSignal(context: Context, raw: String) {
             val service = instance
             if (service == null || !service.receiverRegistered || service.peer == null) {
@@ -86,6 +88,16 @@ class RemoteRtcService : Service() {
     private var receiverRegistered = false
     private var remoteDescriptionReady = false
     private val pendingRemoteIce = java.util.concurrent.ConcurrentLinkedQueue<IceCandidate>()
+    private var localIceCount = 0
+    private var remoteIceCount = 0
+    private var sentSignalCount = 0
+    private var receivedSignalCount = 0
+
+    private fun diagnostic(key: String, value: String) {
+        diagnosticValues[key] = value
+        sendBroadcast(Intent("com.clicknoor.remote.RTC_DIAGNOSTICS").setPackage(packageName)
+            .putExtra("key", key).putExtra("value", value))
+    }
 
     private val signalingReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -121,6 +133,9 @@ class RemoteRtcService : Service() {
         }
         val startIntent = intent ?: run { stopSelf(); return START_NOT_STICKY }
         if (peer != null) return START_STICKY
+        diagnosticValues.clear()
+        diagnostic("الدور", if (startIntent.action == ACTION_HOST) "مشاركة الشاشة" else "مشاهدة")
+        diagnostic("تهيئة الخدمة", "بدأت")
         sessionId = startIntent.getStringExtra(EXTRA_SESSION).orEmpty()
         if (sessionId.isBlank()) { stopSelf(); return START_NOT_STICKY }
         host = startIntent.action == ACTION_HOST
@@ -182,8 +197,9 @@ class RemoteRtcService : Service() {
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         }
         peer = factory?.createPeerConnection(config, object : PeerConnection.Observer {
-            override fun onSignalingChange(state: PeerConnection.SignalingState) {}
+            override fun onSignalingChange(state: PeerConnection.SignalingState) { diagnostic("Signaling", state.name) }
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
+                diagnostic("ICE", state.name)
                 when (state) {
                     PeerConnection.IceConnectionState.DISCONNECTED,
                     PeerConnection.IceConnectionState.FAILED -> {
@@ -203,8 +219,17 @@ class RemoteRtcService : Service() {
                 }
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
-            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {}
+            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) { diagnostic("جمع ICE", state.name) }
             override fun onIceCandidate(candidate: IceCandidate) {
+                localIceCount++
+                diagnostic("مرشحو ICE المحليون", localIceCount.toString())
+                val type = when {
+                    candidate.sdp.contains(" typ relay") -> "relay"
+                    candidate.sdp.contains(" typ srflx") -> "srflx"
+                    candidate.sdp.contains(" typ host") -> "host"
+                    else -> "unknown"
+                }
+                diagnostic("آخر نوع مرشح محلي", type)
                 sendSignal(JSONObject().put("kind", "ice").put("sdpMid", candidate.sdpMid)
                     .put("sdpMLineIndex", candidate.sdpMLineIndex).put("candidate", candidate.sdp))
             }
@@ -220,6 +245,8 @@ class RemoteRtcService : Service() {
                 (transceiver.receiver.track() as? VideoTrack)?.let(::showRemoteVideo)
             }
         }) ?: error("PeerConnection creation failed")
+        diagnostic("PeerConnection", if (peer != null) "تم الإنشاء" else "فشل الإنشاء")
+        diagnostic("مصدر الفيديو", if (host) "بانتظار بدء الالتقاط" else "بانتظار المسار البعيد")
     }
 
     private fun buildIceServers(): List<PeerConnection.IceServer> {
@@ -241,6 +268,8 @@ class RemoteRtcService : Service() {
             }
         } catch (_: Exception) { }
         if (result.isEmpty()) result.add(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+        diagnostic("خوادم ICE", result.size.toString())
+        diagnostic("خادم TURN", if (result.any { server -> server.urls.any { it.startsWith("turn:", true) || it.startsWith("turns:", true) } }) "موجود بالإعدادات" else "غير موجود بالإعدادات")
         return result
     }
 
@@ -302,10 +331,13 @@ class RemoteRtcService : Service() {
         val constraints = MediaConstraints()
         if (iceRestart) constraints.mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
         if (!iceRestart) pc.createDataChannel("clicknoor-control", DataChannel.Init()).also(::observeDataChannel)
+        diagnostic("SDP", if (iceRestart) "إنشاء عرض لإعادة ICE" else "إنشاء Offer")
         pc.createOffer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(description: SessionDescription) {
+                diagnostic("SDP المحلي", "Offer جاهز")
                 pc.setLocalDescription(object : SimpleSdpObserver() {
                     override fun onSetSuccess() {
+                        diagnostic("SDP المحلي", "Offer مثبت")
                         sendSignal(JSONObject().put("kind", "offer").put("sdp", description.description)
                             .put("width", captureWidth).put("height", captureHeight))
                     }
@@ -332,6 +364,9 @@ class RemoteRtcService : Service() {
         val pc = peer ?: return
         when (data.optString("kind")) {
             "offer" -> {
+                receivedSignalCount++
+                diagnostic("إشارات مستلمة", receivedSignalCount.toString())
+                diagnostic("SDP بعيد", "وصل Offer")
                 remoteVideoWidth = data.optInt("width", remoteVideoWidth)
                 remoteVideoHeight = data.optInt("height", remoteVideoHeight)
                 sendBroadcast(Intent("com.clicknoor.remote.RTC_VIDEO_DIMENSIONS").setPackage(packageName)
@@ -344,8 +379,10 @@ class RemoteRtcService : Service() {
                         flushRemoteIce(pc)
                         pc.createAnswer(object : SimpleSdpObserver() {
                             override fun onCreateSuccess(answer: SessionDescription) {
+                                diagnostic("SDP المحلي", "Answer جاهز")
                                 pc.setLocalDescription(object : SimpleSdpObserver() {
                                     override fun onSetSuccess() {
+                                        diagnostic("SDP المحلي", "Answer مثبت")
                                         sendSignal(JSONObject().put("kind", "answer").put("sdp", answer.description))
                                     }
                                     override fun onSetFailure(error: String) { updateNotification("تعذر تثبيت رد الشاشة: $error") }
@@ -358,6 +395,9 @@ class RemoteRtcService : Service() {
                 }, desc)
             }
             "answer" -> {
+                receivedSignalCount++
+                diagnostic("إشارات مستلمة", receivedSignalCount.toString())
+                diagnostic("SDP بعيد", "وصل Answer")
                 remoteDescriptionReady = false
                 pc.setRemoteDescription(object : SimpleSdpObserver() {
                     override fun onSetSuccess() {
@@ -368,6 +408,8 @@ class RemoteRtcService : Service() {
                 }, SessionDescription(SessionDescription.Type.ANSWER, data.optString("sdp")))
             }
             "ice" -> {
+                remoteIceCount++
+                diagnostic("مرشحو ICE البعيدون", remoteIceCount.toString())
                 val mid = data.optString("sdpMid").takeIf { it.isNotBlank() && it != "null" }
                 val candidate = IceCandidate(mid, data.optInt("sdpMLineIndex"), data.optString("candidate"))
                 if (remoteDescriptionReady) pc.addIceCandidate(candidate) else pendingRemoteIce.add(candidate)
@@ -388,6 +430,7 @@ class RemoteRtcService : Service() {
             override fun onBufferedAmountChange(previousAmount: Long) {}
             override fun onStateChange() {
                 val open = channel.state() == DataChannel.State.OPEN
+                diagnostic("قناة التحكم", channel.state().name)
                 controlChannelOpen = open
                 getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", host && open).apply()
                 updateNotification(if (open) "قناة التحكم الآمن جاهزة" else "قناة التحكم غير متصلة")
@@ -405,6 +448,7 @@ class RemoteRtcService : Service() {
     private fun showRemoteVideo(track: VideoTrack) {
         track.setEnabled(true)
         remoteVideoTrack = track
+        diagnostic("مسار الفيديو", "تم استلام VideoTrack")
         sendBroadcast(Intent("com.clicknoor.remote.RTC_VIDEO_READY").setPackage(packageName))
         updateNotification("تم استلام بث الشاشة")
     }
@@ -416,6 +460,9 @@ class RemoteRtcService : Service() {
     }
 
     private fun sendSignal(data: JSONObject) {
+        sentSignalCount++
+        diagnostic("إشارات مرسلة", sentSignalCount.toString())
+        diagnostic("آخر إشارة مرسلة", data.optString("kind"))
         val envelope = JSONObject().put("type", "signal").put("sessionId", sessionId).put("data", data)
         startService(Intent(this, RemoteSignalingService::class.java).setAction(RemoteSignalingService.ACTION_SEND)
             .putExtra(RemoteSignalingService.EXTRA_MESSAGE, envelope.toString()))
@@ -458,6 +505,7 @@ class RemoteRtcService : Service() {
         capturer = null; videoTrack = null; videoSource = null; dataChannel = null; peer = null; factory = null
         remoteVideoTrack = null; sharedEgl = null; remoteVideoWidth = 0; remoteVideoHeight = 0; controlChannelOpen = false
         captureWidth = 0; captureHeight = 0; remoteDescriptionReady = false; pendingRemoteIce.clear()
+        diagnostic("الجلسة", "انتهت")
         sendBroadcast(Intent("com.clicknoor.remote.RTC_ENDED").setPackage(packageName))
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
