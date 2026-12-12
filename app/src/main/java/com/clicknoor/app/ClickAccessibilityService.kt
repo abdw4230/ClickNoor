@@ -1817,7 +1817,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   }finally{root.recycle()}
  }
  private fun notifyMovedRepeatedPathButton(step:org.json.JSONObject,stepIndex:Int){
-  if(aiPlanCycles<=1 || !step.optBoolean("monitor",true) || step.optBoolean("coordinateOnly",false))return
+  if(!step.optBoolean("monitor",true) || step.optBoolean("coordinateOnly",false))return
   val label=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
    .map{it.trim()}.firstOrNull{it.isNotBlank() && it!="متعرف عليها"}.orEmpty()
   if(label.isBlank())return
@@ -1833,6 +1833,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   val key="$cycle:$stepIndex"
   if(!aiMovedButtonAlerts.add(key))return
   val message="المسار المكرر رقم $cycle: الزر «$label» منقول من مكانه."
+  val reason="تم اكتشاف أن الزر «$label» انتقل من موضعه المسجل؛ سيُنفذ النقر على موضعه الحالي."
+  recordAiCycleIssue(cycle,stepIndex,label,reason,step,"moved")
   statusLabel?.text=message
   android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show()
   try{
