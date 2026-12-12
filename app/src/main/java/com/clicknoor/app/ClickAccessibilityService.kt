@@ -1096,6 +1096,43 @@ class ClickAccessibilityService: AccessibilityService() {
   return false
  }
 
+ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
+  val started=android.os.SystemClock.elapsedRealtime()
+  val beforeTap=aiWindowSignature()
+  val monitor=step.optBoolean("monitor",true)
+  val poll=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning || aiCurrentStepIndex!=index)return
+    if(aiPlanPauseRequested || aiPlanPaused){
+     aiPlanPaused=true
+     aiPlanPauseRequested=false
+     aiPausedAtIndex=index
+     statusLabel?.text="متوقف عند انتظار ظهور الهدف — الخطوة "+(index+1)
+     return
+    }
+    if(handleTransientOverlay(steps,index))return
+    if(performAiTap(step)){
+     statusLabel?.text="تم العثور على الهدف وتنفيذ النقرة — فحص استجابة الشاشة"
+     if(!monitor){
+      h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
+     }else{
+      waitForUiSettled(beforeTap,false,null,350L,{
+       skipFailedAiStep(steps,index,description,"لم تستجب الشاشة بعد تنفيذ النقرة")
+      }){
+       if(aiPlanRunning)runAiStep(steps,index+1)
+      }
+     }
+    }else if(android.os.SystemClock.elapsedRealtime()-started>=15000L){
+     skipFailedAiStep(steps,index,description,"لم يظهر الهدف أو لم يصبح قابلًا للنقر خلال 15 ثانية")
+    }else{
+     statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
+     h.postDelayed(this,350L)
+    }
+   }
+  }
+  statusLabel?.text="انتظار ظهور الهدف قبل النقر: "+description
+  h.post(poll)
+ }
  private var pendingPlaybackEvent: String? = null
  private val playbackTimeout: Runnable = Runnable {
   if(playbackWaiting){
@@ -1909,7 +1946,11 @@ val signatureBefore=aiWindowSignature()
   var retryAction:(()->Unit)?=null
   var wait=450L
   when(type){
-   "tap_text"->{val target=org.json.JSONObject().put("targetLabel",text);performAiTap(target);retryAction={performAiTap(target)}}
+   "tap_text"->{
+    val target=org.json.JSONObject().put("targetLabel",text).put("monitor",step.optBoolean("monitor",true))
+    waitForAiTapTarget(steps,index,target,text)
+    return
+   }
    "paste"->{
       val value=if(step.optString("pasteMode")=="random"){
        val alphabet=step.optString("alphabet","ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
@@ -2074,7 +2115,8 @@ val signatureBefore=aiWindowSignature()
      }
      return
     }
-    performAiTap(step);retryAction={performAiTap(step)}
+    waitForAiTapTarget(steps,index,step,text)
+    return
    }
    "scroll"->{
     val direction=step.optString("direction",text.ifBlank{"down"})
