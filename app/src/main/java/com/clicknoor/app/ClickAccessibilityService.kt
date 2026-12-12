@@ -1111,6 +1111,7 @@ class ClickAccessibilityService: AccessibilityService() {
      return
     }
     if(handleTransientOverlay(steps,index))return
+    aiStepEventBaseline=aiStepUiEventCount
     if(performAiTap(step)){
      statusLabel?.text="تم العثور على الهدف وتنفيذ النقرة — فحص استجابة الشاشة"
      if(!monitor){
