@@ -25,6 +25,7 @@ class RemoteRtcService : Service() {
         const val ACTION_HOST = "com.clicknoor.remote.RTC_HOST"
         const val ACTION_VIEWER = "com.clicknoor.remote.RTC_VIEWER"
         const val ACTION_STOP = "com.clicknoor.remote.RTC_STOP"
+        const val ACTION_REMOTE_END = "com.clicknoor.remote.RTC_REMOTE_END"
         const val EXTRA_SESSION = "rtc_session_id"
         const val EXTRA_RESULT = "rtc_result_code"
         const val EXTRA_PROJECTION = "rtc_projection_data"
@@ -79,7 +80,11 @@ class RemoteRtcService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopSession()
+            stopSession(true)
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_REMOTE_END) {
+            stopSession(false)
             return START_NOT_STICKY
         }
         if (peer != null) return START_STICKY
@@ -299,8 +304,8 @@ class RemoteRtcService : Service() {
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(8143, notification(text))
     }
 
-    private fun stopSession() {
-        if (sessionId.isNotBlank()) {
+    private fun stopSession(notifyRelay: Boolean) {
+        if (notifyRelay && sessionId.isNotBlank()) {
             val end = JSONObject().put("type", "end_session").put("sessionId", sessionId)
             startService(Intent(this, RemoteSignalingService::class.java).setAction(RemoteSignalingService.ACTION_SEND)
                 .putExtra(RemoteSignalingService.EXTRA_MESSAGE, end.toString()))
@@ -322,6 +327,7 @@ class RemoteRtcService : Service() {
     }
 
     override fun onDestroy() {
+        if (peer != null || factory != null) stopSession(false)
         if (receiverRegistered) try { unregisterReceiver(signalingReceiver) } catch (_: Exception) {}
         if (instance === this) instance = null
         super.onDestroy()
