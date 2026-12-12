@@ -1262,7 +1262,7 @@ class ClickAccessibilityService: AccessibilityService() {
      }
     }else{
      statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
-     val retryDelay=if(step.optBoolean("waitForCoverToPass",false))60L else aiAdaptiveDelayMs.coerceIn(250L,900L)
+     val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else aiAdaptiveDelayMs.coerceIn(250L,900L)
      h.postDelayed(this,retryDelay)
     }
    }
@@ -1863,15 +1863,18 @@ class ClickAccessibilityService: AccessibilityService() {
      statusLabel?.text="الغطاء اختفى — تنفيذ النقرة فورًا"
      aiCoverWaitStepIndex=index
      aiCoverWaitCycle=aiPlanCyclesDone
+     // Resume this same step immediately; do not let the adaptive inter-step
+     // pacing add another delay after the cover has already disappeared.
+     aiLastStepStartedAt=0L
      runAiStep(steps,index)
      return
     }else{
      statusLabel?.text="الشريط يغطي الهدف — فحص متكرر سريع"
     }
-    if(android.os.SystemClock.elapsedRealtime()-started>=600000L){
-     pauseAiStepForConfirmation(steps,index,step.optString("text"),"لم أستطع تأكيد اختفاء الغطاء؛ تم الاحتفاظ بالخطوة دون تخطيها")
+    if(android.os.SystemClock.elapsedRealtime()-started>=20000L){
+     pauseAiStepForConfirmation(steps,index,step.optString("text"),"تعذر التحقق من زوال الغطاء خلال 20 ثانية؛ تم الاحتفاظ بالخطوة دون تخطيها")
     }else{
-     h.postDelayed(this,30L)
+     h.postDelayed(this,20L)
     }
    }
   }
