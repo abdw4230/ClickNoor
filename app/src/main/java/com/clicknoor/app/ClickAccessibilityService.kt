@@ -2311,7 +2311,7 @@ val signatureBefore=aiWindowSignature()
  private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,offlineDelay:Long,onTimeout:()->Unit,onReady:()->Unit){
   fun waitForNetworkRecovery(){
    aiWaitingForInternet=true
-   statusLabel?.text="انقطع الإنترنت — تجميد الخطوة الحالية حتى عودة الاتصال"
+   statusLabel?.text="انقطع الإنترنت — الاحتفاظ بالخطوة الحالية حتى عودة الاتصال"
    val waitForNetwork=object:Runnable{
     override fun run(){
      if(!aiPlanRunning)return
@@ -2321,13 +2321,12 @@ val signatureBefore=aiWindowSignature()
       aiPausedAtIndex=aiCurrentStepIndex
       return
      }
-     val current=aiWindowSignature()
      if(hasValidatedInternet() || isAirplaneModeOn() || isSystemSettingsForeground()){
       aiWaitingForInternet=false
-      statusLabel?.text="عاد الاتصال — استكمال نفس الخطوة"
-      h.postDelayed({if(aiPlanRunning)onReady()},300L)
+      statusLabel?.text="عاد الاتصال — التحقق من نفس الخطوة"
+      h.postDelayed({if(aiPlanRunning)onReady()},250L)
      }else{
-      statusLabel?.text=if(isOfflineConnectionScreen(current))"الشاشة تعرض انقطاع الاتصال — الاحتفاظ بالخطوة وانتظار الشبكة" else "انتظار عودة الإنترنت دون تخطي الخطوة"
+      statusLabel?.text="انتظار عودة الإنترنت — لا يتم تخطي الخطوة"
       h.postDelayed(this,1200L)
      }
     }
@@ -2336,72 +2335,50 @@ val signatureBefore=aiWindowSignature()
   }
   if(!hasValidatedInternet() && !isAirplaneModeOn()){
    val current=aiWindowSignature()
-   if((isInternetDependentForeground() || aiInternetAppInPath ||
-       isOfflineConnectionScreen(current)) && !isSystemSettingsForeground()){
+   if((isInternetDependentForeground() || aiInternetAppInPath || isOfflineConnectionScreen(current)) && !isSystemSettingsForeground()){
     waitForNetworkRecovery()
     return
    }
   }
-  val stabilityEnabled=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getBoolean("monitorUiStability",true)
-  if(!stabilityEnabled){
-   h.postDelayed({if(aiPlanRunning)onReady()},offlineDelay.coerceIn(100L,700L))
-   return
-  }
-  var startedAt=android.os.SystemClock.elapsedRealtime()
-  var responsivePolls=0
-  var retryCount=0
-  lateinit var poll:Runnable
-  poll=Runnable{
-   if(!aiPlanRunning)return@Runnable
-   if(aiPlanPaused || aiPlanPauseRequested){
-    aiPlanPaused=true
-    aiPlanPauseRequested=false
-    aiPausedAtIndex=aiCurrentStepIndex
-    statusLabel?.text="إيقاف مؤقت عند الخطوة الحالية"
-    return@Runnable
-   }
-   if(!hasValidatedInternet() && !isAirplaneModeOn()){
-    val current=aiWindowSignature()
-    if((aiInternetAppInPath || isInternetDependentForeground() || isOfflineConnectionScreen(current)) && !isSystemSettingsForeground()){
-     waitForNetworkRecovery()
-     return@Runnable
+  val startedAt=android.os.SystemClock.elapsedRealtime()
+  val baseline=aiStepEventBaseline
+  val poll=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning)return
+    if(aiPlanPaused || aiPlanPauseRequested){
+     aiPlanPaused=true
+     aiPlanPauseRequested=false
+     aiPausedAtIndex=aiCurrentStepIndex
+     statusLabel?.text="إيقاف مؤقت عند الخطوة الحالية"
+     return
     }
-   }
-   val probeStarted=android.os.SystemClock.uptimeMillis()
-   val currentSignature=aiWindowSignature()
-   val probeMs=android.os.SystemClock.uptimeMillis()-probeStarted
-   val slow=isDeviceUnderPressure() || probeMs>=250L
-   val signatureChanged=currentSignature.isNotBlank() && currentSignature!=signatureBefore
-   if(!slow)responsivePolls++ else responsivePolls=0
-   val elapsed=android.os.SystemClock.elapsedRealtime()-startedAt
-   val neededPolls=if(requireScreenChange && signatureChanged)2 else 3
-   if(responsivePolls>=neededPolls && elapsed>=offlineDelay.coerceIn(100L,700L)){
-    statusLabel?.text=if(signatureChanged)"استقرت الشاشة بعد التغيير — متابعة الخطوة التالية" else "الهاتف مستجيب — متابعة المسار"
-    onReady()
-    return@Runnable
-   }
-   if(elapsed>=8000L){
-    if(retryAction!=null && retryCount<1){
-     retryCount++
-     statusLabel?.text="لم تستقر الواجهة — إعادة محاولة نفس النقرة مرة واحدة"
-     try{retryAction.invoke()}catch(_:Exception){}
-     responsivePolls=0
-     startedAt=android.os.SystemClock.elapsedRealtime()
-     h.postDelayed(poll,650L)
-    }else{
-     statusLabel?.text="تعذر التأكد من استجابة الخطوة — حفظ موضعها"
+    if(!hasValidatedInternet() && !isAirplaneModeOn()){
+     val current=aiWindowSignature()
+     if((aiInternetAppInPath || isInternetDependentForeground() || isOfflineConnectionScreen(current)) && !isSystemSettingsForeground()){
+      waitForNetworkRecovery()
+      return
+     }
+    }
+    val elapsed=android.os.SystemClock.elapsedRealtime()-startedAt
+    val eventSeen=aiStepUiEventCount>baseline
+    if(eventSeen && elapsed>=offlineDelay.coerceIn(100L,700L)){
+     statusLabel?.text="وصل تأكيد من واجهة التطبيق ("+aiStepLastEventType+") — متابعة الخطوة التالية"
+     onReady()
+     return
+    }
+    if(elapsed>=5000L){
+     statusLabel?.text="لم يصل تأكيد واضح لنتيجة الخطوة — إيقاف عند نفس الخطوة"
      onTimeout()
+     return
     }
-    return@Runnable
+    statusLabel?.text=if(eventSeen) "وصل حدث للشاشة — التحقق من اكتمال التغيير" else "انتظار حدث حقيقي من الشاشة لتأكيد نتيجة الخطوة"
+    h.postDelayed(this,180L)
    }
-   statusLabel?.text=if(slow)"الهاتف بطيء — مراقبة الشاشة وانتظار استجابتها" else "مراقبة تغيّر الشاشة قبل الخطوة التالية"
-   h.postDelayed(poll,if(slow)700L else 300L)
   }
-  statusLabel?.text="مراقبة استجابة الهاتف بعد تنفيذ الخطوة"
+  statusLabel?.text="التحقق من نتيجة الخطوة من أحداث واجهة الهاتف"
   h.postDelayed(poll,offlineDelay.coerceIn(100L,700L))
  }
-private fun isDeviceUnderPressure():Boolean{
+ private fun isDeviceUnderPressure():Boolean{
   return try{
    val manager=getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
    val memory=android.app.ActivityManager.MemoryInfo()
@@ -2525,6 +2502,19 @@ private fun isDeviceUnderPressure():Boolean{
 
  override fun onAccessibilityEvent(event:AccessibilityEvent?){
   if(event==null)return
+  if(aiPlanRunning && event.packageName?.toString()!=packageName){
+   aiStepUiEventCount++
+   aiStepLastEventType=when(event.eventType){
+    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED->"window_state_changed"
+    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED->"window_content_changed"
+    AccessibilityEvent.TYPE_VIEW_CLICKED->"view_clicked"
+    AccessibilityEvent.TYPE_VIEW_LONG_CLICKED->"view_long_clicked"
+    AccessibilityEvent.TYPE_VIEW_SCROLLED->"view_scrolled"
+    AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED->"view_text_changed"
+    else->"event_\${event.eventType}"
+   }
+   aiStepLastEventText=(event.text?.joinToString(" ") ?: event.contentDescription?.toString().orEmpty()).trim().take(180)
+  }
   if(!recording)return
   if(relayRecordingActive) return
   if(event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED){
