@@ -50,7 +50,8 @@ class ClickAccessibilityService: AccessibilityService() {
   if(!getSharedPreferences("clicknoor_remote_identity",MODE_PRIVATE).getBoolean("remote_control_active",false)) return
   try{
    val data=org.json.JSONObject(raw)
-   val metrics=resources.displayMetrics
+   val metrics=android.util.DisplayMetrics()
+   @Suppress("DEPRECATION") (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
    val width=metrics.widthPixels.toFloat().coerceAtLeast(1f)
    val height=metrics.heightPixels.toFloat().coerceAtLeast(1f)
    val action=data.optString("action")
