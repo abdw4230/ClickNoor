@@ -39,6 +39,14 @@ function saveDb() {
   fs.renameSync(tmp, DB_FILE);
 }
 function randomToken() { return crypto.randomBytes(32).toString("base64url"); }
+function iceServersFromEnv() {
+  const servers = [{ urls: ["stun:stun.l.google.com:19302"] }];
+  const urls = String(process.env.TURN_URLS || "").split(",").map(v => v.trim()).filter(Boolean);
+  const username = String(process.env.TURN_USERNAME || "");
+  const credential = String(process.env.TURN_CREDENTIAL || "");
+  if (urls.length && username && credential) servers.push({ urls, username, credential });
+  return servers;
+}
 function hash(v) { return crypto.createHash("sha256").update(v).digest("hex"); }
 function send(ws, data) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); }
 function validId(id) { return typeof id === "string" && /^[A-F0-9]{12}$/.test(id); }
@@ -102,7 +110,8 @@ wss.on("connection", (ws, req) => {
       saveDb();
       ws.deviceId = id;
       sockets.set(id, ws);
-      return send(ws, { type: "device_registered", deviceId: id, deviceToken: token });
+      send(ws, { type: "device_registered", deviceId: id, deviceToken: token });
+      return send(ws, { type: "ice_config", servers: iceServersFromEnv() });
     }
     if (m.type === "authenticate") {
       const id = String(m.deviceId || "").toUpperCase();
@@ -113,6 +122,7 @@ wss.on("connection", (ws, req) => {
       ws.deviceId = id;
       sockets.set(id, ws);
       send(ws, { type: "authenticated", deviceId: id });
+      send(ws, { type: "ice_config", servers: iceServersFromEnv() });
       flushInbox(id);
       for (const session of rooms.values()) {
         if (session.ownerId === id || session.viewerId === id) {
