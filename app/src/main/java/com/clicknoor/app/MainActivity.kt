@@ -383,11 +383,23 @@ class MainActivity : Activity() {
                 AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
                     .setTitle("تفاصيل المشكلة")
                     .setMessage(
+                        "الحالة: " + when(issue.optString("status","failed")) {
+                            "needs_confirmation" -> "تحتاج تأكيدك"
+                            "failed" -> "فشل مؤكد"
+                            else -> issue.optString("status")
+                        } + "\n" +
                         "التكرار رقم: ${issue.optInt("cycle")}\n" +
                         "الخطوة رقم: ${issue.optInt("step")}\n" +
+                        "نوع الخطوة: ${issue.optString("stepType","غير معروف")}\n" +
+                        "الهدف: ${issue.optString("target","غير محدد")}\n" +
                         "وصف الخطوة: ${issue.optString("description", "غير متاح")}\n" +
                         "سبب المشكلة: ${issue.optString("reason", "غير محدد")}\n" +
-                        "وقت التسجيل: $time"
+                        "التطبيق الظاهر: ${issue.optString("packageName","غير معروف")}\n" +
+                        "آخر حدث من الشاشة: ${issue.optString("lastUiEvent","لا يوجد")}\n" +
+                        "تفاصيل الحدث: ${issue.optString("lastUiEventText","")}\n" +
+                        "وقت التسجيل: $time\n\n" +
+                        "محتوى عناصر الشاشة وقت المشكلة:\n" +
+                        issue.optString("screenSnapshot","غير متاح").take(1100)
                     )
                     .setPositiveButton("رجوع") { _, _ -> showPathIssuesDialog() }
                     .show()
