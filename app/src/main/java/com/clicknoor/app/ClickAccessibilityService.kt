@@ -1955,6 +1955,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       else{finished=true;onComplete(false)}
      }
     }catch(_:Exception){
+     aiGestureDispatchInProgress=false
      if(!finished){if(attempts<8)h.postDelayed(tap,900L) else{finished=true;onComplete(false)}}
     }
    }
