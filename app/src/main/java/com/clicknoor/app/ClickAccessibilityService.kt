@@ -1586,18 +1586,18 @@ class ClickAccessibilityService: AccessibilityService() {
    if(!found)return false
    val cx=targetBounds.centerX()
    val cy=targetBounds.centerY()
-   val windows=try{windows}catch(_:Exception){null}?:return true
+   val visibleWindows=try{getWindows()}catch(_:Exception){null}?:return true
    try{
-    val activeLayer=windows.firstOrNull{it.id==root.windowId}?.layer
-     ?:windows.firstOrNull{it.isActive}?.layer
+    val activeLayer=visibleWindows.firstOrNull{it.id==root.windowId}?.layer
+     ?:visibleWindows.firstOrNull{it.isActive}?.layer
      ?:return true
-    return windows.none{window->
+    return visibleWindows.none{window->
      if(window.id==root.windowId || window.layer<=activeLayer)return@none false
      val bounds=android.graphics.Rect()
      window.getBoundsInScreen(bounds)
      !bounds.isEmpty && bounds.contains(cx,cy)
     }
-   }finally{windows.forEach{try{it.recycle()}catch(_:Exception){}}}
+   }finally{visibleWindows.forEach{try{it.recycle()}catch(_:Exception){}}}
   }finally{root.recycle()}
  }
  private fun waitForCoverToPass(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject){
