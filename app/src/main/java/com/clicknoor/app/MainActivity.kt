@@ -1124,9 +1124,24 @@ class MainActivity : Activity() {
         setPadding(0, 0, 0, dp(12))
     }
 
-    private fun animateButtonColors(button: android.widget.Button, base: Int = cyan) {
+    private var nextAnimatedButtonPalette = 0
+    private val animatedButtonPalettes = arrayOf(
+        intArrayOf(Color.rgb(104, 65, 220), Color.rgb(183, 74, 220)),
+        intArrayOf(Color.rgb(20, 105, 205), Color.rgb(32, 190, 220)),
+        intArrayOf(Color.rgb(15, 135, 91), Color.rgb(105, 195, 65)),
+        intArrayOf(Color.rgb(205, 91, 35), Color.rgb(242, 173, 45)),
+        intArrayOf(Color.rgb(190, 48, 83), Color.rgb(242, 105, 133)),
+        intArrayOf(Color.rgb(55, 70, 165), Color.rgb(112, 133, 225)),
+        intArrayOf(Color.rgb(0, 125, 125), Color.rgb(66, 190, 165)),
+        intArrayOf(Color.rgb(160, 50, 135), Color.rgb(220, 105, 185))
+    )
+
+    private fun animateButtonColors(button: android.widget.Button, base: Int? = null) {
+        val palette = if (base == null) animatedButtonPalettes[nextAnimatedButtonPalette++ % animatedButtonPalettes.size] else intArrayOf(base, Color.rgb((Color.red(base) * .62f).toInt(), (Color.green(base) * .62f).toInt(), (Color.blue(base) * .62f).toInt()))
+        val startColor = palette[0]
+        val endColor = palette[1]
         button.setTextColor(Color.WHITE)
-        val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(base, Color.rgb(35, 175, 195))).apply {
+        val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(startColor, endColor)).apply {
             cornerRadius = dp(14).toFloat()
             setStroke(dp(1), Color.argb(65, 255, 255, 255))
         }
@@ -1134,7 +1149,7 @@ class MainActivity : Activity() {
         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 2800L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
             addUpdateListener { value ->
-                val next = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, base, Color.rgb(45, 190, 205)) as Int
+                val next = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, startColor, endColor) as Int
                 gradient.setColors(intArrayOf(next, Color.rgb((Color.red(next) * .68f).toInt(), (Color.green(next) * .68f).toInt(), (Color.blue(next) * .68f).toInt())))
             }
         }
@@ -1156,7 +1171,7 @@ class MainActivity : Activity() {
         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 3000L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
             addUpdateListener { value ->
-                val c = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, color, Color.rgb(45, 190, 205)) as Int
+                val c = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, color, Color.rgb((Color.red(color) * .55f + 110).toInt().coerceAtMost(255), (Color.green(color) * .55f + 90).toInt().coerceAtMost(255), (Color.blue(color) * .55f + 90).toInt().coerceAtMost(255))) as Int
                 gradient.setColors(intArrayOf(c, Color.rgb((Color.red(c) * .70f).toInt(), (Color.green(c) * .70f).toInt(), (Color.blue(c) * .70f).toInt()))
             }
         }
