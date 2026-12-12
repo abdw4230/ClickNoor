@@ -35,6 +35,7 @@ class RemoteSignalingService : Service() {
     private var serverUrl = ""
     private var retryDelay = 1500L
     private var stopped = false
+    private val pendingOutgoing = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
     override fun onCreate() { super.onCreate(); createChannel() }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -44,7 +45,11 @@ class RemoteSignalingService : Service() {
                 stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY
             }
             ACTION_SEND -> {
-                intent.getStringExtra(EXTRA_MESSAGE)?.let { socket?.send(it) }
+                intent.getStringExtra(EXTRA_MESSAGE)?.let {
+                    val active = socket
+                    if (active == null || !active.send(it)) pendingOutgoing.add(it)
+                    if (socket == null && serverUrl.isNotBlank()) connect()
+                }
                 return START_STICKY
             }
             ACTION_START -> {
@@ -78,6 +83,10 @@ class RemoteSignalingService : Service() {
                         JSONObject().put("type", "authenticate").put("deviceId", id).put("deviceToken", token)
                     else JSONObject().put("type", "register_device").put("label", Build.MODEL ?: "ClickNoor")
                     webSocket.send(auth.toString())
+                    while (true) {
+                        val queued = pendingOutgoing.poll() ?: break
+                        webSocket.send(queued)
+                    }
                     updateNotification("متصل بخادم الربط")
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) {
