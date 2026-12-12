@@ -515,11 +515,17 @@ class ClickAccessibilityService: AccessibilityService() {
       android.widget.Toast.makeText(this,"لا يوجد مسار محفوظ لاستئنافه",android.widget.Toast.LENGTH_SHORT).show()
      }
     }else if(aiPlanPaused){
-     aiPlanPaused=false
-     aiPlanPauseRequested=false
-     statusLabel?.text="استئناف المسار من الخطوة "+(aiPausedAtIndex+1)
-     android.widget.Toast.makeText(this,"تم استئناف المسار",android.widget.Toast.LENGTH_SHORT).show()
-     runAiStep(aiActiveSteps?:getSharedStepsForPlayback(),aiPausedAtIndex)
+     val activeSteps=aiActiveSteps?:getSharedStepsForPlayback()
+     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+     val unconfirmed=prefs.getInt("lastUnconfirmedStepIndex",-1)
+     if(unconfirmed>=0)showAiUnconfirmedDecision(activeSteps,unconfirmed)
+     else{
+      aiPlanPaused=false
+      aiPlanPauseRequested=false
+      statusLabel?.text="إعادة المحاولة من الخطوة "+(aiPausedAtIndex+1)
+      android.widget.Toast.makeText(this,"إعادة محاولة نفس الخطوة دون تخطيها",android.widget.Toast.LENGTH_SHORT).show()
+      runAiStep(activeSteps,aiPausedAtIndex)
+     }
     }else{
      aiPlanPauseRequested=true
      statusLabel?.text="سيتم الإيقاف مؤقتًا بعد انتهاء الخطوة الحالية"
@@ -1559,8 +1565,37 @@ class ClickAccessibilityService: AccessibilityService() {
   startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
   statusLabel?.text="استعادة المسار المحفوظ من الخطوة "+(resumeAt+1)
   android.widget.Toast.makeText(this,"تم استرجاع المسار من آخر خطوة محفوظة",android.widget.Toast.LENGTH_LONG).show()
-  runAiStep(steps,resumeAt)
+  val unconfirmed=prefs.getInt("lastUnconfirmedStepIndex",-1)
+  if(unconfirmed>=0){
+   aiPlanPaused=true
+   showAiUnconfirmedDecision(steps,unconfirmed.coerceIn(0,steps.length()-1))
+  }else runAiStep(steps,resumeAt)
   return true
+ }
+ private fun showAiUnconfirmedDecision(steps:org.json.JSONArray,stepIndex:Int){
+  val step=steps.optJSONObject(stepIndex)
+  val description=step?.optString("text").orEmpty().ifBlank{"الخطوة "+(stepIndex+1)}
+  val dialog=android.app.AlertDialog.Builder(this)
+   .setTitle("نتيجة الخطوة غير مؤكدة")
+   .setMessage("ClickNoor أرسل الإجراء، لكن لم يحصل على دليل كافٍ أن الشاشة نفذته.\n\n"+description+"\n\nهل لاحظت أن الخطوة تمت بالفعل؟")
+   .setPositiveButton("نعم، تابع للخطوة التالية"){_,_->
+    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").apply()
+    aiPlanPaused=false
+    aiPlanPauseRequested=false
+    statusLabel?.text="تأكيدك: الخطوة تمت — متابعة المسار"
+    runAiStep(steps,stepIndex+1)
+   }
+   .setNegativeButton("لا، أعد تنفيذها"){_,_->
+    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").apply()
+    aiPlanPaused=false
+    aiPlanPauseRequested=false
+    statusLabel?.text="إعادة تنفيذ نفس الخطوة"
+    runAiStep(steps,stepIndex)
+   }
+   .setNeutralButton("اترك المسار متوقفًا",null)
+   .create()
+  try{dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)}catch(_:Exception){}
+  dialog.show()
  }
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0){
   try{
@@ -2283,6 +2318,7 @@ val signatureBefore=aiWindowSignature()
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
    .putInt("lastUnconfirmedStepIndex",stepIndex)
    .putString("lastUnconfirmedReason",reason)
+   .remove("lastFailedStepIndex").remove("lastFailedReason")
    .putBoolean("interruptedRunPending",true).apply()
   statusLabel?.text="الخطوة "+(stepIndex+1)+" تحتاج تأكيدك — لم يتم تخطيها"
   android.widget.Toast.makeText(this,"الخطوة "+(stepIndex+1)+" غير مؤكدة: "+reason+"\nالمسار متوقف عندها. راجع الشاشة ثم استأنف أو عدّل الخطوة.",android.widget.Toast.LENGTH_LONG).show()
@@ -2297,6 +2333,7 @@ val signatureBefore=aiWindowSignature()
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
    .putInt("lastFailedStepIndex",stepIndex)
    .putString("lastFailedReason",reason)
+   .remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason")
    .putBoolean("interruptedRunPending",true).apply()
   statusLabel?.text="فشل تنفيذ الخطوة "+(stepIndex+1)+" — توقف المسار عندها"
   android.widget.Toast.makeText(this,"فشلت الخطوة "+(stepIndex+1)+": "+reason+"\nلم يتم تخطيها. أصلح السبب ثم استأنف.",android.widget.Toast.LENGTH_LONG).show()
