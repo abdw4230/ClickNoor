@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.media.projection.MediaProjectionManager
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -17,6 +20,25 @@ class RemoteControlActivity : Activity() {
     private var serverInput: EditText? = null
     private var idInput: EditText? = null
     private var status: TextView? = null
+    private var deviceIdLabel: TextView? = null
+    private var remoteReceiverRegistered = false
+    private val remoteEvents = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val raw = intent?.getStringExtra("payload") ?: return
+            try {
+                val msg = JSONObject(raw)
+                when (msg.optString("type")) {
+                    "device_registered" -> {
+                        val id = msg.optString("deviceId")
+                        deviceIdLabel?.text = "معرّف هذا الهاتف الثابت: $id"
+                        renderStatus()
+                    }
+                    "authenticated" -> renderStatus()
+                    "error" -> status?.text = "حالة الربط: " + msg.optString("message")
+                }
+            } catch (_: Exception) { }
+        }
+    }
     private var pendingHostSessionId = ""
     private val captureRequestCode = 8145
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,10 +72,11 @@ class RemoteControlActivity : Activity() {
             renderStatus()
         })
         val fixedId = RemoteIdentityStore.id(this)
-        root.addView(TextView(this).apply {
+        deviceIdLabel = TextView(this).apply {
             text = if (fixedId.isNullOrBlank()) "معرّف هذا الهاتف: في انتظار التسجيل" else "معرّف هذا الهاتف الثابت: $fixedId"
             textSize = 17f; setTextColor(Color.rgb(90, 220, 190)); setPadding(0, 18, 0, 14)
-        })
+        }
+        root.addView(deviceIdLabel)
         idInput = EditText(this).apply {
             hint = "معرّف الهاتف الآخر (12 خانة)"; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
             inputType = android.text.InputType.TYPE_CLASS_TEXT
@@ -77,6 +100,24 @@ class RemoteControlActivity : Activity() {
         root.addView(status)
         setContentView(ScrollView(this).apply { addView(root) })
         renderStatus()
+    }
+    override fun onResume() {
+        super.onResume()
+        if (!remoteReceiverRegistered) {
+            val filter = IntentFilter("com.clicknoor.remote.EVENT")
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(remoteEvents, filter, Context.RECEIVER_NOT_EXPORTED)
+            else @Suppress("DEPRECATION") registerReceiver(remoteEvents, filter)
+            remoteReceiverRegistered = true
+        }
+        val id = RemoteIdentityStore.id(this)
+        deviceIdLabel?.text = if (id.isNullOrBlank()) "معرّف هذا الهاتف: في انتظار التسجيل" else "معرّف هذا الهاتف الثابت: $id"
+    }
+    override fun onPause() {
+        if (remoteReceiverRegistered) {
+            try { unregisterReceiver(remoteEvents) } catch (_: Exception) { }
+            remoteReceiverRegistered = false
+        }
+        super.onPause()
     }
     private fun renderStatus() {
         val id = RemoteIdentityStore.id(this)
