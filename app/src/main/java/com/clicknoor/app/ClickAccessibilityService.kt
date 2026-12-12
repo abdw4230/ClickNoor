@@ -45,7 +45,7 @@ class ClickAccessibilityService: AccessibilityService() {
   finishCycle()
  } }
  private fun finishCycle(){cycles++;waitingForImage=false;if(maxCycles>0&&cycles>=maxCycles){stop()}else if(active){h.removeCallbacks(task);h.postDelayed(task,delay)}}
- override fun onServiceConnected(){ super.onServiceConnected(); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
+ override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
  private fun stop(){ stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
  private fun showControlPanel(){
@@ -1695,9 +1695,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val label=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
    .map{it.trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
   if(label.isBlank()){
-   statusLabel?.text="لا يمكن التحقق من ظهور الهدف — إيقاف مؤقت عند نفس الخطوة"
-   aiPlanPaused=true
-   aiPausedAtIndex=index
+   pauseAiStepForConfirmation(steps,index,step.optString("text"),"لا يوجد اسم أو وصف للهدف حتى أتحقق من زوال الغطاء؛ لم يتم النقر أو التخطي")
    return
   }
   statusLabel?.text="مراقبة ظهور الهدف بعد مرور الشريط: "+label
@@ -1718,10 +1716,7 @@ class ClickAccessibilityService: AccessibilityService() {
      aiCoverWaitCycle=aiPlanCyclesDone
      runAiStep(steps,index)
     }else if(android.os.SystemClock.elapsedRealtime()-started>=600000L){
-     aiPlanPaused=true
-     aiPausedAtIndex=index
-     statusLabel?.text="لم أستطع تأكيد ظهور الهدف — توقفت عند نفس الخطوة دون تخطيها"
-     android.widget.Toast.makeText(this@ClickAccessibilityService,"ClickNoor أوقف المسار مؤقتًا عند الخطوة "+(index+1)+" حتى لا ينقر في مكان مغطى. أصلح الشاشة ثم اضغط استئناف.",android.widget.Toast.LENGTH_LONG).show()
+     pauseAiStepForConfirmation(steps,index,step.optString("text"),"لم أستطع تأكيد ظهور الهدف بعد انتظار طويل؛ تم الاحتفاظ بالخطوة دون تخطيها")
     }else{
      h.postDelayed(this,400L)
     }
@@ -1767,12 +1762,21 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   tap=object:Runnable{
    override fun run(){
     if(finished || !aiPlanRunning)return
+    if(aiPlanPauseRequested || aiPlanPaused){
+     aiPlanPaused=true
+     aiPlanPauseRequested=false
+     aiPausedAtIndex=aiCurrentStepIndex
+     statusLabel?.text="متوقف عند انتظار ظهور هدف النقرة"
+     return
+    }
     try{
-     // Monitoring-off steps always use the coordinates captured during recording.
-     // Monitored steps may still resolve a named element at its current position.
+     // A named target may disappear temporarily while a page animates or loads.
+     // Keep the same step pending until its current accessible bounds return.
      val liveCenter=if(!coordinateOnly && labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it)}.firstOrNull() else null
      if(!coordinateOnly && labels.isNotEmpty() && liveCenter==null){
-      finished=true;onComplete(false);return
+      statusLabel?.text="الهدف غير ظاهر الآن — أراقب الشاشة وأنتظر ظهوره دون تخطي الخطوة"
+      h.postDelayed(this,aiAdaptiveDelayMs.coerceIn(300L,1000L))
+      return
      }
      val targetX=liveCenter?.first?:x
      val targetY=liveCenter?.second?:y
@@ -1780,6 +1784,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      val gesture=GestureDescription.Builder()
       .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
      attempts++
+     val retryDelay=(450L*(1L shl (attempts-1).coerceAtMost(3))).coerceAtMost(3600L)
      val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
       override fun onCompleted(gesture:GestureDescription?){
        completed++
@@ -1788,18 +1793,19 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       }
       override fun onCancelled(gesture:GestureDescription?){
        if(!finished){
-        if(attempts<3){
-         h.postDelayed(tap,650L)
+        if(attempts<8){
+         statusLabel?.text="تعذر إرسال اللمسة مؤقتًا — إعادة المحاولة على نفس الخطوة"
+         h.postDelayed(tap,retryDelay)
         }else{finished=true;onComplete(false)}
        }
       }
      },h)
      if(!accepted && !finished){
-      if(attempts<3)h.postDelayed(tap,650L)
+      if(attempts<8)h.postDelayed(tap,retryDelay)
       else{finished=true;onComplete(false)}
      }
     }catch(_:Exception){
-     if(!finished){if(attempts<3)h.postDelayed(tap,650L) else{finished=true;onComplete(false)}}
+     if(!finished){if(attempts<8)h.postDelayed(tap,900L) else{finished=true;onComplete(false)}}
     }
    }
   }
@@ -1888,7 +1894,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    h.postDelayed({runAiStep(steps,aiPlanStartIndex)},700L)
    return
   }
-  val step=steps.optJSONObject(index)?:run{h.post{runAiStep(steps,index+1)};return}
+  val step=steps.optJSONObject(index)?:run{skipFailedAiStep(steps,index,"خطوة غير قابلة للقراءة","بيانات الخطوة تالفة أو غير مكتملة؛ تم إيقاف المسار عندها دون تخطيها");return}
   val type=step.optString("type")
   if(type=="skip_range"){
    statusLabel?.text="تعليمة تخطي محفوظة — تعمل في كل تكرار"
@@ -2376,6 +2382,7 @@ val signatureBefore=aiWindowSignature()
     if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen)){
      aiLastUiLatencyMs=elapsed
      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.55+elapsed*0.45).toLong().coerceIn(220L,2200L)
+     getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putLong("adaptiveDelayMs",aiAdaptiveDelayMs).apply()
      statusLabel?.text="استقرت الشاشة بعد "+elapsed+" مللي ثانية — متابعة المسار"
      onReady()
      return
@@ -2386,6 +2393,7 @@ val signatureBefore=aiWindowSignature()
      if(eventSeen){
       aiLastUiLatencyMs=elapsed
       aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.7+elapsed*0.3).toLong().coerceIn(220L,1800L)
+      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putLong("adaptiveDelayMs",aiAdaptiveDelayMs).apply()
      }
      statusLabel?.text="اكتملت مهلة التحقق التلقائي للنقرة — متابعة الخطوة التالية"
      onReady()
