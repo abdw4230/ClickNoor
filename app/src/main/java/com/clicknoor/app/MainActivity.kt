@@ -576,9 +576,10 @@ class MainActivity : Activity() {
                     .put("waitForCoverToPass", waitForCover.isChecked)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
-                steps.put(index, step)
-                saveEditedSteps(steps, savedName)
-                true
+                    steps.put(index, step)
+                    saveEditedSteps(steps, savedName)
+                    true
+                }
             }
         }
         val form = LinearLayout(this).apply {
