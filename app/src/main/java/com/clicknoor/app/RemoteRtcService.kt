@@ -32,11 +32,14 @@ class RemoteRtcService : Service() {
         const val ACTION_REMOTE_GESTURE = "com.clicknoor.remote.GESTURE"
         @Volatile var remoteVideoTrack: VideoTrack? = null
         @Volatile var sharedEgl: EglBase? = null
+        @Volatile var remoteVideoWidth: Int = 0
+        @Volatile var remoteVideoHeight: Int = 0
         @Volatile private var instance: RemoteRtcService? = null
         fun attachRenderer(renderer: SurfaceViewRenderer) {
             val egl = sharedEgl ?: return
             renderer.init(egl.eglBaseContext, null)
             renderer.setEnableHardwareScaler(true)
+            renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
             renderer.setMirror(false)
             remoteVideoTrack?.addSink(renderer)
         }
@@ -48,6 +51,8 @@ class RemoteRtcService : Service() {
     }
 
     private var sessionId = ""
+    private var captureWidth = 0
+    private var captureHeight = 0
     private var host = false
     private var factory: PeerConnectionFactory? = null
     private var peer: PeerConnection? = null
@@ -210,7 +215,9 @@ class RemoteRtcService : Service() {
         peer?.addTrack(videoTrack!!, listOf("clicknoor-screen-stream"))
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION") (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-        capturer!!.startCapture(metrics.widthPixels.coerceAtLeast(320), metrics.heightPixels.coerceAtLeast(320), 15)
+        captureWidth = metrics.widthPixels.coerceAtLeast(320)
+        captureHeight = metrics.heightPixels.coerceAtLeast(320)
+        capturer!!.startCapture(captureWidth, captureHeight, 15)
         getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", false).apply()
     }
 
@@ -223,7 +230,8 @@ class RemoteRtcService : Service() {
             override fun onCreateSuccess(description: SessionDescription) {
                 pc.setLocalDescription(object : SimpleSdpObserver() {
                     override fun onSetSuccess() {
-                        sendSignal(JSONObject().put("kind", "offer").put("sdp", description.description))
+                        sendSignal(JSONObject().put("kind", "offer").put("sdp", description.description)
+                            .put("width", captureWidth).put("height", captureHeight))
                     }
                     override fun onSetFailure(error: String) { updateNotification("تعذر تجهيز عرض الشاشة: $error") }
                 }, description)
@@ -248,6 +256,10 @@ class RemoteRtcService : Service() {
         val pc = peer ?: return
         when (data.optString("kind")) {
             "offer" -> {
+                remoteVideoWidth = data.optInt("width", remoteVideoWidth)
+                remoteVideoHeight = data.optInt("height", remoteVideoHeight)
+                sendBroadcast(Intent("com.clicknoor.remote.RTC_VIDEO_DIMENSIONS").setPackage(packageName)
+                    .putExtra("width", remoteVideoWidth).putExtra("height", remoteVideoHeight))
                 remoteDescriptionReady = false
                 val desc = SessionDescription(SessionDescription.Type.OFFER, data.optString("sdp"))
                 pc.setRemoteDescription(object : SimpleSdpObserver() {
@@ -362,7 +374,8 @@ class RemoteRtcService : Service() {
         try { factory?.dispose() } catch (_: Exception) {}
         try { sharedEgl?.release() } catch (_: Exception) {}
         capturer = null; videoTrack = null; videoSource = null; dataChannel = null; peer = null; factory = null
-        remoteVideoTrack = null; sharedEgl = null; remoteDescriptionReady = false; pendingRemoteIce.clear()
+        remoteVideoTrack = null; sharedEgl = null; remoteVideoWidth = 0; remoteVideoHeight = 0
+        captureWidth = 0; captureHeight = 0; remoteDescriptionReady = false; pendingRemoteIce.clear()
         sendBroadcast(Intent("com.clicknoor.remote.RTC_ENDED").setPackage(packageName))
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
