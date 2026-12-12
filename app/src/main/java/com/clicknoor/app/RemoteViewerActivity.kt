@@ -30,8 +30,8 @@ class RemoteViewerActivity : Activity() {
             when (intent?.action) {
                 "com.clicknoor.remote.RTC_VIDEO_READY" -> attach()
                 "com.clicknoor.remote.RTC_VIDEO_DIMENSIONS" -> {
-                    sourceWidth = intent.getIntExtra("width", 0)
-                    sourceHeight = intent.getIntExtra("height", 0)
+                    sourceWidth = intent?.getIntExtra("width", 0) ?: 0
+                    sourceHeight = intent?.getIntExtra("height", 0) ?: 0
                 }
                 "com.clicknoor.remote.RTC_ENDED" -> finish()
             }
