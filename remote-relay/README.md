@@ -12,10 +12,15 @@ WebSocket signaling service and Android pairing client foundation.
 - Incoming-session approval; signaling is only forwarded after approval.
 - The Android app includes a remote pairing screen, a foreground signaling service, incoming request notifications, and exponential reconnect attempts. When the user has enabled remote listening, the app also restarts that listener after device reboot; Android force-stop and aggressive OEM process-killing still require a later app launch or FCM.
 - A first WebRTC flow now requests Android MediaProjection consent on the host, streams the display to a viewer, and carries tap, long-press, and swipe gestures over an encrypted DataChannel. Host gestures are injected only while the approved session DataChannel is open and the ClickNoor Accessibility Service is enabled.
-- The viewer maps touches through the displayed screen aspect ratio so letterboxing does not shift tap coordinates.\n- Screen capture is capped at a 720 px long edge, 10 fps, and a 500 kbps sender ceiling to reduce mobile-data use and improve behavior on weak connections. Actual bitrate depends on the device encoder and network conditions.
+- The viewer maps touches through the displayed screen aspect ratio so letterboxing does not shift tap coordinates.
+- Screen capture is capped at a 720 px long edge, 10 fps, and a 500 kbps sender ceiling to reduce mobile-data use and improve behavior on weak connections. Actual bitrate depends on the device encoder and network conditions.
 - When the host signaling service reconnects while the approved RTC service is still alive, it attempts an ICE restart and SDP renegotiation.
 
-## Deploy to a public relay (Render)\n\nA Render Blueprint is included at `render.yaml` and provisions a small web service with a persistent 1 GB data disk in Frankfurt. To publish it, open the [ClickNoor Render deployment blueprint](https://render.com/deploy?repo=https://github.com/abdw4230/ClickNoor), sign in to your hosting provider, review the service, and deploy it. Hosting account authorization and provider billing cannot be completed from this repository. After deployment, copy the generated HTTPS hostname into the app; the Android client upgrades it to WSS. The included service starts without TURN, but some mobile networks require a separately provisioned TURN provider.\n\n## Run locally
+## Deploy to a public relay (Render)
+
+A Render Blueprint is included at `render.yaml` and provisions a small web service with a persistent 1 GB data disk in Frankfurt. To publish it, open the [ClickNoor Render deployment blueprint](https://render.com/deploy?repo=https://github.com/abdw4230/ClickNoor), sign in to your hosting provider, review the service, and deploy it. Hosting account authorization and provider billing cannot be completed from this repository. After deployment, copy the generated HTTPS hostname into the app; the Android client upgrades it to WSS. The included service starts without TURN, but some mobile networks require a separately provisioned TURN provider.
+
+## Run locally
 ```sh
 npm install
 DATA_DIR=./data npm start
