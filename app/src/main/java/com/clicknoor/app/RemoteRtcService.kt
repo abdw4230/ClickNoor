@@ -57,6 +57,8 @@ class RemoteRtcService : Service() {
     private var dataChannel: DataChannel? = null
     private var projection: MediaProjection? = null
     private var receiverRegistered = false
+    private var remoteDescriptionReady = false
+    private val pendingRemoteIce = java.util.concurrent.ConcurrentLinkedQueue<IceCandidate>()
 
     private val signalingReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -228,6 +230,8 @@ class RemoteRtcService : Service() {
                 val desc = SessionDescription(SessionDescription.Type.OFFER, data.optString("sdp"))
                 pc.setRemoteDescription(object : SimpleSdpObserver() {
                     override fun onSetSuccess() {
+                        remoteDescriptionReady = true
+                        flushRemoteIce(pc)
                         pc.createAnswer(object : SimpleSdpObserver() {
                             override fun onCreateSuccess(answer: SessionDescription) {
                                 pc.setLocalDescription(object : SimpleSdpObserver() {
@@ -241,12 +245,22 @@ class RemoteRtcService : Service() {
                     }
                 }, desc)
             }
-            "answer" -> pc.setRemoteDescription(SimpleSdpObserver(), SessionDescription(SessionDescription.Type.ANSWER, data.optString("sdp")))
+            "answer" -> pc.setRemoteDescription(object : SimpleSdpObserver() {
+                override fun onSetSuccess() {
+                    remoteDescriptionReady = true
+                    flushRemoteIce(pc)
+                }
+            }, SessionDescription(SessionDescription.Type.ANSWER, data.optString("sdp")))
             "ice" -> {
                 val mid = data.optString("sdpMid").takeIf { it != "null" }
-                pc.addIceCandidate(IceCandidate(mid, data.optInt("sdpMLineIndex"), data.optString("candidate")))
+                val candidate = IceCandidate(mid, data.optInt("sdpMLineIndex"), data.optString("candidate"))
+                if (remoteDescriptionReady) pc.addIceCandidate(candidate) else pendingRemoteIce.add(candidate)
             }
         }
+    }
+
+    private fun flushRemoteIce(pc: PeerConnection) {
+        while (true) pc.addIceCandidate(pendingRemoteIce.poll() ?: break)
     }
 
     private fun observeDataChannel(channel: DataChannel) {
@@ -320,7 +334,7 @@ class RemoteRtcService : Service() {
         try { factory?.dispose() } catch (_: Exception) {}
         try { sharedEgl?.release() } catch (_: Exception) {}
         capturer = null; videoTrack = null; videoSource = null; dataChannel = null; peer = null; factory = null
-        remoteVideoTrack = null; sharedEgl = null
+        remoteVideoTrack = null; sharedEgl = null; remoteDescriptionReady = false; pendingRemoteIce.clear()
         sendBroadcast(Intent("com.clicknoor.remote.RTC_ENDED").setPackage(packageName))
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
