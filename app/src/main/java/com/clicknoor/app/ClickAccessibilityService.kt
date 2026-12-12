@@ -2012,7 +2012,7 @@ val signatureBefore=aiWindowSignature()
        finally{target?.recycle();root?.recycle()}
        if(!pasted){
         val reason=if(replaceNotFound)"لم يتم العثور على خانة كتابة مناسبة" else "تعذر تنفيذ اللصق أو الاستبدال داخل خانة الكتابة"
-        skipFailedAiCycle(steps,index,text,reason)
+        skipFailedAiStep(steps,index,text,reason)
        }else{
         statusLabel?.text=if(step.optBoolean("replaceExistingWord",false))"تم استبدال الكلمة داخل الخانة" else "تم تنفيذ خطوة اللصق"
         if(aiPlanRunning)runAiStep(steps,index+1)
@@ -2045,7 +2045,7 @@ val signatureBefore=aiWindowSignature()
      }
     }
     if(points.isEmpty()){
-     skipFailedAiCycle(steps,index,text,"خطوة السحب لا تحتوي على مسار صالح")
+     skipFailedAiStep(steps,index,text,"خطوة السحب لا تحتوي على مسار صالح")
      return
     }
     val path=Path().apply{
@@ -2055,8 +2055,8 @@ val signatureBefore=aiWindowSignature()
     val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,duration)).build()}catch(_:Exception){null}
     if(gesture==null || !dispatchGesture(gesture,object:GestureResultCallback(){
      override fun onCompleted(g:GestureDescription?){if(aiPlanRunning)h.postDelayed({runAiStep(steps,index+1)},250L)}
-     override fun onCancelled(g:GestureDescription?){skipFailedAiCycle(steps,index,text,"تم إلغاء تنفيذ حركة السحب")}
-    },h)){skipFailedAiCycle(steps,index,text,"تعذر بدء حركة السحب")}
+     override fun onCancelled(g:GestureDescription?){skipFailedAiStep(steps,index,text,"تم إلغاء تنفيذ حركة السحب")}
+    },h)){skipFailedAiStep(steps,index,text,"تعذر بدء حركة السحب")}
     return
    }
    "tap"->{
@@ -2065,9 +2065,9 @@ val signatureBefore=aiWindowSignature()
     if(step.optBoolean("coordinateOnly",false) || !monitor || tapCount>1 || step.optLong("longPressMs",0L)>0L){
      statusLabel?.text=if(!monitor)"تنفيذ نقرات محفوظة بدون رصد" else "تنفيذ "+tapCount+" نقرات متتالية"
      dispatchCoordinateTapSequence(step){success->
-      if(!success)skipFailedAiCycle(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
+      if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
       else if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
-       skipFailedAiCycle(steps,index,text,"تعذر استعادة استجابة الهاتف بعد النقرة")
+       skipFailedAiStep(steps,index,text,"تعذر استعادة استجابة الهاتف بعد النقرة")
       }){
        if(aiPlanRunning)runAiStep(steps,index+1)
       }
@@ -2119,7 +2119,7 @@ val signatureBefore=aiWindowSignature()
    return
   }
   waitForUiSettled(signatureBefore,requireScreenChange,retryAction,wait,onTimeout={
-   skipFailedAiCycle(steps,index,text,"انتهت مهلة انتظار استجابة الشاشة")
+   skipFailedAiStep(steps,index,text,"انتهت مهلة انتظار استجابة الشاشة")
   }) {
    if(aiPlanRunning)runAiStep(steps,index+1)
   }
@@ -2216,6 +2216,14 @@ val signatureBefore=aiWindowSignature()
    if(out.length>7000)break
   }
  }
+ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
+  if(!aiPlanRunning)return
+  val cycle=aiPlanCyclesDone+1
+  recordAiCycleIssue(cycle,stepIndex,description,reason)
+  statusLabel?.text="تعذر تنفيذ الخطوة "+(stepIndex+1)+" — تجاوزها ومتابعة المسار"
+  android.widget.Toast.makeText(this,"تعذر تنفيذ الخطوة "+(stepIndex+1)+": "+reason+" — سيتم متابعة الخطوة التالية",android.widget.Toast.LENGTH_LONG).show()
+  h.postDelayed({if(aiPlanRunning)runAiStep(steps,stepIndex+1)},450L)
+ }
  private fun skipFailedAiCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
   if(!aiPlanRunning)return
   val failedCycle=aiPlanCyclesDone+1
@@ -2225,6 +2233,7 @@ val signatureBefore=aiWindowSignature()
   aiPlanCyclesDone++
   if(aiPlanCyclesDone>=aiPlanCycles){
    aiPlanRunning=false
+   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply()
    aiPlanTimer?.let{h.removeCallbacks(it)}
    countdownLabel?.text="اكتمل مع تعثر: "+aiPlanCyclesDone+"/"+aiPlanCycles
    val summary="انتهى المسار. التكرارات المتعثرة: "+aiPlanFailedCycles.joinToString(", ")
@@ -2276,7 +2285,7 @@ val signatureBefore=aiWindowSignature()
    h.postDelayed({if(aiPlanRunning)onReady()},offlineDelay.coerceIn(100L,700L))
    return
   }
-  val startedAt=android.os.SystemClock.elapsedRealtime()
+  var startedAt=android.os.SystemClock.elapsedRealtime()
   var responsivePolls=0
   var retryCount=0
   lateinit var poll:Runnable
@@ -2315,6 +2324,7 @@ val signatureBefore=aiWindowSignature()
      statusLabel?.text="لم تستقر الواجهة — إعادة محاولة نفس النقرة مرة واحدة"
      try{retryAction.invoke()}catch(_:Exception){}
      responsivePolls=0
+     startedAt=android.os.SystemClock.elapsedRealtime()
      h.postDelayed(poll,650L)
     }else{
      statusLabel?.text="تعذر التأكد من استجابة الخطوة — حفظ موضعها"
