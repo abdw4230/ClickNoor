@@ -18,7 +18,7 @@ export class ClickNoorRelay {
     const pair = new WebSocketPair();
     const client = pair[0], server = pair[1];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ deviceId: null });
+    server.serializeAttachment({ deviceId: null, clientIp: request.headers.get("CF-Connecting-IP") || null });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -56,7 +56,7 @@ export class ClickNoorRelay {
       ws.serializeAttachment({ deviceId: id }); await this.save(db);
       this.send(ws, { type: "device_registered", deviceId: id, deviceToken: token });
       this.send(ws, { type: "paired_devices", devices: [] });
-      return this.send(ws, { type: "ice_config", servers: await this.iceServers(request.headers.get("CF-Connecting-IP")) });
+      return this.send(ws, { type: "ice_config", servers: await this.iceServers(attachment.clientIp) });
     }
     if (m.type === "authenticate") {
       let id = String(m.deviceId || "").toUpperCase();
@@ -90,7 +90,7 @@ export class ClickNoorRelay {
       for (const peerId of (record.pairedWith || [])) {
         await this.queue(db, peerId, { type: "paired_devices", devices: (db.devices[peerId]?.pairedWith || []).map(otherId => ({ deviceId: otherId, label: db.devices[otherId]?.label || "ClickNoor" })) });
       }
-      this.send(ws, { type: "ice_config", servers: await this.iceServers(request.headers.get("CF-Connecting-IP")) });
+      this.send(ws, { type: "ice_config", servers: await this.iceServers(attachment.clientIp) });
       const inbox = (record.inbox || []).filter(x => x.expiresAt > Date.now()); record.inbox = [];
       await this.save(db); for (const item of inbox) this.send(ws, item.data);
       for (const session of Object.values(db.sessions)) if (session.ownerId === id || session.viewerId === id)
