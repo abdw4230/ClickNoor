@@ -647,12 +647,11 @@ class MainActivity : Activity() {
                 setOnClickListener { showInsertionGesturePicker(steps, index, savedName) }
             })
             addView(android.widget.Button(this@MainActivity).apply {
-                    animateButtonColors(this)
+                    animateButtonColors(this, Color.rgb(178, 55, 77))
                 text = "حذف هذه النقرة"
                 textSize = 15f
                 isAllCaps = false
                 setTextColor(Color.WHITE)
-                setBackgroundColor(Color.rgb(178, 55, 77))
                 setOnClickListener {
                     AlertDialog.Builder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
                         .setTitle("تأكيد حذف النقرة")
@@ -818,12 +817,11 @@ class MainActivity : Activity() {
                 })
             })
             addView(android.widget.Button(this@MainActivity).apply {
-                    animateButtonColors(this)
+                    animateButtonColors(this, Color.rgb(190, 48, 76))
                 text = "حذف هذه الخطوة"
                 textSize = 15f
                 isAllCaps = false
                 setTextColor(Color.WHITE)
-                background = shape(Color.rgb(190, 48, 76), 12)
                 setOnClickListener {
                     AlertDialog.Builder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
                         .setTitle("تأكيد حذف الخطوة")
