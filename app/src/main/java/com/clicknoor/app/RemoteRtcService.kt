@@ -17,6 +17,8 @@ import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import org.webrtc.*
 import java.nio.ByteBuffer
+import android.util.DisplayMetrics
+import android.view.WindowManager
 
 class RemoteRtcService : Service() {
     companion object {
@@ -158,7 +160,7 @@ class RemoteRtcService : Service() {
     }
 
     private fun startScreenCapture(resultCode: Int, data: Intent) {
-        val egl = sharedEgl ?: error("EGL unavailable")
+        sharedEgl ?: error("EGL unavailable")
         val f = factory ?: error("WebRTC factory unavailable")
         capturer = ScreenCapturerAndroid(data, object : MediaProjection.Callback() {
             override fun onStop() {
@@ -167,10 +169,12 @@ class RemoteRtcService : Service() {
             }
         })
         videoSource = f.createVideoSource(capturer!!)
-        videoTrack = f.createVideoTrack("clicknoor-screen", videoSource)
-        videoTrack?.setEnabled(true)
-        peer?.addTrack(videoTrack, listOf("clicknoor-screen-stream"))
-        capturer!!.startCapture(1280, 720, 15)
+        videoTrack = f.createVideoTrack("clicknoor-screen", videoSource!!)
+        videoTrack!!.setEnabled(true)
+        peer?.addTrack(videoTrack!!, listOf("clicknoor-screen-stream"))
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION") (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+        capturer!!.startCapture(metrics.widthPixels.coerceAtLeast(320), metrics.heightPixels.coerceAtLeast(320), 15)
         getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", false).apply()
     }
 
