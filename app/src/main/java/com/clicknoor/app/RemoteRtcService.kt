@@ -103,7 +103,7 @@ class RemoteRtcService : Service() {
                     stopSession()
                     return START_NOT_STICKY
                 }
-                startScreenCapture(result, data)
+                startScreenCapture(data)
                 createOffer()
             }
         } catch (e: Exception) {
@@ -159,7 +159,7 @@ class RemoteRtcService : Service() {
         }) ?: error("PeerConnection creation failed")
     }
 
-    private fun startScreenCapture(resultCode: Int, data: Intent) {
+    private fun startScreenCapture(data: Intent) {
         sharedEgl ?: error("EGL unavailable")
         val f = factory ?: error("WebRTC factory unavailable")
         capturer = ScreenCapturerAndroid(data, object : MediaProjection.Callback() {
@@ -266,7 +266,8 @@ class RemoteRtcService : Service() {
         }
         val stop = PendingIntent.getService(this, 8144, Intent(this, RemoteRtcService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val openViewer = PendingIntent.getActivity(this, 8146, Intent(this, RemoteViewerActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val openTarget = if (host) RemoteControlActivity::class.java else RemoteViewerActivity::class.java
+        val openViewer = PendingIntent.getActivity(this, 8146, Intent(this, openTarget), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, channelId).setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("ClickNoor • جلسة WebRTC").setContentText(text).setContentIntent(openViewer).setOngoing(true)
             .addAction(0, "إيقاف الجلسة", stop).build()
