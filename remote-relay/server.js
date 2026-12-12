@@ -31,8 +31,19 @@ function randomToken() { return crypto.randomBytes(32).toString("base64url"); }
 function hash(v) { return crypto.createHash("sha256").update(v).digest("hex"); }
 function send(ws, data) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); }
 function validId(id) { return typeof id === "string" && /^[A-F0-9]{12}$/.test(id); }
-function deviceFor(ws) { return ws.deviceId && db.devices[ws.deviceId]; }
+function deviceFor(ws) { return ws.deviceId && db.devices[ws.deviceId] ? { ...db.devices[ws.deviceId], deviceId: ws.deviceId } : null; }
 function emitDevice(id, data) { const ws = sockets.get(id); if (ws) send(ws, data); }
+function queueDevice(id, data) {
+  const ws = sockets.get(id);
+  if (ws) { send(ws, data); return true; }
+  const record = db.devices[id];
+  if (!record) return false;
+  if (!Array.isArray(record.inbox)) record.inbox = [];
+  record.inbox.push({ data, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+  record.inbox = record.inbox.slice(-30);
+  saveDb();
+  return false;
+}
 function closeSession(session, reason) {
   if (!session) return;
   for (const id of [session.ownerId, session.viewerId]) emitDevice(id, { type: "session_ended", reason });
@@ -96,7 +107,7 @@ wss.on("connection", (ws, req) => {
       if (!validId(targetId) || !db.devices[targetId] || targetId === own.deviceId) return send(ws, { type: "error", message: "Unknown device ID" });
       const requestId = crypto.randomBytes(16).toString("hex");
       pendingPairs.set(requestId, { fromId: own.deviceId, toId: targetId, expiresAt: Date.now() + 120000 });
-      emitDevice(targetId, { type: "pair_request", requestId, fromId: own.deviceId, fromLabel: own.label, expiresIn: 120000 });
+      queueDevice(targetId, { type: "pair_request", requestId, fromId: own.deviceId, fromLabel: own.label, expiresIn: 120000 });
       return send(ws, { type: "pair_request_sent", requestId, targetOnline: sockets.has(targetId) });
     }
     if (m.type === "pair_decision") {
@@ -122,7 +133,7 @@ wss.on("connection", (ws, req) => {
       const id = makeSessionId();
       const session = { id, ownerId: peerId, viewerId: own.deviceId, approved: false, createdAt: Date.now(), expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
       rooms.set(id, session);
-      emitDevice(peerId, { type: "incoming_session", sessionId: id, fromId: own.deviceId, fromLabel: own.label });
+      queueDevice(peerId, { type: "incoming_session", sessionId: id, fromId: own.deviceId, fromLabel: own.label });
       return send(ws, { type: "session_requested", sessionId: id, targetOnline: sockets.has(peerId) });
     }
     const session = rooms.get(String(m.sessionId || ""));
