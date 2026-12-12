@@ -157,6 +157,8 @@ class MainActivity : Activity() {
     private fun buildHomePage(parent: LinearLayout) {
         buildHeader(parent)
         parent.addView(action("✦ مساعد ClickNoor الذكي", accent) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }, full())
+        parent.addView(space(10))
+        parent.addView(action("📱 التحكم والربط عن بُعد", Color.rgb(31, 116, 151)) { startActivity(Intent(this, RemoteControlActivity::class.java)) }, full())
         parent.addView(space(20))
         parent.addView(title("ابدأ تنفيذ مهامك"))
         parent.addView(note("سجّل خطواتك بالترتيب، احفظ المسار، ثم شغّله وقتما تريد."))
