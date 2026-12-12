@@ -55,6 +55,7 @@ export class ClickNoorRelay {
       db.devices[id] = { tokenHash: await this.digest(token), createdAt: Date.now(), label: String(m.label || "ClickNoor device").slice(0,48), pairedWith: [], inbox: [] };
       ws.serializeAttachment({ deviceId: id }); await this.save(db);
       this.send(ws, { type: "device_registered", deviceId: id, deviceToken: token });
+      this.send(ws, { type: "paired_devices", devices: [] });
       return this.send(ws, { type: "ice_config", servers: this.iceServers() });
     }
     if (m.type === "authenticate") {
@@ -63,6 +64,7 @@ export class ClickNoorRelay {
         return this.send(ws, { type: "error", message: "Device authentication failed" });
       ws.serializeAttachment({ deviceId: id });
       this.send(ws, { type: "authenticated", deviceId: id });
+      this.send(ws, { type: "paired_devices", devices: (record.pairedWith || []).map(peerId => ({ deviceId: peerId, label: db.devices[peerId]?.label || "ClickNoor" })) });
       this.send(ws, { type: "ice_config", servers: this.iceServers() });
       const inbox = (record.inbox || []).filter(x => x.expiresAt > Date.now()); record.inbox = [];
       await this.save(db); for (const item of inbox) this.send(ws, item.data);
@@ -89,6 +91,10 @@ export class ClickNoorRelay {
         for (const [a,b] of [[ownId,peerId],[peerId,ownId]]) if (!db.devices[a].pairedWith.includes(b)) db.devices[a].pairedWith.push(b);
       }
       await this.queue(db, peerId, { type:"pair_decision", requestId, accepted:m.accept, byId:ownId });
+      if (m.accept) {
+        await this.queue(db, ownId, { type:"paired_devices", devices: (db.devices[ownId].pairedWith || []).map(id => ({ deviceId:id, label:db.devices[id]?.label || "ClickNoor" })) });
+        await this.queue(db, peerId, { type:"paired_devices", devices: (db.devices[peerId].pairedWith || []).map(id => ({ deviceId:id, label:db.devices[id]?.label || "ClickNoor" })) });
+      }
       await this.save(db); return this.send(ws, { type:"pair_decision_saved", accepted:m.accept });
     }
     if (m.type === "start_session") {
