@@ -70,7 +70,7 @@ class RemoteControlActivity : Activity() {
         })
         serverInput = EditText(this).apply {
             hint = "عنوان خادم الربط المنشور"; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-            setText(prefs.getString("server_url", ""))
+            setText(prefs.getString("server_url", "https://clicknoor.bdw423058.workers.dev"))
         }
         root.addView(serverInput)
         root.addView(button("تشغيل استقبال طلبات الربط") {
