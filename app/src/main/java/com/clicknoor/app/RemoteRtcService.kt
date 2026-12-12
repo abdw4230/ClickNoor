@@ -65,8 +65,11 @@ class RemoteRtcService : Service() {
             val raw = intent?.getStringExtra("payload") ?: return
             try {
                 val envelope = JSONObject(raw)
-                if (envelope.optString("type") != "signal" || envelope.optString("sessionId") != sessionId) return
-                handleSignal(envelope.optJSONObject("data") ?: return)
+                if (envelope.optString("sessionId") != sessionId) return
+                when (envelope.optString("type")) {
+                    "signal" -> handleSignal(envelope.optJSONObject("data") ?: return)
+                    "session_restore" -> if (host) restartIceOffer()
+                }
             } catch (_: Exception) { }
         }
     }
@@ -211,8 +214,10 @@ class RemoteRtcService : Service() {
         getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putBoolean("remote_control_active", false).apply()
     }
 
-    private fun createOffer() {
+    private fun createOffer(iceRestart: Boolean = false) {
         val pc = peer ?: return
+        val constraints = MediaConstraints()
+        if (iceRestart) constraints.mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
         pc.createDataChannel("clicknoor-control", DataChannel.Init()).also(::observeDataChannel)
         pc.createOffer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(description: SessionDescription) {
@@ -224,13 +229,26 @@ class RemoteRtcService : Service() {
                 }, description)
             }
             override fun onCreateFailure(error: String) { updateNotification("تعذر إنشاء اتصال الشاشة: $error") }
-        }, MediaConstraints())
+        }, constraints)
+    }
+
+    private fun restartIceOffer() {
+        val pc = peer ?: return
+        try {
+            remoteDescriptionReady = false
+            pc.restartIce()
+            createOffer(true)
+            updateNotification("عاد اتصال الإشارة — جاري إعادة تفاوض WebRTC")
+        } catch (_: Exception) {
+            updateNotification("تعذر استعادة اتصال الشاشة تلقائيًا")
+        }
     }
 
     private fun handleSignal(data: JSONObject) {
         val pc = peer ?: return
         when (data.optString("kind")) {
             "offer" -> {
+                remoteDescriptionReady = false
                 val desc = SessionDescription(SessionDescription.Type.OFFER, data.optString("sdp"))
                 pc.setRemoteDescription(object : SimpleSdpObserver() {
                     override fun onSetSuccess() {
@@ -249,12 +267,15 @@ class RemoteRtcService : Service() {
                     }
                 }, desc)
             }
-            "answer" -> pc.setRemoteDescription(object : SimpleSdpObserver() {
+            "answer" -> {
+                remoteDescriptionReady = false
+                pc.setRemoteDescription(object : SimpleSdpObserver() {
                 override fun onSetSuccess() {
                     remoteDescriptionReady = true
                     flushRemoteIce(pc)
                 }
-            }, SessionDescription(SessionDescription.Type.ANSWER, data.optString("sdp")))
+                }, SessionDescription(SessionDescription.Type.ANSWER, data.optString("sdp")))
+            }
             "ice" -> {
                 val mid = data.optString("sdpMid").takeIf { it.isNotBlank() && it != "null" }
                 val candidate = IceCandidate(mid, data.optInt("sdpMLineIndex"), data.optString("candidate"))
