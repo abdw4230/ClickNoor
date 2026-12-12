@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
@@ -48,8 +49,20 @@ class RemoteViewerActivity : Activity() {
         renderer = SurfaceViewRenderer(this)
         root.addView(renderer, FrameLayout.LayoutParams(-1, -1))
         val stop = Button(this).apply {
-            text = "إنهاء المشاهدة"
-            isAllCaps = false
+            text = "إنهاء المشاهدة"; isAllCaps = false; setTextColor(Color.WHITE)
+            val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.rgb(185, 55, 100), Color.rgb(105, 55, 190))).apply { cornerRadius = 18f }
+            background = gradient
+            val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 2400L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
+                addUpdateListener { value ->
+                    val c = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, Color.rgb(185, 55, 100), Color.rgb(40, 170, 195)) as Int
+                    gradient.setColors(intArrayOf(c, Color.rgb((Color.red(c) * .60f).toInt(), (Color.green(c) * .60f).toInt(), (Color.blue(c) * .60f).toInt())))
+                }
+            }
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) { animator.start() }
+                override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
+            })
             setOnClickListener {
                 startService(Intent(this@RemoteViewerActivity, RemoteRtcService::class.java).setAction(RemoteRtcService.ACTION_STOP))
                 finish()
@@ -80,6 +93,7 @@ class RemoteViewerActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(events, filter, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(events, filter)
         attach()
+        updateOverlay()
     }
 
     private fun attach() {

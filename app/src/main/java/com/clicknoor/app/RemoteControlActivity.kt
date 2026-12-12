@@ -253,7 +253,7 @@ class RemoteControlActivity : Activity() {
             duration = 2600L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
             addUpdateListener { value ->
                 val c = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, accent, Color.rgb(35, 190, 205)) as Int
-                gradient.colors = intArrayOf(c, Color.rgb((Color.red(c) * .55f).toInt(), (Color.green(c) * .55f).toInt(), (Color.blue(c) * .55f).toInt()))
+                gradient.setColors(intArrayOf(c, Color.rgb((Color.red(c) * .55f).toInt(), (Color.green(c) * .55f).toInt(), (Color.blue(c) * .55f).toInt()))
             }
         }
         addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
