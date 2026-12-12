@@ -27,6 +27,9 @@ class RemoteViewerActivity : Activity() {
     private var sourceWidth = RemoteRtcService.remoteVideoWidth
     private var sourceHeight = RemoteRtcService.remoteVideoHeight
     private lateinit var overlay: TextView
+    private lateinit var diagnosticPanel: TextView
+    private var diagnosticsVisible = false
+    private val diagnosticItems = linkedMapOf<String, String>()
     private var videoReady = RemoteRtcService.remoteVideoTrack != null
     private var channelReady = RemoteRtcService.controlChannelOpen
     private var iceState = "NEW"
@@ -39,6 +42,12 @@ class RemoteViewerActivity : Activity() {
                 "com.clicknoor.remote.RTC_VIDEO_DIMENSIONS" -> {
                     sourceWidth = intent?.getIntExtra("width", 0) ?: 0
                     sourceHeight = intent?.getIntExtra("height", 0) ?: 0
+                }
+                "com.clicknoor.remote.RTC_DIAGNOSTICS" -> {
+                    val key = intent?.getStringExtra("key") ?: return
+                    val value = intent.getStringExtra("value") ?: ""
+                    diagnosticItems[key] = value
+                    renderDiagnostics()
                 }
                 "com.clicknoor.remote.RTC_ENDED" -> finish()
             }
@@ -71,6 +80,24 @@ class RemoteViewerActivity : Activity() {
             }
         }
         root.addView(stop, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+        val diagnosticButton = Button(this).apply {
+            text = "تشخيص الاتصال"; isAllCaps = false; setTextColor(Color.WHITE)
+            setBackgroundColor(0xFF34466F.toInt())
+            setOnClickListener {
+                diagnosticsVisible = !diagnosticsVisible
+                diagnosticPanel.visibility = if (diagnosticsVisible) View.VISIBLE else View.GONE
+                renderDiagnostics()
+            }
+        }
+        root.addView(diagnosticButton, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+        diagnosticPanel = TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 12f; gravity = Gravity.START
+            setPadding(18, 14, 18, 14); setBackgroundColor(0xE6202940.toInt())
+            visibility = View.GONE
+        }
+        val diagnosticParams = FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)
+        diagnosticParams.setMargins(20, 90, 20, 90)
+        root.addView(diagnosticPanel, diagnosticParams)
         val hint = TextView(this).apply {
             text = "المس الشاشة لإرسال نقرة للهاتف الآخر"
             setTextColor(Color.WHITE)
@@ -92,11 +119,14 @@ class RemoteViewerActivity : Activity() {
             addAction("com.clicknoor.remote.RTC_ICE_STATE")
             addAction("com.clicknoor.remote.RTC_VIDEO_DIMENSIONS")
             addAction("com.clicknoor.remote.RTC_ENDED")
+            addAction("com.clicknoor.remote.RTC_DIAGNOSTICS")
         }
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(events, filter, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(events, filter)
+        diagnosticItems.putAll(RemoteRtcService.diagnosticSnapshot())
         attach()
         updateOverlay()
+        renderDiagnostics()
     }
 
     private fun attach() {
@@ -107,6 +137,12 @@ class RemoteViewerActivity : Activity() {
                 overlay.visibility = View.VISIBLE
             }
         }
+    }
+
+    private fun renderDiagnostics() {
+        if (!::diagnosticPanel.isInitialized) return
+        val rows = diagnosticItems.entries.joinToString("\n") { "${it.key}: ${it.value}" }
+        diagnosticPanel.text = "تشخيص WebRTC\n" + if (rows.isBlank()) "في انتظار بيانات الاتصال…" else rows
     }
 
     private fun updateOverlay() {
