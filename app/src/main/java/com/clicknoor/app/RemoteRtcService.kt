@@ -36,6 +36,15 @@ class RemoteRtcService : Service() {
         @Volatile var remoteVideoHeight: Int = 0
         @Volatile var controlChannelOpen: Boolean = false
         @Volatile private var instance: RemoteRtcService? = null
+        private val pendingSignalEnvelopes = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        fun deliverSignal(context: Context, raw: String) {
+            val service = instance
+            if (service == null || !service.receiverRegistered || service.peer == null) {
+                pendingSignalEnvelopes.add(raw)
+            } else {
+                context.sendBroadcast(Intent("com.clicknoor.remote.EVENT").setPackage(context.packageName).putExtra("payload", raw))
+            }
+        }
         fun attachRenderer(renderer: SurfaceViewRenderer) {
             val egl = sharedEgl ?: return
             renderer.init(egl.eglBaseContext, null)
@@ -111,6 +120,7 @@ class RemoteRtcService : Service() {
         } else startForeground(8143, notification)
         try {
             initializePeer()
+            drainPendingSignals()
             if (host) {
                 val result = startIntent.getIntExtra(EXTRA_RESULT, 0)
                 val data = if (Build.VERSION.SDK_INT >= 33) startIntent.getParcelableExtra(EXTRA_PROJECTION, Intent::class.java)
@@ -129,6 +139,18 @@ class RemoteRtcService : Service() {
             return START_NOT_STICKY
         }
         return START_STICKY
+    }
+
+    private fun drainPendingSignals() {
+        while (true) {
+            val raw = pendingSignalEnvelopes.poll() ?: break
+            try {
+                val envelope = JSONObject(raw)
+                if (envelope.optString("sessionId") == sessionId) {
+                    sendBroadcast(Intent("com.clicknoor.remote.EVENT").setPackage(packageName).putExtra("payload", raw))
+                }
+            } catch (_: Exception) { }
+        }
     }
 
     private fun initializePeer() {
@@ -313,11 +335,13 @@ class RemoteRtcService : Service() {
                                     override fun onSetSuccess() {
                                         sendSignal(JSONObject().put("kind", "answer").put("sdp", answer.description))
                                     }
+                                    override fun onSetFailure(error: String) { updateNotification("تعذر تثبيت رد الشاشة: $error") }
                                 }, answer)
                             }
                             override fun onCreateFailure(error: String) { updateNotification("تعذر إنشاء رد الاتصال: $error") }
                         }, MediaConstraints())
                     }
+                    override fun onSetFailure(error: String) { updateNotification("تعذر تثبيت عرض الشاشة: $error") }
                 }, desc)
             }
             "answer" -> {
