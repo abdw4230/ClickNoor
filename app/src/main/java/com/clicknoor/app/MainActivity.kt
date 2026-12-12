@@ -7,7 +7,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
+import android.net.Uri\nimport android.os.Environment\nimport android.os.Build\nimport android.provider.Settings as SystemSettings\nimport java.io.File
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -337,7 +337,7 @@ class MainActivity : Activity() {
         paths.addView(action("فتح وإدارة المسارات", panel2) { showPathsDialog() }, full())
         paths.addView(space(8))
         val filesRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        filesRow.addView(action("استيراد من الهاتف", cyan) { importPathFile() }, weighted())
+        filesRow.addView(action("استيراد من الهاتف", cyan) { showPhoneFileBrowser() }, weighted())
         filesRow.addView(spaceWidth(8))
         filesRow.addView(action("تصدير مسار", accent) { choosePathToExport() }, weighted())
         paths.addView(filesRow)
@@ -907,6 +907,87 @@ class MainActivity : Activity() {
         startActivityForResult(intent, REQUEST_EXPORT_PATH)
     }
 
+    private fun hasAllFilesAccess(): Boolean =
+        Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+
+    private fun showPhoneFileBrowser() {
+        if (!hasAllFilesAccess()) {
+            AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("السماح بالوصول إلى ملفات الهاتف")
+                .setMessage("يحتاج ClickNoor إلى إذن إدارة كل الملفات ليعرض المجلدات والملفات داخل التطبيق بدل فتح تطبيق مدير الملفات. يمكنك منح الإذن أو إلغاء العملية.")
+                .setNegativeButton("لاحقًا", null)
+                .setPositiveButton("منح الإذن") { _, _ ->
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        try { startActivity(Intent(SystemSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + packageName))) }
+                        catch (_: Exception) { startActivity(Intent(SystemSettings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                    }
+                }.show()
+            return
+        }
+        browsePhoneDirectory(Environment.getExternalStorageDirectory())
+    }
+
+    private fun browsePhoneDirectory(directory: File) {
+        if (!directory.exists() || !directory.isDirectory || !directory.canRead()) {
+            Toast.makeText(this, "لا يمكن فتح هذا المجلد", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val entries = directory.listFiles()?.sortedWith(
+            compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })
+        ) ?: emptyList()
+        val visible = entries.filter { it.isDirectory || it.extension.equals("json", true) }
+        val labels = mutableListOf<String>()
+        if (directory.parentFile != null) labels.add("⬆ .. (المجلد السابق)")
+        visible.forEach { labels.add((if (it.isDirectory) "📁 " else "📄 ") + it.name) }
+        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+        val dialog = AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("ملفات الهاتف\n" + directory.absolutePath)
+            .setAdapter(adapter) { _, which ->
+                if (directory.parentFile != null && which == 0) {
+                    browsePhoneDirectory(directory.parentFile!!)
+                    return@setAdapter
+                }
+                val offset = if (directory.parentFile != null) 1 else 0
+                val selected = visible.getOrNull(which - offset) ?: return@setAdapter
+                if (selected.isDirectory) browsePhoneDirectory(selected)
+                else confirmImportPhoneFile(selected)
+            }
+            .setNegativeButton("إغلاق", null)
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(cyan)
+    }
+
+    private fun confirmImportPhoneFile(file: File) {
+        AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("استيراد المسار")
+            .setMessage("هل تريد استيراد الملف؟\\n" + file.name)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("استيراد") { _, _ ->
+                try {
+                    val raw = file.readText(Charsets.UTF_8)
+                    importPathContent(raw)
+                } catch (_: Exception) {
+                    Toast.makeText(this, "تعذر قراءة الملف أو أنه غير صالح", Toast.LENGTH_LONG).show()
+                }
+            }.show()
+    }
+
+    private fun importPathContent(raw: String) {
+        val rootValue = org.json.JSONTokener(raw).nextValue()
+        val parsed = rootValue as? JSONObject
+        val steps = if (rootValue is JSONArray) rootValue else parsed?.optJSONArray("steps") ?: JSONArray()
+        val name = parsed?.optString("name").orEmpty().ifBlank { "مسار مستورد " + System.currentTimeMillis().toString().takeLast(5) }
+        if (steps.length() == 0) throw IllegalArgumentException("الملف لا يحتوي على خطوات")
+        val all = readLibrary()
+        all.put(name, steps)
+        library.edit().putString("paths", all.toString()).apply()
+        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+        Toast.makeText(this, "تم استيراد " + name + " (" + steps.length() + " خطوة)", Toast.LENGTH_LONG).show()
+        render()
+    }
+
     private fun importPathFile() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
@@ -933,17 +1014,7 @@ class MainActivity : Activity() {
             REQUEST_IMPORT_PATH -> {
                 try {
                     val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-                    val rootValue = org.json.JSONTokener(raw).nextValue()
-                    val parsed = rootValue as? JSONObject
-                    val steps = if (rootValue is JSONArray) rootValue else parsed?.optJSONArray("steps") ?: JSONArray()
-                    val name = parsed?.optString("name").orEmpty().ifBlank { "مسار مستورد " + System.currentTimeMillis().toString().takeLast(5) }
-                    if (steps.length() == 0) throw IllegalArgumentException("الملف لا يحتوي على خطوات")
-                    val all = readLibrary()
-                    all.put(name, steps)
-                    library.edit().putString("paths", all.toString()).apply()
-                    learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
-                    Toast.makeText(this, "تم استيراد " + name + " (" + steps.length() + " خطوة)", Toast.LENGTH_LONG).show()
-                    render()
+                    importPathContent(raw)
                 } catch (e: Exception) {
                     Toast.makeText(this, "ملف المسار غير صالح أو لا يمكن قراءته", Toast.LENGTH_LONG).show()
                 }
