@@ -1150,11 +1150,16 @@ class MainActivity : Activity() {
         })
     }
 
+    private var nextActionButtonColor = 0
     private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
         text = value; isAllCaps = false; textSize = 13f
         typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        hsv[0] = (hsv[0] + nextActionButtonColor++ * 41f) % 360f
+        val uniqueColor = Color.HSVToColor(hsv)
         val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(color, Color.rgb((Color.red(color) * .72f).toInt(), (Color.green(color) * .72f).toInt(), (Color.blue(color) * .72f).toInt()))).apply {
+            intArrayOf(uniqueColor, Color.rgb((Color.red(uniqueColor) * .72f).toInt(), (Color.green(uniqueColor) * .72f).toInt(), (Color.blue(uniqueColor) * .72f).toInt()))).apply {
             cornerRadius = dp(14).toFloat()
             setStroke(dp(1), Color.argb(65, 255, 255, 255))
         }
@@ -1162,7 +1167,7 @@ class MainActivity : Activity() {
         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 3000L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
             addUpdateListener { value ->
-                val c = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, color, Color.rgb((Color.red(color) * .55f + 110).toInt().coerceAtMost(255), (Color.green(color) * .55f + 90).toInt().coerceAtMost(255), (Color.blue(color) * .55f + 90).toInt().coerceAtMost(255))) as Int
+                val c = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, uniqueColor, Color.rgb((Color.red(uniqueColor) * .55f + 110).toInt().coerceAtMost(255), (Color.green(uniqueColor) * .55f + 90).toInt().coerceAtMost(255), (Color.blue(uniqueColor) * .55f + 90).toInt().coerceAtMost(255))) as Int
                 gradient.setColors(intArrayOf(c, Color.rgb((Color.red(c) * .70f).toInt(), (Color.green(c) * .70f).toInt(), (Color.blue(c) * .70f).toInt()))
             }
         }
