@@ -436,21 +436,14 @@ class ClickAccessibilityService: AccessibilityService() {
      hint="عدد الضغطات (1 إلى 20)"
      setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
     }
-    val intervalInput=android.widget.EditText(this).apply{
-     setText(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("tapIntervalSeconds",1f).toString())
-     inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-     hint="الفاصل بالثواني"
-     setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
-    }
     val form=LinearLayout(this).apply{
      orientation=LinearLayout.VERTICAL
      setPadding(dp(20),dp(8),dp(20),0)
      addView(countInput,LinearLayout.LayoutParams(-1,dp(48)))
-     addView(intervalInput,LinearLayout.LayoutParams(-1,dp(48)))
     }
     val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
      .setTitle("إضافة نقرات متعددة")
-     .setMessage("حدد عدد الضغطات والمدة بينها، ثم اختر موضعها على الشاشة.")
+     .setMessage("حدد عدد الضغطات، وسيتولى ClickNoor ضبط الفاصل بينها تلقائيًا.")
      .setView(form)
      .setNegativeButton("إلغاء",null)
      .setPositiveButton("اختيار المكان",null)
@@ -459,16 +452,12 @@ class ClickAccessibilityService: AccessibilityService() {
     dialog.setOnShowListener{
      dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
       val count=countInput.text.toString().toIntOrNull()?.coerceIn(1,20)?:2
-      val seconds=(intervalInput.text.toString().toFloatOrNull()?:1f).coerceIn(0.1f,60f)
-      val interval=(seconds*1000f).toLong()
-      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-       .putFloat("tapIntervalSeconds",seconds).apply()
       statusLabel?.text="حدد موضع "+count+" ضغطات"
       menu.visibility=View.GONE
       dialog.dismiss()
       val intent=Intent(AI_SELECT_TAP).setPackage(packageName)
        .putExtra("prompt","حدد موضع النقرات المتعددة على الشاشة")
-       .putExtra("tapCount",count).putExtra("tapIntervalMs",interval)
+       .putExtra("tapCount",count)
       sendBroadcast(intent)
      }
     }
@@ -1617,9 +1606,9 @@ class ClickAccessibilityService: AccessibilityService() {
    val step=steps.optJSONObject(i)?:continue
    val type=step.optString("type")
    val estimate=when(type){
-    "tap"->(step.optInt("tapCount",1).coerceIn(1,20)*350L)+((step.optInt("tapCount",1).coerceIn(1,20)-1)*step.optLong("tapIntervalMs",1000L).coerceIn(100L,60000L))+step.optLong("longPressMs",0L).coerceIn(0L,5000L)+900L
+    "tap"->(step.optInt("tapCount",1).coerceIn(1,20)*350L)+((step.optInt("tapCount",1).coerceIn(1,20)-1)*aiAdaptiveDelayMs.coerceIn(220L,1600L))+step.optLong("longPressMs",0L).coerceIn(0L,5000L)+900L
     "touch"->step.optLong("durationMs",500L).coerceIn(80L,60000L)+500L
-    "scroll"->step.optInt("amount",1).coerceIn(1,100)*step.optInt("speedMs",420).coerceIn(100,2000).toLong()+900L
+    "scroll"->step.optInt("amount",1).coerceIn(1,100)*aiAdaptiveDelayMs.coerceIn(280L,900L)+900L
     "wait"->step.optLong("value",1000L).coerceIn(250L,10000L)
     "launch_app"->2500L
     "back","home","recents","notifications","airplane_settings"->1600L
