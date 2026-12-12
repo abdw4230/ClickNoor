@@ -98,8 +98,11 @@ class RemoteViewerActivity : Activity() {
 
     private fun attach() {
         if (!attached && RemoteRtcService.remoteVideoTrack != null) {
-            RemoteRtcService.attachRenderer(renderer)
-            attached = true
+            attached = RemoteRtcService.attachRenderer(renderer)
+            if (!attached) {
+                overlay.text = "تم الاتصال • إعادة تهيئة عارض الشاشة…"
+                overlay.visibility = View.VISIBLE
+            }
         }
     }
 
