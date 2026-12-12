@@ -10,7 +10,7 @@ WebSocket signaling service and Android pairing client foundation.
 - Pair relationships, pending pair approvals, offline inbox messages, and unexpired session metadata persisted in `DATA_DIR/devices.json`.
 - Offline inbox is flushed after device authentication; delayed signaling messages expire after two minutes to avoid replaying stale negotiation data.
 - Incoming-session approval; signaling is only forwarded after approval.
-- The Android app includes a remote pairing screen, a foreground signaling service, incoming request notifications, and exponential reconnect attempts.
+- The Android app includes a remote pairing screen, a foreground signaling service, incoming request notifications, and exponential reconnect attempts. When the user has enabled remote listening, the app also restarts that listener after device reboot; Android force-stop and aggressive OEM process-killing still require a later app launch or FCM.
 - A first WebRTC flow now requests Android MediaProjection consent on the host, streams the display to a viewer, and carries tap, long-press, and swipe gestures over an encrypted DataChannel. Host gestures are injected only while the approved session DataChannel is open and the ClickNoor Accessibility Service is enabled.
 - The viewer maps touches through the displayed screen aspect ratio so letterboxing does not shift tap coordinates.\n- Screen capture is capped at a 720 px long edge, 10 fps, and a 500 kbps sender ceiling to reduce mobile-data use and improve behavior on weak connections. Actual bitrate depends on the device encoder and network conditions.
 - When the host signaling service reconnects while the approved RTC service is still alive, it attempts an ICE restart and SDP renegotiation.
