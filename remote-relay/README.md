@@ -1,29 +1,34 @@
 # ClickNoor Remote Relay
 
-WebSocket signaling service foundation for paired-device remote support.
+WebSocket signaling service and Android pairing client foundation.
 
-## What this service currently implements
-- A permanent random 12-character hexadecimal device ID and a separate 256-bit device token at registration.
-- Device-token authentication after reconnect.
-- Pair requests by fixed ID; the target device must explicitly accept.
-- Pair relationships persisted in `DATA_DIR/devices.json`.
-- Incoming-session approval by the receiving device.
-- Signaling relay only after session approval.
-- A transient socket disconnect does not immediately delete the session; an authenticated reconnect can restore session metadata.
+## Implemented in this repository
+- Per-installation permanent 12-character hexadecimal device ID and separate 256-bit device token.
+- Android token encryption at rest using an AES-GCM key held by Android Keystore.
+- Token-based device authentication after reconnect.
+- Pair requests by fixed ID; the receiving device explicitly accepts or rejects.
+- Pair relationships and offline request inbox persisted in `DATA_DIR/devices.json`.
+- Incoming-session approval; signaling is only forwarded after approval.
+- The Android app includes a remote pairing screen, a foreground signaling service, incoming request notifications, and exponential reconnect attempts.
 
 ## Run locally
 ```sh
 npm install
 DATA_DIR=./data npm start
 ```
-Health endpoint: `/health`. Use a persistent mounted volume for `DATA_DIR`; ephemeral hosting storage will lose device IDs on redeploy.
+Health endpoint: `/health`. Use a persistent mounted volume for `DATA_DIR`; ephemeral hosting storage loses registered IDs after redeploy.
 
-## Important limitations
-This is **not yet a complete remote-control product**. The Android app still needs the client implementation for device registration/token storage, background notifications, incoming approval UI, WebRTC screen capture/viewer, touch-control data channel, and reconnect negotiation. This server does not send push notifications by itself. To notify a device while its app process is asleep or offline, integrate Firebase Cloud Messaging (FCM) with project credentials and Android notification channels. The receiving person must tap/approve; no silent screen capture or unattended control is allowed.
+## Deployment
+Build the included Dockerfile and deploy it behind HTTPS/WSS. Mount a persistent volume at `/data` and set `DATA_DIR=/data`. The Android app needs the public WSS URL entered in its remote-control screen. The relay has not been deployed from this repository, and no public server URL is preconfigured.
 
-The relay also does not carry video. Production cross-network WebRTC needs configured STUN/TURN infrastructure and WSS/TLS. Android MediaProjection may require renewed user consent if Android revokes the capture session or the service/process is stopped; reconnecting the network alone should not require pairing again, but it cannot override Android's screen-capture consent.
+## Important feature boundary
+This commit is **not yet a complete AnyDesk-style remote control**. It currently implements device identity, pairing, approval notifications while the Android foreground signaling service is alive, and signaling/reconnect foundations. It does **not yet implement WebRTC screen video, remote touch/data-channel control, or end-to-end session recovery after a relay-server restart**.
+
+For reliable notifications while Android has stopped the app process or the device is offline, Firebase Cloud Messaging (FCM) must be configured with an actual Firebase project and credentials; none are available in this repository. The app must also be exempted from aggressive battery restrictions on some Android devices. A notification opens the approval page; the app does not silently approve or capture the screen.
+
+Cross-network video requires a configured STUN/TURN service. The signaling server alone does not relay media. TURN credentials must be temporary and provisioned server-side; do not embed permanent TURN secrets in the APK. Android MediaProjection requires the phone owner to grant screen-capture permission through Android's system dialog. If Android revokes that permission or stops the capture service, the owner must grant it again.
 
 ## Security
-- Device ID is an address, not a secret. Protect the device token as a credential; store it using Android Keystore-backed encrypted storage.
+- Device ID is an address, not a secret. Protect the device token as a credential.
 - Never log device tokens, push tokens, screen frames, or control payloads.
-- Deploy behind HTTPS/WSS, use a persistent private volume, and add production-grade abuse controls and token rotation/revocation before public deployment.
+- Deploy only behind TLS/WSS, use a private persistent volume, and add production monitoring, device revocation, and abuse controls before public use.
