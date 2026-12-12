@@ -35,23 +35,25 @@ class RemoteSignalingService : Service() {
     private var serverUrl = ""
     private var retryDelay = 1500L
     private var stopped = false
+    private var authenticated = false
     private val pendingOutgoing = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
     override fun onCreate() { super.onCreate(); createChannel() }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopped = true; handler.removeCallbacksAndMessages(null); socket?.close(1000, "User stopped")
+                stopped = true; authenticated = false; handler.removeCallbacksAndMessages(null); socket?.close(1000, "User stopped")
                 stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY
             }
             ACTION_SEND -> {
                 intent.getStringExtra(EXTRA_MESSAGE)?.let {
                     val active = socket
-                    if (active == null || !active.send(it)) pendingOutgoing.add(it)
+                    if (!authenticated || active == null || !active.send(it)) pendingOutgoing.add(it)
                 }
             }
             ACTION_START -> {
                 stopped = false
+                authenticated = false
                 serverUrl = intent.getStringExtra(EXTRA_SERVER).orEmpty().trim()
                 if (serverUrl.isNotBlank()) getSharedPreferences("clicknoor_remote_identity", MODE_PRIVATE).edit().putString("server_url", serverUrl).apply()
             }
@@ -74,6 +76,7 @@ class RemoteSignalingService : Service() {
                 .readTimeout(0, TimeUnit.MILLISECONDS).build()
             socket = client!!.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
+                    authenticated = false
                     retryDelay = 1500L
                     val id = RemoteIdentityStore.id(this@RemoteSignalingService)
                     val token = RemoteIdentityStore.token(this@RemoteSignalingService)
@@ -81,11 +84,7 @@ class RemoteSignalingService : Service() {
                         JSONObject().put("type", "authenticate").put("deviceId", id).put("deviceToken", token)
                     else JSONObject().put("type", "register_device").put("label", Build.MODEL ?: "ClickNoor")
                     webSocket.send(auth.toString())
-                    while (true) {
-                        val queued = pendingOutgoing.poll() ?: break
-                        webSocket.send(queued)
-                    }
-                    updateNotification("متصل بخادم الربط")
+                    updateNotification("متصل بخادم الربط — جاري تأكيد هوية الهاتف")
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     try {
@@ -94,14 +93,26 @@ class RemoteSignalingService : Service() {
                             "device_registered" -> {
                                 val id = msg.optString("deviceId"); val token = msg.optString("deviceToken")
                                 if (id.isNotBlank() && token.isNotBlank()) RemoteIdentityStore.save(this@RemoteSignalingService, id, token)
+                                authenticated = true
+                                flushOutgoing(webSocket)
                                 updateNotification("معرّف الهاتف الثابت: $id")
                             }
-                            "authenticated" -> updateNotification("جاهز لاستقبال طلبات الربط • " + msg.optString("deviceId"))
+                            "authenticated" -> {
+                                authenticated = true
+                                flushOutgoing(webSocket)
+                                updateNotification("جاهز لاستقبال طلبات الربط • " + msg.optString("deviceId"))
+                            }
                             "pair_request" -> showIncoming("طلب ربط جديد", "هاتف " + msg.optString("fromId") + " يريد إضافتك", msg)
                             "incoming_session" -> showIncoming("طلب تحكم عن بُعد", "طلب اتصال من " + msg.optString("fromId"), msg)
                             "peer_temporarily_offline" -> updateNotification("انقطع الإنترنت لدى الطرف الآخر — في انتظار عودته")
-                            "session_restore" -> updateNotification("تم استعادة حالة جلسة الاتصال")
-                            "session_approved" -> updateNotification("تمت الموافقة على الاتصال")
+                            "session_restore" -> {
+                                updateNotification("تم استعادة حالة جلسة الاتصال")
+                                if (msg.optString("role") == "viewer") startViewerSession(msg.optString("sessionId"))
+                            }
+                            "session_approved" -> {
+                                updateNotification("تمت الموافقة على الاتصال")
+                                if (msg.optString("role") == "viewer") startViewerSession(msg.optString("sessionId"))
+                            }
                             "session_ended", "session_rejected" -> updateNotification("انتهت جلسة التحكم")
                             "error" -> updateNotification("خطأ في الربط: " + msg.optString("message"))
                         }
@@ -113,7 +124,26 @@ class RemoteSignalingService : Service() {
             })
         } catch (_: Exception) { disconnected() }
     }
+    private fun flushOutgoing(webSocket: WebSocket) {
+        while (true) {
+            val queued = pendingOutgoing.poll() ?: break
+            if (!webSocket.send(queued)) { pendingOutgoing.add(queued); break }
+        }
+    }
+    private fun startViewerSession(sessionId: String) {
+        if (sessionId.isBlank()) return
+        val i = Intent(this, RemoteRtcService::class.java).setAction(RemoteRtcService.ACTION_VIEWER)
+            .putExtra(RemoteRtcService.EXTRA_SESSION, sessionId)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        val open = Intent(this, RemoteViewerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pi = PendingIntent.getActivity(this, sessionId.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentTitle("تمت الموافقة على جلسة ClickNoor").setContentText("اضغط لعرض الشاشة والتحكم").setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true).setContentIntent(pi).build()
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(sessionId.hashCode(), n)
+    }
     private fun disconnected() {
+        authenticated = false
         socket = null
         if (stopped) return
         updateNotification("انقطع الاتصال — إعادة المحاولة تلقائيًا")
