@@ -631,6 +631,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها")); addView(skipFollowing)
             addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this)
                 text = "استبدال هذه الخطوة بحركة جديدة"
                 textSize = 15f
                 isAllCaps = false
@@ -639,12 +640,14 @@ class MainActivity : Activity() {
                 }
             })
             addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this)
                 text = "＋ إضافة خطوة بين الخطوات"
                 textSize = 15f
                 isAllCaps = false
                 setOnClickListener { showInsertionGesturePicker(steps, index, savedName) }
             })
             addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this)
                 text = "حذف هذه النقرة"
                 textSize = 15f
                 isAllCaps = false
@@ -815,6 +818,7 @@ class MainActivity : Activity() {
                 })
             })
             addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this)
                 text = "حذف هذه الخطوة"
                 textSize = 15f
                 isAllCaps = false
