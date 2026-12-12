@@ -5,6 +5,9 @@ services:
     environment:
       PORT: "8080"
       DATA_DIR: /data
+      TURN_URLS: ${TURN_URLS:-}
+      TURN_USERNAME: ${TURN_USERNAME:-}
+      TURN_CREDENTIAL: ${TURN_CREDENTIAL:-}
     ports:
       - "8080:8080"
     volumes:
