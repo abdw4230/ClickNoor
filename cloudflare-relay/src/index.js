@@ -56,7 +56,7 @@ export class ClickNoorRelay {
       ws.serializeAttachment({ deviceId: id }); await this.save(db);
       this.send(ws, { type: "device_registered", deviceId: id, deviceToken: token });
       this.send(ws, { type: "paired_devices", devices: [] });
-      return this.send(ws, { type: "ice_config", servers: this.iceServers() });
+      return this.send(ws, { type: "ice_config", servers: await this.iceServers() });
     }
     if (m.type === "authenticate") {
       let id = String(m.deviceId || "").toUpperCase();
@@ -90,7 +90,7 @@ export class ClickNoorRelay {
       for (const peerId of (record.pairedWith || [])) {
         await this.queue(db, peerId, { type: "paired_devices", devices: (db.devices[peerId]?.pairedWith || []).map(otherId => ({ deviceId: otherId, label: db.devices[otherId]?.label || "ClickNoor" })) });
       }
-      this.send(ws, { type: "ice_config", servers: this.iceServers() });
+      this.send(ws, { type: "ice_config", servers: await this.iceServers() });
       const inbox = (record.inbox || []).filter(x => x.expiresAt > Date.now()); record.inbox = [];
       await this.save(db); for (const item of inbox) this.send(ws, item.data);
       for (const session of Object.values(db.sessions)) if (session.ownerId === id || session.viewerId === id)
@@ -156,14 +156,43 @@ export class ClickNoorRelay {
     this.send(ws, { type:"error", message:"Action not allowed" });
   }
 
-  iceServers() {
+  async iceServers() {
     const servers = [
       { urls:["stun:stun.cloudflare.com:3478"] },
       { urls:["stun:stun.l.google.com:19302"] }
     ];
+
+    // Cloudflare Realtime TURN credentials are short-lived. Keep the signing
+    // key only in Worker secrets; never send it to ClickNoor devices.
+    if (this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN) {
+      try {
+        const response = await fetch(
+          `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(this.env.TURN_KEY_ID)}/credentials/generate-ice-servers`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${this.env.TURN_KEY_API_TOKEN}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ ttl: 86400 })
+          }
+        );
+        if (response.ok) {
+          const payload = await response.json();
+          if (Array.isArray(payload.iceServers) && payload.iceServers.length) {
+            return payload.iceServers;
+          }
+        }
+      } catch (_) {
+        // Keep STUN available if TURN credential generation is temporarily down.
+      }
+    }
+
+    // Backward-compatible fallback for an existing self-hosted TURN server.
     const urls = String(this.env.TURN_URLS || "").split(",").map(x=>x.trim()).filter(Boolean);
-    if (urls.length && this.env.TURN_USERNAME && this.env.TURN_CREDENTIAL)
+    if (urls.length && this.env.TURN_USERNAME && this.env.TURN_CREDENTIAL) {
       servers.push({ urls, username:this.env.TURN_USERNAME, credential:this.env.TURN_CREDENTIAL });
+    }
     return servers;
   }
   async webSocketClose(ws) {
