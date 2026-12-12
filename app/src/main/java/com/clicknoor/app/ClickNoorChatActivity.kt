@@ -20,17 +20,12 @@ class ClickNoorChatActivity : Activity() {
  private lateinit var input: EditText
  private val history = JSONArray()
  private var nextButtonPalette = 0
- private val buttonPalettes = arrayOf(
-  intArrayOf(0xff704be8.toInt(),0xffb74adc.toInt()), intArrayOf(0xff1469cd.toInt(),0xff20bedc.toInt()),
-  intArrayOf(0xff0f875b.toInt(),0xff69c341.toInt()), intArrayOf(0xffcd5b23.toInt(),0xfff2ad2d.toInt()),
-  intArrayOf(0xffbe3053.toInt(),0xfff26985.toInt()), intArrayOf(0xff3746a5.toInt(),0xff7085e1.toInt()),
-  intArrayOf(0xff007d7d.toInt(),0xff42bea5.toInt()), intArrayOf(0xffa03287.toInt(),0xffdc69b9.toInt())
- )
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun styledButton(label:String, action:()->Unit)=Button(this).apply{
   text=label;isAllCaps=false;textSize=13f;setTextColor(Color.WHITE)
-  val palette=buttonPalettes[nextButtonPalette++ % buttonPalettes.size]
-  val base=palette[0];val target=palette[1]
+  val hue=(nextButtonPalette++ * 47f) % 360f
+  val base=Color.HSVToColor(floatArrayOf(hue,0.74f,0.88f))
+  val target=Color.HSVToColor(floatArrayOf((hue+24f)%360f,0.68f,0.96f))
   val gradient=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(base,target)).apply{cornerRadius=dp(14).toFloat();setStroke(dp(1),0x55ffffff)}
   background=gradient
   val animator=android.animation.ValueAnimator.ofFloat(0f,1f).apply{
