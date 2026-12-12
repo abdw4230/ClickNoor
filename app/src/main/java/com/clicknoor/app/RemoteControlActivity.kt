@@ -79,6 +79,10 @@ class RemoteControlActivity : Activity() {
     private val captureRequestCode = 8145
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
         render()
         if (!canShowOverlays()) promptOverlayPermission()
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
