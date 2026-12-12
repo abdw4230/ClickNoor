@@ -29,11 +29,13 @@ class RemoteViewerActivity : Activity() {
     private lateinit var overlay: TextView
     private var videoReady = RemoteRtcService.remoteVideoTrack != null
     private var channelReady = RemoteRtcService.controlChannelOpen
+    private var iceState = "NEW"
     private val events = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 "com.clicknoor.remote.RTC_VIDEO_READY" -> { videoReady = true; attach(); updateOverlay() }
                 "com.clicknoor.remote.RTC_CHANNEL_STATE" -> { channelReady = intent?.getBooleanExtra("open", false) == true; updateOverlay() }
+                "com.clicknoor.remote.RTC_ICE_STATE" -> { iceState = intent?.getStringExtra("state") ?: "UNKNOWN"; updateOverlay() }
                 "com.clicknoor.remote.RTC_VIDEO_DIMENSIONS" -> {
                     sourceWidth = intent?.getIntExtra("width", 0) ?: 0
                     sourceHeight = intent?.getIntExtra("height", 0) ?: 0
@@ -87,6 +89,7 @@ class RemoteViewerActivity : Activity() {
         val filter = IntentFilter().apply {
             addAction("com.clicknoor.remote.RTC_VIDEO_READY")
             addAction("com.clicknoor.remote.RTC_CHANNEL_STATE")
+            addAction("com.clicknoor.remote.RTC_ICE_STATE")
             addAction("com.clicknoor.remote.RTC_VIDEO_DIMENSIONS")
             addAction("com.clicknoor.remote.RTC_ENDED")
         }
@@ -109,7 +112,9 @@ class RemoteViewerActivity : Activity() {
     private fun updateOverlay() {
         overlay.visibility = if (videoReady && channelReady) View.GONE else View.VISIBLE
         overlay.text = when {
-            !videoReady -> "تم الاتصال • جاري استقبال صورة الشاشة…"
+            !videoReady && iceState == "FAILED" -> "تعذر إنشاء اتصال فيديو عبر الشبكة. قد تحتاج هذه الشبكة إلى خادم TURN."
+            !videoReady && iceState == "DISCONNECTED" -> "انقطع مسار الفيديو • جارٍ محاولة إعادة الاتصال…"
+            !videoReady -> "جاري استقبال صورة الشاشة… • حالة الشبكة: $iceState"
             !channelReady -> "الصورة وصلت • جاري تجهيز قناة التحكم…"
             else -> "متصل وجاهز للتحكم"
         }
