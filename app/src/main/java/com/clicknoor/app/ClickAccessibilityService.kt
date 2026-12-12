@@ -866,8 +866,11 @@ class ClickAccessibilityService: AccessibilityService() {
   val stopItem=grouped.firstOrNull{it.second=="إيقاف المسار"}
   val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
   val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second in setOf("إيقاف المسار","استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","أوامر المساعد الذكي","تصغير الأزرار","تكبير الأزرار")}
-  // Swap only the assistant and add-step positions; keep Run/Control centered.
+  // Keep the main controls in the first row and expose Pause/Resume directly
+  // as a full-size tile on its own centered row.
   renderTileRow(listOf(pendingTiles.first{it.second=="أوامر المساعد الذكي"},runButton,addButton))
+  val pauseResumeItem=grouped.firstOrNull{it.second=="استوب / إيقاف مؤقت واستئناف"}
+  if(pauseResumeItem!=null)renderTileRow(listOf(pauseResumeItem))
   if(resizeItems.isNotEmpty())renderTileRow(resizeItems)
   if(stopItem!=null)renderTileRow(listOf(stopItem))
   val orderPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -1221,7 +1224,7 @@ class ClickAccessibilityService: AccessibilityService() {
     if(step.optBoolean("waitForCoverToPass",false) &&
        (coverLabel.isBlank() || !isTargetUncoveredByHigherWindow(coverLabel))){
      statusLabel?.text="غطاء ظهر من جديد — إعادة الفحص السريع"
-     h.postDelayed(this,90L)
+     h.postDelayed(this,25L)
      return
     }
     aiStepEventBaseline=aiStepUiEventCount
@@ -1240,7 +1243,8 @@ class ClickAccessibilityService: AccessibilityService() {
      }
     }else{
      statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
-     h.postDelayed(this,aiAdaptiveDelayMs.coerceIn(250L,900L))
+     val retryDelay=if(step.optBoolean("waitForCoverToPass",false))60L else aiAdaptiveDelayMs.coerceIn(250L,900L)
+     h.postDelayed(this,retryDelay)
     }
    }
   }
@@ -1826,8 +1830,7 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   statusLabel?.text="مراقبة ظهور الهدف بعد مرور الشريط: "+label
   val started=android.os.SystemClock.elapsedRealtime()
-  var stableVisibleSamples=0
-  val checker=object:Runnable{
+   val checker=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
     if(aiPlanPauseRequested || aiPlanPaused){
@@ -1838,26 +1841,22 @@ class ClickAccessibilityService: AccessibilityService() {
      return
     }
     if(isTargetUncoveredByHigherWindow(label)){
-     stableVisibleSamples++
-     if(stableVisibleSamples>=2){
-      statusLabel?.text="الغطاء اختفى — فحص سريع ثم النقر"
-      aiCoverWaitStepIndex=index
-      aiCoverWaitCycle=aiPlanCyclesDone
-      runAiStep(steps,index)
-      return
-     }
+     statusLabel?.text="الغطاء اختفى — تنفيذ النقرة فورًا"
+     aiCoverWaitStepIndex=index
+     aiCoverWaitCycle=aiPlanCyclesDone
+     runAiStep(steps,index)
+     return
     }else{
-     stableVisibleSamples=0
-     statusLabel?.text="الشريط يغطي الهدف — انتظار زواله"
+     statusLabel?.text="الشريط يغطي الهدف — فحص متكرر سريع"
     }
     if(android.os.SystemClock.elapsedRealtime()-started>=600000L){
      pauseAiStepForConfirmation(steps,index,step.optString("text"),"لم أستطع تأكيد اختفاء الغطاء؛ تم الاحتفاظ بالخطوة دون تخطيها")
     }else{
-     h.postDelayed(this,100L)
+     h.postDelayed(this,30L)
     }
    }
   }
-  h.postDelayed(checker,80L)
+  h.post(checker)
  }
 private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   if(label.isBlank())return null
