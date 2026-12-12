@@ -130,7 +130,7 @@ wss.on("connection", (ws, req) => {
       const requestId = crypto.randomBytes(16).toString("hex");
       pendingPairs.set(requestId, { fromId: own.deviceId, toId: targetId, expiresAt: Date.now() + 120000 });
       saveDb();
-      queueDevice(targetId, { type: "pair_request", requestId, fromId: own.deviceId, fromLabel: own.label, expiresIn: 120000 });
+      queueDevice(targetId, { type: "pair_request", requestId, fromId: own.deviceId, fromLabel: own.label, expiresIn: 120000 }, 120000);
       return send(ws, { type: "pair_request_sent", requestId, targetOnline: sockets.has(targetId) });
     }
     if (m.type === "pair_decision") {
