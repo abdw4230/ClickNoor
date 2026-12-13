@@ -459,6 +459,143 @@ class MainActivity : Activity() {
         addCustomHomeGroupIcons(parent)
     }
 
+
+    private fun hiddenHomeControlNames(): MutableSet<String> {
+        val a = try { JSONArray(learning.getString("hiddenHomeControls", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        return (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toMutableSet()
+    }
+
+    private fun customButtonGroups(): JSONArray = try {
+        JSONArray(learning.getString("customButtonGroups", "[]").orEmpty())
+    } catch (_: Exception) { JSONArray() }
+
+    private fun addCustomHomeGroupIcons(parent: LinearLayout) {
+        val groups = customButtonGroups()
+        val visible = (0 until groups.length()).mapNotNull { try { groups.getJSONObject(it) } catch (_: Exception) { null } }
+            .filter { it.optBoolean("home", false) }
+        if (visible.isEmpty()) return
+        parent.addView(space(8)); parent.addView(title("أيقوناتي ومجموعاتي"))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        visible.forEach { group ->
+            val icon = group.optString("icon", "✦")
+            val name = group.optString("name", "مجموعة")
+            row.addView(action(icon + "\\n" + name, panel2) { showCustomHomeGroup(group) },
+                LinearLayout.LayoutParams(0, dp(72), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        }
+        parent.addView(row, full())
+    }
+
+    private fun showCustomHomeGroup(group: JSONObject) {
+        val names = group.optJSONArray("controls") ?: JSONArray()
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        val scroll = ScrollView(this).apply { addView(body) }
+        for (i in 0 until names.length()) {
+            val label = names.optString(i)
+            val callback = homeControlActions[label] ?: continue
+            body.addView(action(label, panel2) { callback() }, full())
+            body.addView(space(4))
+        }
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle(group.optString("icon", "✦") + " " + group.optString("name", "مجموعة"))
+            .setView(scroll).setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun showCustomGroupEditor() {
+        val floatingNames = listOf(
+            "الخطوات والتحكم", "فتح من خطوة أو مسار", "تشغيل آخر خطوة", "تشغيل المسار بالكامل",
+            "إيقاف مؤقت / استئناف المسار", "تسجيل الخطوة التالية", "تسجيل نقرة مطولة", "خطوة سحب يدوي",
+            "استبدال خطوة برقم", "إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي", "إعداد تمرير للمسار",
+            "إضافة تخطي داخل المسار", "إضافة نقرات متعددة للمسار", "توليد ولصق نص عشوائي أو مخصص",
+            "كلمات محفوظة للصق", "بدء مسار جديد", "اختيار مسار محفوظ", "تشغيل من الخطوة الحالية",
+            "تشغيل من التكرار رقم", "أوامر المساعد الذكي", "التطبيقات الأخيرة", "الرئيسية", "رجوع",
+            "الإشعارات", "وضع الطيران", "فتح التطبيق", "تصغير الأزرار", "تكبير الأزرار", "إغلاق القائمة"
+        )
+        val labels = (homeControlActions.keys.toList() + floatingNames).distinct()
+        val nameInput = EditText(this).apply { hint = "اسم الأيقونة / المجموعة"; setTextColor(white); setHintTextColor(muted) }
+        val iconInput = EditText(this).apply { hint = "شكل الأيقونة أو الإيموجي"; setText("✦"); setTextColor(white); setHintTextColor(muted) }
+        val homeCheck = CheckBox(this).apply { text = "إظهارها على الشاشة الرئيسية"; setTextColor(white); isChecked = true }
+        val floatingCheck = CheckBox(this).apply { text = "إظهارها في القائمة العائمة"; setTextColor(white); isChecked = true }
+        val selected = ArrayList<CheckBox>()
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6))
+            addView(nameInput); addView(iconInput); addView(homeCheck); addView(floatingCheck)
+            addView(title("اختر الأزرار التي ستوضع داخل المجموعة"))
+            labels.forEach { label ->
+                val check = CheckBox(this@MainActivity).apply { text = label; setTextColor(white); textSize = sp(11f) }
+                selected.add(check); addView(check)
+            }
+        }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("إنشاء أيقونة / قائمة جديدة")
+            .setMessage("يمكنك جمع أزرار الرئيسية والقائمة العائمة في مجموعة باسم وشكل تختاره.")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setNegativeButton("إلغاء", null).setPositiveButton("إنشاء", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val name = nameInput.text.toString().trim()
+                val chosen = labels.indices.filter { selected[it].isChecked }
+                if (name.isBlank() || chosen.isEmpty() || (!homeCheck.isChecked && !floatingCheck.isChecked)) {
+                    Toast.makeText(this, "اكتب اسمًا واختر زرًا ومكان ظهور واحدًا على الأقل", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                val controls = JSONArray(); chosen.forEach { controls.put(labels[it]) }
+                val groups = customButtonGroups()
+                groups.put(JSONObject().put("name", name).put("icon", iconInput.text.toString().trim().ifBlank { "✦" })
+                    .put("home", homeCheck.isChecked).put("floating", floatingCheck.isChecked).put("controls", controls))
+                val hidden = hiddenHomeControlNames()
+                if (homeCheck.isChecked) chosen.map { labels[it] }.filter { it in homeControlActions.keys }.forEach { hidden.add(it) }
+                val hiddenArray = JSONArray(); hidden.forEach { hiddenArray.put(it) }
+                learning.edit().putString("customButtonGroups", groups.toString()).putString("hiddenHomeControls", hiddenArray.toString()).apply()
+                dialog.dismiss(); render()
+                sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                Toast.makeText(this, "تم حفظ المجموعة وتوزيع أزرارها", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun manageCustomGroups() {
+        val groups = customButtonGroups()
+        if (groups.length() == 0) { Toast.makeText(this, "لا توجد مجموعات مخصصة", Toast.LENGTH_SHORT).show(); return }
+        val labels = (0 until groups.length()).map { i ->
+            val g = groups.getJSONObject(i); g.optString("icon", "✦") + " " + g.optString("name", "مجموعة")
+        }.toTypedArray()
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("إدارة المجموعات").setItems(labels) { _, index ->
+                val group = groups.getJSONObject(index)
+                val controls = group.optJSONArray("controls") ?: JSONArray()
+                val names = Array(controls.length()) { i -> controls.optString(i) }
+                val checks = ArrayList<CheckBox>()
+                val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(8)) }
+                names.forEach { name -> checks.add(CheckBox(this).apply { text = "إبقاء: " + name; isChecked = true; setTextColor(white); body.addView(this) }) }
+                val edit = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                    .setTitle("أزل علامة الصح لإخراج الزر من المجموعة")
+                    .setView(ScrollView(this).apply { addView(body) })
+                    .setNegativeButton("إلغاء", null).setNeutralButton("حذف المجموعة", null).setPositiveButton("حفظ", null).create()
+                edit.setOnShowListener {
+                    edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val remaining = JSONArray()
+                        names.indices.filter { checks[it].isChecked }.forEach { remaining.put(names[it]) }
+                        val released = names.indices.filter { !checks[it].isChecked }.map { names[it] }
+                        group.put("controls", remaining)
+                        val updated = JSONArray(); for (i in 0 until groups.length()) updated.put(groups.getJSONObject(i))
+                        val hidden = hiddenHomeControlNames(); released.forEach { hidden.remove(it) }
+                        val hiddenArray = JSONArray(); hidden.forEach { hiddenArray.put(it) }
+                        learning.edit().putString("customButtonGroups", updated.toString()).putString("hiddenHomeControls", hiddenArray.toString()).apply()
+                        edit.dismiss(); render(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                    }
+                    edit.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        val kept = JSONArray(); for (i in 0 until groups.length()) if (i != index) kept.put(groups.getJSONObject(i))
+                        val hidden = hiddenHomeControlNames(); names.forEach { hidden.remove(it) }
+                        val hiddenArray = JSONArray(); hidden.forEach { hiddenArray.put(it) }
+                        learning.edit().putString("customButtonGroups", kept.toString()).putString("hiddenHomeControls", hiddenArray.toString()).apply()
+                        edit.dismiss(); render(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                    }
+                }
+                edit.show()
+            }.setNegativeButton("إغلاق", null).show()
+    }
+
     private fun showAppSettingsDialog() {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(8)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
         content.addView(title("التحكم في مظهر التطبيق بالكامل"))
