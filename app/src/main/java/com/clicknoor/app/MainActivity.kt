@@ -466,7 +466,7 @@ class MainActivity : Activity() {
         }
         val cycles = learning.getInt("repeatCount", 1).coerceIn(1, 100000)
         val currentNumber = learning.getInt("currentStepNumber", 1).coerceIn(1, steps.length())
-        val currentCycle = (learning.getInt("interruptedRunCyclesDone", 0) + 1).coerceIn(1, cycles)
+        val currentCycle = if (learning.getBoolean("interruptedRunPending", false)) (learning.getInt("interruptedRunCyclesDone", 0) + 1).coerceIn(1, cycles) else 1
         val input = editField(currentNumber.toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "رقم الخطوة"; selectAll() }
         val cycleInput = editField(currentCycle.toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "رقم التكرار"; selectAll() }
         val form = LinearLayout(this).apply {
