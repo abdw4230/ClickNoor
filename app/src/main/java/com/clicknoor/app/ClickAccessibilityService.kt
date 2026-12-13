@@ -175,7 +175,7 @@ class ClickAccessibilityService: AccessibilityService() {
     gravity=Gravity.CENTER
    }
    tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
-   val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(34,58)
+   val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(12,120)
    val tileWidth=LinearLayout.LayoutParams(-1,dp(tileSize)).apply{setMargins(0,0,0,0)}
    items.take(3).forEach{item->
     val tile=LinearLayout(this).apply{
@@ -1006,7 +1006,7 @@ class ClickAccessibilityService: AccessibilityService() {
    private fun resizeFloatingMenu(delta:Int){
    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    val old=prefs.getInt("floatingTileSize",46).coerceIn(34,58)
-   val newSize=(old+delta*3).coerceIn(34,58)
+   val newSize=(old+delta*6).coerceIn(12,120)
    prefs.edit().putInt("floatingTileSize",newSize).apply()
 
    // Resize the existing buttons in place; rebuilding the overlay would hide the menu.
