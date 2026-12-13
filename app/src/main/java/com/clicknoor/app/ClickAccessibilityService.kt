@@ -324,7 +324,8 @@ class ClickAccessibilityService: AccessibilityService() {
      val selectedTileColor=if(perButtonColor!=Int.MIN_VALUE)perButtonColor else globalTileColor
      val tilePalette=if(selectedTileColor!=Int.MIN_VALUE) intArrayOf(selectedTileColor,selectedTileColor) else tileColors
      background=GradientDrawable(GradientDrawable.Orientation.TL_BR,tilePalette).apply{
-      cornerRadius=dp(tilePrefs.getInt("floatingTileCornerRadius",9).coerceIn(0,32)).toFloat()
+      val perRadius=try{org.json.JSONObject(tilePrefs.getString("floatingTileCornerRadii","{}").orEmpty()).optInt(item.second,-1)}catch(_:Exception){-1}
+      cornerRadius=dp((if(perRadius>=0)perRadius else tilePrefs.getInt("floatingTileCornerRadius",9)).coerceIn(0,32)).toFloat()
       setStroke(dp(tilePrefs.getInt("uiBorderWidth",1).coerceIn(0,5)),tilePrefs.getInt("floatingTileBorderColor",tilePrefs.getInt("uiBorderColor",Color.argb(90,255,255,255))))
      }
      elevation=dp(1).toFloat()
@@ -1106,7 +1107,7 @@ class ClickAccessibilityService: AccessibilityService() {
    for(i in 0 until names.length()){
     val name=names.optString(i)
     when(name){
-     "الخطوات والتحكم"->{if(stepControlChildren.isNotEmpty())children.add(stepControlButton)}
+     "الخطوات والتحكم"->{children.add(stepControlButton)}
      "فتح من خطوة أو مسار"->{if(pathItems.isNotEmpty())children.add(openPathButton)}
      else->pendingTiles.firstOrNull{it.second==name}?.let{children.add(it)}
     }
@@ -1122,7 +1123,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق")
   val nav=grouped.filter{it.second in navNames}
   val system=grouped.filter{it.second in systemNames}
-  val assistantItem=pendingTiles.firstOrNull{it.second=="أوامر المساعد الذكي"}
+  val assistantItem=pendingTiles.firstOrNull{it.second=="أوامر المساعد الذكي" && it.second !in assignedFloatingNames}
   val savedOrder=try{org.json.JSONArray(orderPrefs.getString("floatingTileOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val order=(0 until savedOrder.length()).map{savedOrder.optString(it)}
   val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames ||
@@ -1155,7 +1156,8 @@ class ClickAccessibilityService: AccessibilityService() {
      android.widget.Toast.makeText(this,"لا توجد أوامر متاحة في هذه المجموعة",android.widget.Toast.LENGTH_SHORT).show()
      return
     }
-    val labels=items.map{it.second}.toTypedArray()
+    val labelOverrides=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("uiButtonLabels","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    val labels=items.map{labelOverrides.optString(it.second,it.second)}.toTypedArray()
     val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
      .setTitle(title)
      .setItems(labels){d,which->
