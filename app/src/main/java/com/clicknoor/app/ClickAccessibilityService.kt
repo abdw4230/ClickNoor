@@ -59,9 +59,9 @@ class ClickAccessibilityService: AccessibilityService() {
   activeFloatingMenu?.let{it.visibility=View.GONE;it.scaleX=1f;it.scaleY=1f}
   activeFloatingBubble?.let{it.visibility=View.VISIBLE;it.layoutParams=LinearLayout.LayoutParams(dp(18),dp(38));it.text="＋";it.textSize=16f;it.contentDescription="المس لفتح قائمة ClickNoor"}
  }
- private fun floatingMenuBackground():android.graphics.drawable.Drawable{
+ private fun floatingMenuBackground(category:String="floating_menu"):android.graphics.drawable.Drawable{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val uri=prefs.getString("appBackgroundUri","").orEmpty()
+  val uri=prefs.getString("bg_${category}_uri","").orEmpty()
   if(uri.isNotBlank()){
    try{
     val decodeBounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
@@ -73,7 +73,7 @@ class ClickAccessibilityService: AccessibilityService() {
     if(bitmap!=null)return object:android.graphics.drawable.Drawable(){
      private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
      override fun draw(canvas:android.graphics.Canvas){
-      val area=this.bounds
+      val area=bounds
       canvas.drawBitmap(bitmap,null,area,paint)
       paint.color=Color.argb(155,5,10,24)
       canvas.drawRect(area,paint)
@@ -86,7 +86,7 @@ class ClickAccessibilityService: AccessibilityService() {
     }
    }catch(_:Exception){}
   }
-  val preset=prefs.getInt("appBackgroundPreset",0).mod(6)
+  val preset=prefs.getInt("bg_${category}_preset",prefs.getInt("appBackgroundPreset",0)).mod(6)
   val colors=arrayOf(
    intArrayOf(Color.rgb(25,92,145),Color.rgb(10,31,73)),
    intArrayOf(Color.rgb(104,48,145),Color.rgb(35,20,77)),
@@ -1073,7 +1073,7 @@ class ClickAccessibilityService: AccessibilityService() {
     .setNegativeButton("إغلاق",null).create()
    dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
    dialog.show()
-   dialog.window?.setBackgroundDrawable(floatingMenuBackground())
+   dialog.window?.setBackgroundDrawable(floatingMenuBackground("floating_dialogs"))
   }
   private fun showFloatingOrderEditor(names:List<String>,prefKey:String="floatingTileOrder",title:String="ترتيب الأزرار يدويًا"){
    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -1108,7 +1108,7 @@ class ClickAccessibilityService: AccessibilityService() {
     d.getButton(-2).setOnClickListener{val j=org.json.JSONArray();order.forEach{j.put(it)};prefs.edit().putString(prefKey,j.toString()).apply();d.dismiss();showControlPanel()}
    }
    d.show()
-   d.window?.setBackgroundDrawable(floatingMenuBackground())
+   d.window?.setBackgroundDrawable(floatingMenuBackground("floating_dialogs"))
   }
  private fun commitPathStep(step:org.json.JSONObject, steps:org.json.JSONArray?=null):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
