@@ -484,6 +484,18 @@ class MainActivity : Activity() {
             }.setNegativeButton("إلغاء", null).show()
         }, full()) }
         colorChoice("لون النص الأساسي", "uiPrimaryTextColor"); colorChoice("لون النص الثانوي", "uiSecondaryTextColor"); colorChoice("لون الكتابة على الأزرار", "uiButtonTextColor")
+        content.addView(space(8)); content.addView(title("شكل أزرار القائمة العائمة"))
+        content.addView(note("اختر مجموعة الرموز التي تظهر على أزرار القائمة العائمة."))
+        content.addView(action("تغيير شكل الرموز — " + arrayOf("الافتراضي","مشغل الوسائط","أسهم مختصرة","إيموجي ملون")[learning.getInt("floatingIconStyle",0).coerceIn(0,3)], panel2) {
+            val styles = arrayOf("الافتراضي — الرموز الحالية","مشغل الوسائط — ▶️ ⏩ ⏭️ ⏯️","أسهم مختصرة — ▶ » ⏭ ⏯","إيموجي ملون — 🚀 ⏩ ⏭️ ⏯️")
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("اختر شكل أزرار القائمة العائمة")
+                .setItems(styles) { _, which ->
+                    learning.edit().putInt("floatingIconStyle", which).apply()
+                    sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                    Toast.makeText(this, "تم تطبيق شكل الأزرار", Toast.LENGTH_SHORT).show()
+                }.setNegativeButton("إلغاء", null).show()
+        }, full())
         content.addView(space(8)); content.addView(title("الخلفيات")); showBackgroundSettings(content)
         val scroll = ScrollView(this).apply { addView(content) }
         val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("⚙ إعدادات التطبيق").setView(scroll).setNegativeButton("إغلاق", null).setPositiveButton("حفظ المقاسات", null).create()
@@ -675,8 +687,14 @@ class MainActivity : Activity() {
                 4 -> ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setMessage("حذف المسار " + name + "؟")
                     .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ ->
                         val all = readLibrary(); all.remove(name)
-                        library.edit().putString("paths", all.toString()).apply()
-                        Toast.makeText(this, "تم حذف المسار", Toast.LENGTH_SHORT).show()
+                        val counts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                        counts.remove(name)
+                        library.edit().putString("paths", all.toString()).putString("pathRepeatCounts", counts.toString()).apply()
+                        if (learning.getString("activeSavedPath", "") == name) {
+                            learning.edit().remove("activeSavedPath").putString("steps", "[]").putInt("stepCount", 0).apply()
+                        }
+                        Toast.makeText(this, "تم حذف المسار وعدد تكراراته المحفوظ", Toast.LENGTH_SHORT).show()
+                        render()
                     }.show()
             }
         }.show()
