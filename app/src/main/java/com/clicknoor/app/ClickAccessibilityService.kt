@@ -68,12 +68,15 @@ class ClickAccessibilityService: AccessibilityService() {
     if(bitmap!=null)return LayerDrawable(arrayOf(BitmapDrawable(resources,bitmap),ColorDrawable(Color.argb(155,5,10,24))))
    }catch(_:Exception){}
   }
-  val preset=prefs.getInt("appBackgroundPreset",0).mod(4)
+  val preset=prefs.getInt("appBackgroundPreset",0).mod(6)
+  // Colorful page/menu backgrounds only; tile/button colors remain independent.
   val colors=arrayOf(
-   intArrayOf(Color.rgb(24,35,64),Color.rgb(9,17,37)),
-   intArrayOf(Color.rgb(42,26,70),Color.rgb(13,22,48)),
-   intArrayOf(Color.rgb(13,55,69),Color.rgb(8,25,43)),
-   intArrayOf(Color.rgb(62,34,50),Color.rgb(20,19,43))
+   intArrayOf(Color.rgb(25,92,145),Color.rgb(10,31,73)),
+   intArrayOf(Color.rgb(104,48,145),Color.rgb(35,20,77)),
+   intArrayOf(Color.rgb(12,116,112),Color.rgb(7,43,72)),
+   intArrayOf(Color.rgb(154,65,91),Color.rgb(55,25,70)),
+   intArrayOf(Color.rgb(150,91,28),Color.rgb(58,39,24)),
+   intArrayOf(Color.rgb(43,94,125),Color.rgb(30,35,91))
   )
   return GradientDrawable(GradientDrawable.Orientation.TL_BR,colors[preset]).apply{cornerRadius=dp(10).toFloat();setStroke(dp(1),Color.rgb(52,91,116))}
  }
@@ -872,31 +875,6 @@ class ClickAccessibilityService: AccessibilityService() {
     }
    })
   ))
-  addTileRow(listOf(
-   Triple("Ⅱ","استوب / إيقاف مؤقت واستئناف",{
-    if(!aiPlanRunning){
-     if(!resumeInterruptedAiPlan()){
-      android.widget.Toast.makeText(this,"لا يوجد مسار محفوظ لاستئنافه",android.widget.Toast.LENGTH_SHORT).show()
-     }
-    }else if(aiPlanPaused){
-     val activeSteps=aiActiveSteps?:getSharedStepsForPlayback()
-     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-     val unconfirmed=prefs.getInt("lastUnconfirmedStepIndex",-1)
-     if(unconfirmed>=0)showAiUnconfirmedDecision(activeSteps,unconfirmed)
-     else{
-      aiPlanPaused=false
-      aiPlanPauseRequested=false
-      statusLabel?.text="استئناف من الخطوة "+(aiPausedAtIndex+1)
-      android.widget.Toast.makeText(this,"تم استئناف المسار من نفس الخطوة",android.widget.Toast.LENGTH_SHORT).show()
-      runAiStep(activeSteps,aiPausedAtIndex)
-     }
-    }else{
-     aiPlanPauseRequested=true
-     statusLabel?.text="سيتم الإيقاف مؤقتًا بعد انتهاء الخطوة الحالية"
-     android.widget.Toast.makeText(this,"جارٍ إيقاف المسار مؤقتًا بعد الخطوة الحالية",android.widget.Toast.LENGTH_SHORT).show()
-    }
-   })
-  ))
   // Navigation keys stay together as three independent, primary system actions.
   // LTR grid order is reversed so Back is on the right, Home in the middle, Recents on the left.
   addTileRow(listOf(
@@ -1012,10 +990,11 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   val orderedMovable=movableItems.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p}
   displayItems.addAll(orderedMovable)
-  // Keep Recents, Home and Back permanently adjacent as one navigation cluster.
-  displayItems.addAll(nav)
+  // System actions follow the other controls; navigation gets its own row
+  // so the three keys can never split across a four-column row boundary.
   displayItems.addAll(system)
   displayItems.chunked(4).forEach{renderTileRow(it)}
+  if(nav.isNotEmpty())renderTileRow(nav)
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
    private fun showFloatingTileChooser(title:String,items:List<Triple<String,String,()->Unit>>){
