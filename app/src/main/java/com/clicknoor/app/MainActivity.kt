@@ -46,7 +46,7 @@ class MainActivity : Activity() {
         private const val REQUEST_BACKGROUND_IMAGE = 7103
     }
 
-    private inner class ThemedAppAlertBuilder(context:android.content.Context):ThemedAppAlertBuilder(context){
+    private inner class ThemedAppAlertBuilder(context:android.content.Context):AlertDialog.Builder(context){
         override fun create():AlertDialog {
             return super.create().also { it.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs")) }
         }
