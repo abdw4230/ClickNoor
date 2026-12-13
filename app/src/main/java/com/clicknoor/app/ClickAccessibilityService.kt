@@ -1011,7 +1011,7 @@ class ClickAccessibilityService: AccessibilityService() {
 
    // Resize the existing buttons in place; rebuilding the overlay would hide the menu.
    val menu=activeFloatingMenu
-   val tileGrid=menu?.getChildAt(3) as? LinearLayout
+   val tileGrid=(menu as? ViewGroup)?.getChildAt(3) as? LinearLayout
    if(tileGrid==null){
     showControlPanel()
     return
