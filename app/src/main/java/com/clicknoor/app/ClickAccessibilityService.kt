@@ -765,7 +765,8 @@ class ClickAccessibilityService: AccessibilityService() {
         .setItems(actions){_,action->
          when(action){
           0,1->{
-           prefsForPathLoad(selected,name)
+           getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+            .putString("steps",selected.toString()).putInt("stepCount",selected.length()).putString("activeSavedPath",name).apply()
            if(action==0){
             val cycles=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("repeatCount",1).coerceIn(1,100000)
             executeAiPlan(selected.toString(),cycles)
@@ -787,10 +788,6 @@ class ClickAccessibilityService: AccessibilityService() {
     }
    })
   ))
-  fun prefsForPathLoad(steps:org.json.JSONArray,name:String){
-   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-    .putString("steps",steps.toString()).putInt("stepCount",steps.length()).putString("activeSavedPath",name).apply()
-  }
   fun saveAndRunSystemAction(type:String,label:String,globalAction:Int){
    stopAiTapSelection()
    menu.visibility=View.GONE
