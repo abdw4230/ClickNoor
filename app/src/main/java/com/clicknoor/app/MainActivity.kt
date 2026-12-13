@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private var editingSavedPath: String? = null
     private var cachedThemeBitmap: android.graphics.Bitmap? = null
     private var pendingBackgroundCategory = "main"
+    private var collectingHomeActions = false
+    private val homeControlActions = linkedMapOf<String, () -> Unit>()
 
     companion object {
         private const val REQUEST_IMPORT_PATH = 7101
@@ -257,6 +259,8 @@ class MainActivity : Activity() {
     }
 
     private fun buildFullControlsPage(parent: LinearLayout) {
+        homeControlActions.clear()
+        collectingHomeActions = true
         buildHeader(parent)
         val issuesCount = try {
             JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty()).length()
@@ -451,6 +455,8 @@ class MainActivity : Activity() {
         }, full())
         parent.addView(space(10))
         parent.addView(note("الأذونات مفعّلة ✓     •     ClickNoor"))
+        collectingHomeActions = false
+        addCustomHomeGroupIcons(parent)
     }
 
     private fun showAppSettingsDialog() {
@@ -1485,6 +1491,10 @@ class MainActivity : Activity() {
         })
         minHeight = dp((34 * uiButtonScale()).toInt().coerceAtLeast(24)); minimumHeight = dp((34 * uiButtonScale()).toInt().coerceAtLeast(24))
         setPadding(dp((5 * uiButtonScale()).toInt()), dp((2 * uiButtonScale()).toInt()), dp((5 * uiButtonScale()).toInt()), dp((2 * uiButtonScale()).toInt())); stateListAnimator = null
+        if (collectingHomeActions) {
+            homeControlActions[value] = run
+            if (value in hiddenHomeControlNames()) visibility = View.GONE
+        }
         setOnClickListener { run() }
     }
 
