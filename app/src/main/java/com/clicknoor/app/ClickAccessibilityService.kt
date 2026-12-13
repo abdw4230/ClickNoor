@@ -116,6 +116,32 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   if(view is ViewGroup)for(i in 0 until view.childCount)applyFloatingAppearance(view.getChildAt(i))
  }
+ private fun floatingGlyph(defaultGlyph:String,label:String):String{
+  val style=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingIconStyle",0).coerceIn(0,3)
+  if(style==0)return defaultGlyph
+  val media=mapOf(
+   "تشغيل المسار بالكامل" to "▶️","تشغيل آخر خطوة" to "⏭️","تشغيل من الخطوة الحالية" to "⏩",
+   "إيقاف مؤقت / استئناف المسار" to "⏯️","تسجيل الخطوة التالية" to "⏺️",
+   "تسجيل نقرة مطولة" to "⏱️","خطوة سحب يدوي" to "↗️","رجوع" to "⏮️",
+   "إغلاق القائمة" to "⏹️","إيقاف التنفيذ" to "⏹️","اختيار مسار محفوظ" to "📂",
+   "بدء مسار جديد" to "⏺️","التطبيقات الأخيرة" to "▤","الرئيسية" to "⌂"
+  )
+  val arrows=mapOf(
+   "تشغيل المسار بالكامل" to "▶","تشغيل آخر خطوة" to "⏭","تشغيل من الخطوة الحالية" to "»",
+   "إيقاف مؤقت / استئناف المسار" to "⏯","تسجيل الخطوة التالية" to "●",
+   "تسجيل نقرة مطولة" to "Ⅱ","خطوة سحب يدوي" to "↗","رجوع" to "◀",
+   "إغلاق القائمة" to "■","إيقاف التنفيذ" to "■","اختيار مسار محفوظ" to "▣",
+   "بدء مسار جديد" to "＋","التطبيقات الأخيرة" to "▤","الرئيسية" to "⌂"
+  )
+  val emoji=mapOf(
+   "تشغيل المسار بالكامل" to "🚀","تشغيل آخر خطوة" to "⏭️","تشغيل من الخطوة الحالية" to "⚡",
+   "إيقاف مؤقت / استئناف المسار" to "⏯️","تسجيل الخطوة التالية" to "🔴",
+   "تسجيل نقرة مطولة" to "👆","خطوة سحب يدوي" to "👆","رجوع" to "↩️",
+   "إغلاق القائمة" to "✖️","إيقاف التنفيذ" to "🛑","اختيار مسار محفوظ" to "📁",
+   "بدء مسار جديد" to "🆕","التطبيقات الأخيرة" to "🗂️","الرئيسية" to "🏠"
+  )
+  return when(style){1->media[label]?:defaultGlyph;2->arrows[label]?:defaultGlyph;else->emoji[label]?:defaultGlyph}
+ }
  private fun showControlPanel(){
   if(!Settings.canDrawOverlays(this)) return
   val wm=getSystemService(WINDOW_SERVICE) as WindowManager
@@ -276,7 +302,7 @@ class ClickAccessibilityService: AccessibilityService() {
      }
      elevation=dp(1).toFloat()
      val glyph=TextView(this@ClickAccessibilityService).apply{
-      text=item.first;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
+      text=floatingGlyph(item.first,item.second);gravity=Gravity.CENTER;setTextColor(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("uiButtonTextColor",Color.WHITE))
       includeFontPadding=false
       textSize=(tileSize*0.43f).coerceIn(9f,30f)
       maxLines=1;setSingleLine(true)
