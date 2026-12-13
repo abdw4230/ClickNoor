@@ -656,8 +656,9 @@ class MainActivity : Activity() {
                 val iconInput=EditText(this).apply{setText(key);hint="رمز الزر العائم";setTextColor(white)}
                 val colorNames=arrayOf("افتراضي","بنفسجي","سماوي","أخضر","برتقالي","وردي","كحلي","أسود","أبيض")
                 val colors=intArrayOf(Color.TRANSPARENT,Color.rgb(111,74,230),Color.rgb(34,176,220),Color.rgb(20,160,110),Color.rgb(220,140,40),Color.rgb(190,80,140),Color.rgb(25,40,70),Color.BLACK,Color.WHITE)
-                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));addView(labelInput);addView(iconInput)}
+                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));addView(labelInput);addView(iconInput);addView(TextView(this@MainActivity).apply{text="استدارة هذا الزر";setTextColor(white)});addView(cornerSeek)}
                 var colorIndex=0
+                val cornerSeek=SeekBar(this).apply{max=32;progress=learning.getInt("uiButtonCornerRadius",14)}
                 val dialog=ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
                     .setTitle("تخصيص: "+key).setView(body)
                     .setNeutralButton("لون الزر",null).setNegativeButton("إلغاء",null).setPositiveButton("حفظ",null).create()
@@ -671,9 +672,13 @@ class MainActivity : Activity() {
                         glyphs.put(key,iconInput.text.toString().trim().ifBlank{"✦"})
                         val homeColors=customHomeButtonColors()
                         val floatingColors=try{JSONObject(learning.getString("floatingTileColors","{}").orEmpty())}catch(_:Exception){JSONObject()}
+                        val homeRadii=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
+                        val floatingRadii=try{JSONObject(learning.getString("floatingTileCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
                         if(colorIndex==0){homeColors.remove(key);floatingColors.remove(key)}else{homeColors.put(key,colors[colorIndex]);floatingColors.put(key,colors[colorIndex])}
+                        homeRadii.put(key,cornerSeek.progress);floatingRadii.put(key,cornerSeek.progress)
                         learning.edit().putString("uiButtonLabels",updatedLabels.toString()).putString("floatingButtonGlyphs",glyphs.toString())
-                            .putString("homeButtonColors",homeColors.toString()).putString("floatingTileColors",floatingColors.toString()).apply()
+                            .putString("homeButtonColors",homeColors.toString()).putString("floatingTileColors",floatingColors.toString())
+                            .putString("homeButtonCornerRadii",homeRadii.toString()).putString("floatingTileCornerRadii",floatingRadii.toString()).apply()
                         dialog.dismiss();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
                     }
                 }
@@ -1746,7 +1751,8 @@ class MainActivity : Activity() {
             val custom = learning.getInt("uiButtonBackgroundColor", uniqueColor)
             gradient.setColors(intArrayOf(custom, custom))
         }
-        gradient.cornerRadius = dp(learning.getInt("uiButtonCornerRadius",14).coerceIn(0,32)).toFloat()
+        val perButtonRadius=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty()).optInt(value,-1)}catch(_:Exception){-1}
+        gradient.cornerRadius = dp((if(perButtonRadius>=0)perButtonRadius else learning.getInt("uiButtonCornerRadius",14)).coerceIn(0,32)).toFloat()
         gradient.setStroke(dp(learning.getInt("uiBorderWidth",1).coerceIn(0,5)),learning.getInt("uiBorderColor",Color.argb(65,255,255,255)))
         background = gradient
         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
