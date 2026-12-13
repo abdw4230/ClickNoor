@@ -694,7 +694,8 @@ class MainActivity : Activity() {
                     val radii=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
                     progress=radii.optInt(key,learning.getInt("uiButtonCornerRadius",14)).coerceIn(0,32)
                 }
-                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));addView(labelInput);addView(iconInput);addView(TextView(this@MainActivity).apply{text="استدارة هذا الزر";setTextColor(white)});addView(cornerSeek)}
+                val useGlobalRadius=CheckBox(this).apply{text="استخدام الاستدارة العامة";setTextColor(white);isChecked=!try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty()).has(key)}catch(_:Exception){false}}
+                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));addView(labelInput);addView(iconInput);addView(TextView(this@MainActivity).apply{text="استدارة هذا الزر";setTextColor(white)});addView(cornerSeek);addView(useGlobalRadius)}
                 val dialog=ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
                     .setTitle("تخصيص: "+key).setView(body)
                     .setNeutralButton("لون الزر",null).setNegativeButton("إلغاء",null).setPositiveButton("حفظ",null).create()
@@ -705,13 +706,13 @@ class MainActivity : Activity() {
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val updatedLabels=customButtonLabels().put(key,labelInput.text.toString().trim().ifBlank{key})
                         val glyphs=try{JSONObject(learning.getString("floatingButtonGlyphs","{}").orEmpty())}catch(_:Exception){JSONObject()}
-                        glyphs.put(key,iconInput.text.toString().trim().ifBlank{"✦"})
+                        val glyphText=iconInput.text.toString().trim();if(glyphText.isBlank())glyphs.remove(key)else glyphs.put(key,glyphText)
                         val homeColors=customHomeButtonColors()
                         val floatingColors=try{JSONObject(learning.getString("floatingTileColors","{}").orEmpty())}catch(_:Exception){JSONObject()}
                         val homeRadii=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
                         val floatingRadii=try{JSONObject(learning.getString("floatingTileCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
                         if(colorIndex==0){homeColors.remove(key);floatingColors.remove(key)}else{homeColors.put(key,colors[colorIndex]);floatingColors.put(key,colors[colorIndex])}
-                        homeRadii.put(key,cornerSeek.progress);floatingRadii.put(key,cornerSeek.progress)
+                        if(useGlobalRadius.isChecked){homeRadii.remove(key);floatingRadii.remove(key)}else{homeRadii.put(key,cornerSeek.progress);floatingRadii.put(key,cornerSeek.progress)}
                         learning.edit().putString("uiButtonLabels",updatedLabels.toString()).putString("floatingButtonGlyphs",glyphs.toString())
                             .putString("homeButtonColors",homeColors.toString()).putString("floatingTileColors",floatingColors.toString())
                             .putString("homeButtonCornerRadii",homeRadii.toString()).putString("floatingTileCornerRadii",floatingRadii.toString()).apply()
