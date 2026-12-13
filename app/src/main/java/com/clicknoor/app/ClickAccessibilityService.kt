@@ -2048,7 +2048,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    manager.notify(740000+(key.hashCode().and(0x7fffffff)%50000),notification)
   }catch(_:Exception){}
  }
- private fun dispatchCoordinateTapSequence(step:org.json.JSONObject,onComplete:(Boolean)->Unit){
+ private fun dispatchCoordinateTapSequence(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,onComplete:(Boolean)->Unit){
   val x=step.optDouble("x",-1.0).toFloat()
   val y=step.optDouble("y",-1.0).toFloat()
   val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,5000L)
@@ -2063,7 +2063,10 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
     .map{it.trim()}.filter{it.isNotBlank()}.distinct()
   if(x<0f || y<0f){onComplete(false);return}
   val count=step.optInt("tapCount",1).coerceIn(1,20)
-  val intervalMs=aiAdaptiveDelayMs.coerceIn(220L,1600L)
+  val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,2.5f)
+  val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(70L)
+  val targetWaitStartedAt=android.os.SystemClock.elapsedRealtime()
+  val targetWaitTimeout=7000L
   var completed=0
   var attempts=0
   var finished=false
@@ -2088,8 +2091,14 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      // Keep the same step pending until its current accessible bounds return.
      val liveCenter=if(!coordinateOnly && labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it)}.firstOrNull() else null
      if(!coordinateOnly && labels.isNotEmpty() && liveCenter==null){
-      statusLabel?.text="الهدف غير ظاهر الآن — أراقب الشاشة وأنتظر ظهوره دون تخطي الخطوة"
-      h.postDelayed(this,aiAdaptiveDelayMs.coerceIn(300L,1000L))
+      if(android.os.SystemClock.elapsedRealtime()-targetWaitStartedAt>=targetWaitTimeout){
+       finished=true
+       val targetName=labels.firstOrNull().orEmpty()
+       skipMissingTargetCycle(steps,index,targetName.ifBlank{"هدف غير معروف"},targetName)
+       return
+      }
+      statusLabel?.text="الهدف غير ظاهر الآن — أراقب الشاشة وأنتظر ظهوره دون تخطي الخطوة (حتى 7 ثوانٍ)"
+      h.postDelayed(this,(aiAdaptiveDelayMs.coerceIn(300L,1000L)/speedFactor).toLong().coerceAtLeast(70L))
       return
      }
      val targetX=liveCenter?.first?:x
@@ -2486,7 +2495,7 @@ notifyMovedRepeatedPathButton(step,index)
     val tapCount=step.optInt("tapCount",1).coerceIn(1,20)
     if(step.optBoolean("coordinateOnly",false) || !monitor || tapCount>1 || step.optLong("longPressMs",0L)>0L){
      statusLabel?.text=if(!monitor)"تنفيذ نقرات محفوظة بدون رصد" else "تنفيذ "+tapCount+" نقرات متتالية"
-     dispatchCoordinateTapSequence(step){success->
+     dispatchCoordinateTapSequence(steps,index,step){success->
       if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
       else if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
        pauseAiStepForConfirmation(steps,index,text,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة")
