@@ -95,6 +95,14 @@ class MainActivity : Activity() {
     )
 
     private fun backgroundDrawable(category:String): android.graphics.drawable.Drawable {
+        val colorKey = when(category) { "main" -> "uiMainBackgroundColor"; "cards" -> "uiCardBackgroundColor"; "app_dialogs" -> "uiDialogBackgroundColor"; else -> "uiFloatingBackgroundColor" }
+        if (learning.contains(colorKey)) {
+            val c = learning.getInt(colorKey, bg)
+            return GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c,c)).apply {
+                cornerRadius = dp(if(category=="main") 0 else 18).toFloat()
+                if(category!="main") setStroke(dp(learning.getInt("uiBorderWidth",1).coerceIn(0,5)),learning.getInt("uiBorderColor",Color.rgb(58,83,128)))
+            }
+        }
         val uriText=learning.getString("bg_${category}_uri","").orEmpty()
         if(uriText.isNotBlank()){
             try{
@@ -1353,7 +1361,7 @@ class MainActivity : Activity() {
     }
 
     private fun fieldLabel(value: String) = TextView(this).apply {
-        text = value; textSize = sp(10f); setTextColor(textColor("uiSecondaryTextColor", muted)); setPadding(0, dp(4), 0, dp(2))
+        text = value; textSize = sp(10f); typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.DEFAULT_BOLD}; setTextColor(textColor("uiSecondaryTextColor", muted)); setPadding(0, dp(4), 0, dp(2))
     }
 
     private fun choosePathToExport() {
@@ -1593,7 +1601,7 @@ class MainActivity : Activity() {
     }
 
     private fun title(value: String) = TextView(this).apply {
-        text = value; textSize = sp(15f); typeface = Typeface.DEFAULT_BOLD
+        text = value; textSize = sp(15f); typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.DEFAULT_BOLD}
         setTextColor(textColor("uiPrimaryTextColor", white)); setPadding(0, 0, 0, dp(8))
     }
 
@@ -1634,7 +1642,7 @@ class MainActivity : Activity() {
     private var nextActionButtonColor = 0
     private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
         text = value; isAllCaps = false; textSize = buttonSp(11f)
-        typeface = Typeface.DEFAULT_BOLD; setTextColor(textColor("uiButtonTextColor", Color.WHITE))
+        typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.DEFAULT_BOLD}; setTextColor(textColor("uiButtonTextColor", Color.WHITE))
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
         hsv[0] = (hsv[0] + nextActionButtonColor++ * 41f) % 360f
