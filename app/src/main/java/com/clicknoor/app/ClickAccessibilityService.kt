@@ -64,12 +64,29 @@ class ClickAccessibilityService: AccessibilityService() {
   val uri=prefs.getString("appBackgroundUri","").orEmpty()
   if(uri.isNotBlank()){
    try{
-    val bitmap=contentResolver.openInputStream(Uri.parse(uri))?.use{BitmapFactory.decodeStream(it)}
-    if(bitmap!=null)return LayerDrawable(arrayOf(BitmapDrawable(resources,bitmap),ColorDrawable(Color.argb(155,5,10,24))))
+    val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+    contentResolver.openInputStream(Uri.parse(uri))?.use{BitmapFactory.decodeStream(it,null,bounds)}
+    var sample=1
+    while(bounds.outWidth/sample>1200 || bounds.outHeight/sample>1600)sample*=2
+    val options=BitmapFactory.Options().apply{inSampleSize=sample.coerceAtLeast(1)}
+    val bitmap=contentResolver.openInputStream(Uri.parse(uri))?.use{BitmapFactory.decodeStream(it,null,options)}
+    if(bitmap!=null)return object:android.graphics.drawable.Drawable(){
+     private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+     override fun draw(canvas:android.graphics.Canvas){
+      val area=bounds
+      canvas.drawBitmap(bitmap,null,area,paint)
+      paint.color=Color.argb(155,5,10,24)
+      canvas.drawRect(area,paint)
+      paint.color=Color.WHITE
+     }
+     override fun setAlpha(alpha:Int){paint.alpha=alpha}
+     override fun setColorFilter(filter:android.graphics.ColorFilter?){paint.colorFilter=filter}
+     @Deprecated("Deprecated in Android API")
+     override fun getOpacity():Int=PixelFormat.TRANSLUCENT
+    }
    }catch(_:Exception){}
   }
   val preset=prefs.getInt("appBackgroundPreset",0).mod(6)
-  // Colorful page/menu backgrounds only; tile/button colors remain independent.
   val colors=arrayOf(
    intArrayOf(Color.rgb(25,92,145),Color.rgb(10,31,73)),
    intArrayOf(Color.rgb(104,48,145),Color.rgb(35,20,77)),
@@ -953,13 +970,15 @@ class ClickAccessibilityService: AccessibilityService() {
   val grouped=pendingTiles.filterNot{it.second in addNames || it.second in runNames ||
    it.second in pathNames || it.second in directRunItems.map{item->item.second}.toSet()}
   val pauseItems=grouped.filter{it.second in setOf("استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","إيقاف المسار")}
+  var floatingOrderNames:List<String> = emptyList()
+  val orderPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val savedStepOrder=try{org.json.JSONArray(orderPrefs.getString("stepControlOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  val stepOrder=(0 until savedStepOrder.length()).map{savedStepOrder.optString(it)}
+  val stepControlChildren=(addItems+runItems).sortedBy{val p=stepOrder.indexOf(it.second);if(p<0)Int.MAX_VALUE else p}
   val stepControlItems=ArrayList<Triple<String,String,()->Unit>>().apply{
-   addAll(addItems);addAll(runItems)
+   addAll(stepControlChildren)
    add(Triple("↕","ترتيب الأزرار",{
-    showFloatingOrderSectionsDialog(
-     pendingTiles.map{it.second}.filterNot{it in setOf("التطبيقات الأخيرة","الرئيسية","رجوع","الإشعارات","وضع الطيران","فتح التطبيق","ترتيب الأزرار يدويًا")},
-     (addItems+runItems).map{it.second}
-    )
+    showFloatingOrderSectionsDialog(floatingOrderNames,stepControlChildren.map{it.second})
    }))
   }
   val stepControlButton=Triple("☷","الخطوات والتحكم",{
@@ -973,7 +992,6 @@ class ClickAccessibilityService: AccessibilityService() {
   val nav=grouped.filter{it.second in navNames}
   val system=grouped.filter{it.second in systemNames}
   val assistantItem=pendingTiles.firstOrNull{it.second=="أوامر المساعد الذكي"}
-  val orderPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val savedOrder=try{org.json.JSONArray(orderPrefs.getString("floatingTileOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val order=(0 until savedOrder.length()).map{savedOrder.optString(it)}
   val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames ||
@@ -988,6 +1006,7 @@ class ClickAccessibilityService: AccessibilityService() {
    add(stepControlButton);add(openPathButton);addAll(directRunItems);addAll(pauseItems)
    assistantItem?.let{add(it)};addAll(resizeItems);addAll(otherGrouped)
   }
+  floatingOrderNames=movableItems.map{it.second}
   val orderedMovable=movableItems.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p}
   displayItems.addAll(orderedMovable)
   // System actions follow the other controls; navigation gets its own row
@@ -1054,6 +1073,7 @@ class ClickAccessibilityService: AccessibilityService() {
     .setNegativeButton("إغلاق",null).create()
    dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
    dialog.show()
+   dialog.window?.setBackgroundDrawable(floatingMenuBackground())
   }
   private fun showFloatingOrderEditor(names:List<String>,prefKey:String="floatingTileOrder",title:String="ترتيب الأزرار يدويًا"){
    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -1069,8 +1089,15 @@ class ClickAccessibilityService: AccessibilityService() {
    val labels=ArrayList<String>()
    fun refresh(){labels.clear();order.forEachIndexed{i,n->labels.add((i+1).toString()+". "+n)}}
    refresh()
-   val list=android.widget.ListView(this)
-   val adapter=android.widget.ArrayAdapter(this,android.R.layout.simple_list_item_activated_1,labels)
+   val list=android.widget.ListView(this).apply{choiceMode=android.widget.ListView.CHOICE_MODE_SINGLE;divider=android.graphics.drawable.ColorDrawable(Color.argb(70,255,255,255));dividerHeight=dp(1);setBackgroundColor(Color.TRANSPARENT)}
+   val adapter=object:android.widget.ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels){
+    override fun getView(position:Int,convertView:View?,parent:android.view.ViewGroup):View{
+     val row=(convertView as? TextView)?:TextView(this@ClickAccessibilityService).apply{gravity=Gravity.CENTER_VERTICAL or Gravity.END;setPadding(dp(14),dp(12),dp(14),dp(12));textSize=16f}
+     row.text=getItem(position);row.setTextColor(Color.WHITE)
+     row.setBackgroundColor(if(position==selected)Color.argb(105,50,170,190) else Color.TRANSPARENT)
+     return row
+    }
+   }
    list.adapter=adapter
    list.setOnItemClickListener{_,_,p,_->selected=p;list.setItemChecked(p,true)}
    val d=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(title).setView(list).setPositiveButton("↑",null).setNeutralButton("↓",null).setNegativeButton("حفظ",null).create()
@@ -1081,6 +1108,7 @@ class ClickAccessibilityService: AccessibilityService() {
     d.getButton(-2).setOnClickListener{val j=org.json.JSONArray();order.forEach{j.put(it)};prefs.edit().putString(prefKey,j.toString()).apply();d.dismiss();showControlPanel()}
    }
    d.show()
+   d.window?.setBackgroundDrawable(floatingMenuBackground())
   }
  private fun commitPathStep(step:org.json.JSONObject, steps:org.json.JSONArray?=null):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
