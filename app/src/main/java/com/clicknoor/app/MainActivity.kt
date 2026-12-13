@@ -756,6 +756,29 @@ class MainActivity : Activity() {
         }, full()) }
         colorChoice("لون النص الأساسي", "uiPrimaryTextColor"); colorChoice("لون النص الثانوي", "uiSecondaryTextColor"); colorChoice("لون الكتابة على الأزرار", "uiButtonTextColor")
         colorChoice("لون خلفية أزرار الرئيسية", "uiButtonBackgroundColor")
+        fun customHexColor(label:String,key:String,floating:Boolean=false){
+            content.addView(action("لون مخصص HEX — "+label,panel2){
+                val field=EditText(this).apply{hint="#RRGGBB أو #AARRGGBB";setTextColor(white);setHintTextColor(muted);setSingleLine(true)}
+                ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle(label).setView(field)
+                    .setNegativeButton("إلغاء",null).setPositiveButton("تطبيق",null).create().also{dialog->
+                        dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                            try{
+                                val color=Color.parseColor(field.text.toString().trim())
+                                learning.edit().putInt(key,color).apply();dialog.dismiss();render()
+                                if(floating)sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                            }catch(_:Exception){field.error="اكتب لونًا صحيحًا مثل #6750A4"}
+                        }}
+                    }.show()
+            },full())
+        }
+        customHexColor("خلفية التطبيق","uiMainBackgroundColor")
+        customHexColor("خلفية البطاقات","uiCardBackgroundColor")
+        customHexColor("خلفية الأزرار","uiButtonBackgroundColor")
+        customHexColor("لون النص الأساسي","uiPrimaryTextColor")
+        customHexColor("لون النص الثانوي","uiSecondaryTextColor")
+        customHexColor("لون النص على الأزرار","uiButtonTextColor")
+        customHexColor("لون حدود الأزرار","uiBorderColor")
+        customHexColor("خلفية القائمة العائمة","uiFloatingBackgroundColor",true)
         colorChoice("لون حدود الأزرار", "uiBorderColor")
         content.addView(action("سمك حدود الأزرار", panel2) {
             val values=(0..5).toList()
@@ -852,12 +875,18 @@ class MainActivity : Activity() {
             val values = (0..32 step 4).toList()
             ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("استدارة الأزرار").setItems(values.map { it.toString() + " dp" }.toTypedArray()) { _, which -> learning.edit().putInt("uiButtonCornerRadius", values[which]).apply(); render() }.setNegativeButton("إلغاء",null).show()
         }, full())
+        content.addView(action("نوع الخط", panel2) {
+            val labels=arrayOf("Sans عادي","Sans مكثف","Serif كلاسيكي","Monospace ثابت")
+            val values=arrayOf("sans-serif","sans-serif-condensed","serif","monospace")
+            val current=learning.getString("uiFontFamily","sans-serif") ?: "sans-serif"
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("نوع الخط").setItems(labels) { _, which -> learning.edit().putString("uiFontFamily",values[which]).apply();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName)) }.setNegativeButton("إلغاء",null).show()
+        },full())
         content.addView(action("وزن الخط", panel2) {
             val values = arrayOf("عادي","متوسط","عريض")
             ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("وزن الخط").setItems(values) { _, which -> learning.edit().putInt("uiFontWeight", which).apply(); render() }.setNegativeButton("إلغاء",null).show()
         }, full())
         content.addView(action("استعادة المظهر الافتراضي", panel2) {
-            val keys = arrayOf("uiFontScale","uiButtonScale","uiPrimaryTextColor","uiSecondaryTextColor","uiButtonTextColor","uiButtonBackgroundColor","uiButtonTextScale","uiBorderWidth","uiButtonCornerRadius","uiBorderColor","uiFontWeight","uiMainBackgroundColor","uiCardBackgroundColor","uiDialogBackgroundColor","uiFloatingBackgroundColor","uiButtonLabels","floatingButtonGlyphs","homeButtonColors","floatingTileColors","homeButtonCornerRadii","floatingTileCornerRadii")
+            val keys = arrayOf("uiFontScale","uiButtonScale","uiPrimaryTextColor","uiSecondaryTextColor","uiButtonTextColor","uiButtonBackgroundColor","uiButtonTextScale","uiBorderWidth","uiFontFamily","uiButtonCornerRadius","uiBorderColor","uiFontWeight","uiMainBackgroundColor","uiCardBackgroundColor","uiDialogBackgroundColor","uiFloatingBackgroundColor","uiButtonLabels","floatingButtonGlyphs","homeButtonColors","floatingTileColors","homeButtonCornerRadii","floatingTileCornerRadii")
             val edit = learning.edit(); keys.forEach { edit.remove(it) }; edit.apply(); render(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
         }, full())
         content.addView(space(8)); content.addView(title("الخلفيات")); showBackgroundSettings(content)
@@ -1510,7 +1539,7 @@ class MainActivity : Activity() {
     }
 
     private fun fieldLabel(value: String) = TextView(this).apply {
-        text = value; textSize = sp(10f); typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.DEFAULT_BOLD}; setTextColor(textColor("uiSecondaryTextColor", muted)); setPadding(0, dp(4), 0, dp(2))
+        text = value; textSize = sp(10f); typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create(learning.getString("uiFontFamily","sans-serif-medium") ?: "sans-serif-medium",Typeface.NORMAL);else->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD)}; setTextColor(textColor("uiSecondaryTextColor", muted)); setPadding(0, dp(4), 0, dp(2))
     }
 
     private fun choosePathToExport() {
@@ -1791,7 +1820,7 @@ class MainActivity : Activity() {
     private var nextActionButtonColor = 0
     private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
         text = customButtonLabels().optString(value,value); isAllCaps = false; textSize = buttonSp(11f * learning.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f))
-        typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.DEFAULT_BOLD}; setTextColor(textColor("uiButtonTextColor", Color.WHITE))
+        typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD)}; setTextColor(textColor("uiButtonTextColor", Color.WHITE))
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
         hsv[0] = (hsv[0] + nextActionButtonColor++ * 41f) % 360f
