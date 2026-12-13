@@ -641,6 +641,46 @@ class MainActivity : Activity() {
             }.setNegativeButton("إغلاق",null).show()
     }
 
+
+    private fun customButtonLabels(): JSONObject = try { JSONObject(learning.getString("uiButtonLabels","{}").orEmpty()) } catch (_:Exception) { JSONObject() }
+    private fun customHomeButtonColors(): JSONObject = try { JSONObject(learning.getString("homeButtonColors","{}").orEmpty()) } catch (_:Exception) { JSONObject() }
+
+    private fun showIndividualButtonEditor() {
+        val floating = listOf("الخطوات والتحكم","فتح من خطوة أو مسار","تشغيل آخر خطوة","تشغيل المسار بالكامل","إيقاف مؤقت / استئناف المسار","تسجيل الخطوة التالية","تسجيل نقرة مطولة","خطوة سحب يدوي","استبدال خطوة برقم","إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي","إعداد تمرير للمسار","إضافة تخطي داخل المسار","إضافة نقرات متعددة للمسار","توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد","اختيار مسار محفوظ","تشغيل من الخطوة الحالية","تشغيل من التكرار رقم","أوامر المساعد الذكي","التطبيقات الأخيرة","الرئيسية","رجوع","الإشعارات","وضع الطيران","فتح التطبيق","تصغير الأزرار","تكبير الأزرار","إغلاق القائمة","تخصيص القائمة والمجموعات")
+        val labels=(homeControlActions.keys.toList()+floating).distinct()
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("اختر الزر المراد تخصيصه").setItems(labels.toTypedArray()) { _, index ->
+                val key=labels[index]
+                val names=customButtonLabels()
+                val labelInput=EditText(this).apply{setText(names.optString(key,key));hint="النص الذي يظهر على الزر";setTextColor(white)}
+                val iconInput=EditText(this).apply{setText(key);hint="رمز الزر العائم";setTextColor(white)}
+                val colorNames=arrayOf("افتراضي","بنفسجي","سماوي","أخضر","برتقالي","وردي","كحلي","أسود","أبيض")
+                val colors=intArrayOf(Color.TRANSPARENT,Color.rgb(111,74,230),Color.rgb(34,176,220),Color.rgb(20,160,110),Color.rgb(220,140,40),Color.rgb(190,80,140),Color.rgb(25,40,70),Color.BLACK,Color.WHITE)
+                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));addView(labelInput);addView(iconInput)}
+                var colorIndex=0
+                val dialog=ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+                    .setTitle("تخصيص: "+key).setView(body)
+                    .setNeutralButton("لون الزر",null).setNegativeButton("إلغاء",null).setPositiveButton("حفظ",null).create()
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("لون الزر").setItems(colorNames) { _, which -> colorIndex=which }.setNegativeButton("رجوع",null).show()
+                    }
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val updatedLabels=customButtonLabels().put(key,labelInput.text.toString().trim().ifBlank{key})
+                        val glyphs=try{JSONObject(learning.getString("floatingButtonGlyphs","{}").orEmpty())}catch(_:Exception){JSONObject()}
+                        glyphs.put(key,iconInput.text.toString().trim().ifBlank{"✦"})
+                        val homeColors=customHomeButtonColors()
+                        val floatingColors=try{JSONObject(learning.getString("floatingTileColors","{}").orEmpty())}catch(_:Exception){JSONObject()}
+                        if(colorIndex==0){homeColors.remove(key);floatingColors.remove(key)}else{homeColors.put(key,colors[colorIndex]);floatingColors.put(key,colors[colorIndex])}
+                        learning.edit().putString("uiButtonLabels",updatedLabels.toString()).putString("floatingButtonGlyphs",glyphs.toString())
+                            .putString("homeButtonColors",homeColors.toString()).putString("floatingTileColors",floatingColors.toString()).apply()
+                        dialog.dismiss();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                    }
+                }
+                dialog.show()
+            }.setNegativeButton("إغلاق",null).show()
+    }
+
     private fun showAppSettingsDialog() {
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(8)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
         content.addView(title("التحكم في مظهر التطبيق بالكامل"))
@@ -720,6 +760,7 @@ class MainActivity : Activity() {
         }, full())
         content.addView(space(8)); content.addView(title("استوديو التخصيص الشامل"))
         content.addView(action("إنشاء أيقونة / مجموعة أزرار", accent) { showCustomGroupEditor() }, full())
+        content.addView(action("تعديل نص أو رمز أو لون زر منفرد", panel2) { showIndividualButtonEditor() }, full())
         content.addView(action("إدارة المجموعات وإخراج الأزرار أو حذفها", panel2) { manageCustomGroups() }, full())
         content.addView(action("لون خلفية التطبيق", panel2) {
             val names = arrayOf("كحلي","أزرق داكن","بنفسجي","سماوي","أخضر","أسود","أبيض")
@@ -1690,12 +1731,12 @@ class MainActivity : Activity() {
 
     private var nextActionButtonColor = 0
     private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
-        text = value; isAllCaps = false; textSize = buttonSp(11f * learning.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f))
+        text = customButtonLabels().optString(value,value); isAllCaps = false; textSize = buttonSp(11f * learning.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f))
         typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.DEFAULT_BOLD}; setTextColor(textColor("uiButtonTextColor", Color.WHITE))
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
         hsv[0] = (hsv[0] + nextActionButtonColor++ * 41f) % 360f
-        val uniqueColor = Color.HSVToColor(hsv)
+        val uniqueColor = customHomeButtonColors().optInt(value,Color.HSVToColor(hsv))
         val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(uniqueColor, Color.rgb((Color.red(uniqueColor) * .72f).toInt(), (Color.green(uniqueColor) * .72f).toInt(), (Color.blue(uniqueColor) * .72f).toInt()))).apply {
             cornerRadius = dp(14).toFloat()
