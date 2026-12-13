@@ -1826,7 +1826,7 @@ class MainActivity : Activity() {
             }
         }
         button.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { if(!hasCustomButtonColor)animator.start() }
+            override fun onViewAttachedToWindow(v: View) { if(base == null)animator.start() }
             override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
         })
     }
