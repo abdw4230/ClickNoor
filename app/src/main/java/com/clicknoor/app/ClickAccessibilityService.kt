@@ -2450,6 +2450,12 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    return
   }
   val step=steps.optJSONObject(index)?:run{skipFailedAiStep(steps,index,"خطوة غير قابلة للقراءة","بيانات الخطوة تالفة أو غير مكتملة؛ تم إيقاف المسار عندها دون تخطيها");return}
+  if(!step.optBoolean("enabled",true)){
+   statusLabel?.text="الخطوة "+(index+1)+" معطلة بعلامة الصح — تخطي دون تنفيذ"
+   aiStepTimingKey=""
+   h.post{if(aiPlanRunning)runAiStep(steps,index+1)}
+   return
+  }
   val timingKey=aiPlanCyclesDone.toString()+":"+index
   if(aiStepTimingKey!=timingKey){
    aiStepTimingKey=timingKey
@@ -2921,7 +2927,8 @@ notifyMovedRepeatedPathButton(step,index)
     if(currentSignature==previousSignature)stablePolls++ else {stablePolls=0;previousSignature=currentSignature}
     val elapsed=android.os.SystemClock.elapsedRealtime()-startedAt
     val eventSeen=aiStepUiEventCount>baseline
-    val adaptiveFloor=aiAdaptiveDelayMs.coerceIn(220L,1800L)
+    val speedFactor=getStepSpeedFactor(aiActiveSteps?.optJSONObject(aiCurrentStepIndex))
+    val adaptiveFloor=(aiAdaptiveDelayMs.coerceIn(220L,1800L)/speedFactor).toLong().coerceAtLeast(45L)
     if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen)){
      aiLastUiLatencyMs=elapsed
      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.55+elapsed*0.45).toLong().coerceIn(220L,2200L)
@@ -2932,7 +2939,7 @@ notifyMovedRepeatedPathButton(step,index)
     }
     // Coordinate taps often intentionally leave the screen unchanged. Gesture dispatch
     // is sufficient evidence to continue after a learned safety interval; do not call it failure.
-    if(!requireScreenChange && elapsed>=adaptiveFloor+180L){
+    if(!requireScreenChange && elapsed>=adaptiveFloor+(180L/speedFactor).toLong().coerceAtLeast(35L)){
      if(eventSeen){
       aiLastUiLatencyMs=elapsed
       aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.7+elapsed*0.3).toLong().coerceIn(220L,1800L)
@@ -2956,7 +2963,7 @@ notifyMovedRepeatedPathButton(step,index)
    }
   }
   statusLabel?.text="تحليل استجابة الشاشة وتقدير زمن الخطوة تلقائيًا"
-  h.postDelayed(poll,offlineDelay.coerceIn(100L,700L))
+  h.postDelayed(poll,(offlineDelay.coerceIn(100L,700L)/getStepSpeedFactor(aiActiveSteps?.optJSONObject(aiCurrentStepIndex))).toLong().coerceAtLeast(35L))
  }
  private fun isDeviceUnderPressure():Boolean{
   return try{
