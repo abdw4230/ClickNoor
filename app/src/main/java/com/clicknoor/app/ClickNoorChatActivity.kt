@@ -25,11 +25,15 @@ class ClickNoorChatActivity : Activity() {
  private fun uiColor(key:String,fallback:Int)=learning.getInt(key,fallback)
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun styledButton(label:String, action:()->Unit)=Button(this).apply{
-  text=label;isAllCaps=false;textSize=13f*uiFontScale();setTextColor(uiColor("uiButtonTextColor",Color.WHITE));minimumHeight=dp((42*uiButtonScale()).toInt().coerceAtLeast(28));setPadding(dp(8),dp(4),dp(8),dp(4))
+  val labels=try{JSONObject(learning.getString("uiButtonLabels","{}").orEmpty())}catch(_:Exception){JSONObject()}
+  val colors=try{JSONObject(learning.getString("homeButtonColors","{}").orEmpty())}catch(_:Exception){JSONObject()}
+  text=labels.optString(label,label);isAllCaps=false;textSize=13f*uiFontScale()*learning.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f)
+  typeface=when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->android.graphics.Typeface.DEFAULT;1->android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL);else->android.graphics.Typeface.DEFAULT_BOLD}
+  setTextColor(uiColor("uiButtonTextColor",Color.WHITE));minimumHeight=dp((42*uiButtonScale()).toInt().coerceAtLeast(28));setPadding(dp(8),dp(4),dp(8),dp(4))
   val hue=(nextButtonPalette++ * 47f) % 360f
-  val base=Color.HSVToColor(floatArrayOf(hue,0.74f,0.88f))
+  val base=colors.optInt(label,uiColor("uiButtonBackgroundColor",Color.HSVToColor(floatArrayOf(hue,0.74f,0.88f))))
   val target=Color.HSVToColor(floatArrayOf((hue+24f)%360f,0.68f,0.96f))
-  val gradient=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(base,target)).apply{cornerRadius=dp(14).toFloat();setStroke(dp(1),0x55ffffff)}
+  val gradient=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(base,target)).apply{cornerRadius=dp(learning.getInt("uiButtonCornerRadius",14).coerceIn(0,32)).toFloat();setStroke(dp(learning.getInt("uiBorderWidth",1).coerceIn(0,5)),learning.getInt("uiBorderColor",0x55ffffff))}
   background=gradient
   val animator=android.animation.ValueAnimator.ofFloat(0f,1f).apply{
    duration=2800L;repeatCount=android.animation.ValueAnimator.INFINITE;repeatMode=android.animation.ValueAnimator.REVERSE
@@ -44,9 +48,9 @@ class ClickNoorChatActivity : Activity() {
 
  override fun onCreate(savedInstanceState:Bundle?) {
   super.onCreate(savedInstanceState)
-  window.statusBarColor=0xff080d1e.toInt(); window.navigationBarColor=0xff080d1e.toInt()
+  window.statusBarColor=uiColor("uiMainBackgroundColor",0xff080d1e.toInt()); window.navigationBarColor=uiColor("uiMainBackgroundColor",0xff080d1e.toInt())
   chat.edit().remove("key").remove("api_key").apply()
-  val root=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(0xff080d1e.toInt());layoutDirection=android.view.View.LAYOUT_DIRECTION_RTL}
+  val root=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(uiColor("uiMainBackgroundColor",0xff080d1e.toInt()));layoutDirection=android.view.View.LAYOUT_DIRECTION_RTL}
   val head=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
   head.addView(TextView(this).apply{text="مساعد ClickNoor للتحكم";textSize=20f*uiFontScale();setTextColor(uiColor("uiPrimaryTextColor",Color.WHITE))},LinearLayout.LayoutParams(0,-2,1f))
   head.addView(styledButton("أزرار الأوامر"){showCommandButtons()})
@@ -60,7 +64,7 @@ class ClickNoorChatActivity : Activity() {
   if(intent.getBooleanExtra("openCommandButtons",false)) root.post{showCommandButtons()}
   if(history.length()==0){val w="أهلًا بك. أستطيع التحكم في المسارات والخطوات والتشغيل والتسجيل وبعض الإعدادات. اكتب «كل الأوامر».";addMessage(w,false);save(w,false)}
  }
- private fun addMessage(s:String,user:Boolean){val t=TextView(this).apply{text=s;textSize=15f*uiFontScale();setTextColor(uiColor(if(user)"uiButtonTextColor" else "uiPrimaryTextColor",Color.WHITE));setPadding(dp((12*uiButtonScale()).toInt()),dp((10*uiButtonScale()).toInt()),dp((12*uiButtonScale()).toInt()),dp((10*uiButtonScale()).toInt()));setBackgroundColor(if(user)0xff493691.toInt() else 0xff1f2f4b.toInt())};log.addView(LinearLayout(this).apply{gravity=if(user)Gravity.START else Gravity.END;setPadding(0,dp(4),0,dp(4));addView(t,LinearLayout.LayoutParams((resources.displayMetrics.widthPixels*.84f).toInt(),-2))})}
+ private fun addMessage(s:String,user:Boolean){val t=TextView(this).apply{text=s;textSize=15f*uiFontScale();setTextColor(uiColor(if(user)"uiButtonTextColor" else "uiPrimaryTextColor",Color.WHITE));setPadding(dp((12*uiButtonScale()).toInt()),dp((10*uiButtonScale()).toInt()),dp((12*uiButtonScale()).toInt()),dp((10*uiButtonScale()).toInt()));setBackgroundColor(if(user)uiColor("uiButtonBackgroundColor",0xff493691.toInt()) else uiColor("uiCardBackgroundColor",0xff1f2f4b.toInt()))};log.addView(LinearLayout(this).apply{gravity=if(user)Gravity.START else Gravity.END;setPadding(0,dp(4),0,dp(4));addView(t,LinearLayout.LayoutParams((resources.displayMetrics.widthPixels*.84f).toInt(),-2))})}
  private fun save(s:String,user:Boolean){val a=try{JSONArray(chat.getString("history","[]"))}catch(_:Exception){JSONArray()};a.put(JSONObject().put("text",s).put("user",user));while(a.length()>40)a.remove(0);chat.edit().putString("history",a.toString()).apply();history.put(JSONObject().put("text",s).put("user",user));while(history.length()>40)history.remove(0)}
  private fun restoreHistory(){try{val a=JSONArray(chat.getString("history","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);addMessage(o.optString("text"),o.optBoolean("user"));history.put(o)}}catch(_:Exception){chat.edit().remove("history").apply()}}
  private fun norm(v:String):String{val a="٠١٢٣٤٥٦٧٨٩";val p="۰۱۲۳۴۵۶۷۸۹";var s=v.trim().lowercase();for(i in 0..9)s=s.replace(a[i],('0'.code+i).toChar()).replace(p[i],('0'.code+i).toChar());return s}
