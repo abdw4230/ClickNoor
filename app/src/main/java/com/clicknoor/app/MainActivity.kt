@@ -566,42 +566,66 @@ class MainActivity : Activity() {
         val groups = customButtonGroups()
         if (groups.length() == 0) { Toast.makeText(this, "لا توجد مجموعات مخصصة", Toast.LENGTH_SHORT).show(); return }
         val labels = (0 until groups.length()).map { i ->
-            val g = groups.getJSONObject(i); g.optString("icon", "✦") + " " + g.optString("name", "مجموعة")
+            val g=groups.getJSONObject(i); g.optString("icon","✦")+" "+g.optString("name","مجموعة")
         }.toTypedArray()
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("إدارة المجموعات").setItems(labels) { _, index ->
-                val group = groups.getJSONObject(index)
-                val controls = group.optJSONArray("controls") ?: JSONArray()
-                val names = Array(controls.length()) { i -> controls.optString(i) }
-                val checks = ArrayList<CheckBox>()
-                val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(8)) }
-                names.forEach { name -> checks.add(CheckBox(this).apply { text = "إبقاء: " + name; isChecked = true; setTextColor(white); body.addView(this) }) }
-                val edit = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-                    .setTitle("أزل علامة الصح لإخراج الزر من المجموعة")
-                    .setView(ScrollView(this).apply { addView(body) })
-                    .setNegativeButton("إلغاء", null).setNeutralButton("حذف المجموعة", null).setPositiveButton("حفظ", null).create()
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("إدارة وتعديل الأيقونات").setItems(labels) { _, index ->
+                val group=groups.getJSONObject(index)
+                val knownFloating=listOf("الخطوات والتحكم","فتح من خطوة أو مسار","تشغيل آخر خطوة","تشغيل المسار بالكامل","إيقاف مؤقت / استئناف المسار","تسجيل الخطوة التالية","تسجيل نقرة مطولة","خطوة سحب يدوي","استبدال خطوة برقم","إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي","إعداد تمرير للمسار","إضافة تخطي داخل المسار","إضافة نقرات متعددة للمسار","توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد","اختيار مسار محفوظ","تشغيل من الخطوة الحالية","تشغيل من التكرار رقم","أوامر المساعد الذكي","التطبيقات الأخيرة","الرئيسية","رجوع","الإشعارات","وضع الطيران","فتح التطبيق","تصغير الأزرار","تكبير الأزرار","إغلاق القائمة")
+                val options=(homeControlActions.keys.toList()+knownFloating).distinct()
+                val old=group.optJSONArray("controls")?:JSONArray()
+                val selected=options.map { name -> (0 until old.length()).any { old.optString(it)==name } }
+                val nameInput=EditText(this).apply{setText(group.optString("name"));setTextColor(white);hint="اسم المجموعة"}
+                val iconInput=EditText(this).apply{setText(group.optString("icon","✦"));setTextColor(white);hint="شكل الأيقونة"}
+                val homeCheck=CheckBox(this).apply{text="إظهار على الرئيسية";setTextColor(white);isChecked=group.optBoolean("home",false)}
+                val floatCheck=CheckBox(this).apply{text="إظهار في القائمة العائمة";setTextColor(white);isChecked=group.optBoolean("floating",false)}
+                val checks=ArrayList<CheckBox>()
+                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(8),dp(10),dp(8));addView(nameInput);addView(iconInput);addView(homeCheck);addView(floatCheck);addView(title("الأزرار داخل المجموعة"))}
+                options.forEachIndexed { n,label ->
+                    val cb=CheckBox(this).apply{text=label;isChecked=selected[n];setTextColor(white);textSize=sp(11f)}
+                    checks.add(cb);body.addView(cb)
+                }
+                val edit=ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+                    .setTitle("تعديل المجموعة").setView(ScrollView(this).apply{addView(body)})
+                    .setNegativeButton("إلغاء",null).setNeutralButton("حذف المجموعة",null).setPositiveButton("حفظ التعديلات",null).create()
                 edit.setOnShowListener {
                     edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val remaining = JSONArray()
-                        names.indices.filter { checks[it].isChecked }.forEach { remaining.put(names[it]) }
-                        val released = names.indices.filter { !checks[it].isChecked }.map { names[it] }
-                        group.put("controls", remaining)
-                        val updated = JSONArray(); for (i in 0 until groups.length()) updated.put(groups.getJSONObject(i))
-                        val hidden = hiddenHomeControlNames(); released.forEach { hidden.remove(it) }
-                        val hiddenArray = JSONArray(); hidden.forEach { hiddenArray.put(it) }
-                        learning.edit().putString("customButtonGroups", updated.toString()).putString("hiddenHomeControls", hiddenArray.toString()).apply()
-                        edit.dismiss(); render(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                        val newName=nameInput.text.toString().trim()
+                        val chosen=options.indices.filter{checks[it].isChecked}
+                        if(newName.isBlank()||chosen.isEmpty()||(!homeCheck.isChecked&&!floatCheck.isChecked)){
+                            Toast.makeText(this,"يلزم اسم وأزرار ومكان ظهور واحد على الأقل",Toast.LENGTH_LONG).show();return@setOnClickListener
+                        }
+                        val arr=JSONArray();chosen.forEach{arr.put(options[it])}
+                        group.put("name",newName).put("icon",iconInput.text.toString().trim().ifBlank{"✦"})
+                            .put("home",homeCheck.isChecked).put("floating",floatCheck.isChecked).put("controls",arr)
+                        val updated=JSONArray();for(n in 0 until groups.length())updated.put(groups.getJSONObject(n))
+                        val hidden=mutableSetOf<String>()
+                        for(n in 0 until updated.length()){
+                            val g=updated.getJSONObject(n);if(g.optBoolean("home",false)){
+                                val cs=g.optJSONArray("controls")?:JSONArray()
+                                for(k in 0 until cs.length())if(cs.optString(k) in homeControlActions.keys)hidden.add(cs.optString(k))
+                            }
+                        }
+                        val h=JSONArray();hidden.forEach{h.put(it)}
+                        learning.edit().putString("customButtonGroups",updated.toString()).putString("hiddenHomeControls",h.toString()).apply()
+                        edit.dismiss();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
                     }
                     edit.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        val kept = JSONArray(); for (i in 0 until groups.length()) if (i != index) kept.put(groups.getJSONObject(i))
-                        val hidden = hiddenHomeControlNames(); names.forEach { hidden.remove(it) }
-                        val hiddenArray = JSONArray(); hidden.forEach { hiddenArray.put(it) }
-                        learning.edit().putString("customButtonGroups", kept.toString()).putString("hiddenHomeControls", hiddenArray.toString()).apply()
-                        edit.dismiss(); render(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                        val kept=JSONArray();for(n in 0 until groups.length())if(n!=index)kept.put(groups.getJSONObject(n))
+                        val hidden=mutableSetOf<String>()
+                        for(n in 0 until kept.length()){
+                            val g=kept.getJSONObject(n);if(g.optBoolean("home",false)){
+                                val cs=g.optJSONArray("controls")?:JSONArray()
+                                for(k in 0 until cs.length())if(cs.optString(k) in homeControlActions.keys)hidden.add(cs.optString(k))
+                            }
+                        }
+                        val h=JSONArray();hidden.forEach{h.put(it)}
+                        learning.edit().putString("customButtonGroups",kept.toString()).putString("hiddenHomeControls",h.toString()).apply()
+                        edit.dismiss();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
                     }
                 }
                 edit.show()
-            }.setNegativeButton("إغلاق", null).show()
+            }.setNegativeButton("إغلاق",null).show()
     }
 
     private fun showAppSettingsDialog() {
