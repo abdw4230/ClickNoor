@@ -1005,7 +1005,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    private fun resizeFloatingMenu(delta:Int){
    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   val old=prefs.getInt("floatingTileSize",46).coerceIn(34,58)
+   val old=prefs.getInt("floatingTileSize",46).coerceIn(12,120)
    val newSize=(old+delta*6).coerceIn(12,120)
    prefs.edit().putInt("floatingTileSize",newSize).apply()
 
