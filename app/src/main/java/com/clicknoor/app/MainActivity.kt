@@ -210,7 +210,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }, full())
         parent.addView(access, full())
-        parent.addView(space(14))
+        parent.addView(space(5))
         val overlay = card()
         overlay.addView(title("٢ ـ الظهور فوق التطبيقات"))
         overlay.addView(note("مطلوبة لإظهار زر ClickNoor العائم أثناء استخدام التطبيقات الأخرى."))
@@ -220,18 +220,12 @@ class MainActivity : Activity() {
         parent.addView(overlay, full())
         parent.addView(space(14))
         parent.addView(action("تحديث حالة الأذونات", panel2) { render() }, full())
-        parent.addView(space(10))
+        parent.addView(space(4))
         parent.addView(note("ملاحظة: إذن التقاط الشاشة يُطلب فقط عند استخدام ميزة تحتاج صورة الشاشة، وليس إذنًا دائمًا لبدء المسارات."))
     }
 
     private fun buildHomePage(parent: LinearLayout) {
         buildHeader(parent)
-        parent.addView(action("✦ مساعد ClickNoor الذكي", accent) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }, full())
-        parent.addView(space(10))
-        parent.addView(space(20))
-        parent.addView(title("ابدأ تنفيذ مهامك"))
-        parent.addView(note("سجّل خطواتك بالترتيب، احفظ المسار، ثم شغّله وقتما تريد."))
-        parent.addView(space(10))
         val issuesCount = try {
             JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty()).length()
         } catch (_: Exception) { 0 }
@@ -240,9 +234,15 @@ class MainActivity : Activity() {
             showPathIssuesDialog()
         },LinearLayout.LayoutParams(dp(48),dp(34)))
         topTools.addView(spaceWidth(6))
-        topTools.addView(action("🎨",panel2){ showBackgroundSettings(parent) },LinearLayout.LayoutParams(dp(42),dp(34)))
+        showBackgroundSettings(topTools)
         parent.addView(topTools,full())
         parent.addView(space(3))
+        parent.addView(action("✦ مساعد ClickNoor الذكي", accent) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }, full())
+        parent.addView(space(10))
+        parent.addView(space(5))
+        parent.addView(title("ابدأ تنفيذ مهامك"))
+        parent.addView(note("سجّل خطواتك بالترتيب، احفظ المسار، ثم شغّله وقتما تريد."))
+        parent.addView(space(10))
         val stabilityEnabled = learning.getBoolean("monitorUiStability", true)
         parent.addView(action(
             if (stabilityEnabled) "⏸ إيقاف متابعة استقرار الهاتف" else "▶ تشغيل متابعة استقرار الهاتف",
@@ -270,7 +270,7 @@ class MainActivity : Activity() {
         parent.addView(note(if (overlayGuardEnabled)
             "لن ينتظر بسبب اختفاء اسم النقرة. عند ظهور تخطي أو X واضح يضغطه مرة واحدة ثم يكمل."
             else "النقرات تعمل مباشرة دون فحص الأغطية أو الإعلانات."), full())
-        parent.addView(space(12))
+        parent.addView(space(4))
         parent.addView(action("☷ إظهار القائمة العائمة",accent) {
             sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
             Toast.makeText(this@MainActivity,"تم طلب إظهار القائمة العائمة",Toast.LENGTH_SHORT).show()
@@ -488,7 +488,7 @@ class MainActivity : Activity() {
         val cycleInput = editField(currentCycle.toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "رقم التكرار"; selectAll() }
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
+            setPadding(dp(10), dp(4), dp(10), 0)
             addView(note("الخطوة الحالية: $currentNumber من ${steps.length()}"))
             addView(fieldLabel("رقم الخطوة التي يبدأ منها المسار"))
             addView(input)
@@ -1031,7 +1031,7 @@ class MainActivity : Activity() {
     }
 
     private fun fieldLabel(value: String) = TextView(this).apply {
-        text = value; textSize = 12f; setTextColor(muted); setPadding(0, dp(8), 0, dp(4))
+        text = value; textSize = 10f; setTextColor(muted); setPadding(0, dp(4), 0, dp(2))
     }
 
     private fun choosePathToExport() {
@@ -1265,7 +1265,7 @@ class MainActivity : Activity() {
 
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(16), dp(16), dp(16))
+        setPadding(dp(8), dp(7), dp(8), dp(7))
         background = backgroundDrawable("cards")
         elevation = dp(3).toFloat()
     }
