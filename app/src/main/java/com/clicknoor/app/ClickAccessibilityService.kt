@@ -967,23 +967,57 @@ class ClickAccessibilityService: AccessibilityService() {
   val stopItem=grouped.firstOrNull{it.second=="إيقاف المسار"}
   val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
   val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second in directRunItems.map{item->item.second}.toSet() || it.second in setOf("إيقاف المسار","استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","أوامر المساعد الذكي","تصغير الأزرار","تكبير الأزرار")}
-  // Arrange every floating control in rows of four equal-width buttons.
-  val assistantItem=pendingTiles.first{it.second=="أوامر المساعد الذكي"}
-  val pauseResumeItem=grouped.firstOrNull{it.second=="استوب / إيقاف مؤقت واستئناف"}
+  // Group step editing and controls into one chooser, and path/step entry into another.
+  val assistantItem=pendingTiles.firstOrNull{it.second=="أوامر المساعد الذكي"}
+  val savedPathItem=pendingTiles.firstOrNull{it.second=="اختيار مسار محفوظ"}
+  val runFromStepItem=pendingTiles.firstOrNull{it.second=="تشغيل من الخطوة الحالية"}
+  val runFromCycleItem=pendingTiles.firstOrNull{it.second=="تشغيل من التكرار رقم"}
+  val directRunItems=pendingTiles.filter{it.second in setOf("تشغيل آخر خطوة","تشغيل المسار بالكامل")}
+  val addNames=setOf(
+   "استبدال خطوة برقم","تسجيل الخطوة التالية","تسجيل نقرة مطولة","خطوة سحب يدوي",
+   "إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي","إعداد تمرير للمسار",
+   "إضافة تخطي داخل المسار","إضافة نقرات متعددة للمسار",
+   "توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد"
+  )
+  val runNames=setOf("تشغيل/إيقاف رصد الخطوة التالية")
+  val addItems=pendingTiles.filter{it.second in addNames}
+  val runItems=pendingTiles.filter{it.second in runNames}
+  val grouped=pendingTiles.filterNot{it.second in addNames || it.second in runNames ||
+   it.second in directRunItems.map{item->item.second}.toSet() ||
+   it.second in setOf("اختيار مسار محفوظ","تشغيل من الخطوة الحالية","تشغيل من التكرار رقم")}
+  val pauseItems=grouped.filter{it.second in setOf("استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","إيقاف المسار")}
+  val stepControlItems=ArrayList<Triple<String,String,()->Unit>>().apply{
+   addAll(addItems);addAll(runItems);addAll(pauseItems)
+  }
+  val openPathItems=listOfNotNull(savedPathItem,runFromStepItem,runFromCycleItem)
+  val stepControlButton=Triple("☷","الخطوات والتحكم",{
+   showFloatingTileChooser("الخطوات والتحكم",stepControlItems)
+  })
+  val openPathButton=Triple("↪","فتح من خطوة أو مسار",{
+   showFloatingTileChooser("فتح من هذه الخطوة أو اختيار مسار",openPathItems)
+  })
+  val navNames=setOf("التطبيقات الأخيرة","الرئيسية","رجوع")
+  val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق")
+  val nav=grouped.filter{it.second in navNames}
+  val system=grouped.filter{it.second in systemNames}
   val orderPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val savedOrder=try{org.json.JSONArray(orderPrefs.getString("floatingTileOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val order=(0 until savedOrder.length()).map{savedOrder.optString(it)}
+  val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames ||
+   it.second in pauseItems.map{item->item.second}.toSet() ||
+   it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
+  val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
   val displayItems=ArrayList<Triple<String,String,()->Unit>>()
+  // Required order: step/control chooser first, path/step chooser second,
+  // then direct run actions, remaining controls, and system actions last.
+  displayItems.add(stepControlButton)
+  displayItems.add(openPathButton)
   displayItems.addAll(directRunItems)
-  displayItems.add(assistantItem)
-  displayItems.addAll(runItems)
-  displayItems.addAll(addItems)
-  pauseResumeItem?.let{displayItems.add(it)}
+  assistantItem?.let{displayItems.add(it)}
   displayItems.addAll(resizeItems)
-  stopItem?.let{displayItems.add(it)}
   displayItems.addAll(otherGrouped.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p})
-  displayItems.addAll(system)
   displayItems.addAll(nav)
+  displayItems.addAll(system)
   displayItems.chunked(4).forEach{renderTileRow(it)}
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
