@@ -107,10 +107,10 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun applyFloatingAppearance(view:View){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   if(view is TextView){
-   view.textSize=(view.textSize*floatingFontScale()).coerceIn(6f,42f)
+   view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,(view.textSize*floatingFontScale()).coerceIn(6f,160f))
    val current=view.currentTextColor
    if(current==Color.WHITE||current==Color.LTGRAY||current==Color.rgb(225,232,242)){
-    val secondary=view.textSize<=8.5f
+    val secondary=view.textSize<=15f
     view.setTextColor(prefs.getInt(if(secondary)"uiSecondaryTextColor" else "uiPrimaryTextColor",if(secondary)Color.rgb(225,232,242) else Color.WHITE))
    }
   }
