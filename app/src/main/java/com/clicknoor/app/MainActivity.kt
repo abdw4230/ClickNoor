@@ -229,6 +229,67 @@ class MainActivity : Activity() {
         val issuesCount = try {
             JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty()).length()
         } catch (_: Exception) { 0 }
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        fun tileRow(first: View, second: View) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            row.addView(first, LinearLayout.LayoutParams(0, dp(54), 1f))
+            row.addView(spaceWidth(7))
+            row.addView(second, LinearLayout.LayoutParams(0, dp(54), 1f))
+            grid.addView(row, full())
+            grid.addView(space(6))
+        }
+        tileRow(
+            action("⚙ أدوات التحكم", accent) { showAllControlsDialog() },
+            action("✦ المساعد الذكي", Color.rgb(40, 115, 170)) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }
+        )
+        tileRow(
+            action("☷ القائمة العائمة", Color.rgb(22, 145, 116)) {
+                sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                Toast.makeText(this, "تم طلب إظهار القائمة العائمة", Toast.LENGTH_SHORT).show()
+            },
+            action("⚠ الأخطاء $issuesCount", Color.rgb(150, 55, 70)) { showPathIssuesDialog() }
+        )
+        val appearance = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        showBackgroundSettings(appearance)
+        appearance.addView(action("📂 إدارة المسارات", panel2) { showPathsDialog() },
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(7) })
+        grid.addView(appearance, full())
+        parent.addView(space(8))
+        parent.addView(grid, full())
+        parent.addView(space(8))
+        parent.addView(note("كل أدوات التسجيل والتشغيل والسرعة والمسارات والإعدادات موجودة داخل «أدوات التحكم»، ويمكن تمرير محتواها لعرضها بالكامل."))
+    }
+
+    private fun showAllControlsDialog() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        buildFullControlsPage(content)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            addView(content)
+        }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("أدوات التحكم الكاملة")
+            .setView(scroll)
+            .setPositiveButton("إغلاق", null)
+            .create()
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs"))
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.88f).toInt())
+    }
+
+    private fun buildFullControlsPage(parent: LinearLayout) {
+        buildHeader(parent)
+        val issuesCount = try {
+            JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty()).length()
+        } catch (_: Exception) { 0 }
         val topTools=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         topTools.addView(action(if(issuesCount==0) "⚠" else "⚠ $issuesCount",Color.rgb(150,55,70)){
             showPathIssuesDialog()
