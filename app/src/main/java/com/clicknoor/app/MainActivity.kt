@@ -753,6 +753,22 @@ class MainActivity : Activity() {
             }.setNegativeButton("إلغاء", null).show()
         }, full()) }
         colorChoice("لون النص الأساسي", "uiPrimaryTextColor"); colorChoice("لون النص الثانوي", "uiSecondaryTextColor"); colorChoice("لون الكتابة على الأزرار", "uiButtonTextColor")
+        colorChoice("لون خلفية أزرار الرئيسية", "uiButtonBackgroundColor")
+        colorChoice("لون حدود الأزرار", "uiBorderColor")
+        content.addView(action("سمك حدود الأزرار", panel2) {
+            val values=(0..5).toList()
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("سمك حدود الأزرار").setItems(values.map{it.toString()+" dp"}.toTypedArray()) { _,which ->
+                    learning.edit().putInt("uiBorderWidth",values[which]).apply();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                }.setNegativeButton("إلغاء",null).show()
+        },full())
+        content.addView(action("حجم كتابة الأزرار", panel2) {
+            val values=(70..160 step 10).toList()
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("حجم كتابة الأزرار").setItems(values.map{it.toString()+"%"}.toTypedArray()) { _,which ->
+                    learning.edit().putFloat("uiButtonTextScale",values[which]/100f).apply();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                }.setNegativeButton("إلغاء",null).show()
+        },full())
         content.addView(space(8)); content.addView(title("شكل أزرار القائمة العائمة"))
         content.addView(note("اختر مجموعة الرموز التي تظهر على أزرار القائمة العائمة."))
         content.addView(action("تغيير شكل الرموز — " + arrayOf("الافتراضي","مشغل الوسائط","أسهم مختصرة","إيموجي ملون")[learning.getInt("floatingIconStyle",0).coerceIn(0,3)], panel2) {
@@ -839,7 +855,7 @@ class MainActivity : Activity() {
             ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("وزن الخط").setItems(values) { _, which -> learning.edit().putInt("uiFontWeight", which).apply(); render() }.setNegativeButton("إلغاء",null).show()
         }, full())
         content.addView(action("استعادة المظهر الافتراضي", panel2) {
-            val keys = arrayOf("uiFontScale","uiButtonScale","uiPrimaryTextColor","uiSecondaryTextColor","uiButtonTextColor","uiButtonBackgroundColor","uiButtonCornerRadius","uiBorderColor","uiFontWeight","uiMainBackgroundColor","uiCardBackgroundColor","uiDialogBackgroundColor","uiFloatingBackgroundColor","uiButtonLabels","floatingButtonGlyphs","homeButtonColors","floatingTileColors","homeButtonCornerRadii","floatingTileCornerRadii")
+            val keys = arrayOf("uiFontScale","uiButtonScale","uiPrimaryTextColor","uiSecondaryTextColor","uiButtonTextColor","uiButtonBackgroundColor","uiButtonTextScale","uiBorderWidth","uiButtonCornerRadius","uiBorderColor","uiFontWeight","uiMainBackgroundColor","uiCardBackgroundColor","uiDialogBackgroundColor","uiFloatingBackgroundColor","uiButtonLabels","floatingButtonGlyphs","homeButtonColors","floatingTileColors","homeButtonCornerRadii","floatingTileCornerRadii")
             val edit = learning.edit(); keys.forEach { edit.remove(it) }; edit.apply(); render(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
         }, full())
         content.addView(space(8)); content.addView(title("الخلفيات")); showBackgroundSettings(content)
