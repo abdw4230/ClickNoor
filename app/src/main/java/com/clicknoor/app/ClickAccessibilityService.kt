@@ -59,7 +59,7 @@ class ClickAccessibilityService: AccessibilityService() {
   activeFloatingMenu?.let{it.visibility=View.GONE;it.scaleX=1f;it.scaleY=1f}
   activeFloatingBubble?.let{it.visibility=View.VISIBLE;it.layoutParams=LinearLayout.LayoutParams(dp(18),dp(38));it.text="＋";it.textSize=16f;it.contentDescription="المس لفتح قائمة ClickNoor"}
  }
- private inner class ThemedFloatingAlertBuilder(context:android.content.Context):ThemedFloatingAlertBuilder(context){
+ private inner class ThemedFloatingAlertBuilder(context:android.content.Context):android.app.AlertDialog.Builder(context){
   override fun create():android.app.AlertDialog{
    return super.create().also{it.window?.setBackgroundDrawable(floatingMenuBackground("floating_dialogs"))}
   }
