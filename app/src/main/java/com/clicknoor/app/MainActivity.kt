@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -35,10 +37,12 @@ class MainActivity : Activity() {
     private var exportJson: String? = null
     private var exportName = "ClickNoor-path.json"
     private var editingSavedPath: String? = null
+    private var cachedThemeBitmap: android.graphics.Bitmap? = null
 
     companion object {
         private const val REQUEST_IMPORT_PATH = 7101
         private const val REQUEST_EXPORT_PATH = 7102
+        private const val REQUEST_BACKGROUND_IMAGE = 7103
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -68,6 +72,49 @@ class MainActivity : Activity() {
 
     private fun permissionsReady() = accessibilityEnabled() && Settings.canDrawOverlays(this)
 
+    private fun selectedThemeDrawable(panelBackground:Boolean): android.graphics.drawable.Drawable {
+        val uriText=learning.getString("appBackgroundUri","").orEmpty()
+        if(uriText.isNotBlank()){
+            try {
+                val bitmap=cachedThemeBitmap ?: contentResolver.openInputStream(Uri.parse(uriText))?.use { BitmapFactory.decodeStream(it) }?.also { cachedThemeBitmap=it }
+                if(bitmap!=null) return BitmapDrawable(resources,bitmap).apply { alpha=if(panelBackground)150 else 105 }
+            } catch (_:Exception) {}
+        }
+        val preset=learning.getInt("appBackgroundPreset",0).mod(4)
+        val palettes=if(panelBackground) arrayOf(
+            intArrayOf(Color.rgb(24,35,64),Color.rgb(9,17,37)),
+            intArrayOf(Color.rgb(42,26,70),Color.rgb(13,22,48)),
+            intArrayOf(Color.rgb(13,55,69),Color.rgb(8,25,43)),
+            intArrayOf(Color.rgb(62,34,50),Color.rgb(20,19,43))
+        ) else arrayOf(
+            intArrayOf(Color.rgb(8,13,30),Color.rgb(13,25,48)),
+            intArrayOf(Color.rgb(18,12,39),Color.rgb(9,25,49)),
+            intArrayOf(Color.rgb(5,34,43),Color.rgb(9,18,38)),
+            intArrayOf(Color.rgb(39,18,37),Color.rgb(14,19,42))
+        )
+        return GradientDrawable(GradientDrawable.Orientation.TL_BR,palettes[preset]).apply { cornerRadius=dp(if(panelBackground)22 else 0).toFloat(); if(panelBackground)setStroke(dp(1),Color.rgb(58,83,128)) }
+    }
+
+    private fun showBackgroundSettings(parent:LinearLayout){
+        val box=card()
+        box.addView(title("خلفيات ClickNoor"))
+        box.addView(note("غيّر خلفية الصفحات الداكنة الكبيرة والصغيرة والقائمة العائمة. يمكنك اختيار خلفية جاهزة أو صورة من المعرض."))
+        box.addView(action("تغيير الخلفية الجاهزة",accent){
+            val next=(learning.getInt("appBackgroundPreset",0)+1).mod(4)
+            learning.edit().putInt("appBackgroundPreset",next).remove("appBackgroundUri").apply()
+            cachedThemeBitmap=null
+            Toast.makeText(this,"تم تغيير الخلفية إلى النمط "+(next+1),Toast.LENGTH_SHORT).show()
+            render()
+        },full())
+        box.addView(space(8))
+        box.addView(action("اختيار خلفية من المعرض",cyan){
+            val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)}
+            startActivityForResult(pick,REQUEST_BACKGROUND_IMAGE)
+        },full())
+        parent.addView(box,full())
+        parent.addView(space(12))
+    }
+
     private fun render() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
@@ -76,7 +123,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(22), dp(20), dp(28))
-            setBackgroundColor(bg)
+            background = selectedThemeDrawable(false)
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         if (!permissionsReady()) {
@@ -156,6 +203,7 @@ class MainActivity : Activity() {
 
     private fun buildHomePage(parent: LinearLayout) {
         buildHeader(parent)
+        showBackgroundSettings(parent)
         parent.addView(action("✦ مساعد ClickNoor الذكي", accent) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }, full())
         parent.addView(space(10))
         parent.addView(space(20))
@@ -1163,6 +1211,17 @@ class MainActivity : Activity() {
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         when (requestCode) {
+            REQUEST_BACKGROUND_IMAGE -> {
+                try {
+                    contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    learning.edit().putString("appBackgroundUri",uri.toString()).apply()
+                    cachedThemeBitmap=null
+                    Toast.makeText(this,"تم تطبيق صورة الخلفية على صفحات التطبيق والقائمة العائمة",Toast.LENGTH_LONG).show()
+                    render()
+                } catch(e:Exception) {
+                    Toast.makeText(this,"تعذر حفظ صورة الخلفية: "+(e.message?: ""),Toast.LENGTH_LONG).show()
+                }
+            }
             REQUEST_EXPORT_PATH -> {
                 val json = exportJson ?: return
                 try {
@@ -1186,11 +1245,7 @@ class MainActivity : Activity() {
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(16))
-        background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.rgb(27, 38, 67), Color.rgb(15, 22, 43))).apply {
-            cornerRadius = dp(22).toFloat()
-            setStroke(dp(1), Color.rgb(49, 67, 105))
-        }
+        background = selectedThemeDrawable(true)
         elevation = dp(3).toFloat()
     }
 
