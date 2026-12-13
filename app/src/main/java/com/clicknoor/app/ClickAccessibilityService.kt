@@ -224,7 +224,11 @@ class ClickAccessibilityService: AccessibilityService() {
      addView(caption,LinearLayout.LayoutParams(-1,dp(17)))
      setOnClickListener{
       item.third.invoke()
-      if(item.second in setOf("تشغيل المسار بالكامل","تشغيل آخر خطوة","اختيار مسار محفوظ") &&
+      val isPathRunAction =
+       (item.second.startsWith("تشغيل") && item.second!="تشغيل/إيقاف رصد الخطوة التالية") ||
+       item.second=="اختيار مسار محفوظ" ||
+       (item.second=="إيقاف مؤقت / استئناف المسار" && aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested)
+      if(isPathRunAction && aiPlanRunning &&
        getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingAutoHideAfterRun",true)){
        menu.visibility=View.GONE
        menu.scaleX=1f;menu.scaleY=1f
