@@ -102,6 +102,20 @@ class ClickAccessibilityService: AccessibilityService() {
   )
   return GradientDrawable(GradientDrawable.Orientation.TL_BR,colors[preset]).apply{cornerRadius=dp(10).toFloat();setStroke(dp(1),Color.rgb(52,91,116))}
  }
+ private fun floatingFontScale()=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("uiFontScale",1f).coerceIn(0.75f,1.6f)
+ private fun floatingButtonScale()=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("uiButtonScale",1f).coerceIn(0.7f,1.5f)
+ private fun applyFloatingAppearance(view:View){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  if(view is TextView){
+   view.textSize=(view.textSize*floatingFontScale()).coerceIn(6f,42f)
+   val current=view.currentTextColor
+   if(current==Color.WHITE||current==Color.LTGRAY||current==Color.rgb(225,232,242)){
+    val secondary=view.textSize<=8.5f
+    view.setTextColor(prefs.getInt(if(secondary)"uiSecondaryTextColor" else "uiPrimaryTextColor",if(secondary)Color.rgb(225,232,242) else Color.WHITE))
+   }
+  }
+  if(view is ViewGroup)for(i in 0 until view.childCount)applyFloatingAppearance(view.getChildAt(i))
+ }
  private fun showControlPanel(){
   if(!Settings.canDrawOverlays(this)) return
   val wm=getSystemService(WINDOW_SERVICE) as WindowManager
@@ -128,7 +142,7 @@ class ClickAccessibilityService: AccessibilityService() {
    elevation=dp(7).toFloat()
    contentDescription="فتح قائمة ClickNoor AI"
   }
-  root.addView(bubbleButton,LinearLayout.LayoutParams(dp(30),dp(30)))
+  root.addView(bubbleButton,LinearLayout.LayoutParams(dp((30*floatingButtonScale()).toInt().coerceAtLeast(20)),dp((30*floatingButtonScale()).toInt().coerceAtLeast(20))))
 
   val menu=LinearLayout(this).apply{
    orientation=LinearLayout.VERTICAL;visibility=View.GONE
@@ -137,7 +151,7 @@ class ClickAccessibilityService: AccessibilityService() {
    clipToOutline=true
    elevation=dp(9).toFloat();layoutDirection=View.LAYOUT_DIRECTION_LTR
   }
-  root.addView(menu,LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)})
+  root.addView(menu,LinearLayout.LayoutParams(dp((164*floatingButtonScale()).toInt().coerceAtLeast(110)),-2).apply{topMargin=dp(4)})
   activeFloatingMenu=menu;activeFloatingBubble=bubbleButton
   val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
   val headerTitle=TextView(this).apply{
@@ -154,7 +168,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(!menuMinimized)return
    menuMinimized=false
    menu.animate().cancel()
-   menu.layoutParams=LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)}
+   menu.layoutParams=LinearLayout.LayoutParams(dp((164*floatingButtonScale()).toInt().coerceAtLeast(110)),-2).apply{topMargin=dp(4)}
    menu.scaleX=1f;menu.scaleY=1f
    header.visibility=View.VISIBLE
    statusLabel?.visibility=View.VISIBLE
@@ -166,7 +180,7 @@ class ClickAccessibilityService: AccessibilityService() {
     for(c in 0 until row.childCount)row.getChildAt(c).isClickable=true
    }
    bubbleButton.visibility=View.VISIBLE
-   bubbleButton.layoutParams=LinearLayout.LayoutParams(dp(30),dp(30))
+   bubbleButton.layoutParams=LinearLayout.LayoutParams(dp((30*floatingButtonScale()).toInt().coerceAtLeast(20)),dp((30*floatingButtonScale()).toInt().coerceAtLeast(20)))
    bubbleButton.text="✦";bubbleButton.textSize=16f
    bubbleButton.contentDescription="فتح قائمة ClickNoor AI"
    menu.requestLayout();root.requestLayout()
@@ -180,10 +194,10 @@ class ClickAccessibilityService: AccessibilityService() {
    header.visibility=View.GONE
    statusLabel?.visibility=View.GONE
    countdownLabel?.visibility=View.GONE
-   menu.layoutParams=LinearLayout.LayoutParams(dp(44),dp(44)).apply{topMargin=dp(4)}
+   menu.layoutParams=LinearLayout.LayoutParams(dp((44*floatingButtonScale()).toInt().coerceAtLeast(30)),dp((44*floatingButtonScale()).toInt().coerceAtLeast(30))).apply{topMargin=dp(4)}
    menu.scaleX=1f;menu.scaleY=1f
    tileGrid.layoutParams=LinearLayout.LayoutParams(-1,-1)
-   tileGrid.pivotX=dp(22).toFloat();tileGrid.pivotY=dp(22).toFloat()
+   tileGrid.pivotX=dp((22*floatingButtonScale()).toInt()).toFloat();tileGrid.pivotY=dp((22*floatingButtonScale()).toInt()).toFloat()
    tileGrid.scaleX=0.16f;tileGrid.scaleY=0.16f
    for(r in 0 until tileGrid.childCount){
     val row=tileGrid.getChildAt(r) as? LinearLayout?:continue
@@ -220,7 +234,7 @@ class ClickAccessibilityService: AccessibilityService() {
     gravity=Gravity.CENTER
    }
    tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
-   val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(12,120)
+   val tileSize=(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46)*floatingButtonScale()).toInt().coerceIn(10,160)
    val tileWidth=LinearLayout.LayoutParams(0,dp(tileSize),1f).apply{setMargins(0,0,0,0)}
    items.take(4).forEach{item->
     val tile=LinearLayout(this).apply{
@@ -1039,7 +1053,7 @@ class ClickAccessibilityService: AccessibilityService() {
   displayItems.addAll(system)
   displayItems.chunked(4).forEach{renderTileRow(it)}
   if(nav.isNotEmpty())renderTileRow(nav)
-  try{wm.addView(root,params);bubble=root}catch(_:Exception){}
+  try{applyFloatingAppearance(root);wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
    private fun showFloatingTileChooser(title:String,items:List<Triple<String,String,()->Unit>>){
     if(items.isEmpty()){
