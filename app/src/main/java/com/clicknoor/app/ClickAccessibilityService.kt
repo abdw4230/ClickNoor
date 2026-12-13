@@ -940,39 +940,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
       else->true
   }}
-  // جمع أدوات إضافة الخطوات في زر واحد، وأدوات التشغيل في زر مستقل.
-  val addNames=setOf(
-   "استبدال خطوة برقم","تسجيل الخطوة التالية","تسجيل نقرة مطولة","خطوة سحب يدوي",
-   "إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي","إعداد تمرير للمسار",
-   "إضافة تخطي داخل المسار","إضافة نقرات متعددة للمسار",
-   "توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد"
-  )
-  val runNames=setOf(
-   "تشغيل من الخطوة الحالية","تشغيل/إيقاف رصد الخطوة التالية"
-  )
-  val directRunItems=pendingTiles.filter{it.second in setOf("تشغيل آخر خطوة","تشغيل المسار بالكامل")}
-  val addItems=pendingTiles.filter{it.second in addNames}
-  val runItems=pendingTiles.filter{it.second in runNames}
-  val grouped=pendingTiles.filterNot{it.second in addNames || it.second in runNames}
-  val addButton=Triple("＋","إضافة خطوة",{
-   showFloatingTileChooser("اختر نوع الخطوة المراد إضافتها",addItems)
-  })
-  val runButton=Triple("▶","تشغيل وتحكم",{
-   showFloatingTileChooser("تشغيل المسار والتحكم فيه",runItems)
-  })
-  val navNames=setOf("التطبيقات الأخيرة","الرئيسية","رجوع")
-  val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق")
-  val nav=grouped.filter{it.second in navNames}
-  val system=grouped.filter{it.second in systemNames}
-  val stopItem=grouped.firstOrNull{it.second=="إيقاف المسار"}
-  val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
-  val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second in directRunItems.map{item->item.second}.toSet() || it.second in setOf("إيقاف المسار","استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","أوامر المساعد الذكي","تصغير الأزرار","تكبير الأزرار")}
-  // Group step editing and controls into one chooser, and path/step entry into another.
-  val assistantItem=pendingTiles.firstOrNull{it.second=="أوامر المساعد الذكي"}
-  val savedPathItem=pendingTiles.firstOrNull{it.second=="اختيار مسار محفوظ"}
-  val runFromStepItem=pendingTiles.firstOrNull{it.second=="تشغيل من الخطوة الحالية"}
-  val runFromCycleItem=pendingTiles.firstOrNull{it.second=="تشغيل من التكرار رقم"}
-  val directRunItems=pendingTiles.filter{it.second in setOf("تشغيل آخر خطوة","تشغيل المسار بالكامل")}
+  // اجمع أدوات الخطوات والتحكم، واجمع خيارات فتح المسار/البدء من خطوة.
   val addNames=setOf(
    "استبدال خطوة برقم","تسجيل الخطوة التالية","تسجيل نقرة مطولة","خطوة سحب يدوي",
    "إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي","إعداد تمرير للمسار",
@@ -980,31 +948,34 @@ class ClickAccessibilityService: AccessibilityService() {
    "توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد"
   )
   val runNames=setOf("تشغيل/إيقاف رصد الخطوة التالية")
+  val directRunItems=pendingTiles.filter{it.second in setOf("تشغيل آخر خطوة","تشغيل المسار بالكامل")}
   val addItems=pendingTiles.filter{it.second in addNames}
   val runItems=pendingTiles.filter{it.second in runNames}
+  val pathNames=setOf("اختيار مسار محفوظ","تشغيل من الخطوة الحالية","تشغيل من التكرار رقم")
+  val pathItems=pendingTiles.filter{it.second in pathNames}
   val grouped=pendingTiles.filterNot{it.second in addNames || it.second in runNames ||
-   it.second in directRunItems.map{item->item.second}.toSet() ||
-   it.second in setOf("اختيار مسار محفوظ","تشغيل من الخطوة الحالية","تشغيل من التكرار رقم")}
+   it.second in pathNames || it.second in directRunItems.map{item->item.second}.toSet()}
   val pauseItems=grouped.filter{it.second in setOf("استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","إيقاف المسار")}
   val stepControlItems=ArrayList<Triple<String,String,()->Unit>>().apply{
    addAll(addItems);addAll(runItems);addAll(pauseItems)
   }
-  val openPathItems=listOfNotNull(savedPathItem,runFromStepItem,runFromCycleItem)
   val stepControlButton=Triple("☷","الخطوات والتحكم",{
    showFloatingTileChooser("الخطوات والتحكم",stepControlItems)
   })
   val openPathButton=Triple("↪","فتح من خطوة أو مسار",{
-   showFloatingTileChooser("فتح من هذه الخطوة أو اختيار مسار",openPathItems)
+   showFloatingTileChooser("فتح من هذه الخطوة أو اختيار مسار",pathItems)
   })
   val navNames=setOf("التطبيقات الأخيرة","الرئيسية","رجوع")
   val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق")
   val nav=grouped.filter{it.second in navNames}
   val system=grouped.filter{it.second in systemNames}
+  val assistantItem=pendingTiles.firstOrNull{it.second=="أوامر المساعد الذكي"}
   val orderPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val savedOrder=try{org.json.JSONArray(orderPrefs.getString("floatingTileOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val order=(0 until savedOrder.length()).map{savedOrder.optString(it)}
   val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames ||
    it.second in pauseItems.map{item->item.second}.toSet() ||
+   it.second=="أوامر المساعد الذكي" ||
    it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
   val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
   val displayItems=ArrayList<Triple<String,String,()->Unit>>()
