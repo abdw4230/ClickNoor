@@ -723,6 +723,18 @@ class MainActivity : Activity() {
             val colors = intArrayOf(Color.rgb(8,13,30),Color.rgb(20,45,80),Color.rgb(55,30,100),Color.rgb(10,75,65),Color.BLACK)
             ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("خلفية القائمة العائمة").setItems(names) { _, which -> learning.edit().putInt("uiFloatingBackgroundColor", colors[which]).apply(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName)) }.setNegativeButton("إلغاء",null).show()
         }, full())
+        content.addView(action("لون أزرار القائمة العائمة", panel2) {
+            val names=arrayOf("ألوان افتراضية متنوعة","بنفسجي","سماوي","أخضر","برتقالي","وردي","كحلي","أسود")
+            val colors=intArrayOf(Color.TRANSPARENT,Color.rgb(111,74,230),Color.rgb(34,176,220),Color.rgb(20,160,110),Color.rgb(220,140,40),Color.rgb(190,80,140),Color.rgb(25,40,70),Color.BLACK)
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("لون أزرار القائمة").setItems(names) { _, which ->
+                val edit=learning.edit(); if(which==0) edit.remove("floatingTileColor") else edit.putInt("floatingTileColor",colors[which]); edit.apply()
+                sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+            }.setNegativeButton("إلغاء",null).show()
+        }, full())
+        content.addView(action("استدارة أزرار القائمة العائمة", panel2) {
+            val values=(0..32 step 4).toList()
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("استدارة أزرار القائمة").setItems(values.map { it.toString()+" dp" }.toTypedArray()) { _, which -> learning.edit().putInt("floatingTileCornerRadius",values[which]).apply(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName)) }.setNegativeButton("إلغاء",null).show()
+        }, full())
         content.addView(action("استدارة الأزرار", panel2) {
             val values = (0..32 step 4).toList()
             ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("استدارة الأزرار").setItems(values.map { it.toString() + " dp" }.toTypedArray()) { _, which -> learning.edit().putInt("uiButtonCornerRadius", values[which]).apply(); render() }.setNegativeButton("إلغاء",null).show()
@@ -1630,7 +1642,7 @@ class MainActivity : Activity() {
     }
 
     private fun note(value: String) = TextView(this).apply {
-        text = value; textSize = sp(10f); setTextColor(textColor("uiSecondaryTextColor", muted))
+        text = value; textSize = sp(10f); typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.DEFAULT_BOLD}; setTextColor(textColor("uiSecondaryTextColor", muted))
         setPadding(0, 0, 0, dp(12))
     }
 
@@ -1665,7 +1677,7 @@ class MainActivity : Activity() {
 
     private var nextActionButtonColor = 0
     private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
-        text = value; isAllCaps = false; textSize = buttonSp(11f)
+        text = value; isAllCaps = false; textSize = buttonSp(11f * learning.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f))
         typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.DEFAULT_BOLD}; setTextColor(textColor("uiButtonTextColor", Color.WHITE))
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
@@ -1676,6 +1688,12 @@ class MainActivity : Activity() {
             cornerRadius = dp(14).toFloat()
             setStroke(dp(1), Color.argb(65, 255, 255, 255))
         }
+        if (learning.contains("uiButtonBackgroundColor")) {
+            val custom = learning.getInt("uiButtonBackgroundColor", uniqueColor)
+            gradient.setColors(intArrayOf(custom, custom))
+        }
+        gradient.cornerRadius = dp(learning.getInt("uiButtonCornerRadius",14).coerceIn(0,32)).toFloat()
+        gradient.setStroke(dp(learning.getInt("uiBorderWidth",1).coerceIn(0,5)),learning.getInt("uiBorderColor",Color.argb(65,255,255,255)))
         background = gradient
         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 3000L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
