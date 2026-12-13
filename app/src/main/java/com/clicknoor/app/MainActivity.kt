@@ -844,10 +844,11 @@ class MainActivity : Activity() {
         editDialogRef = dialog
         dialog.setOnShowListener {
             val width = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(260))
-            dialog.window?.setBackgroundDrawable(shape(panel, 18))
+            dialog.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs"))
             dialog.window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         dialog.show()
+        dialog.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs"))
     }
 
     private fun openStepEditorAt(steps: JSONArray, index: Int, savedName: String?) {
@@ -1000,7 +1001,7 @@ class MainActivity : Activity() {
                 saveCondition()
                 Toast.makeText(this, "تم حفظ تعديل الخطوة", Toast.LENGTH_SHORT).show()
                 render()
-            }.create().also { it.show() }
+            }.create().also { it.show(); it.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs")) }
     }
 
     private fun parseNumber(value: String, fallback: Int): Int {
