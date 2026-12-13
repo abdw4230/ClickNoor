@@ -116,7 +116,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   if(view is TextView){
    view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,(view.textSize*floatingFontScale()*prefs.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f)).coerceIn(6f,160f))
-   view.typeface=when(prefs.getInt("uiFontWeight",2).coerceIn(0,2)){0->android.graphics.Typeface.DEFAULT;1->android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL);else->android.graphics.Typeface.DEFAULT_BOLD}
+   view.typeface=when(prefs.getInt("uiFontWeight",2).coerceIn(0,2)){0->android.graphics.Typeface.DEFAULT;1->android.graphics.Typeface.create(prefs.getString("uiFontFamily","sans-serif-medium") ?: "sans-serif-medium",android.graphics.Typeface.NORMAL);else->android.graphics.Typeface.create(prefs.getString("uiFontFamily","sans-serif") ?: "sans-serif",android.graphics.Typeface.BOLD)}
    val current=view.currentTextColor
    if(current==Color.WHITE||current==Color.LTGRAY||current==Color.rgb(225,232,242)){
     val secondary=view.textSize<=15f
