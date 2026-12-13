@@ -28,7 +28,7 @@ class ClickNoorChatActivity : Activity() {
   val labels=try{JSONObject(learning.getString("uiButtonLabels","{}").orEmpty())}catch(_:Exception){JSONObject()}
   val colors=try{JSONObject(learning.getString("homeButtonColors","{}").orEmpty())}catch(_:Exception){JSONObject()}
   text=labels.optString(label,label);isAllCaps=false;textSize=13f*uiFontScale()*learning.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f)
-  typeface=when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->android.graphics.Typeface.DEFAULT;1->android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL);else->android.graphics.Typeface.DEFAULT_BOLD}
+  typeface=when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->android.graphics.Typeface.DEFAULT;1->android.graphics.Typeface.create(learning.getString("uiFontFamily","sans-serif-medium") ?: "sans-serif-medium",android.graphics.Typeface.NORMAL);else->android.graphics.Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",android.graphics.Typeface.BOLD)}
   setTextColor(uiColor("uiButtonTextColor",Color.WHITE));minimumHeight=dp((42*uiButtonScale()).toInt().coerceAtLeast(28));setPadding(dp(8),dp(4),dp(8),dp(4))
   val hue=(nextButtonPalette++ * 47f) % 360f
   val base=colors.optInt(label,uiColor("uiButtonBackgroundColor",Color.HSVToColor(floatArrayOf(hue,0.74f,0.88f))))
