@@ -1351,7 +1351,7 @@ class ClickAccessibilityService: AccessibilityService() {
      }
     }else{
      statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
-     val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,5.0f)
+     val speedFactor=getStepSpeedFactor(step)
      val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else (aiAdaptiveDelayMs.coerceIn(250L,900L)/speedFactor).toLong().coerceAtLeast(70L)
      h.postDelayed(this,retryDelay)
     }
@@ -1873,6 +1873,11 @@ class ClickAccessibilityService: AccessibilityService() {
    android.widget.Toast.makeText(this,"تعذر قراءة خطة الذكاء الاصطناعي",android.widget.Toast.LENGTH_SHORT).show()
   }
  }
+ private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
+  val global=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   .getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,5.0f)
+  return if(step?.optBoolean("excludeFromExtraSpeed",false)==true)1.0f else global
+ }
  private fun estimateAiStepDurationMs(step:org.json.JSONObject,speedFactor:Float):Long{
   val taps=step.optInt("tapCount",1).coerceIn(1,20)
   val adaptive=aiAdaptiveDelayMs.coerceIn(220L,2200L)
@@ -1889,7 +1894,19 @@ class ClickAccessibilityService: AccessibilityService() {
    "skip_range"->0L
    else->(measuredUi+1200L)/speedFactor
   }
-  return (base+step.optLong("preDelayMs",0L).coerceIn(0L,120000L)).coerceAtMost(7L*24L*60L*60L*1000L)
+  val stepSpeed=if(step.optBoolean("excludeFromExtraSpeed",false))1.0f else speedFactor
+  val adjustedBase=when(step.optString("type")){
+   "tap"->(taps*(measuredUi+(maxOf(adaptive,measuredUi*0.55)/stepSpeed).toLong().coerceAtLeast(70L)+180L))+((taps-1)*(maxOf(adaptive,measuredUi*0.55)/stepSpeed).toLong().coerceAtLeast(70L))+step.optLong("longPressMs",0L).coerceIn(0L,60000L)
+   "touch"->step.optLong("durationMs",500L).coerceIn(80L,60000L)+measuredUi
+   "scroll"->step.optInt("amount",1).coerceIn(1,100)*(maxOf(adaptive,measuredUi*0.55)/stepSpeed).toLong().coerceAtLeast(70L)+measuredUi
+   "wait"->step.optLong("value",1000L).coerceIn(0L,120000L)
+   "launch_app"->(2500L/stepSpeed).toLong()
+   "back","home","recents","notifications","airplane_settings"->(1200L/stepSpeed).toLong()
+   "paste","type"->(measuredUi+900L)/stepSpeed
+   "skip_range"->0L
+   else->(measuredUi+1200L)/stepSpeed
+  }
+  return (adjustedBase+step.optLong("preDelayMs",0L).coerceIn(0L,120000L)).coerceAtMost(7L*24L*60L*60L*1000L)
  }
  private fun estimateAiRangeDurationMs(steps:org.json.JSONArray,from:Int,to:Int,speedFactor:Float,applyActiveSkips:Boolean):Long{
   var total=0L
@@ -1912,12 +1929,10 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun estimateAiRemainingDurationMs(steps:org.json.JSONArray):Long{
   if(steps.length()==0)return 0L
-  val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,5.0f)
   val current=aiCurrentStepIndex.coerceIn(0,steps.length())
-  val currentCycle=if(current>=steps.length())700L else estimateAiRangeDurationMs(steps,current,steps.length(),speedFactor,true)
+  val currentCycle=if(current>=steps.length())700L else estimateAiRangeDurationMs(steps,current,steps.length(),1.0f,true)
   val laterCycles=(aiPlanCycles-aiPlanCyclesDone-1).coerceAtLeast(0)
-  val fullCycle=estimateAiRangeDurationMs(steps,aiPlanStartIndex,steps.length(),speedFactor,false)
+  val fullCycle=estimateAiRangeDurationMs(steps,aiPlanStartIndex,steps.length(),1.0f,false)
   return (currentCycle+fullCycle*laterCycles.toLong()).coerceAtMost(7L*24L*60L*60L*1000L)
  }
  private fun startAiPlanCountdown(steps:org.json.JSONArray,cycles:Int){
@@ -2128,7 +2143,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
     .map{it.trim()}.filter{it.isNotBlank()}.distinct()
   if(x<0f || y<0f){onComplete(false);return}
   val count=step.optInt("tapCount",1).coerceIn(1,20)
-  val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,5.0f)
+  val speedFactor=getStepSpeedFactor(step)
   val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(70L)
   val targetWaitStartedAt=android.os.SystemClock.elapsedRealtime()
   val targetWaitTimeout=7000L
@@ -2241,7 +2256,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   aiCurrentStepIndex=index
   // Adapt pacing to measured UI response time; no user-configured speed is used.
   val now=android.os.SystemClock.uptimeMillis()
-  val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,5.0f)
+  val speedFactor=getStepSpeedFactor(steps.optJSONObject(index))
   val autoGap=(aiAdaptiveDelayMs.coerceIn(180L,1800L)/speedFactor).toLong().coerceAtLeast(70L)
   val elapsed=now-aiLastStepStartedAt
   if(aiLastStepStartedAt>0L && autoGap>elapsed){
