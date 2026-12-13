@@ -242,16 +242,15 @@ class MainActivity : Activity() {
             grid.addView(space(6))
         }
         tileRow(
-            action("⚙ أدوات التحكم", accent) { showAllControlsDialog() },
-            action("✦ المساعد الذكي", Color.rgb(40, 115, 170)) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }
-        )
-        tileRow(
-            action("☷ القائمة العائمة", Color.rgb(22, 145, 116)) {
-                sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                Toast.makeText(this, "تم طلب إظهار القائمة العائمة", Toast.LENGTH_SHORT).show()
-            },
+            action("✦ المساعد الذكي", Color.rgb(40, 115, 170)) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) },
             action("⚠ الأخطاء $issuesCount", Color.rgb(150, 55, 70)) { showPathIssuesDialog() }
         )
+        val floatingButton = action("☷ إظهار القائمة العائمة", Color.rgb(22, 145, 116)) {
+            sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+            Toast.makeText(this, "تم طلب إظهار القائمة العائمة", Toast.LENGTH_SHORT).show()
+        }.apply { textSize = 16f; minHeight = dp(58); minimumHeight = dp(58); setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        grid.addView(floatingButton, LinearLayout.LayoutParams(-1, dp(66)))
+        grid.addView(space(7))
         val appearance = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         showBackgroundSettings(appearance)
         appearance.addView(action("📂 إدارة المسارات", panel2) { showPathsDialog() },
@@ -260,7 +259,6 @@ class MainActivity : Activity() {
         parent.addView(space(8))
         parent.addView(grid, full())
         parent.addView(space(8))
-        parent.addView(note("كل أدوات التسجيل والتشغيل والسرعة والمسارات والإعدادات موجودة داخل «أدوات التحكم»، ويمكن تمرير محتواها لعرضها بالكامل."))
     }
 
     private fun showAllControlsDialog() {
