@@ -960,7 +960,7 @@ class ClickAccessibilityService: AccessibilityService() {
    add(Triple("↕","ترتيب الأزرار",{
     showFloatingOrderSectionsDialog(
      pendingTiles.map{it.second}.filterNot{it in setOf("التطبيقات الأخيرة","الرئيسية","رجوع","الإشعارات","وضع الطيران","فتح التطبيق","ترتيب الأزرار يدويًا")},
-     stepControlItems.map{it.second}.filterNot{it=="ترتيب الأزرار"}
+     (addItems+runItems).map{it.second}
     )
    }))
   }
