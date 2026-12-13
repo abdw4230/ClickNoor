@@ -1894,7 +1894,7 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
    aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=(startCycle.coerceIn(1,aiPlanCycles)-1);aiPlanFailedCycles.clear();aiCycleFailureKey="";aiMovedButtonAlerts.clear();releaseInternetWaitScreen();aiPlanRunning=true;aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
    aiCurrentStepIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
-   startAiPlanCountdown(steps,aiPlanCycles)
+   startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
    runAiStep(steps,aiPlanStartIndex)
   }catch(_:Exception){
    aiPlanRunning=false
@@ -2783,21 +2783,9 @@ notifyMovedRepeatedPathButton(step,index)
   android.widget.Toast.makeText(this,"الخطوة "+(stepIndex+1)+" غير مؤكدة: "+reason+"\nالمسار متوقف عندها. راجع الشاشة ثم استأنف أو عدّل الخطوة.",android.widget.Toast.LENGTH_LONG).show()
  }
  private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
-  if(!aiPlanRunning)return
-  val step=steps.optJSONObject(stepIndex)
-  recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,description,reason,step,"failed")
-  aiPlanPaused=true
-  aiPlanPauseRequested=false
-  aiPausedAtIndex=stepIndex
-  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-   .putInt("lastFailedStepIndex",stepIndex)
-   .putString("lastFailedReason",reason)
-   .remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason")
-   .putBoolean("interruptedRunPending",true).apply()
-  statusLabel?.text="فشل تنفيذ الخطوة "+(stepIndex+1)+" — توقف المسار عندها"
-  android.widget.Toast.makeText(this,"فشلت الخطوة "+(stepIndex+1)+": "+reason+"\nلم يتم تخطيها. أصلح السبب ثم استأنف.",android.widget.Toast.LENGTH_LONG).show()
- }
- private fun skipFailedAiCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
+   advanceAiPastFailedCycle(steps,stepIndex,description.ifBlank{"الخطوة "+(stepIndex+1)},reason+"؛ تم تسجيل المشكلة وتخطي دورة المسار والانتقال للتكرار التالي")
+  }
+  private fun skipFailedAiCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
   // Compatibility wrapper: a failed step must never skip the rest of its cycle.
   skipFailedAiStep(steps,stepIndex,description,reason)
  }
