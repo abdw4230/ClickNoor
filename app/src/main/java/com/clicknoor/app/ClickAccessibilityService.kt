@@ -583,6 +583,7 @@ class ClickAccessibilityService: AccessibilityService() {
     showRunFromStepDialog()
    })
   ))
+  addTileRow(listOf(Triple("↻","تشغيل من التكرار رقم",{showRunFromCycleDialog()})))
   addTileRow(listOf(
    Triple("رصد","تشغيل/إيقاف رصد الخطوة التالية",{
     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -1760,6 +1761,33 @@ class ClickAccessibilityService: AccessibilityService() {
   dialog.show()
  }
 
+ private fun showRunFromCycleDialog(){
+  if(aiPlanRunning && !aiPlanPaused){
+   android.widget.Toast.makeText(this,"أوقف المسار مؤقتًا أولاً، ثم اختر رقم التكرار",android.widget.Toast.LENGTH_LONG).show()
+   return
+  }
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val steps=aiActiveSteps?:getSharedStepsForPlayback()
+  if(steps.length()==0){android.widget.Toast.makeText(this,"لا توجد خطوات محفوظة لتشغيلها",android.widget.Toast.LENGTH_SHORT).show();return}
+  val total=prefs.getInt("interruptedRunCycles",prefs.getInt("repeatCount",aiPlanCycles.coerceAtLeast(1))).coerceIn(1,100000)
+  val suggested=(prefs.getInt("interruptedRunCyclesDone",0)+1).coerceIn(1,total)
+  val number=android.widget.EditText(this).apply{setText(suggested.toString());inputType=android.text.InputType.TYPE_CLASS_NUMBER;setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY);selectAll()}
+  val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0);addView(android.widget.TextView(this@ClickAccessibilityService).apply{text="آخر تكرار مكتمل: "+prefs.getInt("interruptedRunCyclesDone",0)+" — إجمالي التكرارات: "+total;setTextColor(Color.WHITE);textSize=14f});addView(android.widget.TextView(this@ClickAccessibilityService).apply{text="اكتب رقم التكرار الذي تريد بدء المسار منه. يمكنك تغيير الرقم.";setTextColor(Color.LTGRAY);textSize=12f});addView(number,LinearLayout.LayoutParams(-1,dp(52)))}
+  val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("تشغيل من التكرار رقم").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("تشغيل",null).create()
+  dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+  dialog.setOnShowListener{dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+   val normalized=number.text.toString().trim().replace('٠','0').replace('١','1').replace('٢','2').replace('٣','3').replace('٤','4').replace('٥','5').replace('٦','6').replace('٧','7').replace('٨','8').replace('٩','9')
+   val requested=normalized.toIntOrNull()
+   if(requested==null || requested !in 1..total){android.widget.Toast.makeText(this,"أدخل رقمًا من 1 إلى "+total,android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
+   aiPlanCycles=total;aiPlanCyclesDone=requested-1;aiPlanFailedCycles.clear();aiCycleFailureKey=""
+   aiPlanStartIndex=prefs.getInt("interruptedRunStartIndex",0).coerceIn(0,steps.length()-1)
+   aiPlanRunning=true;aiPlanPaused=false;aiPlanPauseRequested=false;aiWaitingForInternet=false;aiInternetAppInPath=false;aiActiveSteps=steps
+   aiCurrentStepIndex=aiPlanStartIndex;aiPausedAtIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
+   prefs.edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",total).putInt("interruptedRunStartIndex",aiPlanStartIndex).putInt("interruptedRunStepIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).remove("lastFailedStepIndex").remove("lastFailedReason").apply()
+   statusLabel?.text="بدء التكرار رقم "+requested+" من "+total;aiPlanTimer?.let{h.removeCallbacks(it)};startAiPlanCountdown(steps,(total-aiPlanCyclesDone).coerceAtLeast(1));dialog.dismiss();runAiStep(steps,aiPlanStartIndex)
+  }}
+  dialog.show()
+ }
  private fun resumeInterruptedAiPlan():Boolean{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   if(!prefs.getBoolean("interruptedRunPending",false))return false
