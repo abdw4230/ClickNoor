@@ -512,8 +512,15 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(body) }
         for (i in 0 until names.length()) {
             val label = names.optString(i)
-            val callback = homeControlActions[label] ?: continue
-            body.addView(action(label, panel2) { callback() }, full())
+            val callback = homeControlActions[label]
+            if(callback!=null) {
+                body.addView(action(label, panel2) { callback() }, full())
+            } else if(group.optBoolean("floating",false)) {
+                body.addView(action(label+"  ·  افتحها من القائمة العائمة", panel2) {
+                    sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                    Toast.makeText(this,"افتح المجموعة نفسها من القائمة العائمة لتنفيذ هذا الزر",Toast.LENGTH_LONG).show()
+                },full())
+            }
             body.addView(space(4))
         }
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
@@ -626,6 +633,13 @@ class MainActivity : Activity() {
                             Toast.makeText(this,"يلزم اسم وأزرار ومكان ظهور واحد على الأقل",Toast.LENGTH_LONG).show();return@setOnClickListener
                         }
                         val arr=JSONArray();chosen.forEach{arr.put(options[it])}
+                        val chosenNames=chosen.map{options[it]}.toSet()
+                        // Moving a control into this group removes it from every other group.
+                        for(n in 0 until groups.length())if(n!=index){
+                            val other=groups.getJSONObject(n);val oldControls=other.optJSONArray("controls")?:JSONArray();val kept=JSONArray()
+                            for(k in 0 until oldControls.length()){val name=oldControls.optString(k);if(name !in chosenNames)kept.put(name)}
+                            other.put("controls",kept)
+                        }
                         group.put("name",newName).put("icon",iconInput.text.toString().trim().ifBlank{"✦"})
                             .put("home",homeCheck.isChecked).put("floating",floatCheck.isChecked).put("controls",arr)
                         val updated=JSONArray();for(n in 0 until groups.length())updated.put(groups.getJSONObject(n))
@@ -670,7 +684,8 @@ class MainActivity : Activity() {
                 val key=labels[index]
                 val names=customButtonLabels()
                 val labelInput=EditText(this).apply{setText(names.optString(key,key));hint="النص الذي يظهر على الزر";setTextColor(white)}
-                val iconInput=EditText(this).apply{setText(key);hint="رمز الزر العائم";setTextColor(white)}
+                val savedGlyphs=try{JSONObject(learning.getString("floatingButtonGlyphs","{}").orEmpty())}catch(_:Exception){JSONObject()}
+                val iconInput=EditText(this).apply{setText(savedGlyphs.optString(key,""));hint="رمز الزر العائم";setTextColor(white)}
                 val colorNames=arrayOf("افتراضي","بنفسجي","سماوي","أخضر","برتقالي","وردي","كحلي","أسود","أبيض")
                 val colors=intArrayOf(Color.TRANSPARENT,Color.rgb(111,74,230),Color.rgb(34,176,220),Color.rgb(20,160,110),Color.rgb(220,140,40),Color.rgb(190,80,140),Color.rgb(25,40,70),Color.BLACK,Color.WHITE)
                 var colorIndex=0
