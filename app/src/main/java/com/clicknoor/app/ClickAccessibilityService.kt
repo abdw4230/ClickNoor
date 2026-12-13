@@ -939,7 +939,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val system=grouped.filter{it.second in systemNames}
   val stopItem=grouped.firstOrNull{it.second=="إيقاف المسار"}
   val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
-  val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second in setOf("إيقاف المسار","استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","أوامر المساعد الذكي","تصغير الأزرار","تكبير الأزرار")}
+  val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second in directRunItems.map{item->item.second}.toSet() || it.second in setOf("إيقاف المسار","استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","أوامر المساعد الذكي","تصغير الأزرار","تكبير الأزرار")}
   // Keep the main controls in the first row and expose Pause/Resume directly
   // as a full-size tile on its own centered row.
   renderTileRow(listOf(pendingTiles.first{it.second=="أوامر المساعد الذكي"},runButton,addButton))
@@ -1813,6 +1813,10 @@ class ClickAccessibilityService: AccessibilityService() {
    .remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason")
    .remove("lastFailedStepIndex").remove("lastFailedReason")
    .putInt("interruptedRunCyclesDone",aiPlanCyclesDone)
+   .putInt("interruptedRunStepIndex",aiPlanStartIndex)
+   .putInt("interruptedRunStartIndex",aiPlanStartIndex)
+   .putInt("interruptedRunCycles",aiPlanCycles)
+   .putString("interruptedRunSteps",steps.toString())
    .putBoolean("interruptedRunPending",aiPlanCyclesDone<aiPlanCycles).apply()
   if(aiPlanCyclesDone>=aiPlanCycles){
    aiPlanRunning=false
