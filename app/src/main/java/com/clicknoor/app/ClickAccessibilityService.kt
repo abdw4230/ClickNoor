@@ -1013,6 +1013,17 @@ class ClickAccessibilityService: AccessibilityService() {
   addTileRow(listOf(
    Triple("✕","إغلاق القائمة",{menu.visibility=View.GONE})
   ))
+  addTileRow(listOf(
+   Triple("⚙","تخصيص القائمة والمجموعات",{
+    menu.visibility=View.GONE
+    val launch=packageManager.getLaunchIntentForPackage(packageName)
+    if(launch!=null){
+     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+     launch.putExtra("openCustomization",true)
+     startActivity(launch)
+    }else android.widget.Toast.makeText(this,"تعذر فتح إعدادات التخصيص",android.widget.Toast.LENGTH_SHORT).show()
+   })
+  ))
 
   var downX=0f;var downY=0f;var startX=0;var startY=0;var dragged=false
   bubbleButton.setOnTouchListener{_,e->when(e.actionMasked){
