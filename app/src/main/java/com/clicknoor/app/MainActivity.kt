@@ -673,6 +673,36 @@ class MainActivity : Activity() {
             Toast.makeText(this, if (show) "تم إظهار أسماء الأزرار" else "تم إخفاء أسماء الأزرار", Toast.LENGTH_SHORT).show()
             render()
         }, full())
+        content.addView(space(8)); content.addView(title("استوديو التخصيص الشامل"))
+        content.addView(action("إنشاء أيقونة / مجموعة أزرار", accent) { showCustomGroupEditor() }, full())
+        content.addView(action("إدارة المجموعات وإخراج الأزرار أو حذفها", panel2) { manageCustomGroups() }, full())
+        content.addView(action("لون خلفية التطبيق", panel2) {
+            val names = arrayOf("كحلي","أزرق داكن","بنفسجي","سماوي","أخضر","أسود","أبيض")
+            val colors = intArrayOf(Color.rgb(8,13,30),Color.rgb(20,45,80),Color.rgb(55,30,100),Color.rgb(20,120,160),Color.rgb(10,90,65),Color.BLACK,Color.WHITE)
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("خلفية التطبيق").setItems(names) { _, which -> learning.edit().putInt("uiMainBackgroundColor", colors[which]).apply(); render() }.setNegativeButton("إلغاء",null).show()
+        }, full())
+        content.addView(action("لون خلفية البطاقات", panel2) {
+            val names = arrayOf("كحلي","أزرق داكن","بنفسجي","سماوي","أخضر","أسود","أبيض")
+            val colors = intArrayOf(Color.rgb(8,13,30),Color.rgb(20,45,80),Color.rgb(55,30,100),Color.rgb(20,120,160),Color.rgb(10,90,65),Color.BLACK,Color.WHITE)
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("خلفية البطاقات").setItems(names) { _, which -> learning.edit().putInt("uiCardBackgroundColor", colors[which]).apply(); render() }.setNegativeButton("إلغاء",null).show()
+        }, full())
+        content.addView(action("خلفية القائمة العائمة", panel2) {
+            val names = arrayOf("كحلي","أزرق","بنفسجي","أخضر","أسود")
+            val colors = intArrayOf(Color.rgb(8,13,30),Color.rgb(20,45,80),Color.rgb(55,30,100),Color.rgb(10,75,65),Color.BLACK)
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("خلفية القائمة العائمة").setItems(names) { _, which -> learning.edit().putInt("uiFloatingBackgroundColor", colors[which]).apply(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName)) }.setNegativeButton("إلغاء",null).show()
+        }, full())
+        content.addView(action("استدارة الأزرار", panel2) {
+            val values = (0..32 step 4).toList()
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("استدارة الأزرار").setItems(values.map { it.toString() + " dp" }.toTypedArray()) { _, which -> learning.edit().putInt("uiButtonCornerRadius", values[which]).apply(); render() }.setNegativeButton("إلغاء",null).show()
+        }, full())
+        content.addView(action("وزن الخط", panel2) {
+            val values = arrayOf("عادي","متوسط","عريض")
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("وزن الخط").setItems(values) { _, which -> learning.edit().putInt("uiFontWeight", which).apply(); render() }.setNegativeButton("إلغاء",null).show()
+        }, full())
+        content.addView(action("استعادة المظهر الافتراضي", panel2) {
+            val keys = arrayOf("uiFontScale","uiButtonScale","uiPrimaryTextColor","uiSecondaryTextColor","uiButtonTextColor","uiButtonBackgroundColor","uiButtonCornerRadius","uiBorderColor","uiFontWeight","uiMainBackgroundColor","uiCardBackgroundColor","uiDialogBackgroundColor","uiFloatingBackgroundColor")
+            val edit = learning.edit(); keys.forEach { edit.remove(it) }; edit.apply(); render(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+        }, full())
         content.addView(space(8)); content.addView(title("الخلفيات")); showBackgroundSettings(content)
         val scroll = ScrollView(this).apply { addView(content) }
         val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("⚙ إعدادات التطبيق").setView(scroll).setNegativeButton("إغلاق", null).setPositiveButton("حفظ المقاسات", null).create()
