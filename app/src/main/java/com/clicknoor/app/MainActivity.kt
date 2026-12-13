@@ -1146,11 +1146,10 @@ class MainActivity : Activity() {
     }
 
     private fun importPathFile() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivityForResult(intent, REQUEST_IMPORT_PATH)
+        // Use ClickNoor's in-app phone browser so importing follows the same
+        // file-navigation experience as exporting, rather than opening a
+        // separate document-picker application.
+        showPhoneFileBrowser()
     }
 
     @Deprecated("Deprecated in Android API")
