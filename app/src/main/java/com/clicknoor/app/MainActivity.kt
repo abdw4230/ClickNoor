@@ -464,40 +464,45 @@ class MainActivity : Activity() {
             Toast.makeText(this, "ابدأ مسارًا جديدًا وسجّل خطوة أولاً", Toast.LENGTH_LONG).show()
             return
         }
+        val cycles = learning.getInt("repeatCount", 1).coerceIn(1, 100000)
         val currentNumber = learning.getInt("currentStepNumber", 1).coerceIn(1, steps.length())
-        val input = editField(currentNumber.toString(), InputType.TYPE_CLASS_NUMBER).apply {
-            hint = "رقم الخطوة"
-            selectAll()
-        }
+        val currentCycle = (learning.getInt("interruptedRunCyclesDone", 0) + 1).coerceIn(1, cycles)
+        val input = editField(currentNumber.toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "رقم الخطوة"; selectAll() }
+        val cycleInput = editField(currentCycle.toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "رقم التكرار"; selectAll() }
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(note("الخطوة الحالية: $currentNumber من ${steps.length()}"))
-            addView(fieldLabel("يمكنك تغيير رقم الخطوة التي يبدأ منها المسار"))
+            addView(fieldLabel("رقم الخطوة التي يبدأ منها المسار"))
             addView(input)
+            addView(fieldLabel("رقم التكرار الذي يبدأ منه المسار (يمكن تغييره)"))
+            addView(cycleInput)
         }
-        val dialog = AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("تشغيل من الخطوة رقم")
-            .setView(form).setNegativeButton("إلغاء", null)
-            .setPositiveButton("تشغيل", null).create()
+        val dialog = AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("تشغيل وتحكم — تشغيل من المسار هذا")
+            .setView(form).setNegativeButton("إلغاء", null).setPositiveButton("تشغيل", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val requested = parseNumber(input.text.toString(), -1)
+                val requestedCycle = parseNumber(cycleInput.text.toString(), -1)
                 if (requested !in 1..steps.length()) {
-                    Toast.makeText(this, "أدخل رقمًا من 1 إلى ${steps.length()}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "أدخل رقم خطوة من 1 إلى ${steps.length()}", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
-                val cycles = learning.getInt("repeatCount", 1).coerceIn(1, 100000)
+                if (requestedCycle !in 1..cycles) {
+                    Toast.makeText(this, "أدخل رقم تكرار من 1 إلى $cycles", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
                 sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
                     .putExtra("steps", steps.toString())
                     .putExtra("cycles", cycles)
-                    .putExtra("startIndex", requested - 1))
-                Toast.makeText(this, "بدأ التشغيل من الخطوة رقم $requested", Toast.LENGTH_SHORT).show()
+                    .putExtra("startIndex", requested - 1)
+                    .putExtra("startCycle", requestedCycle))
+                Toast.makeText(this, "بدأ التشغيل من الخطوة $requested — التكرار $requestedCycle", Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
             }
         }
         dialog.show()
     }
-
     private fun saveCurrentPathDialog() {
         val steps = currentSteps()
         if (steps.length() == 0) {
