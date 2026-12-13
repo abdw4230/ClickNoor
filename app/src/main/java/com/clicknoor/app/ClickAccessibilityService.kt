@@ -177,7 +177,15 @@ class ClickAccessibilityService: AccessibilityService() {
    clipToOutline=true
    elevation=dp(9).toFloat();layoutDirection=View.LAYOUT_DIRECTION_LTR
   }
-  root.addView(menu,LinearLayout.LayoutParams(dp((164*floatingButtonScale()).toInt().coerceAtLeast(110)),-2).apply{topMargin=dp(4)})
+  fun floatingMenuWidth():Int {
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val columns=prefs.getInt("floatingColumns",4).coerceIn(1,6)
+   val size=(prefs.getInt("floatingTileSize",46)*floatingButtonScale()).toInt().coerceIn(10,160)
+   val gap=prefs.getInt("floatingHorizontalGap",2).coerceIn(0,12)
+   val screenDp=(resources.displayMetrics.widthPixels/resources.displayMetrics.density).toInt()-24
+   return dp((columns*size+(columns-1)*gap+12).coerceIn(110,screenDp.coerceAtLeast(110)))
+  }
+  root.addView(menu,LinearLayout.LayoutParams(floatingMenuWidth(),-2).apply{topMargin=dp(4)})
   activeFloatingMenu=menu;activeFloatingBubble=bubbleButton
   val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
   val headerTitle=TextView(this).apply{
@@ -194,7 +202,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(!menuMinimized)return
    menuMinimized=false
    menu.animate().cancel()
-   menu.layoutParams=LinearLayout.LayoutParams(dp((164*floatingButtonScale()).toInt().coerceAtLeast(110)),-2).apply{topMargin=dp(4)}
+   menu.layoutParams=LinearLayout.LayoutParams(floatingMenuWidth(),-2).apply{topMargin=dp(4)}
    menu.scaleX=1f;menu.scaleY=1f
    header.visibility=View.VISIBLE
    statusLabel?.visibility=View.VISIBLE
@@ -259,10 +267,14 @@ class ClickAccessibilityService: AccessibilityService() {
     orientation=LinearLayout.HORIZONTAL
     gravity=Gravity.CENTER
    }
-   tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
-   val tileSize=(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46)*floatingButtonScale()).toInt().coerceIn(10,160)
-   val tileWidth=LinearLayout.LayoutParams(0,dp(tileSize),1f).apply{setMargins(0,0,0,0)}
-   items.take(4).forEach{item->
+   tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(verticalGap)})
+   val tilePrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val tileSize=(tilePrefs.getInt("floatingTileSize",46)*floatingButtonScale()).toInt().coerceIn(10,160)
+   val horizontalGap=tilePrefs.getInt("floatingHorizontalGap",2).coerceIn(0,12)
+   val verticalGap=tilePrefs.getInt("floatingVerticalGap",2).coerceIn(0,12)
+   val showLabels=tilePrefs.getBoolean("floatingShowLabels",true)
+   val tileWidth=LinearLayout.LayoutParams(0,dp(tileSize),1f).apply{setMargins(dp(horizontalGap/2),0,dp(horizontalGap/2),0)}
+   items.forEach{item->
     val tile=LinearLayout(this).apply{
      orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
      setPadding(dp(1),dp(2),dp(1),dp(2))
@@ -312,7 +324,7 @@ class ClickAccessibilityService: AccessibilityService() {
       maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;includeFontPadding=false
       textSize=(tileSize*0.12f).coerceIn(0f,6f)
      }
-     if(tileSize>=34){
+     if(tileSize>=34 && showLabels){
       addView(glyph,LinearLayout.LayoutParams(-1,dp((tileSize*0.52f).toInt().coerceAtLeast(18))))
       addView(caption,LinearLayout.LayoutParams(-1,dp((tileSize*0.38f).toInt().coerceAtLeast(12))))
      }else{
@@ -1077,8 +1089,9 @@ class ClickAccessibilityService: AccessibilityService() {
   // System actions follow the other controls; navigation gets its own row
   // so the three keys can never split across a four-column row boundary.
   displayItems.addAll(system)
-  displayItems.chunked(4).forEach{renderTileRow(it)}
-  if(nav.isNotEmpty())renderTileRow(nav)
+  val floatingColumns=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingColumns",4).coerceIn(1,6)
+  displayItems.chunked(floatingColumns).forEach{renderTileRow(it)}
+  if(nav.isNotEmpty())nav.chunked(floatingColumns).forEach{renderTileRow(it)}
   try{applyFloatingAppearance(root);wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
    private fun showFloatingTileChooser(title:String,items:List<Triple<String,String,()->Unit>>){
