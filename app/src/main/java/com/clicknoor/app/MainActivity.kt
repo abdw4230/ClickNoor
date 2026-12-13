@@ -330,7 +330,9 @@ class MainActivity : Activity() {
             setTextColor(textColor("uiPrimaryTextColor", white))
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         val repeatInput = EditText(this).apply {
-            setText(learning.getInt("repeatCount", 1).coerceIn(1, 100000).toString())
+            val activeName = learning.getString("activeSavedPath", "").orEmpty()
+            val savedCounts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+            setText((if (activeName.isNotBlank()) savedCounts.optInt(activeName, learning.getInt("repeatCount", 1)) else learning.getInt("repeatCount", 1)).coerceIn(1, 100000).toString())
             hint = "1"
             inputType = InputType.TYPE_CLASS_NUMBER
             setSingleLine(true)
@@ -346,8 +348,14 @@ class MainActivity : Activity() {
             if (count == null || count !in 1..100000) {
                 Toast.makeText(this, "أدخل عددًا من 1 إلى 100000", Toast.LENGTH_LONG).show()
             } else {
+                val activeName = learning.getString("activeSavedPath", "").orEmpty()
+                if (activeName.isNotBlank()) {
+                    val counts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                    counts.put(activeName, count)
+                    library.edit().putString("pathRepeatCounts", counts.toString()).apply()
+                }
                 learning.edit().putInt("repeatCount", count).apply()
-                Toast.makeText(this, "تم حفظ عدد التكرارات: " + count, Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (activeName.isBlank()) "تم حفظ العدد للمسار الجاري؛ سيُحفظ مع المسار عند تسميته" else "تم حفظ $count تكرار للمسار: $activeName فقط", Toast.LENGTH_SHORT).show()
             }
         }, LinearLayout.LayoutParams(dp(76), dp(46)).apply { marginStart = dp(8) })
         current.addView(repeatRow)
@@ -562,7 +570,9 @@ class MainActivity : Activity() {
             Toast.makeText(this, "ابدأ مسارًا جديدًا وسجّل خطوة أولاً", Toast.LENGTH_LONG).show()
             return
         }
-        val cycles = learning.getInt("repeatCount", 1).coerceIn(1, 100000)
+        val activeName = learning.getString("activeSavedPath", "").orEmpty()
+        val savedCounts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val cycles = (if (activeName.isNotBlank()) savedCounts.optInt(activeName, learning.getInt("repeatCount", 1)) else learning.getInt("repeatCount", 1)).coerceIn(1, 100000)
         val currentNumber = learning.getInt("currentStepNumber", 1).coerceIn(1, steps.length())
         val currentCycle = if (learning.getBoolean("interruptedRunPending", false)) (learning.getInt("interruptedRunCyclesDone", 0) + 1).coerceIn(1, cycles) else 1
         val input = editField(currentNumber.toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "رقم الخطوة"; selectAll() }
@@ -619,7 +629,10 @@ class MainActivity : Activity() {
                 if (name.isBlank()) return@setPositiveButton
                 val all = readLibrary()
                 all.put(name, steps)
-                library.edit().putString("paths", all.toString()).apply()
+                val counts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                counts.put(name, learning.getInt("repeatCount", 1).coerceIn(1, 100000))
+                library.edit().putString("paths", all.toString()).putString("pathRepeatCounts", counts.toString()).apply()
+                learning.edit().putString("activeSavedPath", name).apply()
                 Toast.makeText(this, "تم حفظ المسار داخل ClickNoor. اختر مكانًا لحفظ نسخة في تخزين الهاتف.", Toast.LENGTH_LONG).show()
                 render()
                 exportPath(name)
