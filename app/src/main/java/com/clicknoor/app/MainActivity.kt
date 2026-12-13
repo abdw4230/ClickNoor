@@ -673,9 +673,13 @@ class MainActivity : Activity() {
                 val iconInput=EditText(this).apply{setText(key);hint="رمز الزر العائم";setTextColor(white)}
                 val colorNames=arrayOf("افتراضي","بنفسجي","سماوي","أخضر","برتقالي","وردي","كحلي","أسود","أبيض")
                 val colors=intArrayOf(Color.TRANSPARENT,Color.rgb(111,74,230),Color.rgb(34,176,220),Color.rgb(20,160,110),Color.rgb(220,140,40),Color.rgb(190,80,140),Color.rgb(25,40,70),Color.BLACK,Color.WHITE)
-                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));addView(labelInput);addView(iconInput);addView(TextView(this@MainActivity).apply{text="استدارة هذا الزر";setTextColor(white)});addView(cornerSeek)}
                 var colorIndex=0
-                val cornerSeek=SeekBar(this).apply{max=32;progress=learning.getInt("uiButtonCornerRadius",14)}
+                val cornerSeek=SeekBar(this).apply{
+                    max=32
+                    val radii=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
+                    progress=radii.optInt(key,learning.getInt("uiButtonCornerRadius",14)).coerceIn(0,32)
+                }
+                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));addView(labelInput);addView(iconInput);addView(TextView(this@MainActivity).apply{text="استدارة هذا الزر";setTextColor(white)});addView(cornerSeek)}
                 val dialog=ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
                     .setTitle("تخصيص: "+key).setView(body)
                     .setNeutralButton("لون الزر",null).setNegativeButton("إلغاء",null).setPositiveButton("حفظ",null).create()
