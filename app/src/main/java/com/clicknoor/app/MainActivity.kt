@@ -1826,7 +1826,7 @@ class MainActivity : Activity() {
             }
         }
         button.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { animator.start() }
+            override fun onViewAttachedToWindow(v: View) { if(!hasCustomButtonColor)animator.start() }
             override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
         })
     }
@@ -1852,6 +1852,7 @@ class MainActivity : Activity() {
         gradient.cornerRadius = dp((if(perButtonRadius>=0)perButtonRadius else learning.getInt("uiButtonCornerRadius",14)).coerceIn(0,32)).toFloat()
         gradient.setStroke(dp(learning.getInt("uiBorderWidth",1).coerceIn(0,5)),learning.getInt("uiBorderColor",Color.argb(65,255,255,255)))
         background = gradient
+        val hasCustomButtonColor=learning.contains("uiButtonBackgroundColor") || customHomeButtonColors().has(value)
         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 3000L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
             addUpdateListener { value ->
