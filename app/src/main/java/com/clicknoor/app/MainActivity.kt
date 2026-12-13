@@ -694,7 +694,8 @@ class MainActivity : Activity() {
                     val radii=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
                     progress=radii.optInt(key,learning.getInt("uiButtonCornerRadius",14)).coerceIn(0,32)
                 }
-                val useGlobalRadius=CheckBox(this).apply{text="استخدام الاستدارة العامة";setTextColor(white);isChecked=!try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty()).has(key)}catch(_:Exception){false}}
+                val hasCustomRadius=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty()).has(key)}catch(_:Exception){false}
+                val useGlobalRadius=CheckBox(this).apply{text="استخدام الاستدارة العامة";setTextColor(white);isChecked=!hasCustomRadius}
                 val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));addView(labelInput);addView(iconInput);addView(TextView(this@MainActivity).apply{text="استدارة هذا الزر";setTextColor(white)});addView(cornerSeek);addView(useGlobalRadius)}
                 val dialog=ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
                     .setTitle("تخصيص: "+key).setView(body)
