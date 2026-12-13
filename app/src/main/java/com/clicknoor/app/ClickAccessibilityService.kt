@@ -1769,8 +1769,8 @@ class ClickAccessibilityService: AccessibilityService() {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=aiActiveSteps?:getSharedStepsForPlayback()
   if(steps.length()==0){android.widget.Toast.makeText(this,"لا توجد خطوات محفوظة لتشغيلها",android.widget.Toast.LENGTH_SHORT).show();return}
-  val total=prefs.getInt("interruptedRunCycles",prefs.getInt("repeatCount",aiPlanCycles.coerceAtLeast(1))).coerceIn(1,100000)
-  val suggested=(prefs.getInt("interruptedRunCyclesDone",0)+1).coerceIn(1,total)
+  val total=(if(prefs.getBoolean("interruptedRunPending",false)) prefs.getInt("interruptedRunCycles",prefs.getInt("repeatCount",1)) else prefs.getInt("repeatCount",aiPlanCycles.coerceAtLeast(1))).coerceIn(1,100000)
+  val suggested=(if(prefs.getBoolean("interruptedRunPending",false)) prefs.getInt("interruptedRunCyclesDone",0)+1 else 1).coerceIn(1,total)
   val number=android.widget.EditText(this).apply{setText(suggested.toString());inputType=android.text.InputType.TYPE_CLASS_NUMBER;setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY);selectAll()}
   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0);addView(android.widget.TextView(this@ClickAccessibilityService).apply{text="آخر تكرار مكتمل: "+prefs.getInt("interruptedRunCyclesDone",0)+" — إجمالي التكرارات: "+total;setTextColor(Color.WHITE);textSize=14f});addView(android.widget.TextView(this@ClickAccessibilityService).apply{text="اكتب رقم التكرار الذي تريد بدء المسار منه. يمكنك تغيير الرقم.";setTextColor(Color.LTGRAY);textSize=12f});addView(number,LinearLayout.LayoutParams(-1,dp(52)))}
   val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("تشغيل من التكرار رقم").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("تشغيل",null).create()
@@ -1886,7 +1886,7 @@ class ClickAccessibilityService: AccessibilityService() {
    val steps=org.json.JSONArray(raw)
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
-   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=(startCycle.coerceIn(1,aiPlanCycles)-1);aiPlanFailedCycles.clear();aiCycleFailureKey="";aiMovedButtonAlerts.clear();releaseInternetWaitScreen();aiPlanRunning=true;aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
+   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=(startCycle.coerceIn(1,aiPlanCycles)-1);aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();releaseInternetWaitScreen();aiPlanRunning=true;aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
    aiCurrentStepIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
    runAiStep(steps,aiPlanStartIndex)
@@ -2762,21 +2762,9 @@ notifyMovedRepeatedPathButton(step,index)
   }
  }
  private fun pauseAiStepForConfirmation(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
-  if(!aiPlanRunning)return
-  val step=steps.optJSONObject(stepIndex)
-  recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,description,reason,step,"needs_confirmation")
-  aiPlanPaused=true
-  aiPlanPauseRequested=false
-  aiPausedAtIndex=stepIndex
-  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-   .putInt("lastUnconfirmedStepIndex",stepIndex)
-   .putString("lastUnconfirmedReason",reason)
-   .remove("lastFailedStepIndex").remove("lastFailedReason")
-   .putBoolean("interruptedRunPending",true).apply()
-  statusLabel?.text="الخطوة "+(stepIndex+1)+" تحتاج تأكيدك — لم يتم تخطيها"
-  android.widget.Toast.makeText(this,"الخطوة "+(stepIndex+1)+" غير مؤكدة: "+reason+"\nالمسار متوقف عندها. راجع الشاشة ثم استأنف أو عدّل الخطوة.",android.widget.Toast.LENGTH_LONG).show()
- }
- private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
+   advanceAiPastFailedCycle(steps,stepIndex,description.ifBlank{"الخطوة "+(stepIndex+1)},reason+"؛ لم يتم تأكيد نتيجة الخطوة، تم تسجيلها كمشكلة وتخطي هذا التكرار")
+  }
+  private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
    advanceAiPastFailedCycle(steps,stepIndex,description.ifBlank{"الخطوة "+(stepIndex+1)},reason+"؛ تم تسجيل المشكلة وتخطي دورة المسار والانتقال للتكرار التالي")
   }
   private fun skipFailedAiCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
