@@ -329,7 +329,7 @@ class ClickAccessibilityService: AccessibilityService() {
        }
       },LinearLayout.LayoutParams(-1,dp(48)))
      }
-     val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("استبدال خطوة داخل المسار")
+     val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("استبدال خطوة داخل المسار")
       .setMessage("اكتب رقم الخطوة القديمة للاستبدال، أو اضغط إضافة خطوة بين الخطوات لإدراج خطوة جديدة بعد الرقم المحدد.")
       .setView(form).setNegativeButton("إلغاء",null).setPositiveButton("اختيار",null).create()
      stepNumberDialog=dialog
@@ -379,18 +379,18 @@ class ClickAccessibilityService: AccessibilityService() {
     }),
     Triple("📋","إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي",{
      try{
-      val chooser=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إضافة خطوة لصق")
+      val chooser=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إضافة خطوة لصق")
        .setItems(arrayOf("لصق كلمة من الكلمات المحفوظة","لصق نص عشوائي","استبدال محتوى خانة الكتابة بكلمة محفوظة أو نص آخر")){_,which->
         try{
          if(which==2){
-          val sourceDialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+          val sourceDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
            .setTitle("مصدر النص البديل")
             .setItems(arrayOf("كتابة النص يدويًا","اختيار كلمة من الكلمات المحفوظة","توليد نص عشوائي")){_,source->
             when(source){
              0->{
               val newWord=android.widget.EditText(this).apply{hint="النص البديل";setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
               val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(newWord,LinearLayout.LayoutParams(-1,dp(54)))}
-              val replaceDialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("استبدال محتوى الخانة بالكامل").setMessage("سيتم استبدال كل ما هو مكتوب في الخانة بالنص الذي تدخله هنا.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة الخطوة",null).create()
+              val replaceDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("استبدال محتوى الخانة بالكامل").setMessage("سيتم استبدال كل ما هو مكتوب في الخانة بالنص الذي تدخله هنا.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة الخطوة",null).create()
               replaceDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
               replaceDialog.setOnShowListener{replaceDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                val to=newWord.text.toString()
@@ -407,7 +407,7 @@ class ClickAccessibilityService: AccessibilityService() {
               else{
                val labels=ArrayList<String>()
                for(i in 0 until saved.length())labels.add(saved.optString(i).replace("\\n"," ").take(60))
-               val phraseDialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر الكلمة المحفوظة للاستبدال")
+               val phraseDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر الكلمة المحفوظة للاستبدال")
                 .setItems(labels.toTypedArray()){_,index->
                  val exact=saved.optString(index)
                  if(exact.isNotEmpty())saveReplacePasteStep(exact)
@@ -420,7 +420,7 @@ class ClickAccessibilityService: AccessibilityService() {
               val chars=android.widget.EditText(this).apply{setText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");hint="الحروف والأرقام"}
               val len=android.widget.EditText(this).apply{setText("12");inputType=android.text.InputType.TYPE_CLASS_NUMBER;hint="طول النص"}
               val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(chars);addView(len)}
-              val randomDialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إعداد الاستبدال العشوائي").setMessage("سيتم توليد نص جديد واستبدال محتوى الخانة بالكامل به عند كل تشغيل للخطوة.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",null).create()
+              val randomDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إعداد الاستبدال العشوائي").setMessage("سيتم توليد نص جديد واستبدال محتوى الخانة بالكامل به عند كل تشغيل للخطوة.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",null).create()
               randomDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
               randomDialog.setOnShowListener{randomDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                val alphabet=chars.text.toString()
@@ -443,7 +443,7 @@ class ClickAccessibilityService: AccessibilityService() {
           else{
            val labels=ArrayList<String>()
            for(i in 0 until saved.length())labels.add(saved.optString(i).replace("\\n"," ").take(60))
-           val phraseDialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر الكلمة لإضافتها للمسار")
+           val phraseDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر الكلمة لإضافتها للمسار")
             .setItems(labels.toTypedArray()){_,index->
              val exact=saved.optString(index)
              if(exact.isNotEmpty())savePasteStep(exact,"لصق كلمة محفوظة: "+exact.take(32))
@@ -455,7 +455,7 @@ class ClickAccessibilityService: AccessibilityService() {
           val chars=android.widget.EditText(this).apply{setText("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");hint="الحروف والأرقام"}
           val len=android.widget.EditText(this).apply{setText("12");inputType=android.text.InputType.TYPE_CLASS_NUMBER;hint="طول النص"}
           val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(chars);addView(len)}
-          val randomDialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إعداد النص العشوائي").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",null).create()
+          val randomDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إعداد النص العشوائي").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",null).create()
           randomDialog.setOnShowListener{randomDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
            try{
             val alphabet=chars.text.toString().toList().distinct()
@@ -479,7 +479,7 @@ class ClickAccessibilityService: AccessibilityService() {
     val directions=arrayOf("للأسفل","للأعلى","لليمين","لليسار")
     val values=arrayOf("down","up","right","left")
     var selectedDirection=0
-    val directionDialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+    val directionDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
      .setTitle("اتجاه التمرير")
      .setSingleChoiceItems(directions,0){_,which->selectedDirection=which}
      .setNegativeButton("إلغاء",null)
@@ -499,7 +499,7 @@ class ClickAccessibilityService: AccessibilityService() {
        addView(amountInput,LinearLayout.LayoutParams(-1,dp(48)))
       }
       var toEnd=false
-      val modeDialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+      val modeDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
        .setTitle("مقدار التمرير")
        .setSingleChoiceItems(arrayOf("حتى نهاية المحتوى","بمقدار درجات أحددها"),1){_,which->toEnd=which==0}
        .setView(form)
@@ -533,7 +533,7 @@ class ClickAccessibilityService: AccessibilityService() {
     val startInput=android.widget.EditText(this).apply{setText("2");hint="رقم أول خطوة يتم تخطيها";inputType=android.text.InputType.TYPE_CLASS_NUMBER;setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
     val countInput=android.widget.EditText(this).apply{setText("1");hint="عدد الخطوات المراد تخطيها";inputType=android.text.InputType.TYPE_CLASS_NUMBER;setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)}
     val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),0);addView(startInput,LinearLayout.LayoutParams(-1,dp(52)));addView(countInput,LinearLayout.LayoutParams(-1,dp(52)))}
-    val d=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إضافة تخطي دائم للمسار").setMessage("سيُحفظ التخطي كتعليمة داخل المسار، ويُنفّذ تلقائيًا في كل مرة يتكرر فيها المسار. رقم الخطوة حسب ترتيب الخطوات المحفوظة.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",null).create()
+    val d=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إضافة تخطي دائم للمسار").setMessage("سيُحفظ التخطي كتعليمة داخل المسار، ويُنفّذ تلقائيًا في كل مرة يتكرر فيها المسار. رقم الخطوة حسب ترتيب الخطوات المحفوظة.").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("إضافة",null).create()
     d.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
     d.setOnShowListener{d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
      val start=startInput.text.toString().toIntOrNull()
@@ -557,7 +557,7 @@ class ClickAccessibilityService: AccessibilityService() {
      setPadding(dp(20),dp(8),dp(20),0)
      addView(countInput,LinearLayout.LayoutParams(-1,dp(48)))
     }
-    val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+    val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
      .setTitle("إضافة نقرات متعددة")
      .setMessage("حدد عدد الضغطات، وسيتولى ClickNoor ضبط الفاصل بينها تلقائيًا.")
      .setView(form)
@@ -682,7 +682,7 @@ class ClickAccessibilityService: AccessibilityService() {
      addView(lengthInput,LinearLayout.LayoutParams(-1,dp(48)))
      addView(fixedInput,LinearLayout.LayoutParams(-1,dp(68)))
     }
-    val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+    val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
      .setTitle("نص عشوائي أو كلمة مخصصة")
      .setMessage("اترك الكلمة المخصصة فارغة لتوليد رموز إنجليزية وأرقام فريدة. ركّز على خانة الإدخال قبل التأكيد.")
      .setView(form)
@@ -786,7 +786,7 @@ class ClickAccessibilityService: AccessibilityService() {
      val phrases=loadPhrases()
      val labels=ArrayList<String>()
      for(i in 0 until phrases.length())labels.add(phrases.optString(i).take(42))
-     val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+     val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
       .setTitle("الكلمات المحفوظة")
       .setItems(labels.toTypedArray()){_,which->pastePhrase(phrases.optString(which))}
       .setPositiveButton("＋ إضافة كلمة",null)
@@ -798,7 +798,7 @@ class ClickAccessibilityService: AccessibilityService() {
         hint="اكتب الكلمة أو النص الذي تريد حفظه"
         setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY);minLines=2;maxLines=5
        }
-       val addDialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("حفظ كلمة جديدة").setView(field)
+       val addDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("حفظ كلمة جديدة").setView(field)
         .setNegativeButton("إلغاء",null).setPositiveButton("حفظ",null).create()
        addDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
        addDialog.setOnShowListener{
@@ -842,13 +842,13 @@ class ClickAccessibilityService: AccessibilityService() {
     if(names.isEmpty()){
      android.widget.Toast.makeText(this,"لا توجد مسارات محفوظة",android.widget.Toast.LENGTH_SHORT).show()
     }else{
-     val chooser=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+     val chooser=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
       .setTitle("اختر مسارًا محفوظًا")
       .setItems(names.toTypedArray()){_,which->
        val name=names[which]
        val selected=all.optJSONArray(name)?:org.json.JSONArray()
        val actions=arrayOf("تحميل وتشغيل المسار","تحميل فقط","حذف هذا المسار")
-       val actionDialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+       val actionDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
         .setTitle(name+" — "+selected.length()+" خطوة")
         .setItems(actions){_,action->
          when(action){
@@ -860,7 +860,7 @@ class ClickAccessibilityService: AccessibilityService() {
             executeAiPlan(selected.toString(),cycles)
            }else android.widget.Toast.makeText(this,"تم تحميل المسار: "+name,android.widget.Toast.LENGTH_SHORT).show()
           }
-          2->android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+          2->ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
            .setMessage("حذف المسار «"+name+"» نهائيًا؟")
            .setNegativeButton("إلغاء",null).setPositiveButton("حذف"){_,_->
             all.remove(name);prefs.edit().putString("paths",all.toString()).apply()
@@ -1034,7 +1034,7 @@ class ClickAccessibilityService: AccessibilityService() {
      return
     }
     val labels=items.map{it.second}.toTypedArray()
-    val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+    val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
      .setTitle(title)
      .setItems(labels){d,which->
       d.dismiss()
@@ -1076,7 +1076,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
   }
   private fun showFloatingOrderSectionsDialog(floatingNames:List<String>,stepNames:List<String>){
-   val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+   val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
     .setTitle("ترتيب الأزرار")
     .setItems(arrayOf("ترتيب القائمة العائمة","ترتيب الخطوات والتحكم")){_,which->
      if(which==0)showFloatingOrderEditor(floatingNames,"floatingTileOrder","ترتيب القائمة العائمة")
@@ -1112,7 +1112,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    list.adapter=adapter
    list.setOnItemClickListener{_,_,p,_->selected=p;list.setItemChecked(p,true);adapter.notifyDataSetChanged()}
-   val d=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(title).setView(list).setPositiveButton("↑",null).setNeutralButton("↓",null).setNegativeButton("حفظ",null).create()
+   val d=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(title).setView(list).setPositiveButton("↑",null).setNeutralButton("↓",null).setNegativeButton("حفظ",null).create()
    d.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
    d.setOnShowListener{
     d.getButton(-1).setOnClickListener{if(selected>0){val v=order.removeAt(selected);order.add(selected-1,v);selected--;refresh();adapter.notifyDataSetChanged();list.setItemChecked(selected,true)}}
@@ -1820,7 +1820,7 @@ class ClickAccessibilityService: AccessibilityService() {
    })
    addView(number,LinearLayout.LayoutParams(-1,dp(52)))
   }
-  val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+  val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
    .setTitle("تشغيل من الخطوة رقم")
    .setView(box).setNegativeButton("إلغاء",null)
    .setPositiveButton("تشغيل",null).create()
@@ -1864,7 +1864,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val suggested=(if(prefs.getBoolean("interruptedRunPending",false)) prefs.getInt("interruptedRunCyclesDone",0)+1 else 1).coerceIn(1,total)
   val number=android.widget.EditText(this).apply{setText(suggested.toString());inputType=android.text.InputType.TYPE_CLASS_NUMBER;setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY);selectAll()}
   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(8),dp(20),0);addView(android.widget.TextView(this@ClickAccessibilityService).apply{text="آخر تكرار مكتمل: "+prefs.getInt("interruptedRunCyclesDone",0)+" — إجمالي التكرارات: "+total;setTextColor(Color.WHITE);textSize=14f});addView(android.widget.TextView(this@ClickAccessibilityService).apply{text="اكتب رقم التكرار الذي تريد بدء المسار منه. يمكنك تغيير الرقم.";setTextColor(Color.LTGRAY);textSize=12f});addView(number,LinearLayout.LayoutParams(-1,dp(52)))}
-  val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("تشغيل من التكرار رقم").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("تشغيل",null).create()
+  val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("تشغيل من التكرار رقم").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("تشغيل",null).create()
   dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
   dialog.setOnShowListener{dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    val normalized=number.text.toString().trim().replace('٠','0').replace('١','1').replace('٢','2').replace('٣','3').replace('٤','4').replace('٥','5').replace('٦','6').replace('٧','7').replace('٨','8').replace('٩','9')
@@ -1921,7 +1921,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun showAiUnconfirmedDecision(steps:org.json.JSONArray,stepIndex:Int){
   val step=steps.optJSONObject(stepIndex)
   val description=step?.optString("text").orEmpty().ifBlank{"الخطوة "+(stepIndex+1)}
-  val dialog=android.app.AlertDialog.Builder(this)
+  val dialog=ThemedFloatingAlertBuilder(this)
    .setTitle("نتيجة الخطوة غير مؤكدة")
    .setMessage("ClickNoor أرسل الإجراء، لكن لم يحصل على دليل كافٍ أن الشاشة نفذته.\n\n"+description+"\n\nهل لاحظت أن الخطوة تمت بالفعل؟")
    .setPositiveButton("نعم، تابع للخطوة التالية"){_,_->
