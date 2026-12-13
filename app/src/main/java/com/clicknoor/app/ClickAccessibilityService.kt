@@ -838,6 +838,7 @@ class ClickAccessibilityService: AccessibilityService() {
    Triple("▤","اختيار مسار محفوظ",{
     val prefs=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
     val all=try{org.json.JSONObject(prefs.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    val repeatCounts=try{org.json.JSONObject(prefs.getString("pathRepeatCounts","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
     val names=ArrayList<String>();val keys=all.keys();while(keys.hasNext())names.add(keys.next());names.sort()
     if(names.isEmpty()){
      android.widget.Toast.makeText(this,"لا توجد مسارات محفوظة",android.widget.Toast.LENGTH_SHORT).show()
@@ -847,27 +848,39 @@ class ClickAccessibilityService: AccessibilityService() {
       .setItems(names.toTypedArray()){_,which->
        val name=names[which]
        val selected=all.optJSONArray(name)?:org.json.JSONArray()
-       val actions=arrayOf("تحميل وتشغيل المسار","تحميل فقط","حذف هذا المسار")
+       val pathCycles=repeatCounts.optInt(name,getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("repeatCount",1)).coerceIn(1,100000)
+       val actions=arrayOf("تحميل وتشغيل المسار","تحميل فقط","تغيير عدد التكرار","حذف هذا المسار")
        val actionDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-        .setTitle(name+" — "+selected.length()+" خطوة")
+        .setTitle(name+" — "+selected.length()+" خطوة — "+pathCycles+" تكرار")
         .setItems(actions){_,action->
          when(action){
           0,1->{
-           getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-            .putString("steps",selected.toString()).putInt("stepCount",selected.length()).putString("activeSavedPath",name).apply()
-           if(action==0){
-            val cycles=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("repeatCount",1).coerceIn(1,100000)
-            executeAiPlan(selected.toString(),cycles)
-           }else android.widget.Toast.makeText(this,"تم تحميل المسار: "+name,android.widget.Toast.LENGTH_SHORT).show()
+           getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps",selected.toString()).putInt("stepCount",selected.length()).putString("activeSavedPath",name).putInt("repeatCount",pathCycles).apply()
+           if(action==0)executeAiPlan(selected.toString(),pathCycles) else android.widget.Toast.makeText(this,"تم تحميل المسار: "+name+" — "+pathCycles+" تكرار",android.widget.Toast.LENGTH_SHORT).show()
           }
-          2->ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-           .setMessage("حذف المسار «"+name+"» نهائيًا؟")
-           .setNegativeButton("إلغاء",null).setPositiveButton("حذف"){_,_->
-            all.remove(name);prefs.edit().putString("paths",all.toString()).apply()
+          2->{
+           val countInput=android.widget.EditText(this).apply{setText(pathCycles.toString());inputType=android.text.InputType.TYPE_CLASS_NUMBER;setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY);selectAll()}
+           val countDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("عدد تكرار المسار: "+name).setMessage("احفظ عددًا مستقلًا لهذا المسار من 1 إلى 100000.").setView(countInput).setNegativeButton("إلغاء",null).setPositiveButton("حفظ",null).create()
+           countDialog.setOnShowListener{countDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val count=countInput.text.toString().toIntOrNull()
+            if(count==null||count !in 1..100000){android.widget.Toast.makeText(this,"أدخل عددًا من 1 إلى 100000",android.widget.Toast.LENGTH_SHORT).show();return@setOnClickListener}
+            repeatCounts.put(name,count);prefs.edit().putString("pathRepeatCounts",repeatCounts.toString()).apply();countDialog.dismiss()
+            android.widget.Toast.makeText(this,"تم حفظ "+count+" تكرار للمسار "+name,android.widget.Toast.LENGTH_SHORT).show()
+           }}
+           countDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);countDialog.show()
+          }
+          3->{
+           val deleteDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("تأكيد حذف المسار").setMessage("حذف المسار «"+name+"» نهائيًا؟").setNegativeButton("إلغاء",null).setPositiveButton("حذف",null).create()
+           deleteDialog.setOnShowListener{deleteDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val latest=try{org.json.JSONObject(prefs.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+            val latestRepeats=try{org.json.JSONObject(prefs.getString("pathRepeatCounts","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+            latest.remove(name);latestRepeats.remove(name);prefs.edit().putString("paths",latest.toString()).putString("pathRepeatCounts",latestRepeats.toString()).apply()
             val learning=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
             if(learning.getString("activeSavedPath","")==name)learning.edit().remove("activeSavedPath").putString("steps","[]").putInt("stepCount",0).apply()
-            android.widget.Toast.makeText(this,"تم حذف المسار "+name,android.widget.Toast.LENGTH_SHORT).show()
-           }.show()
+            deleteDialog.dismiss();android.widget.Toast.makeText(this,"تم حذف المسار "+name,android.widget.Toast.LENGTH_SHORT).show()
+           }}
+           deleteDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);deleteDialog.show()
+          }
          }
         }.setNegativeButton("رجوع",null).create()
        actionDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);actionDialog.show()
@@ -1152,7 +1165,9 @@ class ClickAccessibilityService: AccessibilityService() {
    candidate
   }
   all.put(pathName,list)
-  library.edit().putString("paths",all.toString()).apply()
+  val pathRepeatCounts=try{org.json.JSONObject(library.getString("pathRepeatCounts","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  if(!pathRepeatCounts.has(pathName))pathRepeatCounts.put(pathName,prefs.getInt("repeatCount",1).coerceIn(1,100000))
+  library.edit().putString("paths",all.toString()).putString("pathRepeatCounts",pathRepeatCounts.toString()).apply()
   prefs.edit().putString("steps",list.toString()).putInt("stepCount",list.length())
    .putString("activeSavedPath",pathName).putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1)
    .remove("replaceSavedPath").putBoolean("pendingReplacement",false)
@@ -1978,6 +1993,7 @@ class ClickAccessibilityService: AccessibilityService() {
    val steps=org.json.JSONArray(raw)
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
+   hideFloatingMenuAfterRun()
    aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=(startCycle.coerceIn(1,aiPlanCycles)-1);aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();releaseInternetWaitScreen();aiPlanRunning=true;aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
    aiCurrentStepIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
