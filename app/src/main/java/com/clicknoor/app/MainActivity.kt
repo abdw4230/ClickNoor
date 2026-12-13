@@ -245,11 +245,18 @@ class MainActivity : Activity() {
             action("✦ المساعد الذكي", Color.rgb(40, 115, 170)) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) },
             action("⚠ الأخطاء $issuesCount", Color.rgb(150, 55, 70)) { showPathIssuesDialog() }
         )
-        val floatingButton = action("☷ إظهار القائمة العائمة", Color.rgb(22, 145, 116)) {
+        val floatingButton = action("☷\nالقائمة العائمة", Color.rgb(22, 145, 116)) {
             sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
             Toast.makeText(this, "تم طلب إظهار القائمة العائمة", Toast.LENGTH_SHORT).show()
-        }.apply { textSize = 16f; minHeight = dp(58); minimumHeight = dp(58); setPadding(dp(12), dp(8), dp(12), dp(8)) }
-        grid.addView(floatingButton, LinearLayout.LayoutParams(-1, dp(66)))
+        }.apply {
+            textSize = 14f
+            minHeight = dp(50); minimumHeight = dp(50)
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            gravity = Gravity.CENTER
+        }
+        grid.addView(floatingButton, LinearLayout.LayoutParams(dp(116), dp(88)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
         grid.addView(space(7))
         val appearance = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         showBackgroundSettings(appearance)
