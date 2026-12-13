@@ -15,6 +15,10 @@ import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.FrameLayout
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.ConnectivityManager
@@ -55,6 +59,24 @@ class ClickAccessibilityService: AccessibilityService() {
   activeFloatingMenu?.let{it.visibility=View.GONE;it.scaleX=1f;it.scaleY=1f}
   activeFloatingBubble?.let{it.visibility=View.VISIBLE;it.layoutParams=LinearLayout.LayoutParams(dp(18),dp(38));it.text="＋";it.textSize=16f;it.contentDescription="المس لفتح قائمة ClickNoor"}
  }
+ private fun floatingMenuBackground():android.graphics.drawable.Drawable{
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val uri=prefs.getString("appBackgroundUri","").orEmpty()
+  if(uri.isNotBlank()){
+   try{
+    val bitmap=contentResolver.openInputStream(Uri.parse(uri))?.use{BitmapFactory.decodeStream(it)}
+    if(bitmap!=null)return LayerDrawable(arrayOf(BitmapDrawable(resources,bitmap),ColorDrawable(Color.argb(155,5,10,24))))
+   }catch(_:Exception){}
+  }
+  val preset=prefs.getInt("appBackgroundPreset",0).mod(4)
+  val colors=arrayOf(
+   intArrayOf(Color.rgb(24,35,64),Color.rgb(9,17,37)),
+   intArrayOf(Color.rgb(42,26,70),Color.rgb(13,22,48)),
+   intArrayOf(Color.rgb(13,55,69),Color.rgb(8,25,43)),
+   intArrayOf(Color.rgb(62,34,50),Color.rgb(20,19,43))
+  )
+  return GradientDrawable(GradientDrawable.Orientation.TL_BR,colors[preset]).apply{cornerRadius=dp(10).toFloat();setStroke(dp(1),Color.rgb(52,91,116))}
+ }
  private fun showControlPanel(){
   if(!Settings.canDrawOverlays(this)) return
   val wm=getSystemService(WINDOW_SERVICE) as WindowManager
@@ -86,10 +108,8 @@ class ClickAccessibilityService: AccessibilityService() {
   val menu=LinearLayout(this).apply{
    orientation=LinearLayout.VERTICAL;visibility=View.GONE
    setPadding(dp(4),dp(4),dp(4),dp(4))
-   background=GradientDrawable().apply{
-    setColor(Color.rgb(17,27,43));cornerRadius=dp(10).toFloat()
-    setStroke(dp(1),Color.rgb(52,91,116))
-   }
+   background=floatingMenuBackground()
+   clipToOutline=true
    elevation=dp(9).toFloat();layoutDirection=View.LAYOUT_DIRECTION_LTR
   }
   root.addView(menu,LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)})
