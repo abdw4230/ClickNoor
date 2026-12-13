@@ -1959,9 +1959,10 @@ class ClickAccessibilityService: AccessibilityService() {
   dialog.show()
  }
  private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
-   advanceAiPastFailedCycle(steps,stepIndex,targetName.ifBlank{description},"لم يظهر الهدف خلال 7 ثوانٍ؛ تم تخطي دورة المسار بالكامل والانتقال للتكرار التالي")
+   skipFailedAiStep(steps,stepIndex,targetName.ifBlank{description},"لم يظهر الهدف خلال 7 ثوانٍ؛ تم تسجيل الخطوة الفاشلة والانتقال للخطوة التالية")
   }
   private fun advanceAiPastFailedCycle(steps:org.json.JSONArray,stepIndex:Int,labelInput:String,reason:String){
+   // Log this failed step and continue the same repeat from the next step.
    if(!aiPlanRunning)return
    val cycleNumber=aiPlanCyclesDone+1
    val failureKey=cycleNumber.toString()+":"+stepIndex
@@ -1969,24 +1970,16 @@ class ClickAccessibilityService: AccessibilityService() {
    aiCycleFailureKey=failureKey
    val label=labelInput.ifBlank{"الخطوة "+(stepIndex+1)}.take(180)
    recordAiCycleIssue(cycleNumber,stepIndex,label,reason,steps.optJSONObject(stepIndex),"failed")
-   aiPlanFailedCycles.add(cycleNumber);aiPlanCyclesDone++;aiCurrentStepIndex=aiPlanStartIndex
+   aiPlanFailedCycles.add(cycleNumber)
    aiPlanPauseRequested=false;aiPlanPaused=false;aiWaitingForInternet=false;aiLastStepStartedAt=0L
-   statusLabel?.text="المشكلة «"+label+"» — تخطي التكرار رقم "+cycleNumber+" والانتقال للتالي"
+   aiStepTimingKey="";aiPreDelayAppliedKey=""
+   statusLabel?.text="تعذر تنفيذ «"+label+"» في التكرار "+cycleNumber+" — متابعة الخطوة التالية"
    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
     .remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason")
-    .putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunStepIndex",aiPlanStartIndex)
+    .putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunStepIndex",stepIndex+1)
     .putInt("interruptedRunStartIndex",aiPlanStartIndex).putInt("interruptedRunCycles",aiPlanCycles)
-    .putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",aiPlanCyclesDone<aiPlanCycles).apply()
-   if(aiPlanCyclesDone>=aiPlanCycles){
-    aiPlanRunning=false;aiPlanTimer?.let{h.removeCallbacks(it)}
-    countdownLabel?.text="اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles
-    statusLabel?.text="انتهت التكرارات مع "+aiPlanFailedCycles.size+" تكرار به مشكلة"
-    android.widget.Toast.makeText(this,"انتهت التكرارات. تم تسجيل أسماء الخطوات وأرقام التكرارات المتعثرة في سجل الأخطاء.",android.widget.Toast.LENGTH_LONG).show()
-    return
-   }
-   performGlobalAction(GLOBAL_ACTION_HOME)
-   statusLabel?.text="العودة للرئيسية — بدء التكرار "+(aiPlanCyclesDone+1)
-   h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
+    .putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply()
+   h.post{if(aiPlanRunning)runAiStep(steps,stepIndex+1)}
   }
   private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
   try{
