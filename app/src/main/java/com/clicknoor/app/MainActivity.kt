@@ -496,6 +496,40 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "تم تطبيق شكل الأزرار", Toast.LENGTH_SHORT).show()
                 }.setNegativeButton("إلغاء", null).show()
         }, full())
+        content.addView(space(8)); content.addView(title("تخطيط القائمة العائمة"))
+        content.addView(note("تحكم في عدد الأعمدة والمسافات وطريقة عرض أسماء الأزرار."))
+        content.addView(action("عدد الأعمدة — " + learning.getInt("floatingColumns",4).coerceIn(1,6), panel2) {
+            val values = (1..6).map { it.toString() + " عمود" }.toTypedArray()
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("عدد الأعمدة الرأسية")
+                .setItems(values) { _, which ->
+                    learning.edit().putInt("floatingColumns", which + 1).apply()
+                    sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                    Toast.makeText(this, "تم تطبيق عدد الأعمدة", Toast.LENGTH_SHORT).show()
+                }.setNegativeButton("إلغاء", null).show()
+        }, full())
+        fun floatingGapChoice(label: String, key: String) {
+            val current = learning.getInt(key, 2).coerceIn(0,12)
+            content.addView(action(label + " — " + current, panel2) {
+                val values = (0..12).map { it.toString() + " dp" }.toTypedArray()
+                ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                    .setTitle(label)
+                    .setItems(values) { _, which ->
+                        learning.edit().putInt(key, which).apply()
+                        sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+                        Toast.makeText(this, "تم حفظ " + label, Toast.LENGTH_SHORT).show()
+                    }.setNegativeButton("إلغاء", null).show()
+            }, full())
+        }
+        floatingGapChoice("المسافة الأفقية بين الأزرار", "floatingHorizontalGap")
+        floatingGapChoice("المسافة الرأسية بين الصفوف", "floatingVerticalGap")
+        content.addView(action(if (learning.getBoolean("floatingShowLabels", true)) "إخفاء أسماء الأزرار" else "إظهار أسماء الأزرار", panel2) {
+            val show = !learning.getBoolean("floatingShowLabels", true)
+            learning.edit().putBoolean("floatingShowLabels", show).apply()
+            sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+            Toast.makeText(this, if (show) "تم إظهار أسماء الأزرار" else "تم إخفاء أسماء الأزرار", Toast.LENGTH_SHORT).show()
+            render()
+        }, full())
         content.addView(space(8)); content.addView(title("الخلفيات")); showBackgroundSettings(content)
         val scroll = ScrollView(this).apply { addView(content) }
         val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("⚙ إعدادات التطبيق").setView(scroll).setNegativeButton("إغلاق", null).setPositiveButton("حفظ المقاسات", null).create()
