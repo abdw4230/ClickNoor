@@ -271,6 +271,8 @@ class ClickAccessibilityService: AccessibilityService() {
 
   // All floating-menu controls are stacked in one compact vertical column.
   menu.addView(tileGrid,LinearLayout.LayoutParams(-1,-2))
+  val tilePrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val verticalGap=tilePrefs.getInt("floatingVerticalGap",2).coerceIn(0,12)
   val pendingTiles=ArrayList<Triple<String,String,()->Unit>>()
   fun addTileRow(items:List<Triple<String,String,()->Unit>>){pendingTiles.addAll(items)}
   fun renderTileRow(items:List<Triple<String,String,()->Unit>>){
@@ -279,10 +281,8 @@ class ClickAccessibilityService: AccessibilityService() {
     gravity=Gravity.CENTER
    }
    tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(verticalGap)})
-   val tilePrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    val tileSize=(tilePrefs.getInt("floatingTileSize",46)*floatingButtonScale()).toInt().coerceIn(10,160)
    val horizontalGap=tilePrefs.getInt("floatingHorizontalGap",2).coerceIn(0,12)
-   val verticalGap=tilePrefs.getInt("floatingVerticalGap",2).coerceIn(0,12)
    val showLabels=tilePrefs.getBoolean("floatingShowLabels",true)
    val tileWidth=LinearLayout.LayoutParams(0,dp(tileSize),1f).apply{setMargins(dp(horizontalGap/2),0,dp(horizontalGap/2),0)}
    items.forEach{item->
