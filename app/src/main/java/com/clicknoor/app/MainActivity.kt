@@ -609,6 +609,13 @@ class MainActivity : Activity() {
         val y = editField(step.optDouble("y", 0.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val count = editField(step.optInt("tapCount", 1).toString(), InputType.TYPE_CLASS_NUMBER)
         val hold = editField(step.optLong("longPressMs", 0L).toString(), InputType.TYPE_CLASS_NUMBER)
+        val preDelaySeconds = editField((step.optLong("preDelayMs", 0L) / 1000.0).toString().trimEnd('0').trimEnd('.'), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        preDelaySeconds.hint = "0 = بدون انتظار إضافي"
+        val excludeFromExtraSpeed = CheckBox(this).apply {
+            text = "استثناء هذه النقرة من التسريع الإضافي (تظل على السرعة العادية)"
+            setTextColor(white)
+            isChecked = step.optBoolean("excludeFromExtraSpeed", false)
+        }
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
         val waitForCover = CheckBox(this).apply {
@@ -641,6 +648,8 @@ class MainActivity : Activity() {
                     step.put("x", nx).put("y", ny)
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
+                    .put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
+                    .put("excludeFromExtraSpeed", excludeFromExtraSpeed.isChecked)
                     .put("targetLabel", learnedLabel)
                     .put("monitor", !coordinateOnly.isChecked)
                     .put("coordinateOnly", coordinateOnly.isChecked || learnedLabel.isBlank())
@@ -688,6 +697,10 @@ class MainActivity : Activity() {
             addView(fieldLabel("موضع Y")); addView(y)
             addView(fieldLabel("عدد الضغطات")); addView(count)
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
+            addView(fieldLabel("انتظار قبل تنفيذ هذه النقرة بالثواني (0 إلى 120)")); addView(preDelaySeconds)
+            addView(note("هذا الانتظار خاص بهذه الخطوة فقط ويُنفذ قبلها كل مرة، ولا يعتمد على المساعد أو الفاصل العام."))
+            addView(excludeFromExtraSpeed)
+            addView(note("عند تفعيل الاستثناء، تتجاهل هذه النقرة التسريع الإضافي حتى 5.0x، مع استمرار السرعة التكيفية الأساسية."))
             addView(note("يتعرّف ClickNoor تلقائيًا على الهدف إذا كان له اسم أو وصف واضح. إذا لم توجد هوية قابلة للتعرّف، يحفظ النقرة بالإحداثيات كما هي دون اختراع اسم."))
             addView(fieldLabel("الاسم الذي تم التقاطه تلقائيًا (للعرض فقط)")); targetLabel.isEnabled = false; addView(targetLabel)
             addView(waitForCover)
