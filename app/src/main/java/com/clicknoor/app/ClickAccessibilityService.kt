@@ -175,7 +175,7 @@ class ClickAccessibilityService: AccessibilityService() {
     gravity=Gravity.CENTER
    }
    tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
-   val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(44,58)
+   val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(34,58)
    val tileWidth=LinearLayout.LayoutParams(-1,dp(tileSize)).apply{setMargins(0,0,0,0)}
    items.take(3).forEach{item->
     val tile=LinearLayout(this).apply{
@@ -1005,9 +1005,33 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    private fun resizeFloatingMenu(delta:Int){
    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   val old=prefs.getInt("floatingTileSize",43).coerceIn(34,58)
-   prefs.edit().putInt("floatingTileSize",(old+delta*3).coerceIn(34,58)).apply()
-   showControlPanel()
+   val old=prefs.getInt("floatingTileSize",46).coerceIn(34,58)
+   val newSize=(old+delta*3).coerceIn(34,58)
+   prefs.edit().putInt("floatingTileSize",newSize).apply()
+
+   // Resize the existing buttons in place; rebuilding the overlay would hide the menu.
+   val menu=activeFloatingMenu
+   val tileGrid=menu?.getChildAt(3) as? LinearLayout
+   if(tileGrid==null){
+    showControlPanel()
+    return
+   }
+   for(rowIndex in 0 until tileGrid.childCount){
+    val row=tileGrid.getChildAt(rowIndex) as? LinearLayout ?: continue
+    for(tileIndex in 0 until row.childCount){
+     val tile=row.getChildAt(tileIndex)
+     val params=tile.layoutParams as? LinearLayout.LayoutParams ?: continue
+     params.height=dp(newSize)
+     tile.layoutParams=params
+    }
+   }
+   tileGrid.requestLayout()
+   menu.requestLayout()
+   val root=menu.parent as? View
+   root?.requestLayout()
+   if(root!=null){
+    try{overlayManager?.updateViewLayout(root,overlayParams)}catch(_:Exception){}
+   }
   }
   private fun showFloatingOrderEditor(names:List<String>){
    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
