@@ -52,7 +52,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int) = (v * 0.78f * resources.displayMetrics.density).toInt()
     private fun shape(color: Int, radius: Int = 20, stroke: Int = 0) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
@@ -111,34 +111,31 @@ class MainActivity : Activity() {
     }
 
     private fun showBackgroundSettings(parent:LinearLayout){
-        val box=card()
-        box.addView(title("خلفيات ClickNoor المستقلة"))
-        box.addView(note("كل قسم له خلفيته الخاصة؛ تغيير خلفية قسم لا يغيّر الأقسام الأخرى. يمكنك اختيار لون جاهز أو صورة من المعرض لكل قسم."))
-        backgroundCategories.forEach{(key,label)->
-            val section=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(10),dp(10),dp(10));background=shape(Color.argb(65,0,0,0),12)}
-            section.addView(title(label))
-            val current=learning.getInt("bg_${key}_preset",learning.getInt("appBackgroundPreset",0)).mod(6)
-            section.addView(note("النمط الجاهز الحالي: ${current+1}"))
-            val controls=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
-            controls.addView(action("تغيير اللون الجاهز",accent){
-                val next=(learning.getInt("bg_${key}_preset",learning.getInt("appBackgroundPreset",0))+1).mod(6)
-                learning.edit().putInt("bg_${key}_preset",next).remove("bg_${key}_uri").apply()
-                cachedThemeBitmap=null
-                Toast.makeText(this,"تم تغيير خلفية: "+label,Toast.LENGTH_SHORT).show()
-                render()
-            },weighted())
-            controls.addView(action("اختيار من المعرض",cyan){
-                pendingBackgroundCategory=key
-                val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)}
-                startActivityForResult(pick,REQUEST_BACKGROUND_IMAGE)
-            },weighted())
-            section.addView(controls)
-            section.addView(space(6))
-            box.addView(section,full())
-            box.addView(space(8))
+        val settingsButton=action("🎨 الخلفيات",panel2){
+            val labels=backgroundCategories.map{it.second}.toTypedArray()
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("إعدادات الخلفيات")
+                .setItems(labels){_,which->
+                    val (key,label)=backgroundCategories[which]
+                    val options=arrayOf("تغيير اللون الجاهز","اختيار صورة من المعرض")
+                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle(label)
+                        .setItems(options){_,choice->
+                            if(choice==0){
+                                val next=(learning.getInt("bg_${key}_preset",learning.getInt("appBackgroundPreset",0))+1).mod(6)
+                                learning.edit().putInt("bg_${key}_preset",next).remove("bg_${key}_uri").apply()
+                                cachedThemeBitmap=null
+                                Toast.makeText(this,"تم تغيير خلفية: "+label,Toast.LENGTH_SHORT).show()
+                                render()
+                            }else{
+                                pendingBackgroundCategory=key
+                                val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)}
+                                startActivityForResult(pick,REQUEST_BACKGROUND_IMAGE)
+                            }
+                        }.setNegativeButton("رجوع",null).show()
+                }.setNegativeButton("إغلاق",null).show()
         }
-        parent.addView(box,full())
-        parent.addView(space(12))
+        parent.addView(settingsButton,LinearLayout.LayoutParams(dp(112),dp(36)))
     }
 
     private fun render() {
@@ -148,7 +145,7 @@ class MainActivity : Activity() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(22), dp(20), dp(28))
+            setPadding(dp(9), dp(7), dp(9), dp(8))
             background = backgroundDrawable("main")
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
@@ -167,7 +164,7 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(65, 42, 155), Color.rgb(17, 100, 175))).apply {
                 cornerRadius = dp(24).toFloat()
@@ -176,19 +173,19 @@ class MainActivity : Activity() {
         }
         val logo = TextView(this).apply {
             text = "✦"
-            textSize = 34f
+            textSize = 25f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = shape(Color.rgb(126, 83, 238), 18, Color.WHITE)
         }
-        header.addView(logo, LinearLayout.LayoutParams(dp(62), dp(62)))
+        header.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), 0, 0, 0)
         }
         brand.addView(TextView(this).apply {
             text = "ClickNoor"
-            textSize = 25f
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         })
@@ -229,7 +226,6 @@ class MainActivity : Activity() {
 
     private fun buildHomePage(parent: LinearLayout) {
         buildHeader(parent)
-        showBackgroundSettings(parent)
         parent.addView(action("✦ مساعد ClickNoor الذكي", accent) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }, full())
         parent.addView(space(10))
         parent.addView(space(20))
@@ -239,47 +235,14 @@ class MainActivity : Activity() {
         val issuesCount = try {
             JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty()).length()
         } catch (_: Exception) { 0 }
-        val issuesButton = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(Color.rgb(72, 35, 52), 14, Color.rgb(220, 85, 105))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { showPathIssuesDialog() }
-        }
-        issuesButton.addView(TextView(this).apply {
-            text = "⚠"
-            textSize = 23f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(255, 190, 95))
-        }, LinearLayout.LayoutParams(dp(42), dp(42)))
-        val issueText = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        issueText.addView(TextView(this).apply {
-            text = "رسائل فشل المسارات والأخطاء"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(white)
-        })
-        issueText.addView(TextView(this).apply {
-            text = if (issuesCount == 0) "لا توجد أخطاء مسجلة" else "عدد الرسائل: $issuesCount"
-            textSize = 11f
-            setTextColor(muted)
-        })
-        issuesButton.addView(issueText, LinearLayout.LayoutParams(0, -2, 1f))
-        issuesButton.addView(TextView(this).apply {
-            text = issuesCount.toString()
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = shape(if (issuesCount == 0) Color.rgb(72, 82, 105) else Color.rgb(190, 48, 70), 30)
-        }, LinearLayout.LayoutParams(dp(34), dp(34)))
-        parent.addView(issuesButton, full())
-        parent.addView(space(10))
+        val topTools=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        topTools.addView(action(if(issuesCount==0) "⚠" else "⚠ $issuesCount",Color.rgb(150,55,70)){
+            showPathIssuesDialog()
+        },LinearLayout.LayoutParams(dp(48),dp(34)))
+        topTools.addView(spaceWidth(6))
+        topTools.addView(action("🎨",panel2){ showBackgroundSettings(parent) },LinearLayout.LayoutParams(dp(42),dp(34)))
+        parent.addView(topTools,full())
+        parent.addView(space(3))
         val stabilityEnabled = learning.getBoolean("monitorUiStability", true)
         parent.addView(action(
             if (stabilityEnabled) "⏸ إيقاف متابعة استقرار الهاتف" else "▶ تشغيل متابعة استقرار الهاتف",
@@ -308,27 +271,11 @@ class MainActivity : Activity() {
             "لن ينتظر بسبب اختفاء اسم النقرة. عند ظهور تخطي أو X واضح يضغطه مرة واحدة ثم يكمل."
             else "النقرات تعمل مباشرة دون فحص الأغطية أو الإعلانات."), full())
         parent.addView(space(12))
-        val start = TextView(this).apply {
-            text = "＋\nبدء مسار جديد"
-            textSize = 25f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(dp(16), dp(20), dp(16), dp(20))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(132, 74, 244), Color.rgb(20, 142, 208))).apply {
-                cornerRadius = dp(28).toFloat()
-                setStroke(dp(2), Color.rgb(178, 207, 255))
-            }
-            elevation = dp(7).toFloat()
-            setOnClickListener {
-                sendBroadcast(Intent(ClickAccessibilityService.AI_LEARNING_START).setPackage(packageName))
-                Toast.makeText(this@MainActivity, "بدأ مسار جديد وظهر الزر العائم", Toast.LENGTH_LONG).show()
-            }
-        }
-        parent.addView(start, LinearLayout.LayoutParams(-1, dp(150)))
-        parent.addView(space(12))
-        val currentCount = currentSteps().length()
+        parent.addView(action("☷ إظهار القائمة العائمة",accent) {
+            sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+            Toast.makeText(this@MainActivity,"تم طلب إظهار القائمة العائمة",Toast.LENGTH_SHORT).show()
+        },full())
+        parent.addView(space(4))        val currentCount = currentSteps().length()
         val current = card()
         current.addView(title("المسار الحالي"))
         current.addView(note("عدد الخطوات المسجلة: " + currentCount))
@@ -434,10 +381,6 @@ class MainActivity : Activity() {
         val saveRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         saveRow.addView(action("حفظ المسار", accent) { saveCurrentPathDialog() }, weighted())
         saveRow.addView(spaceWidth(8))
-        saveRow.addView(action("إظهار الزر العائم", panel2) {
-            sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-            Toast.makeText(this@MainActivity, "تم طلب إظهار الزر العائم", Toast.LENGTH_SHORT).show()
-        }, weighted())
         current.addView(saveRow)
         parent.addView(current, full())
         parent.addView(space(14))
@@ -659,28 +602,55 @@ class MainActivity : Activity() {
             Toast.makeText(this, "لا توجد خطوات لتعديلها", Toast.LENGTH_SHORT).show()
             return
         }
-        val labels = ArrayList<String>()
-        for (i in 0 until source.length()) {
-            val step = source.optJSONObject(i) ?: JSONObject()
-            val type = step.optString("type", "خطوة")
-            val accessibleName = listOf("targetLabel", "text", "contentDescription", "recognizedImageName", "imageLabel", "visualLabel")
-                .map { step.optString(it).trim() }.firstOrNull { it.isNotBlank() }
-            val detail = when {
-                accessibleName != null && accessibleName != "سحب مسجل" -> accessibleName
-                step.optBoolean("imageRecognized", false) || step.optBoolean("visualMatch", false) -> "متعرف عليها"
-                type == "tap" -> "نقرة بدون كلمة"
-                type == "touch" -> "خطوة سحب"
-                else -> type
+        val categories=arrayOf("الجميع","السحب","النظام","النقرات","اللصق")
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("أقسام تعديل الخطوات")
+            .setItems(categories){_,which->showStepEditorCategory(source,savedName,which)}
+            .setNegativeButton("إغلاق",null).show()
+    }
+
+    private fun showStepEditorCategory(source:JSONArray,savedName:String?,category:Int){
+        fun kind(step:JSONObject):Int{
+            val type=step.optString("type","").lowercase()
+            val action=step.optString("action","").lowercase()
+            val combined=type+" "+action+" "+step.optString("description","").lowercase()
+            return when{
+                listOf("paste","clipboard","text","input","replace","لصق","كتابة").any{combined.contains(it)} -> 4
+                listOf("swipe","drag","scroll","touch","سحب","تمرير").any{combined.contains(it)} -> 1
+                listOf("home","back","recents","system","notification","airplane","navigation","نظام","رجوع","الرئيسية").any{combined.contains(it)} -> 2
+                else -> 3
             }
-            labels.add((i + 1).toString() + " ـ " + detail)
         }
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر النقرة التي تريد تعديلها")
-            .setItems(labels.toTypedArray()) { _, index ->
-                val step = source.optJSONObject(index) ?: JSONObject()
-                if (step.optString("type") != "tap") {
-                    editStepCondition(source, index, step, savedName)
-                } else editTapStep(source, index, step, savedName)
-            }.setNegativeButton("إغلاق", null).show()
+        val indices=(0 until source.length()).filter{category==0 || kind(source.optJSONObject(it)?:JSONObject())==category}
+        if(indices.isEmpty()){
+            Toast.makeText(this,"لا توجد خطوات في هذا القسم",Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels=indices.map{index->
+            val step=source.optJSONObject(index)?:JSONObject()
+            val type=step.optString("type","خطوة")
+            val accessibleName=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+                .map{step.optString(it).trim()}.firstOrNull{it.isNotBlank()}
+            val detail=when{
+                accessibleName!=null && accessibleName!="سحب مسجل" -> accessibleName
+                step.optBoolean("imageRecognized",false)||step.optBoolean("visualMatch",false)->"متعرف عليها"
+                type=="tap"->"نقرة بدون كلمة"
+                type=="touch"->"خطوة سحب"
+                else->type.ifBlank{"خطوة"}
+            }
+            "${index+1} ـ ${detail}"
+        }.toTypedArray()
+        val categoryName=arrayOf("الجميع","السحب","النظام","النقرات","اللصق")[category]
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("تعديل الخطوات — "+categoryName)
+            .setItems(labels){_,which->
+                val index=indices[which]
+                val step=source.optJSONObject(index)?:JSONObject()
+                if(step.optString("type")!="tap") editStepCondition(source,index,step,savedName)
+                else editTapStep(source,index,step,savedName)
+            }
+            .setNeutralButton("الأقسام"){_,_->showStepEditor(savedName)}
+            .setNegativeButton("إغلاق",null).show()
     }
 
     private fun editTapStep(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
@@ -1301,12 +1271,12 @@ class MainActivity : Activity() {
     }
 
     private fun title(value: String) = TextView(this).apply {
-        text = value; textSize = 18f; typeface = Typeface.DEFAULT_BOLD
+        text = value; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
         setTextColor(white); setPadding(0, 0, 0, dp(8))
     }
 
     private fun note(value: String) = TextView(this).apply {
-        text = value; textSize = 13f; setTextColor(muted)
+        text = value; textSize = 10f; setTextColor(muted)
         setPadding(0, 0, 0, dp(12))
     }
 
@@ -1338,7 +1308,7 @@ class MainActivity : Activity() {
 
     private var nextActionButtonColor = 0
     private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
-        text = value; isAllCaps = false; textSize = 13f
+        text = value; isAllCaps = false; textSize = 11f
         typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
@@ -1361,7 +1331,7 @@ class MainActivity : Activity() {
             override fun onViewAttachedToWindow(v: View) { animator.start() }
             override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
         })
-        minHeight = dp(48); stateListAnimator = null
+        minHeight = dp(34); minimumHeight = dp(34); setPadding(dp(5), dp(2), dp(5), dp(2)); stateListAnimator = null
         setOnClickListener { run() }
     }
 
