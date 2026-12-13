@@ -689,6 +689,20 @@ class MainActivity : Activity() {
                 val colorNames=arrayOf("افتراضي","بنفسجي","سماوي","أخضر","برتقالي","وردي","كحلي","أسود","أبيض")
                 val colors=intArrayOf(Color.TRANSPARENT,Color.rgb(111,74,230),Color.rgb(34,176,220),Color.rgb(20,160,110),Color.rgb(220,140,40),Color.rgb(190,80,140),Color.rgb(25,40,70),Color.BLACK,Color.WHITE)
                 var colorIndex=0
+                var customButtonColor:Int?=null
+                val hexColorButton=Button(this).apply{
+                    text="لون مخصص HEX";isAllCaps=false
+                    setOnClickListener{
+                        val hex=EditText(this@MainActivity).apply{hint="#RRGGBB";setTextColor(white);setHintTextColor(muted);setSingleLine(true)}
+                        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity,android.R.style.Theme_Material_Dialog_Alert)).setTitle("لون الزر المخصص").setView(hex)
+                            .setNegativeButton("إلغاء",null).setPositiveButton("تطبيق",null).create().also{d->
+                                d.setOnShowListener{d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                                    try{customButtonColor=Color.parseColor(hex.text.toString().trim());colorIndex=0;d.dismiss();text="لون مخصص تم اختياره"}
+                                    catch(_:Exception){hex.error="اكتب مثل #6750A4"}
+                                }}
+                            }.show()
+                    }
+                }
                 val cornerSeek=SeekBar(this).apply{
                     max=32
                     val radii=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
@@ -696,7 +710,7 @@ class MainActivity : Activity() {
                 }
                 val hasCustomRadius=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty()).has(key)}catch(_:Exception){false}
                 val useGlobalRadius=CheckBox(this).apply{text="استخدام الاستدارة العامة";setTextColor(white);isChecked=!hasCustomRadius}
-                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));addView(labelInput);addView(iconInput);addView(TextView(this@MainActivity).apply{text="استدارة هذا الزر";setTextColor(white)});addView(cornerSeek);addView(useGlobalRadius)}
+                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));addView(labelInput);addView(iconInput);addView(hexColorButton);addView(TextView(this@MainActivity).apply{text="استدارة هذا الزر";setTextColor(white)});addView(cornerSeek);addView(useGlobalRadius)}
                 val dialog=ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
                     .setTitle("تخصيص: "+key).setView(body)
                     .setNeutralButton("لون الزر",null).setNegativeButton("إلغاء",null).setPositiveButton("حفظ",null).create()
@@ -712,7 +726,7 @@ class MainActivity : Activity() {
                         val floatingColors=try{JSONObject(learning.getString("floatingTileColors","{}").orEmpty())}catch(_:Exception){JSONObject()}
                         val homeRadii=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
                         val floatingRadii=try{JSONObject(learning.getString("floatingTileCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
-                        if(colorIndex==0){homeColors.remove(key);floatingColors.remove(key)}else{homeColors.put(key,colors[colorIndex]);floatingColors.put(key,colors[colorIndex])}
+                        if(customButtonColor!=null){homeColors.put(key,customButtonColor!!);floatingColors.put(key,customButtonColor!!)}else if(colorIndex==0){homeColors.remove(key);floatingColors.remove(key)}else{homeColors.put(key,colors[colorIndex]);floatingColors.put(key,colors[colorIndex])}
                         if(useGlobalRadius.isChecked){homeRadii.remove(key);floatingRadii.remove(key)}else{homeRadii.put(key,cornerSeek.progress);floatingRadii.put(key,cornerSeek.progress)}
                         learning.edit().putString("uiButtonLabels",updatedLabels.toString()).putString("floatingButtonGlyphs",glyphs.toString())
                             .putString("homeButtonColors",homeColors.toString()).putString("floatingTileColors",floatingColors.toString())
