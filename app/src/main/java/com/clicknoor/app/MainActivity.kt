@@ -80,17 +80,23 @@ class MainActivity : Activity() {
                 if(bitmap!=null) return BitmapDrawable(resources,bitmap).apply { alpha=if(panelBackground)150 else 105 }
             } catch (_:Exception) {}
         }
-        val preset=learning.getInt("appBackgroundPreset",0).mod(4)
+        val preset=learning.getInt("appBackgroundPreset",0).mod(6)
+        // Six saturated, dark-enough palettes for page and panel backgrounds.
+        // These palettes do not modify the individual action/button colors.
         val palettes=if(panelBackground) arrayOf(
-            intArrayOf(Color.rgb(24,35,64),Color.rgb(9,17,37)),
-            intArrayOf(Color.rgb(42,26,70),Color.rgb(13,22,48)),
-            intArrayOf(Color.rgb(13,55,69),Color.rgb(8,25,43)),
-            intArrayOf(Color.rgb(62,34,50),Color.rgb(20,19,43))
+            intArrayOf(Color.rgb(25,92,145),Color.rgb(10,31,73)),
+            intArrayOf(Color.rgb(104,48,145),Color.rgb(35,20,77)),
+            intArrayOf(Color.rgb(12,116,112),Color.rgb(7,43,72)),
+            intArrayOf(Color.rgb(154,65,91),Color.rgb(55,25,70)),
+            intArrayOf(Color.rgb(150,91,28),Color.rgb(58,39,24)),
+            intArrayOf(Color.rgb(43,94,125),Color.rgb(30,35,91))
         ) else arrayOf(
-            intArrayOf(Color.rgb(8,13,30),Color.rgb(13,25,48)),
-            intArrayOf(Color.rgb(18,12,39),Color.rgb(9,25,49)),
-            intArrayOf(Color.rgb(5,34,43),Color.rgb(9,18,38)),
-            intArrayOf(Color.rgb(39,18,37),Color.rgb(14,19,42))
+            intArrayOf(Color.rgb(8,43,78),Color.rgb(13,25,67)),
+            intArrayOf(Color.rgb(48,17,78),Color.rgb(17,21,60)),
+            intArrayOf(Color.rgb(5,61,62),Color.rgb(7,25,53)),
+            intArrayOf(Color.rgb(76,25,52),Color.rgb(22,15,47)),
+            intArrayOf(Color.rgb(75,43,15),Color.rgb(22,19,38)),
+            intArrayOf(Color.rgb(22,50,83),Color.rgb(19,22,69))
         )
         return GradientDrawable(GradientDrawable.Orientation.TL_BR,palettes[preset]).apply { cornerRadius=dp(if(panelBackground)22 else 0).toFloat(); if(panelBackground)setStroke(dp(1),Color.rgb(58,83,128)) }
     }
@@ -100,7 +106,7 @@ class MainActivity : Activity() {
         box.addView(title("خلفيات ClickNoor"))
         box.addView(note("غيّر خلفية الصفحات الداكنة الكبيرة والصغيرة والقائمة العائمة. يمكنك اختيار خلفية جاهزة أو صورة من المعرض."))
         box.addView(action("تغيير الخلفية الجاهزة",accent){
-            val next=(learning.getInt("appBackgroundPreset",0)+1).mod(4)
+            val next=(learning.getInt("appBackgroundPreset",0)+1).mod(6)
             learning.edit().putInt("appBackgroundPreset",next).remove("appBackgroundUri").apply()
             cachedThemeBitmap=null
             Toast.makeText(this,"تم تغيير الخلفية إلى النمط "+(next+1),Toast.LENGTH_SHORT).show()
