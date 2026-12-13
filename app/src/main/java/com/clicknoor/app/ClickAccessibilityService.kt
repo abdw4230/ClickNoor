@@ -512,7 +512,7 @@ class ClickAccessibilityService: AccessibilityService() {
      statusLabel?.text="سجّل المسار أولاً"
      android.widget.Toast.makeText(this,"لا توجد خطوات لتشغيلها",android.widget.Toast.LENGTH_SHORT).show()
     }else{
-     val cycles=getSharedPreferences("clicknoor_ai",MODE_PRIVATE).getInt("repeatCount",1).coerceIn(1,100000)
+     val cycles=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("repeatCount",1).coerceIn(1,100000)
      statusLabel?.text="تشغيل "+steps.length()+" خطوة × "+cycles
      executeAiPlan(steps.toString(),cycles)
     }
