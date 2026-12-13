@@ -165,21 +165,18 @@ class ClickAccessibilityService: AccessibilityService() {
   countdownLabel=TextView(this).apply{text="المتبقي: --:--:--";textSize=8f;setTextColor(Color.rgb(130,225,210));gravity=Gravity.CENTER;setPadding(dp(1),0,dp(1),dp(4))}
   menu.addView(countdownLabel,LinearLayout.LayoutParams(-1,-2))
 
-  // Each group is a real horizontal row; rows never share a global GridLayout index.
+  // All floating-menu controls are stacked in one compact vertical column.
   menu.addView(tileGrid,LinearLayout.LayoutParams(-1,-2))
   val pendingTiles=ArrayList<Triple<String,String,()->Unit>>()
   fun addTileRow(items:List<Triple<String,String,()->Unit>>){pendingTiles.addAll(items)}
   fun renderTileRow(items:List<Triple<String,String,()->Unit>>){
    val row=LinearLayout(this).apply{
-    orientation=LinearLayout.HORIZONTAL
+    orientation=LinearLayout.VERTICAL
     gravity=Gravity.CENTER
-    layoutDirection=View.LAYOUT_DIRECTION_LTR
    }
    tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
-   val slots=items.size.coerceAtMost(3)
    val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(44,58)
-   val tileWidth=LinearLayout.LayoutParams(0,dp(tileSize),1f).apply{setMargins(dp(2),dp(2),dp(2),dp(2))}
-   repeat((3-slots)/2){row.addView(View(this),LinearLayout.LayoutParams(0,dp(tileSize),1f))}
+   val tileWidth=LinearLayout.LayoutParams(-1,dp(tileSize)).apply{setMargins(0,0,0,0)}
    items.take(3).forEach{item->
     val tile=LinearLayout(this).apply{
      orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
@@ -238,9 +235,8 @@ class ClickAccessibilityService: AccessibilityService() {
       if(isPathRunAction && aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested)hideFloatingMenuAfterRun()
      }
     }
-    row.addView(tile,LinearLayout.LayoutParams(tileWidth))
+    row.addView(tile,tileWidth)
    }
-   repeat(3-slots-(3-slots)/2){row.addView(View(this),LinearLayout.LayoutParams(0,dp(tileSize),1f))}
   }
 
   addTileRow(listOf(
