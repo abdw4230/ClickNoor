@@ -1032,6 +1032,14 @@ class ClickAccessibilityService: AccessibilityService() {
       else->true
   }}
   // اجمع أدوات الخطوات والتحكم، واجمع خيارات فتح المسار/البدء من خطوة.
+  val customizationPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val customGroups=try{org.json.JSONArray(customizationPrefs.getString("customButtonGroups","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  val floatingGroupDefs=(0 until customGroups.length()).mapNotNull{try{customGroups.getJSONObject(it)}catch(_:Exception){null}}.filter{it.optBoolean("floating",false)}
+  val assignedFloatingNames=mutableSetOf<String>()
+  floatingGroupDefs.forEach{g->
+   val controls=g.optJSONArray("controls")?:org.json.JSONArray()
+   for(i in 0 until controls.length()) assignedFloatingNames.add(controls.optString(i))
+  }
   val addNames=setOf(
    "استبدال خطوة برقم","تسجيل الخطوة التالية","تسجيل نقرة مطولة","خطوة سحب يدوي",
    "إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي","إعداد تمرير للمسار",
@@ -1039,12 +1047,12 @@ class ClickAccessibilityService: AccessibilityService() {
    "توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد"
   )
   val runNames=setOf("تشغيل/إيقاف رصد الخطوة التالية")
-  val directRunItems=pendingTiles.filter{it.second in setOf("تشغيل آخر خطوة","تشغيل المسار بالكامل")}
-  val addItems=pendingTiles.filter{it.second in addNames}
-  val runItems=pendingTiles.filter{it.second in runNames}
+  val directRunItems=pendingTiles.filter{it.second in setOf("تشغيل آخر خطوة","تشغيل المسار بالكامل") && it.second !in assignedFloatingNames}
+  val addItems=pendingTiles.filter{it.second in addNames && it.second !in assignedFloatingNames}
+  val runItems=pendingTiles.filter{it.second in runNames && it.second !in assignedFloatingNames}
   val pathNames=setOf("اختيار مسار محفوظ","تشغيل من الخطوة الحالية","تشغيل من التكرار رقم")
-  val pathItems=pendingTiles.filter{it.second in pathNames}
-  val grouped=pendingTiles.filterNot{it.second in addNames || it.second in runNames ||
+  val pathItems=pendingTiles.filter{it.second in pathNames && it.second !in assignedFloatingNames}
+  val grouped=pendingTiles.filterNot{it.second in assignedFloatingNames || it.second in addNames || it.second in runNames ||
    it.second in pathNames || it.second in directRunItems.map{item->item.second}.toSet()}
   val pauseItems=grouped.filter{it.second in setOf("استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","إيقاف المسار")}
   var floatingOrderNames:List<String> = emptyList()
@@ -1064,6 +1072,25 @@ class ClickAccessibilityService: AccessibilityService() {
   val openPathButton=Triple("↪","فتح من خطوة أو مسار",{
    showFloatingTileChooser("فتح من هذه الخطوة أو اختيار مسار",pathItems)
   })
+  val customFloatingButtons=ArrayList<Triple<String,String,()->Unit>>()
+  floatingGroupDefs.forEach{group->
+   val names=group.optJSONArray("controls")?:org.json.JSONArray()
+   val children=ArrayList<Triple<String,String,()->Unit>>()
+   for(i in 0 until names.length()){
+    val name=names.optString(i)
+    when(name){
+     "الخطوات والتحكم"->{if(stepControlChildren.isNotEmpty())children.add(stepControlButton)}
+     "فتح من خطوة أو مسار"->{if(pathItems.isNotEmpty())children.add(openPathButton)}
+     else->pendingTiles.firstOrNull{it.second==name}?.let{children.add(it)}
+    }
+   }
+   if(children.isNotEmpty()){
+    val groupName=group.optString("name","مجموعتي")
+    val groupIcon=group.optString("icon","✦")
+    customFloatingButtons.add(Triple(groupIcon,groupName,{showFloatingTileChooser(groupName,children)}))
+   }
+  }
+
   val navNames=setOf("التطبيقات الأخيرة","الرئيسية","رجوع")
   val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق")
   val nav=grouped.filter{it.second in navNames}
@@ -1080,7 +1107,9 @@ class ClickAccessibilityService: AccessibilityService() {
   // Required order: step/control chooser first, path/step chooser second,
   // then direct run actions, remaining controls, and system actions last.
   val movableItems=ArrayList<Triple<String,String,()->Unit>>().apply{
-   add(stepControlButton);add(openPathButton);addAll(directRunItems);addAll(pauseItems)
+   if("الخطوات والتحكم" !in assignedFloatingNames && stepControlChildren.isNotEmpty()) add(stepControlButton)
+   if("فتح من خطوة أو مسار" !in assignedFloatingNames && pathItems.isNotEmpty()) add(openPathButton)
+   addAll(customFloatingButtons);addAll(directRunItems);addAll(pauseItems)
    assistantItem?.let{add(it)};addAll(resizeItems);addAll(otherGrouped)
   }
   floatingOrderNames=movableItems.map{it.second}
