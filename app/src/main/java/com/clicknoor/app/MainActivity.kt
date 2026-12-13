@@ -69,6 +69,19 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         render()
+        if (intent.getBooleanExtra("openCustomization", false)) {
+            window.decorView.post { if (!isFinishing) showAppSettingsDialog() }
+            intent.removeExtra("openCustomization")
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("openCustomization", false)) {
+            window.decorView.post { if (!isFinishing) showAppSettingsDialog() }
+            intent.removeExtra("openCustomization")
+        }
     }
 
     override fun onResume() {
