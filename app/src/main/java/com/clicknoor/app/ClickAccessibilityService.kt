@@ -94,20 +94,55 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   header.addView(headerTitle,LinearLayout.LayoutParams(0,dp(30),1f))
   var menuMinimized=false
+  fun expandFloatingMenuFromSquare(){
+   if(!menuMinimized)return
+   menuMinimized=false
+   menu.animate().cancel()
+   menu.layoutParams=LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)}
+   menu.scaleX=1f;menu.scaleY=1f
+   header.visibility=View.VISIBLE
+   statusLabel?.visibility=View.VISIBLE
+   countdownLabel?.visibility=View.VISIBLE
+   tileGrid.layoutParams=LinearLayout.LayoutParams(-1,-2)
+   tileGrid.scaleX=1f;tileGrid.scaleY=1f
+   for(r in 0 until tileGrid.childCount){
+    val row=tileGrid.getChildAt(r) as? LinearLayout?:continue
+    for(c in 0 until row.childCount)row.getChildAt(c).isClickable=true
+   }
+   bubbleButton.visibility=View.VISIBLE
+   bubbleButton.layoutParams=LinearLayout.LayoutParams(dp(30),dp(30))
+   bubbleButton.text="✦";bubbleButton.textSize=16f
+   bubbleButton.contentDescription="فتح قائمة ClickNoor AI"
+   menu.requestLayout();root.requestLayout()
+   try{wm.updateViewLayout(root,params)}catch(_:Exception){}
+   statusLabel?.text="القائمة العائمة بالحجم الطبيعي"
+  }
+  fun minimizeFloatingMenuToSquare(){
+   menuMinimized=true
+   menu.visibility=View.VISIBLE
+   menu.animate().cancel()
+   header.visibility=View.GONE
+   statusLabel?.visibility=View.GONE
+   countdownLabel?.visibility=View.GONE
+   menu.layoutParams=LinearLayout.LayoutParams(dp(58),dp(58)).apply{topMargin=dp(4)}
+   menu.scaleX=1f;menu.scaleY=1f
+   tileGrid.layoutParams=LinearLayout.LayoutParams(-1,-1)
+   tileGrid.pivotX=dp(29).toFloat();tileGrid.pivotY=dp(29).toFloat()
+   tileGrid.scaleX=0.16f;tileGrid.scaleY=0.16f
+   for(r in 0 until tileGrid.childCount){
+    val row=tileGrid.getChildAt(r) as? LinearLayout?:continue
+    for(c in 0 until row.childCount)row.getChildAt(c).isClickable=false
+   }
+   bubbleButton.visibility=View.GONE
+   menu.requestLayout();root.requestLayout()
+   try{wm.updateViewLayout(root,params)}catch(_:Exception){}
+  }
+  menu.setOnClickListener{if(menuMinimized)expandFloatingMenuFromSquare()}
   val collapseButton=TextView(this).apply{
    text="⌄";textSize=16f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
-   contentDescription="تصغير جميع أزرار القائمة العائمة مع إبقائها ظاهرة"
+   contentDescription="تصغير القائمة إلى مربع صغير يحتوي أزرارها"
    background=GradientDrawable().apply{setColor(Color.rgb(65,83,111));cornerRadius=dp(7).toFloat()}
-   setOnClickListener{
-    menuMinimized=true
-    menu.visibility=View.VISIBLE
-    menu.animate().cancel()
-    menu.scaleX=0.28f;menu.scaleY=0.28f
-    bubbleButton.layoutParams=LinearLayout.LayoutParams(dp(14),dp(14))
-    bubbleButton.text="+";bubbleButton.textSize=9f
-    bubbleButton.contentDescription="المس لتكبير القائمة العائمة"
-    statusLabel?.text="القائمة مصغرة جدًا — المس علامة + للتكبير"
-   }
+   setOnClickListener{minimizeFloatingMenuToSquare()}
   }
   header.addView(collapseButton,LinearLayout.LayoutParams(dp(26),dp(26)).apply{leftMargin=dp(3)})
   menu.addView(header,LinearLayout.LayoutParams(-1,-2))
@@ -135,7 +170,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
    val slots=items.size.coerceAtMost(3)
-   val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",43).coerceIn(34,58)
+   val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(44,58)
    val tileWidth=LinearLayout.LayoutParams(0,dp(tileSize),1f).apply{setMargins(dp(2),dp(2),dp(2),dp(2))}
    repeat((3-slots)/2){row.addView(View(this),LinearLayout.LayoutParams(0,dp(tileSize),1f))}
    items.take(3).forEach{item->
@@ -889,14 +924,7 @@ class ClickAccessibilityService: AccessibilityService() {
    MotionEvent.ACTION_UP->{
     if(!dragged){
      if(menuMinimized){
-      menuMinimized=false
-      menu.visibility=View.VISIBLE
-      menu.animate().cancel()
-      menu.scaleX=1f;menu.scaleY=1f
-      bubbleButton.layoutParams=LinearLayout.LayoutParams(dp(30),dp(30))
-      bubbleButton.text="✦";bubbleButton.textSize=16f
-      bubbleButton.contentDescription="فتح قائمة ClickNoor AI"
-      statusLabel?.text="القائمة العائمة بالحجم الطبيعي"
+      expandFloatingMenuFromSquare()
      }else{
       val opening=menu.visibility!=View.VISIBLE
       menu.visibility=if(opening)View.VISIBLE else View.GONE
@@ -938,10 +966,12 @@ class ClickAccessibilityService: AccessibilityService() {
   val stopItem=grouped.firstOrNull{it.second=="إيقاف المسار"}
   val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
   val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second in directRunItems.map{item->item.second}.toSet() || it.second in setOf("إيقاف المسار","استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","أوامر المساعد الذكي","تصغير الأزرار","تكبير الأزرار")}
-  // Keep the main controls in the first row and expose Pause/Resume directly
-  // as a full-size tile on its own centered row.
-  renderTileRow(listOf(pendingTiles.first{it.second=="أوامر المساعد الذكي"},runButton,addButton))
-  if(directRunItems.isNotEmpty())renderTileRow(directRunItems)
+  // Show the actual commands directly in equal-width rows; no separate
+  // "Add" or "Run" chooser buttons are needed.
+  val assistantItem=pendingTiles.first{it.second=="أوامر المساعد الذكي"}
+  renderTileRow(listOf(assistantItem)+directRunItems.take(2))
+  runItems.chunked(3).forEach{renderTileRow(it)}
+  addItems.chunked(3).forEach{renderTileRow(it)}
   val pauseResumeItem=grouped.firstOrNull{it.second=="استوب / إيقاف مؤقت واستئناف"}
   if(pauseResumeItem!=null)renderTileRow(listOf(pauseResumeItem))
   if(resizeItems.isNotEmpty())renderTileRow(resizeItems)
@@ -1321,7 +1351,7 @@ class ClickAccessibilityService: AccessibilityService() {
      }
     }else{
      statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
-     val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,2.5f)
+     val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,5.0f)
      val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else (aiAdaptiveDelayMs.coerceIn(250L,900L)/speedFactor).toLong().coerceAtLeast(70L)
      h.postDelayed(this,retryDelay)
     }
@@ -1802,6 +1832,7 @@ class ClickAccessibilityService: AccessibilityService() {
   recordAiCycleIssue(cycleNumber,stepIndex,label,"لم يظهر الهدف خلال 7 ثوانٍ؛ تم تخطي دورة المسار بالكامل والانتقال للتكرار التالي",steps.optJSONObject(stepIndex),"failed")
   aiPlanFailedCycles.add(cycleNumber)
   aiPlanCyclesDone++
+  aiCurrentStepIndex=aiPlanStartIndex
   aiPlanPauseRequested=false
   aiPlanPaused=false
   aiWaitingForInternet=false
@@ -1842,41 +1873,75 @@ class ClickAccessibilityService: AccessibilityService() {
    android.widget.Toast.makeText(this,"تعذر قراءة خطة الذكاء الاصطناعي",android.widget.Toast.LENGTH_SHORT).show()
   }
  }
- private fun estimateAiPlanDurationMs(steps:org.json.JSONArray,cycles:Int):Long{
-  var oneCycle=700L
-  for(i in 0 until steps.length()){
-   val step=steps.optJSONObject(i)?:continue
-   val type=step.optString("type")
-   val estimate=when(type){
-    "tap"->(step.optInt("tapCount",1).coerceIn(1,20)*350L)+((step.optInt("tapCount",1).coerceIn(1,20)-1)*aiAdaptiveDelayMs.coerceIn(220L,1600L))+step.optLong("longPressMs",0L).coerceIn(0L,5000L)+900L
-    "touch"->step.optLong("durationMs",500L).coerceIn(80L,60000L)+500L
-    "scroll"->step.optInt("amount",1).coerceIn(1,100)*aiAdaptiveDelayMs.coerceIn(280L,900L)+900L
-    "wait"->step.optLong("value",1000L).coerceIn(250L,10000L)
-    "launch_app"->2500L
-    "back","home","recents","notifications","airplane_settings"->1600L
-    "paste","type"->1400L
-    else->2200L
-   }
-   oneCycle=(oneCycle+estimate).coerceAtMost(7L*24L*60L*60L*1000L)
+ private fun estimateAiStepDurationMs(step:org.json.JSONObject,speedFactor:Float):Long{
+  val taps=step.optInt("tapCount",1).coerceIn(1,20)
+  val adaptive=aiAdaptiveDelayMs.coerceIn(220L,2200L)
+  val measuredUi=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else adaptive
+  val paced=(maxOf(adaptive,measuredUi*0.55)/speedFactor).toLong().coerceAtLeast(70L)
+  val base=when(step.optString("type")){
+   "tap"->(taps*(measuredUi+paced+180L))+((taps-1)*paced)+step.optLong("longPressMs",0L).coerceIn(0L,60000L)
+   "touch"->step.optLong("durationMs",500L).coerceIn(80L,60000L)+measuredUi
+   "scroll"->step.optInt("amount",1).coerceIn(1,100)*paced+measuredUi
+   "wait"->step.optLong("value",1000L).coerceIn(0L,120000L)
+   "launch_app"->(2500L/speedFactor).toLong()
+   "back","home","recents","notifications","airplane_settings"->(1200L/speedFactor).toLong()
+   "paste","type"->(measuredUi+900L)/speedFactor
+   "skip_range"->0L
+   else->(measuredUi+1200L)/speedFactor
   }
-  return (oneCycle*cycles.coerceIn(1,100000).toLong()).coerceAtMost(7L*24L*60L*60L*1000L)
+  return (base+step.optLong("preDelayMs",0L).coerceIn(0L,120000L)).coerceAtMost(7L*24L*60L*60L*1000L)
+ }
+ private fun estimateAiRangeDurationMs(steps:org.json.JSONArray,from:Int,to:Int,speedFactor:Float,applyActiveSkips:Boolean):Long{
+  var total=0L
+  for(i in from.coerceAtLeast(0) until to.coerceAtMost(steps.length())){
+   if(applyActiveSkips && i>=aiCurrentStepIndex && i<=aiSkipThroughIndex)continue
+   val step=steps.optJSONObject(i)?:continue
+   if(step.optString("type")=="skip_range")continue
+   val persistentSkip=(0 until steps.length()).asSequence()
+    .mapNotNull{steps.optJSONObject(it)}
+    .filter{it.optString("type")=="skip_range"}
+    .any{rule->
+     val first=(rule.optInt("skipStartStep",1)-1).coerceAtLeast(0)
+     val amount=rule.optInt("skipCount",1).coerceIn(1,100)
+     i>=first && i<first+amount
+    }
+   if(persistentSkip)continue
+   total=(total+estimateAiStepDurationMs(step,speedFactor)).coerceAtMost(7L*24L*60L*60L*1000L)
+  }
+  return total
+ }
+ private fun estimateAiRemainingDurationMs(steps:org.json.JSONArray):Long{
+  if(steps.length()==0)return 0L
+  val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   .getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,5.0f)
+  val current=aiCurrentStepIndex.coerceIn(0,steps.length())
+  val currentCycle=if(current>=steps.length())700L else estimateAiRangeDurationMs(steps,current,steps.length(),speedFactor,true)
+  val laterCycles=(aiPlanCycles-aiPlanCyclesDone-1).coerceAtLeast(0)
+  val fullCycle=estimateAiRangeDurationMs(steps,aiPlanStartIndex,steps.length(),speedFactor,false)
+  return (currentCycle+fullCycle*laterCycles.toLong()).coerceAtMost(7L*24L*60L*60L*1000L)
  }
  private fun startAiPlanCountdown(steps:org.json.JSONArray,cycles:Int){
   aiPlanTimer?.let{h.removeCallbacks(it)}
-  aiPlanDeadlineMs=android.os.SystemClock.elapsedRealtime()+estimateAiPlanDurationMs(steps,cycles)
   val timer=object:Runnable{
    override fun run(){
-    if(!aiPlanRunning){countdownLabel?.text=if(aiPlanCyclesDone>=aiPlanCycles)"اكتمل الوقت التقديري" else "المتبقي: متوقف";return}
+    if(!aiPlanRunning){
+     countdownLabel?.text=if(aiPlanCyclesDone>=aiPlanCycles)"اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles else "المتبقي: متوقف"
+     return
+    }
     if(aiWaitingForInternet){
      countdownLabel?.text="انتظار عودة الإنترنت | التكرار "+(aiPlanCyclesDone+1)+"/"+aiPlanCycles
      h.postDelayed(this,1000L)
      return
     }
-    val remaining=(aiPlanDeadlineMs-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)/1000L
+    val remainingMs=estimateAiRemainingDurationMs(steps)
+    val remaining=(remainingMs/1000L).coerceAtLeast(0L)
     val hours=remaining/3600L
     val minutes=(remaining%3600L)/60L
     val seconds=remaining%60L
-    countdownLabel?.text=String.format(java.util.Locale.ROOT,"المتبقي: %02d:%02d:%02d | %d/%d",hours,minutes,seconds,(aiPlanCyclesDone+1).coerceAtMost(aiPlanCycles),aiPlanCycles)
+    val prefix=if(aiPlanPaused||aiPlanPauseRequested)"متوقف مؤقتًا | " else ""
+    countdownLabel?.text=String.format(java.util.Locale.ROOT,
+     prefix+"المتبقي التقريبي: %02d:%02d:%02d | %d/%d",
+     hours,minutes,seconds,(aiPlanCyclesDone+1).coerceAtMost(aiPlanCycles),aiPlanCycles)
     h.postDelayed(this,1000L)
    }
   }
@@ -2063,7 +2128,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
     .map{it.trim()}.filter{it.isNotBlank()}.distinct()
   if(x<0f || y<0f){onComplete(false);return}
   val count=step.optInt("tapCount",1).coerceIn(1,20)
-  val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,2.5f)
+  val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,5.0f)
   val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(70L)
   val targetWaitStartedAt=android.os.SystemClock.elapsedRealtime()
   val targetWaitTimeout=7000L
@@ -2176,7 +2241,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   aiCurrentStepIndex=index
   // Adapt pacing to measured UI response time; no user-configured speed is used.
   val now=android.os.SystemClock.uptimeMillis()
-  val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,2.5f)
+  val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,5.0f)
   val autoGap=(aiAdaptiveDelayMs.coerceIn(180L,1800L)/speedFactor).toLong().coerceAtLeast(70L)
   val elapsed=now-aiLastStepStartedAt
   if(aiLastStepStartedAt>0L && autoGap>elapsed){
@@ -2243,6 +2308,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    .putBoolean("interruptedRunPending",true).apply()
   if(index>=steps.length()){
    aiPlanCyclesDone++
+   aiCurrentStepIndex=aiPlanStartIndex
    if(aiPlanCyclesDone>=aiPlanCycles){
     aiPlanRunning=false
     getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply()
