@@ -171,13 +171,13 @@ class ClickAccessibilityService: AccessibilityService() {
   fun addTileRow(items:List<Triple<String,String,()->Unit>>){pendingTiles.addAll(items)}
   fun renderTileRow(items:List<Triple<String,String,()->Unit>>){
    val row=LinearLayout(this).apply{
-    orientation=LinearLayout.VERTICAL
+    orientation=LinearLayout.HORIZONTAL
     gravity=Gravity.CENTER
    }
    tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
    val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(12,120)
-   val tileWidth=LinearLayout.LayoutParams(-1,dp(tileSize)).apply{setMargins(0,0,0,0)}
-   items.take(3).forEach{item->
+   val tileWidth=LinearLayout.LayoutParams(0,dp(tileSize),1f).apply{setMargins(0,0,0,0)}
+   items.take(4).forEach{item->
     val tile=LinearLayout(this).apply{
      orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
      setPadding(dp(1),dp(2),dp(1),dp(2))
@@ -967,23 +967,24 @@ class ClickAccessibilityService: AccessibilityService() {
   val stopItem=grouped.firstOrNull{it.second=="إيقاف المسار"}
   val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
   val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames || it.second in directRunItems.map{item->item.second}.toSet() || it.second in setOf("إيقاف المسار","استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","أوامر المساعد الذكي","تصغير الأزرار","تكبير الأزرار")}
-  // Show the actual commands directly in equal-width rows; no separate
-  // "Add" or "Run" chooser buttons are needed.
+  // Arrange every floating control in rows of four equal-width buttons.
   val assistantItem=pendingTiles.first{it.second=="أوامر المساعد الذكي"}
-  renderTileRow(directRunItems.take(2))
-  renderTileRow(listOf(assistantItem))
-  runItems.chunked(3).forEach{renderTileRow(it)}
-  addItems.chunked(3).forEach{renderTileRow(it)}
   val pauseResumeItem=grouped.firstOrNull{it.second=="استوب / إيقاف مؤقت واستئناف"}
-  if(pauseResumeItem!=null)renderTileRow(listOf(pauseResumeItem))
-  if(resizeItems.isNotEmpty())renderTileRow(resizeItems)
-  if(stopItem!=null)renderTileRow(listOf(stopItem))
   val orderPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val savedOrder=try{org.json.JSONArray(orderPrefs.getString("floatingTileOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val order=(0 until savedOrder.length()).map{savedOrder.optString(it)}
-  otherGrouped.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p}.chunked(3).forEach{renderTileRow(it)}
-  if(system.isNotEmpty())system.chunked(3).forEach{renderTileRow(it)}
-  if(nav.size==3)renderTileRow(nav) else nav.chunked(3).forEach{renderTileRow(it)}
+  val displayItems=ArrayList<Triple<String,String,()->Unit>>()
+  displayItems.addAll(directRunItems)
+  displayItems.add(assistantItem)
+  displayItems.addAll(runItems)
+  displayItems.addAll(addItems)
+  pauseResumeItem?.let{displayItems.add(it)}
+  displayItems.addAll(resizeItems)
+  stopItem?.let{displayItems.add(it)}
+  displayItems.addAll(otherGrouped.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p})
+  displayItems.addAll(system)
+  displayItems.addAll(nav)
+  displayItems.chunked(4).forEach{renderTileRow(it)}
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
    private fun showFloatingTileChooser(title:String,items:List<Triple<String,String,()->Unit>>){
