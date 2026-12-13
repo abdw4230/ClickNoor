@@ -1109,6 +1109,7 @@ class ClickAccessibilityService: AccessibilityService() {
     when(name){
      "الخطوات والتحكم"->{children.add(stepControlButton)}
      "فتح من خطوة أو مسار"->{if(pathItems.isNotEmpty())children.add(openPathButton)}
+     "ترتيب الأزرار"->{stepControlItems.firstOrNull{it.second=="ترتيب الأزرار"}?.let{children.add(it)}}
      else->pendingTiles.firstOrNull{it.second==name}?.let{children.add(it)}
     }
    }
