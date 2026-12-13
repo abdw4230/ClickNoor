@@ -1881,13 +1881,7 @@ class ClickAccessibilityService: AccessibilityService() {
    statusLabel?.text="العودة للرئيسية — بدء التكرار "+(aiPlanCyclesDone+1)
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
   }
-  private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
-   advanceAiPastFailedCycle(steps,stepIndex,description.ifBlank{"الخطوة "+(stepIndex+1)},reason+"؛ تم تسجيل المشكلة وتخطي دورة المسار والانتقال للتكرار التالي")
-  }
-  private fun skipFailedAiCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
-   skipFailedAiStep(steps,stepIndex,description,reason)
-  }
-private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
+  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
   try{
    val steps=org.json.JSONArray(raw)
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
