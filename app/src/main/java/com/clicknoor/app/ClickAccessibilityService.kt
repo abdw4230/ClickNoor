@@ -59,6 +59,11 @@ class ClickAccessibilityService: AccessibilityService() {
   activeFloatingMenu?.let{it.visibility=View.GONE;it.scaleX=1f;it.scaleY=1f}
   activeFloatingBubble?.let{it.visibility=View.VISIBLE;it.layoutParams=LinearLayout.LayoutParams(dp(18),dp(38));it.text="＋";it.textSize=16f;it.contentDescription="المس لفتح قائمة ClickNoor"}
  }
+ private inner class ThemedFloatingAlertBuilder(context:android.content.Context):ThemedFloatingAlertBuilder(context){
+  override fun create():android.app.AlertDialog{
+   return super.create().also{it.window?.setBackgroundDrawable(floatingMenuBackground("floating_dialogs"))}
+  }
+ }
  private fun floatingMenuBackground(category:String="floating_menu"):android.graphics.drawable.Drawable{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val uri=prefs.getString("bg_${category}_uri","").orEmpty()
@@ -257,15 +262,22 @@ class ClickAccessibilityService: AccessibilityService() {
      }
      elevation=dp(1).toFloat()
      val glyph=TextView(this@ClickAccessibilityService).apply{
-      text=item.first;textSize=14f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
+      text=item.first;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
+      includeFontPadding=false
+      textSize=(tileSize*0.43f).coerceIn(9f,30f)
+      maxLines=1;setSingleLine(true)
      }
-     addView(glyph,LinearLayout.LayoutParams(-1,dp(22)))
      val caption=TextView(this@ClickAccessibilityService).apply{
-      text=item.second;textSize=5.5f;gravity=Gravity.CENTER
-      setTextColor(Color.rgb(225,232,242));maxLines=2
-      ellipsize=android.text.TextUtils.TruncateAt.END
+      text=item.second;gravity=Gravity.CENTER;setTextColor(Color.rgb(225,232,242))
+      maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;includeFontPadding=false
+      textSize=(tileSize*0.12f).coerceIn(0f,6f)
      }
-     addView(caption,LinearLayout.LayoutParams(-1,dp(17)))
+     if(tileSize>=34){
+      addView(glyph,LinearLayout.LayoutParams(-1,dp((tileSize*0.52f).toInt().coerceAtLeast(18))))
+      addView(caption,LinearLayout.LayoutParams(-1,dp((tileSize*0.38f).toInt().coerceAtLeast(12))))
+     }else{
+      addView(glyph,LinearLayout.LayoutParams(-1,-1))
+     }
      setOnClickListener{
       item.third.invoke()
       val isPathRunAction =
