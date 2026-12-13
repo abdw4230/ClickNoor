@@ -327,14 +327,14 @@ class MainActivity : Activity() {
         repeatRow.addView(TextView(this).apply {
             text = "عدد مرات تكرار المسار"
             textSize = sp(13f)
-            setTextColor(white)
+            setTextColor(textColor("uiPrimaryTextColor", white))
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         val repeatInput = EditText(this).apply {
             setText(learning.getInt("repeatCount", 1).coerceIn(1, 100000).toString())
             hint = "1"
             inputType = InputType.TYPE_CLASS_NUMBER
             setSingleLine(true)
-            setTextColor(white)
+            setTextColor(textColor("uiPrimaryTextColor", white))
             setHintTextColor(muted)
             gravity = Gravity.CENTER
             background = shape(panel2, 10)
@@ -357,7 +357,7 @@ class MainActivity : Activity() {
         val speedFactor = learning.getFloat("userSpeedFactor", 1.0f).coerceIn(1.0f, 5.0f)
         val speedLabel = TextView(this).apply {
             text = "التسريع الإضافي: %.1fx".format(speedFactor)
-            textSize = sp(13f); setTextColor(white); gravity = Gravity.CENTER
+            textSize = sp(13f); setTextColor(textColor("uiPrimaryTextColor", white)); gravity = Gravity.CENTER
         }
         current.addView(speedLabel, full())
         val speedSlider = SeekBar(this).apply {
@@ -377,7 +377,7 @@ class MainActivity : Activity() {
         current.addView(space(8))
         val keepMenuSwitch = Switch(this).apply {
             text = "إيقاف اختفاء القائمة بعد الضغط على التشغيل"
-            setTextColor(white)
+            setTextColor(textColor("uiPrimaryTextColor", white))
             isChecked = !learning.getBoolean("floatingAutoHideAfterRun", true)
             setOnCheckedChangeListener { _, checked ->
                 learning.edit().putBoolean("floatingAutoHideAfterRun", !checked).apply()
@@ -388,7 +388,7 @@ class MainActivity : Activity() {
         current.addView(title("خاصية الزر المنقول"))
         val movedSwitch = Switch(this).apply {
             text = "تشغيل مراقبة الزر المنقول"
-            setTextColor(white)
+            setTextColor(textColor("uiPrimaryTextColor", white))
             isChecked = learning.getBoolean("movedButtonFeatureEnabled", true)
             setOnCheckedChangeListener { _, checked ->
                 learning.edit().putBoolean("movedButtonFeatureEnabled", checked).apply()
@@ -399,7 +399,7 @@ class MainActivity : Activity() {
             hint = "رقم الخطوة (0 = كل الخطوات)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(learning.getInt("movedButtonStepNumber", 0).toString())
-            setTextColor(white); setHintTextColor(muted)
+            setTextColor(textColor("uiPrimaryTextColor", white)); setHintTextColor(muted)
             setSingleLine(true)
         }
         current.addView(movedStepInput, full())
@@ -743,24 +743,24 @@ class MainActivity : Activity() {
         preDelaySeconds.hint = "0 = بدون انتظار إضافي"
         val stepEnabled = CheckBox(this).apply {
             text = "✓ تفعيل هذه الخطوة عند تشغيل المسار"
-            setTextColor(white)
+            setTextColor(textColor("uiPrimaryTextColor", white))
             isChecked = step.optBoolean("enabled", true)
         }
         val excludeFromExtraSpeed = CheckBox(this).apply {
             text = "✓ استثناء هذه الخطوة من التسريع العام (تظل 1.0x حتى لو كانت السرعة 5.0x)"
-            setTextColor(white)
+            setTextColor(textColor("uiPrimaryTextColor", white))
             isChecked = step.optBoolean("excludeFromExtraSpeed", false)
         }
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
         val waitForCover = CheckBox(this).apply {
             text = "انتظر مرور الشريط المغطي على الكلمة ثم انقر عند ظهورها"
-            setTextColor(white)
+            setTextColor(textColor("uiPrimaryTextColor", white))
             isChecked = step.optBoolean("waitForCoverToPass", false)
         }
         val coordinateOnly = CheckBox(this).apply {
             text = "منع الرصد عن هذه الخطوة — نفّذها بالإحداثيات المحفوظة فقط"
-            setTextColor(white)
+            setTextColor(textColor("uiPrimaryTextColor", white))
             isChecked = !step.optBoolean("monitor", true) || step.optBoolean("coordinateOnly", false)
         }
         val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
@@ -1000,12 +1000,12 @@ class MainActivity : Activity() {
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
         val stepEnabled = CheckBox(this).apply {
             text = "✓ تفعيل هذه الخطوة عند تشغيل المسار"
-            setTextColor(white)
+            setTextColor(textColor("uiPrimaryTextColor", white))
             isChecked = step.optBoolean("enabled", true)
         }
         val excludeFromExtraSpeed = CheckBox(this).apply {
             text = "✓ استثناء هذه الخطوة من التسريع العام (تظل 1.0x حتى لو كانت السرعة 5.0x)"
-            setTextColor(white)
+            setTextColor(textColor("uiPrimaryTextColor", white))
             isChecked = step.optBoolean("excludeFromExtraSpeed", false)
         }
         var conditionDialogRef: AlertDialog? = null
@@ -1369,7 +1369,10 @@ class MainActivity : Activity() {
         val startColor = base ?: Color.HSVToColor(floatArrayOf(hue, 0.74f, 0.88f))
         val endColor = if (base == null) Color.HSVToColor(floatArrayOf((hue + 24f) % 360f, 0.68f, 0.96f))
             else Color.rgb((Color.red(base) * 0.62f).toInt(), (Color.green(base) * 0.62f).toInt(), (Color.blue(base) * 0.62f).toInt())
-        button.setTextColor(Color.WHITE)
+        button.setTextColor(textColor("uiButtonTextColor", Color.WHITE))
+        button.minimumHeight = dp((34 * uiButtonScale()).toInt().coerceAtLeast(24))
+        button.setPadding(dp((6 * uiButtonScale()).toInt()), dp((3 * uiButtonScale()).toInt()),
+            dp((6 * uiButtonScale()).toInt()), dp((3 * uiButtonScale()).toInt()))
         val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(startColor, endColor)).apply {
             cornerRadius = dp(14).toFloat()
             setStroke(dp(1), Color.argb(65, 255, 255, 255))
