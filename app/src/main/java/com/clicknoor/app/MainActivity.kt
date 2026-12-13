@@ -696,7 +696,7 @@ class MainActivity : Activity() {
             isChecked = step.optBoolean("enabled", true)
         }
         val excludeFromExtraSpeed = CheckBox(this).apply {
-            text = "استثناء هذه النقرة من التسريع الإضافي (تظل على السرعة العادية)"
+            text = "✓ استثناء هذه الخطوة من التسريع العام (تظل 1.0x حتى لو كانت السرعة 5.0x)"
             setTextColor(white)
             isChecked = step.optBoolean("excludeFromExtraSpeed", false)
         }
@@ -787,7 +787,7 @@ class MainActivity : Activity() {
             addView(stepEnabled)
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(excludeFromExtraSpeed)
-            addView(note("عند تفعيل الاستثناء، تتجاهل هذه النقرة التسريع الإضافي حتى 5.0x، مع استمرار السرعة التكيفية الأساسية."))
+            addView(note("عند وضع علامة الصح، تُنفّذ هذه الخطوة بسرعة 1.0x ثابتة ولا تتأثر بمنزلق السرعة العام حتى 5.0x. بقية الخطوات تظل على السرعة التي اخترتها."))
             addView(note("يتعرّف ClickNoor تلقائيًا على الهدف إذا كان له اسم أو وصف واضح. إذا لم توجد هوية قابلة للتعرّف، يحفظ النقرة بالإحداثيات كما هي دون اختراع اسم."))
             addView(fieldLabel("الاسم الذي تم التقاطه تلقائيًا (للعرض فقط)")); targetLabel.isEnabled = false; addView(targetLabel)
             addView(waitForCover)
@@ -952,9 +952,15 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("enabled", true)
         }
+        val excludeFromExtraSpeed = CheckBox(this).apply {
+            text = "✓ استثناء هذه الخطوة من التسريع العام (تظل 1.0x حتى لو كانت السرعة 5.0x)"
+            setTextColor(white)
+            isChecked = step.optBoolean("excludeFromExtraSpeed", false)
+        }
         var conditionDialogRef: AlertDialog? = null
         val saveCondition: () -> Unit = {
             step.put("enabled", stepEnabled.isChecked)
+                .put("excludeFromExtraSpeed", excludeFromExtraSpeed.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
             steps.put(index, step)
@@ -1011,6 +1017,8 @@ class MainActivity : Activity() {
             })
             addView(stepEnabled)
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا دون حذفها من المسار."))
+            addView(excludeFromExtraSpeed)
+            addView(note("عند وضع علامة الصح، تُنفّذ هذه الخطوة بسرعة 1.0x ثابتة ولا تتأثر بمنزلق السرعة العام حتى 5.0x. بقية الخطوات تظل على السرعة التي اخترتها."))
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
             addView(word)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها"))
