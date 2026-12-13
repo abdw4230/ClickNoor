@@ -290,7 +290,66 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(76), dp(46)).apply { marginStart = dp(8) })
         current.addView(repeatRow)
         current.addView(space(12))
-        current.addView(note("سرعة التنفيذ والانتظار يحددهما ClickNoor تلقائيًا حسب استجابة الشاشة؛ لا تحتاج لضبطهما يدويًا."))
+        current.addView(title("التحكم الإضافي في السرعة"))
+        current.addView(note("يستمر ClickNoor في حساب سرعة كل خطوة تلقائيًا كما هو. هذا التحكم يضيف تسريعًا اختياريًا فوق السرعة التكيفية دون إلغاء حساب التطبيق."))
+        val speedFactor = learning.getFloat("userSpeedFactor", 1.0f).coerceIn(1.0f, 2.5f)
+        val speedLabel = TextView(this).apply {
+            text = "التسريع الإضافي: %.1fx".format(speedFactor)
+            textSize = 13f; setTextColor(white); gravity = Gravity.CENTER
+        }
+        current.addView(speedLabel, full())
+        val speedSlider = SeekBar(this).apply {
+            max = 15
+            progress = ((speedFactor - 1.0f) * 10f).toInt().coerceIn(0, 15)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val factor = 1.0f + progress * 0.1f
+                    speedLabel.text = "التسريع الإضافي: %.1fx".format(factor)
+                    learning.edit().putFloat("userSpeedFactor", factor).apply()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        current.addView(speedSlider, full())
+        current.addView(space(8))
+        val keepMenuSwitch = Switch(this).apply {
+            text = "إيقاف اختفاء القائمة بعد الضغط على التشغيل"
+            setTextColor(white)
+            isChecked = !learning.getBoolean("floatingAutoHideAfterRun", true)
+            setOnCheckedChangeListener { _, checked ->
+                learning.edit().putBoolean("floatingAutoHideAfterRun", !checked).apply()
+            }
+        }
+        current.addView(keepMenuSwitch, full())
+        current.addView(space(8))
+        current.addView(title("خاصية الزر المنقول"))
+        val movedSwitch = Switch(this).apply {
+            text = "تشغيل مراقبة الزر المنقول"
+            setTextColor(white)
+            isChecked = learning.getBoolean("movedButtonFeatureEnabled", true)
+            setOnCheckedChangeListener { _, checked ->
+                learning.edit().putBoolean("movedButtonFeatureEnabled", checked).apply()
+            }
+        }
+        current.addView(movedSwitch, full())
+        val movedStepInput = EditText(this).apply {
+            hint = "رقم الخطوة (0 = كل الخطوات)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(learning.getInt("movedButtonStepNumber", 0).toString())
+            setTextColor(white); setHintTextColor(muted)
+            setSingleLine(true)
+        }
+        current.addView(movedStepInput, full())
+        current.addView(action("حفظ نطاق الزر المنقول", panel2) {
+            val selected = movedStepInput.text.toString().toIntOrNull()
+            if (selected == null || selected < 0 || selected > currentSteps().length()) {
+                Toast.makeText(this, "أدخل 0 أو رقم خطوة موجودًا في المسار الحالي", Toast.LENGTH_LONG).show()
+            } else {
+                learning.edit().putInt("movedButtonStepNumber", selected).apply()
+                Toast.makeText(this, if (selected == 0) "خاصية الزر المنقول مفعلة لكل الخطوات" else "خاصية الزر المنقول مفعلة للخطوة $selected فقط", Toast.LENGTH_SHORT).show()
+            }
+        }, full())
         current.addView(space(8))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         row.addView(action("▶ تشغيل", Color.rgb(22, 145, 116)) { runCurrentPath() }, weighted())
