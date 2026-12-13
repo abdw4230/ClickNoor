@@ -1741,7 +1741,7 @@ class MainActivity : Activity() {
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
         hsv[0] = (hsv[0] + nextActionButtonColor++ * 41f) % 360f
-        val uniqueColor = customHomeButtonColors().optInt(value,Color.HSVToColor(hsv))
+        val uniqueColor = customHomeButtonColors().optInt(value,learning.getInt("uiButtonBackgroundColor",Color.HSVToColor(hsv)))
         val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(uniqueColor, Color.rgb((Color.red(uniqueColor) * .72f).toInt(), (Color.green(uniqueColor) * .72f).toInt(), (Color.blue(uniqueColor) * .72f).toInt()))).apply {
             cornerRadius = dp(14).toFloat()
