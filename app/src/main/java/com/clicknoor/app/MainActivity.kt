@@ -559,12 +559,29 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "اكتب اسمًا واختر زرًا ومكان ظهور واحدًا على الأقل", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
-                val controls = JSONArray(); chosen.forEach { controls.put(labels[it]) }
                 val groups = customButtonGroups()
+                val chosenNames = chosen.map { labels[it] }.toSet()
+                for (gIndex in 0 until groups.length()) {
+                    val existing = groups.getJSONObject(gIndex)
+                    val oldControls = existing.optJSONArray("controls") ?: JSONArray()
+                    val keptControls = JSONArray()
+                    for (cIndex in 0 until oldControls.length()) {
+                        val oldName = oldControls.optString(cIndex)
+                        if (oldName !in chosenNames) keptControls.put(oldName)
+                    }
+                    existing.put("controls", keptControls)
+                }
+                val controls = JSONArray(); chosen.forEach { controls.put(labels[it]) }
                 groups.put(JSONObject().put("name", name).put("icon", iconInput.text.toString().trim().ifBlank { "✦" })
                     .put("home", homeCheck.isChecked).put("floating", floatingCheck.isChecked).put("controls", controls))
-                val hidden = hiddenHomeControlNames()
-                if (homeCheck.isChecked) chosen.map { labels[it] }.filter { it in homeControlActions.keys }.forEach { hidden.add(it) }
+                val hidden = mutableSetOf<String>()
+                for (gIndex in 0 until groups.length()) {
+                    val g = groups.getJSONObject(gIndex)
+                    if (g.optBoolean("home", false)) {
+                        val cs = g.optJSONArray("controls") ?: JSONArray()
+                        for (cIndex in 0 until cs.length()) if (cs.optString(cIndex) in homeControlActions.keys) hidden.add(cs.optString(cIndex))
+                    }
+                }
                 val hiddenArray = JSONArray(); hidden.forEach { hiddenArray.put(it) }
                 learning.edit().putString("customButtonGroups", groups.toString()).putString("hiddenHomeControls", hiddenArray.toString()).apply()
                 dialog.dismiss(); render()
@@ -803,7 +820,7 @@ class MainActivity : Activity() {
             ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("وزن الخط").setItems(values) { _, which -> learning.edit().putInt("uiFontWeight", which).apply(); render() }.setNegativeButton("إلغاء",null).show()
         }, full())
         content.addView(action("استعادة المظهر الافتراضي", panel2) {
-            val keys = arrayOf("uiFontScale","uiButtonScale","uiPrimaryTextColor","uiSecondaryTextColor","uiButtonTextColor","uiButtonBackgroundColor","uiButtonCornerRadius","uiBorderColor","uiFontWeight","uiMainBackgroundColor","uiCardBackgroundColor","uiDialogBackgroundColor","uiFloatingBackgroundColor")
+            val keys = arrayOf("uiFontScale","uiButtonScale","uiPrimaryTextColor","uiSecondaryTextColor","uiButtonTextColor","uiButtonBackgroundColor","uiButtonCornerRadius","uiBorderColor","uiFontWeight","uiMainBackgroundColor","uiCardBackgroundColor","uiDialogBackgroundColor","uiFloatingBackgroundColor","uiButtonLabels","floatingButtonGlyphs","homeButtonColors","floatingTileColors","homeButtonCornerRadii","floatingTileCornerRadii")
             val edit = learning.edit(); keys.forEach { edit.remove(it) }; edit.apply(); render(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
         }, full())
         content.addView(space(8)); content.addView(title("الخلفيات")); showBackgroundSettings(content)
