@@ -93,6 +93,10 @@ class ClickAccessibilityService: AccessibilityService() {
    setTextColor(Color.WHITE);gravity=Gravity.CENTER;setPadding(dp(2),dp(2),dp(2),dp(4))
   }
   header.addView(headerTitle,LinearLayout.LayoutParams(0,dp(30),1f))
+  val tileGrid=LinearLayout(this).apply{
+   orientation=LinearLayout.VERTICAL
+   gravity=Gravity.CENTER_HORIZONTAL
+  }
   var menuMinimized=false
   fun expandFloatingMenuFromSquare(){
    if(!menuMinimized)return
@@ -155,10 +159,6 @@ class ClickAccessibilityService: AccessibilityService() {
   menu.addView(countdownLabel,LinearLayout.LayoutParams(-1,-2))
 
   // Each group is a real horizontal row; rows never share a global GridLayout index.
-  val tileGrid=LinearLayout(this).apply{
-   orientation=LinearLayout.VERTICAL
-   gravity=Gravity.CENTER_HORIZONTAL
-  }
   menu.addView(tileGrid,LinearLayout.LayoutParams(-1,-2))
   val pendingTiles=ArrayList<Triple<String,String,()->Unit>>()
   fun addTileRow(items:List<Triple<String,String,()->Unit>>){pendingTiles.addAll(items)}
@@ -1884,7 +1884,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val adaptive=aiAdaptiveDelayMs.coerceIn(220L,2200L)
   val measuredUi=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else adaptive
   val stepSpeed=getStepSpeedFactor(step)
-  val paced=(maxOf(adaptive,measuredUi*0.55)/stepSpeed).toLong().coerceAtLeast(70L)
+  val paced=(maxOf(adaptive,measuredUi*55L/100L)/stepSpeed).toLong().coerceAtLeast(70L)
   val base=when(step.optString("type")){
    "tap"->(taps*(measuredUi+paced+180L))+((taps-1)*paced)+step.optLong("longPressMs",0L).coerceIn(0L,60000L)
    "touch"->step.optLong("durationMs",500L).coerceIn(80L,60000L)+measuredUi
@@ -1892,7 +1892,7 @@ class ClickAccessibilityService: AccessibilityService() {
    "wait"->step.optLong("value",1000L).coerceIn(0L,120000L)
    "launch_app"->(2500L/stepSpeed).toLong()
    "back","home","recents","notifications","airplane_settings"->(1200L/stepSpeed).toLong()
-   "paste","type"->(measuredUi+900L)/stepSpeed
+   "paste","type"->((measuredUi+900L)/stepSpeed).toLong()
    "skip_range"->0L
    else->(measuredUi+1200L)/stepSpeed
   }
