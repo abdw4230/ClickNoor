@@ -23,6 +23,7 @@ import android.net.NetworkCapabilities
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE"; const val AI_SELECT_TAP="com.clicknoor.AI_SELECT_TAP"; const val AI_TAP_RESULT="com.clicknoor.AI_TAP_RESULT"; const val AI_LEARNING_START="com.clicknoor.AI_LEARNING_START"; const val AI_PAUSE="com.clicknoor.AI_PAUSE"; const val AI_RESUME="com.clicknoor.AI_RESUME" }
  private val h=Handler(Looper.getMainLooper()); private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiPlanRunning=false; private var aiManualTouchActive=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiLearningMode=false; private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
  private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){if(aiPlanRunning){aiPlanPauseRequested=true;statusLabel?.text="طلب المساعد إيقاف المسار مؤقتًا بعد الخطوة الحالية"}}; if(i?.action==AI_RESUME){val steps=aiActiveSteps?:getSharedStepsForPlayback();if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=aiAdaptiveDelayMs.coerceIn(220L,1600L)
@@ -49,6 +50,11 @@ class ClickAccessibilityService: AccessibilityService() {
  override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
  private fun stop(){ releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
+ private fun hideFloatingMenuAfterRun(){
+  if(!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingAutoHideAfterRun",true))return
+  activeFloatingMenu?.let{it.visibility=View.GONE;it.scaleX=1f;it.scaleY=1f}
+  activeFloatingBubble?.let{it.visibility=View.VISIBLE;it.layoutParams=LinearLayout.LayoutParams(dp(18),dp(38));it.text="＋";it.textSize=16f;it.contentDescription="المس لفتح قائمة ClickNoor"}
+ }
  private fun showControlPanel(){
   if(!Settings.canDrawOverlays(this)) return
   val wm=getSystemService(WINDOW_SERVICE) as WindowManager
@@ -87,6 +93,7 @@ class ClickAccessibilityService: AccessibilityService() {
    elevation=dp(9).toFloat();layoutDirection=View.LAYOUT_DIRECTION_LTR
   }
   root.addView(menu,LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)})
+  activeFloatingMenu=menu;activeFloatingBubble=bubbleButton
   val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
   val headerTitle=TextView(this).apply{
    text="✦ Noor AI";textSize=9f;typeface=android.graphics.Typeface.DEFAULT_BOLD
@@ -228,14 +235,7 @@ class ClickAccessibilityService: AccessibilityService() {
        (item.second.startsWith("تشغيل") && item.second!="تشغيل/إيقاف رصد الخطوة التالية") ||
        item.second=="اختيار مسار محفوظ" ||
        (item.second=="إيقاف مؤقت / استئناف المسار" && aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested)
-      if(isPathRunAction && aiPlanRunning &&
-       getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingAutoHideAfterRun",true)){
-       menu.visibility=View.GONE
-       menu.scaleX=1f;menu.scaleY=1f
-       bubbleButton.layoutParams=LinearLayout.LayoutParams(dp(30),dp(30))
-       bubbleButton.text="✦";bubbleButton.textSize=16f
-       bubbleButton.contentDescription="فتح قائمة ClickNoor AI"
-      }
+      if(isPathRunAction && aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested)hideFloatingMenuAfterRun()
      }
     }
     row.addView(tile,LinearLayout.LayoutParams(tileWidth))
@@ -1753,6 +1753,7 @@ class ClickAccessibilityService: AccessibilityService() {
     val startAt=requested-1
     aiPlanStartIndex=startAt
     aiPlanRunning=true;aiPlanPaused=false;aiPlanPauseRequested=false
+    hideFloatingMenuAfterRun()
     aiPausedAtIndex=startAt;aiCurrentStepIndex=startAt;aiActiveSteps=steps
     aiSkipThroughIndex=-1;aiLastStepStartedAt=0L
     getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("currentStepNumber",requested).apply()
@@ -1786,6 +1787,7 @@ class ClickAccessibilityService: AccessibilityService() {
    aiPlanCycles=total;aiPlanCyclesDone=requested-1;aiPlanFailedCycles.clear();aiCycleFailureKey=""
    aiPlanStartIndex=prefs.getInt("interruptedRunStartIndex",0).coerceIn(0,steps.length()-1)
    aiPlanRunning=true;aiPlanPaused=false;aiPlanPauseRequested=false;aiWaitingForInternet=false;aiInternetAppInPath=false;aiActiveSteps=steps
+    hideFloatingMenuAfterRun()
    aiCurrentStepIndex=aiPlanStartIndex;aiPausedAtIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
    prefs.edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",total).putInt("interruptedRunStartIndex",aiPlanStartIndex).putInt("interruptedRunStepIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).remove("lastFailedStepIndex").remove("lastFailedReason").apply()
    statusLabel?.text="بدء التكرار رقم "+requested+" من "+total;aiPlanTimer?.let{h.removeCallbacks(it)};startAiPlanCountdown(steps,(total-aiPlanCyclesDone).coerceAtLeast(1));dialog.dismiss();runAiStep(steps,aiPlanStartIndex)
