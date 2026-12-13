@@ -905,7 +905,6 @@ class ClickAccessibilityService: AccessibilityService() {
    })
   ))
   addTileRow(listOf(
-   Triple("↕","ترتيب الأزرار يدويًا",{showFloatingOrderEditor(pendingTiles.map{it.second}.filterNot{it in setOf("التطبيقات الأخيرة","الرئيسية","رجوع")})}),
    Triple("−","تصغير الأزرار",{resizeFloatingMenu(-1)}),
    Triple("+","تكبير الأزرار",{resizeFloatingMenu(1)})
   ))
@@ -958,6 +957,12 @@ class ClickAccessibilityService: AccessibilityService() {
   val pauseItems=grouped.filter{it.second in setOf("استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","إيقاف المسار")}
   val stepControlItems=ArrayList<Triple<String,String,()->Unit>>().apply{
    addAll(addItems);addAll(runItems)
+   add(Triple("↕","ترتيب الأزرار",{
+    showFloatingOrderSectionsDialog(
+     pendingTiles.map{it.second}.filterNot{it in setOf("التطبيقات الأخيرة","الرئيسية","رجوع","الإشعارات","وضع الطيران","فتح التطبيق","ترتيب الأزرار يدويًا")},
+     stepControlItems.map{it.second}.filterNot{it=="ترتيب الأزرار"}
+    )
+   }))
   }
   val stepControlButton=Triple("☷","الخطوات والتحكم",{
    showFloatingTileChooser("الخطوات والتحكم",stepControlItems)
@@ -976,19 +981,18 @@ class ClickAccessibilityService: AccessibilityService() {
   val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames ||
    it.second in pauseItems.map{item->item.second}.toSet() ||
    it.second=="أوامر المساعد الذكي" ||
-   it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
+   it.second in setOf("تصغير الأزرار","تكبير الأزرار","ترتيب الأزرار يدويًا")}
   val resizeItems=grouped.filter{it.second in setOf("تصغير الأزرار","تكبير الأزرار")}
   val displayItems=ArrayList<Triple<String,String,()->Unit>>()
   // Required order: step/control chooser first, path/step chooser second,
   // then direct run actions, remaining controls, and system actions last.
-  displayItems.add(stepControlButton)
-  displayItems.add(openPathButton)
-  displayItems.addAll(directRunItems)
-  // Pause/resume and stop belong with execution controls, not step editing.
-  displayItems.addAll(pauseItems)
-  assistantItem?.let{displayItems.add(it)}
-  displayItems.addAll(resizeItems)
-  displayItems.addAll(otherGrouped.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p})
+  val movableItems=ArrayList<Triple<String,String,()->Unit>>().apply{
+   add(stepControlButton);add(openPathButton);addAll(directRunItems);addAll(pauseItems)
+   assistantItem?.let{add(it)};addAll(resizeItems);addAll(otherGrouped)
+  }
+  val orderedMovable=movableItems.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p}
+  displayItems.addAll(orderedMovable)
+  // Keep Recents, Home and Back permanently adjacent as one navigation cluster.
   displayItems.addAll(nav)
   displayItems.addAll(system)
   displayItems.chunked(4).forEach{renderTileRow(it)}
@@ -1041,12 +1045,27 @@ class ClickAccessibilityService: AccessibilityService() {
     try{overlayManager?.updateViewLayout(root,overlayParams)}catch(_:Exception){}
    }
   }
-  private fun showFloatingOrderEditor(names:List<String>){
+  private fun showFloatingOrderSectionsDialog(floatingNames:List<String>,stepNames:List<String>){
+   val dialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+    .setTitle("ترتيب الأزرار")
+    .setItems(arrayOf("ترتيب القائمة العائمة","ترتيب الخطوات والتحكم")){_,which->
+     if(which==0)showFloatingOrderEditor(floatingNames,"floatingTileOrder","ترتيب القائمة العائمة")
+     else showFloatingOrderEditor(stepNames,"stepControlOrder","ترتيب الخطوات والتحكم")
+    }
+    .setNegativeButton("إغلاق",null).create()
+   dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+   dialog.show()
+  }
+  private fun showFloatingOrderEditor(names:List<String>,prefKey:String="floatingTileOrder",title:String="ترتيب الأزرار يدويًا"){
    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   val saved=try{org.json.JSONArray(prefs.getString("floatingTileOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+   val saved=try{org.json.JSONArray(prefs.getString(prefKey,"[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
    val order=ArrayList<String>()
    for(i in 0 until saved.length()){val n=saved.optString(i);if(n in names&&!order.contains(n))order.add(n)}
    names.forEach{if(!order.contains(it))order.add(it)}
+   if(order.isEmpty()){
+    android.widget.Toast.makeText(this,"لا توجد أزرار متاحة لإعادة الترتيب",android.widget.Toast.LENGTH_SHORT).show()
+    return
+   }
    var selected=0
    val labels=ArrayList<String>()
    fun refresh(){labels.clear();order.forEachIndexed{i,n->labels.add((i+1).toString()+". "+n)}}
@@ -1055,12 +1074,12 @@ class ClickAccessibilityService: AccessibilityService() {
    val adapter=android.widget.ArrayAdapter(this,android.R.layout.simple_list_item_activated_1,labels)
    list.adapter=adapter
    list.setOnItemClickListener{_,_,p,_->selected=p;list.setItemChecked(p,true)}
-   val d=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("ترتيب الأزرار يدويًا").setView(list).setPositiveButton("↑",null).setNeutralButton("↓",null).setNegativeButton("حفظ",null).create()
+   val d=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(title).setView(list).setPositiveButton("↑",null).setNeutralButton("↓",null).setNegativeButton("حفظ",null).create()
    d.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
    d.setOnShowListener{
     d.getButton(-1).setOnClickListener{if(selected>0){val v=order.removeAt(selected);order.add(selected-1,v);selected--;refresh();adapter.notifyDataSetChanged();list.setItemChecked(selected,true)}}
     d.getButton(-3).setOnClickListener{if(selected<order.lastIndex){val v=order.removeAt(selected);order.add(selected+1,v);selected++;refresh();adapter.notifyDataSetChanged();list.setItemChecked(selected,true)}}
-    d.getButton(-2).setOnClickListener{val j=org.json.JSONArray();order.forEach{j.put(it)};prefs.edit().putString("floatingTileOrder",j.toString()).apply();d.dismiss();showControlPanel()}
+    d.getButton(-2).setOnClickListener{val j=org.json.JSONArray();order.forEach{j.put(it)};prefs.edit().putString(prefKey,j.toString()).apply();d.dismiss();showControlPanel()}
    }
    d.show()
   }
