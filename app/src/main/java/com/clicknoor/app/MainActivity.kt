@@ -46,6 +46,12 @@ class MainActivity : Activity() {
         private const val REQUEST_BACKGROUND_IMAGE = 7103
     }
 
+    private inner class ThemedAppAlertBuilder(context:android.content.Context):ThemedAppAlertBuilder(context){
+        override fun create():AlertDialog {
+            return super.create().also { it.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs")) }
+        }
+    }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun shape(color: Int, radius: Int = 20, stroke: Int = 0) = GradientDrawable().apply {
         setColor(color)
