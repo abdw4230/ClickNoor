@@ -186,7 +186,17 @@ class ClickAccessibilityService: AccessibilityService() {
       ellipsize=android.text.TextUtils.TruncateAt.END
      }
      addView(caption,LinearLayout.LayoutParams(-1,dp(17)))
-     setOnClickListener{item.third.invoke()}
+     setOnClickListener{
+      item.third.invoke()
+      if(item.second in setOf("تشغيل المسار بالكامل","تشغيل آخر خطوة","اختيار مسار محفوظ") &&
+       getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingAutoHideAfterRun",true)){
+       menu.visibility=View.GONE
+       menu.scaleX=1f;menu.scaleY=1f
+       bubbleButton.layoutParams=LinearLayout.LayoutParams(dp(30),dp(30))
+       bubbleButton.text="✦";bubbleButton.textSize=16f
+       bubbleButton.contentDescription="فتح قائمة ClickNoor AI"
+      }
+     }
     }
     row.addView(tile,LinearLayout.LayoutParams(tileWidth))
    }
@@ -735,6 +745,51 @@ class ClickAccessibilityService: AccessibilityService() {
     android.widget.Toast.makeText(this,"بدأ مسار تعلم جديد",android.widget.Toast.LENGTH_SHORT).show()
    })
   ))
+  addTileRow(listOf(
+   Triple("▤","اختيار مسار محفوظ",{
+    val prefs=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+    val all=try{org.json.JSONObject(prefs.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    val names=ArrayList<String>();val keys=all.keys();while(keys.hasNext())names.add(keys.next());names.sort()
+    if(names.isEmpty()){
+     android.widget.Toast.makeText(this,"لا توجد مسارات محفوظة",android.widget.Toast.LENGTH_SHORT).show()
+    }else{
+     val chooser=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+      .setTitle("اختر مسارًا محفوظًا")
+      .setItems(names.toTypedArray()){_,which->
+       val name=names[which]
+       val selected=all.optJSONArray(name)?:org.json.JSONArray()
+       val actions=arrayOf("تحميل وتشغيل المسار","تحميل فقط","حذف هذا المسار")
+       val actionDialog=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+        .setTitle(name+" — "+selected.length()+" خطوة")
+        .setItems(actions){_,action->
+         when(action){
+          0,1->{
+           prefsForPathLoad(selected,name)
+           if(action==0){
+            val cycles=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("repeatCount",1).coerceIn(1,100000)
+            executeAiPlan(selected.toString(),cycles)
+           }else android.widget.Toast.makeText(this,"تم تحميل المسار: "+name,android.widget.Toast.LENGTH_SHORT).show()
+          }
+          2->android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+           .setMessage("حذف المسار «"+name+"» نهائيًا؟")
+           .setNegativeButton("إلغاء",null).setPositiveButton("حذف"){_,_->
+            all.remove(name);prefs.edit().putString("paths",all.toString()).apply()
+            val learning=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+            if(learning.getString("activeSavedPath","")==name)learning.edit().remove("activeSavedPath").putString("steps","[]").putInt("stepCount",0).apply()
+            android.widget.Toast.makeText(this,"تم حذف المسار "+name,android.widget.Toast.LENGTH_SHORT).show()
+           }.show()
+         }
+        }.setNegativeButton("رجوع",null).create()
+       actionDialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);actionDialog.show()
+      }.setNegativeButton("إغلاق",null).create()
+     chooser.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);chooser.show()
+    }
+   })
+  ))
+  fun prefsForPathLoad(steps:org.json.JSONArray,name:String){
+   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+    .putString("steps",steps.toString()).putInt("stepCount",steps.length()).putString("activeSavedPath",name).apply()
+  }
   fun saveAndRunSystemAction(type:String,label:String,globalAction:Int){
    stopAiTapSelection()
    menu.visibility=View.GONE
@@ -866,9 +921,9 @@ class ClickAccessibilityService: AccessibilityService() {
    "توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد"
   )
   val runNames=setOf(
-   "تشغيل آخر خطوة","تشغيل المسار بالكامل",
    "تشغيل من الخطوة الحالية","تشغيل/إيقاف رصد الخطوة التالية"
   )
+  val directRunItems=pendingTiles.filter{it.second in setOf("تشغيل آخر خطوة","تشغيل المسار بالكامل")}
   val addItems=pendingTiles.filter{it.second in addNames}
   val runItems=pendingTiles.filter{it.second in runNames}
   val grouped=pendingTiles.filterNot{it.second in addNames || it.second in runNames}
@@ -888,6 +943,7 @@ class ClickAccessibilityService: AccessibilityService() {
   // Keep the main controls in the first row and expose Pause/Resume directly
   // as a full-size tile on its own centered row.
   renderTileRow(listOf(pendingTiles.first{it.second=="أوامر المساعد الذكي"},runButton,addButton))
+  if(directRunItems.isNotEmpty())renderTileRow(directRunItems)
   val pauseResumeItem=grouped.firstOrNull{it.second=="استوب / إيقاف مؤقت واستئناف"}
   if(pauseResumeItem!=null)renderTileRow(listOf(pauseResumeItem))
   if(resizeItems.isNotEmpty())renderTileRow(resizeItems)
@@ -1226,6 +1282,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
+   val targetWaitTimeout=7000L
    val coverLabel=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription")).map{it.trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
    val poll=object:Runnable{
    override fun run(){
@@ -1235,6 +1292,10 @@ class ClickAccessibilityService: AccessibilityService() {
      aiPlanPauseRequested=false
      aiPausedAtIndex=index
      statusLabel?.text="متوقف عند انتظار ظهور الهدف — الخطوة "+(index+1)
+     return
+    }
+    if(android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
+     skipMissingTargetCycle(steps,index,description,coverLabel.ifBlank{description})
      return
     }
     if(handleTransientOverlay(steps,index))return
@@ -1262,7 +1323,8 @@ class ClickAccessibilityService: AccessibilityService() {
      }
     }else{
      statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
-     val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else aiAdaptiveDelayMs.coerceIn(250L,900L)
+     val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,2.5f)
+     val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else (aiAdaptiveDelayMs.coerceIn(250L,900L)/speedFactor).toLong().coerceAtLeast(70L)
      h.postDelayed(this,retryDelay)
     }
    }
@@ -1735,6 +1797,35 @@ class ClickAccessibilityService: AccessibilityService() {
   try{dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)}catch(_:Exception){}
   dialog.show()
  }
+ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
+  if(!aiPlanRunning)return
+  val cycleNumber=aiPlanCyclesDone+1
+  val label=targetName.ifBlank{description}.take(180)
+  recordAiCycleIssue(cycleNumber,stepIndex,label,"لم يظهر الهدف خلال 7 ثوانٍ؛ تم تخطي دورة المسار بالكامل والانتقال للتكرار التالي",steps.optJSONObject(stepIndex),"failed")
+  aiPlanFailedCycles.add(cycleNumber)
+  aiPlanCyclesDone++
+  aiPlanPauseRequested=false
+  aiPlanPaused=false
+  aiWaitingForInternet=false
+  aiLastStepStartedAt=0L
+  statusLabel?.text="الهدف «"+label+"» لم يظهر — تخطي المسار المكرر رقم "+cycleNumber
+  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+   .remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason")
+   .remove("lastFailedStepIndex").remove("lastFailedReason")
+   .putInt("interruptedRunCyclesDone",aiPlanCyclesDone)
+   .putBoolean("interruptedRunPending",aiPlanCyclesDone<aiPlanCycles).apply()
+  if(aiPlanCyclesDone>=aiPlanCycles){
+   aiPlanRunning=false
+   aiPlanTimer?.let{h.removeCallbacks(it)}
+   countdownLabel?.text="اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles
+   statusLabel?.text="انتهى التكرار مع "+aiPlanFailedCycles.size+" مسار متعثر"
+   android.widget.Toast.makeText(this,"انتهت التكرارات. تم تسجيل الهدف غير الظاهر في سجل الأخطاء.",android.widget.Toast.LENGTH_LONG).show()
+   return
+  }
+  performGlobalAction(GLOBAL_ACTION_HOME)
+  statusLabel?.text="العودة للرئيسية — بدء التكرار "+(aiPlanCyclesDone+1)
+  h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
+ }
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0){
   try{
    val steps=org.json.JSONArray(raw)
@@ -1916,6 +2007,10 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   }finally{root.recycle()}
  }
  private fun notifyMovedRepeatedPathButton(step:org.json.JSONObject,stepIndex:Int){
+  val movedPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val selectedStep=movedPrefs.getInt("movedButtonStepNumber",0)
+  if(!movedPrefs.getBoolean("movedButtonFeatureEnabled",true) ||
+   (selectedStep>0 && selectedStep!=stepIndex+1))return
   if(!step.optBoolean("monitor",true) || step.optBoolean("coordinateOnly",false))return
   val label=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
    .map{it.trim()}.firstOrNull{it.isNotBlank() && it!="متعرف عليها"}.orEmpty()
@@ -2069,7 +2164,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   aiCurrentStepIndex=index
   // Adapt pacing to measured UI response time; no user-configured speed is used.
   val now=android.os.SystemClock.uptimeMillis()
-  val autoGap=aiAdaptiveDelayMs.coerceIn(180L,1800L)
+  val speedFactor=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,2.5f)
+  val autoGap=(aiAdaptiveDelayMs.coerceIn(180L,1800L)/speedFactor).toLong().coerceAtLeast(70L)
   val elapsed=now-aiLastStepStartedAt
   if(aiLastStepStartedAt>0L && autoGap>elapsed){
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},autoGap-elapsed)
@@ -2706,6 +2802,7 @@ notifyMovedRepeatedPathButton(step,index)
     val snapshot=aiWindowSignature()
     issues.put(org.json.JSONObject()
      .put("cycle",cycle).put("step",stepIndex+1)
+     .put("pathName",getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty())
      .put("description",stepText.take(180)).put("reason",reason)
      .put("status",status).put("stepType",step?.optString("type").orEmpty())
      .put("target",step?.optString("targetLabel",step?.optString("text").orEmpty()).orEmpty().take(180))
