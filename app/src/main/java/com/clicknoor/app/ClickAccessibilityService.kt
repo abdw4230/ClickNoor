@@ -66,6 +66,14 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun floatingMenuBackground(category:String="floating_menu"):android.graphics.drawable.Drawable{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val customKey=if(category=="floating_menu")"uiFloatingBackgroundColor" else "uiDialogBackgroundColor"
+  if(prefs.contains(customKey)){
+   val color=prefs.getInt(customKey,Color.rgb(8,13,30))
+   return GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(color,color)).apply{
+    cornerRadius=dp(16).toFloat()
+    setStroke(dp(prefs.getInt("uiBorderWidth",1).coerceIn(0,5)),prefs.getInt("uiBorderColor",Color.rgb(58,83,128)))
+   }
+  }
   val uri=prefs.getString("bg_${category}_uri","").orEmpty()
   if(uri.isNotBlank()){
    try{
@@ -107,7 +115,8 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun applyFloatingAppearance(view:View){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   if(view is TextView){
-   view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,(view.textSize*floatingFontScale()).coerceIn(6f,160f))
+   view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,(view.textSize*floatingFontScale()*prefs.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f)).coerceIn(6f,160f))
+   view.typeface=when(prefs.getInt("uiFontWeight",2).coerceIn(0,2)){0->android.graphics.Typeface.DEFAULT;1->android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL);else->android.graphics.Typeface.DEFAULT_BOLD}
    val current=view.currentTextColor
    if(current==Color.WHITE||current==Color.LTGRAY||current==Color.rgb(225,232,242)){
     val secondary=view.textSize<=15f
@@ -308,9 +317,10 @@ class ClickAccessibilityService: AccessibilityService() {
       "إغلاق القائمة"->intArrayOf(Color.rgb(190,62,83),Color.rgb(111,35,54))
       else->intArrayOf(Color.rgb(72,91,122),Color.rgb(37,51,77))
      }
-     background=GradientDrawable(GradientDrawable.Orientation.TL_BR,tileColors).apply{
-      cornerRadius=dp(9).toFloat()
-      setStroke(dp(1),Color.argb(90,255,255,255))
+     val tilePalette=if(tilePrefs.contains("floatingTileColor")) intArrayOf(tilePrefs.getInt("floatingTileColor",tileColors[0]),tilePrefs.getInt("floatingTileColor",tileColors[0])) else tileColors
+     background=GradientDrawable(GradientDrawable.Orientation.TL_BR,tilePalette).apply{
+      cornerRadius=dp(tilePrefs.getInt("floatingTileCornerRadius",9).coerceIn(0,32)).toFloat()
+      setStroke(dp(tilePrefs.getInt("uiBorderWidth",1).coerceIn(0,5)),tilePrefs.getInt("floatingTileBorderColor",tilePrefs.getInt("uiBorderColor",Color.argb(90,255,255,255))))
      }
      elevation=dp(1).toFloat()
      val glyph=TextView(this@ClickAccessibilityService).apply{
