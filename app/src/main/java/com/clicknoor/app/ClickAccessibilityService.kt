@@ -126,6 +126,8 @@ class ClickAccessibilityService: AccessibilityService() {
   if(view is ViewGroup)for(i in 0 until view.childCount)applyFloatingAppearance(view.getChildAt(i))
  }
  private fun floatingGlyph(defaultGlyph:String,label:String):String{
+  val custom=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("floatingButtonGlyphs","{}").orEmpty()).optString(label,"")}catch(_:Exception){""}
+  if(custom.isNotBlank())return custom
   val style=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingIconStyle",0).coerceIn(0,3)
   if(style==0)return defaultGlyph
   val media=mapOf(
@@ -317,7 +319,10 @@ class ClickAccessibilityService: AccessibilityService() {
       "إغلاق القائمة"->intArrayOf(Color.rgb(190,62,83),Color.rgb(111,35,54))
       else->intArrayOf(Color.rgb(72,91,122),Color.rgb(37,51,77))
      }
-     val tilePalette=if(tilePrefs.contains("floatingTileColor")) intArrayOf(tilePrefs.getInt("floatingTileColor",tileColors[0]),tilePrefs.getInt("floatingTileColor",tileColors[0])) else tileColors
+     val perButtonColor=try{org.json.JSONObject(tilePrefs.getString("floatingTileColors","{}").orEmpty()).optInt(item.second,Int.MIN_VALUE)}catch(_:Exception){Int.MIN_VALUE}
+     val globalTileColor=if(tilePrefs.contains("floatingTileColor"))tilePrefs.getInt("floatingTileColor",tileColors[0]) else Int.MIN_VALUE
+     val selectedTileColor=if(perButtonColor!=Int.MIN_VALUE)perButtonColor else globalTileColor
+     val tilePalette=if(selectedTileColor!=Int.MIN_VALUE) intArrayOf(selectedTileColor,selectedTileColor) else tileColors
      background=GradientDrawable(GradientDrawable.Orientation.TL_BR,tilePalette).apply{
       cornerRadius=dp(tilePrefs.getInt("floatingTileCornerRadius",9).coerceIn(0,32)).toFloat()
       setStroke(dp(tilePrefs.getInt("uiBorderWidth",1).coerceIn(0,5)),tilePrefs.getInt("floatingTileBorderColor",tilePrefs.getInt("uiBorderColor",Color.argb(90,255,255,255))))
@@ -330,7 +335,8 @@ class ClickAccessibilityService: AccessibilityService() {
       maxLines=1;setSingleLine(true)
      }
      val caption=TextView(this@ClickAccessibilityService).apply{
-      text=item.second;gravity=Gravity.CENTER;setTextColor(Color.rgb(225,232,242))
+      val labels=try{org.json.JSONObject(tilePrefs.getString("uiButtonLabels","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+      text=labels.optString(item.second,item.second);gravity=Gravity.CENTER;setTextColor(tilePrefs.getInt("uiSecondaryTextColor",Color.rgb(225,232,242)))
       maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;includeFontPadding=false
       textSize=(tileSize*0.12f).coerceIn(0f,6f)
      }
