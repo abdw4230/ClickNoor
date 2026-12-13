@@ -52,6 +52,11 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun uiFontScale() = learning.getFloat("uiFontScale", 1.0f).coerceIn(0.75f, 1.6f)
+    private fun uiButtonScale() = learning.getFloat("uiButtonScale", 1.0f).coerceIn(0.7f, 1.5f)
+    private fun sp(value: Float) = value * uiFontScale()
+    private fun buttonSp(value: Float) = value * uiFontScale() * uiButtonScale()
+    private fun textColor(key: String, fallback: Int) = learning.getInt(key, fallback)
     private fun dp(v: Int) = (v * 0.78f * resources.displayMetrics.density).toInt()
     private fun shape(color: Int, radius: Int = 20, stroke: Int = 0) = GradientDrawable().apply {
         setColor(color)
@@ -111,7 +116,7 @@ class MainActivity : Activity() {
     }
 
     private fun showBackgroundSettings(parent:LinearLayout){
-        val settingsButton=action("🎨 الخلفيات",panel2){
+        val settingsButton=action("🎨 إعدادات الخلفيات",panel2){
             val labels=backgroundCategories.map{it.second}.toTypedArray()
             ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
                 .setTitle("إعدادات الخلفيات")
@@ -173,7 +178,7 @@ class MainActivity : Activity() {
         }
         val logo = TextView(this).apply {
             text = "✦"
-            textSize = 25f
+            textSize = sp(25f)
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = shape(Color.rgb(126, 83, 238), 18, Color.WHITE)
@@ -185,13 +190,13 @@ class MainActivity : Activity() {
         }
         brand.addView(TextView(this).apply {
             text = "ClickNoor"
-            textSize = 20f
+            textSize = sp(20f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         })
         brand.addView(TextView(this).apply {
             text = "نقر تلقائي بذكاء"
-            textSize = 13f
+            textSize = sp(13f)
             setTextColor(Color.rgb(224, 231, 255))
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
@@ -261,7 +266,7 @@ class MainActivity : Activity() {
             showPathIssuesDialog()
         },LinearLayout.LayoutParams(dp(48),dp(34)))
         topTools.addView(spaceWidth(6))
-        showBackgroundSettings(topTools)
+        topTools.addView(action("⚙ إعدادات التطبيق", Color.rgb(76, 91, 170)) { showAppSettingsDialog() }, LinearLayout.LayoutParams(0, dp(36), 1f))
         parent.addView(topTools,full())
         parent.addView(space(3))
         parent.addView(action("✦ مساعد ClickNoor الذكي", accent) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }, full())
@@ -302,7 +307,7 @@ class MainActivity : Activity() {
             sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
             Toast.makeText(this@MainActivity,"تم طلب إظهار القائمة العائمة",Toast.LENGTH_SHORT).show()
         }.apply {
-            textSize = 14f
+            textSize = sp(14f)
             minHeight = dp(50); minimumHeight = dp(50)
             setPadding(dp(8), dp(5), dp(8), dp(5))
             gravity = Gravity.CENTER
@@ -321,7 +326,7 @@ class MainActivity : Activity() {
         }
         repeatRow.addView(TextView(this).apply {
             text = "عدد مرات تكرار المسار"
-            textSize = 13f
+            textSize = sp(13f)
             setTextColor(white)
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         val repeatInput = EditText(this).apply {
@@ -352,7 +357,7 @@ class MainActivity : Activity() {
         val speedFactor = learning.getFloat("userSpeedFactor", 1.0f).coerceIn(1.0f, 5.0f)
         val speedLabel = TextView(this).apply {
             text = "التسريع الإضافي: %.1fx".format(speedFactor)
-            textSize = 13f; setTextColor(white); gravity = Gravity.CENTER
+            textSize = sp(13f); setTextColor(white); gravity = Gravity.CENTER
         }
         current.addView(speedLabel, full())
         val speedSlider = SeekBar(this).apply {
@@ -440,6 +445,46 @@ class MainActivity : Activity() {
         parent.addView(note("الأذونات مفعّلة ✓     •     ClickNoor"))
     }
 
+    private fun showAppSettingsDialog() {
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(8)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        content.addView(title("التحكم في مظهر التطبيق بالكامل"))
+        content.addView(note("تُحفظ الإعدادات وتُطبق على صفحات التطبيق وأزراره وحقول الكتابة."))
+        val fontScale = learning.getFloat("uiFontScale", 1f).coerceIn(0.75f, 1.6f)
+        val fontLabel = TextView(this).apply { textSize = sp(13f); setTextColor(textColor("uiPrimaryTextColor", white)); gravity = Gravity.CENTER }
+        fontLabel.text = "حجم الخط: " + "%.0f".format(fontScale * 100) + "%"
+        val fontSeek = SeekBar(this).apply { max = 85; progress = ((fontScale - 0.75f) * 100f).toInt().coerceIn(0, 85); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { val scale = (0.75f + progress / 100f).coerceIn(0.75f, 1.6f); fontLabel.text = "حجم الخط: " + "%.0f".format(scale * 100) + "%" }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        }) }
+        content.addView(fontLabel, full()); content.addView(fontSeek, full()); content.addView(space(8))
+        val buttonScale = learning.getFloat("uiButtonScale", 1f).coerceIn(0.7f, 1.5f)
+        val buttonLabel = TextView(this).apply { textSize = sp(13f); setTextColor(textColor("uiPrimaryTextColor", white)); gravity = Gravity.CENTER }
+        buttonLabel.text = "حجم الأزرار: " + "%.0f".format(buttonScale * 100) + "%"
+        val buttonSeek = SeekBar(this).apply { max = 80; progress = ((buttonScale - 0.7f) * 100f).toInt().coerceIn(0, 80); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { val scale = (0.7f + progress / 100f).coerceIn(0.7f, 1.5f); buttonLabel.text = "حجم الأزرار: " + "%.0f".format(scale * 100) + "%" }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        }) }
+        content.addView(buttonLabel, full()); content.addView(buttonSeek, full()); content.addView(space(10))
+        content.addView(title("ألوان النصوص"))
+        val palette = intArrayOf(Color.WHITE, Color.rgb(245,247,255), Color.rgb(120,220,255), Color.rgb(255,220,120), Color.rgb(180,255,190), Color.rgb(255,170,190), Color.rgb(210,190,255), Color.rgb(30,30,30))
+        val names = arrayOf("أبيض","أبيض ناعم","سماوي","ذهبي","أخضر فاتح","وردي","بنفسجي فاتح","أسود")
+        fun colorChoice(label: String, key: String) { content.addView(action(label, panel2) {
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر " + label).setItems(names) { _, which ->
+                learning.edit().putInt(key, palette[which]).apply(); Toast.makeText(this, "تم حفظ لون " + label, Toast.LENGTH_SHORT).show(); render()
+            }.setNegativeButton("إلغاء", null).show()
+        }, full()) }
+        colorChoice("لون النص الأساسي", "uiPrimaryTextColor"); colorChoice("لون النص الثانوي", "uiSecondaryTextColor"); colorChoice("لون الكتابة على الأزرار", "uiButtonTextColor")
+        content.addView(space(8)); content.addView(title("الخلفيات")); showBackgroundSettings(content)
+        val scroll = ScrollView(this).apply { addView(content) }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("⚙ إعدادات التطبيق").setView(scroll).setNegativeButton("إغلاق", null).setPositiveButton("حفظ المقاسات", null).create()
+        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val font = (0.75f + fontSeek.progress / 100f).coerceIn(0.75f, 1.6f); val buttons = (0.7f + buttonSeek.progress / 100f).coerceIn(0.7f, 1.5f)
+            learning.edit().putFloat("uiFontScale", font).putFloat("uiButtonScale", buttons).apply(); dialog.dismiss(); render(); Toast.makeText(this, "تم تطبيق أحجام الخطوط والأزرار", Toast.LENGTH_SHORT).show()
+        } }
+        dialog.show(); dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), (resources.displayMetrics.heightPixels * 0.86f).toInt())
+    }
     private fun showPathIssuesDialog() {
         val prefs = getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE)
         val issues = try { JSONArray(prefs.getString("issues", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
@@ -804,7 +849,7 @@ class MainActivity : Activity() {
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this)
                 text = "استبدال هذه الخطوة بحركة جديدة"
-                textSize = 15f
+                textSize = sp(15f)
                 isAllCaps = false
                 setOnClickListener {
                     showReplacementGesturePicker(steps, index, savedName)
@@ -813,14 +858,14 @@ class MainActivity : Activity() {
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this)
                 text = "＋ إضافة خطوة بين الخطوات"
-                textSize = 15f
+                textSize = sp(15f)
                 isAllCaps = false
                 setOnClickListener { showInsertionGesturePicker(steps, index, savedName) }
             })
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this, Color.rgb(178, 55, 77))
                 text = "حذف هذه النقرة"
-                textSize = 15f
+                textSize = sp(15f)
                 isAllCaps = false
                 setTextColor(Color.WHITE)
                 setOnClickListener {
@@ -1003,7 +1048,7 @@ class MainActivity : Activity() {
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this, Color.rgb(190, 48, 76))
                 text = "حذف هذه الخطوة"
-                textSize = 15f
+                textSize = sp(15f)
                 isAllCaps = false
                 setTextColor(Color.WHITE)
                 setOnClickListener {
@@ -1052,8 +1097,9 @@ class MainActivity : Activity() {
     }
 
     private fun editField(value: String, type: Int) = EditText(this).apply {
-        setText(value); inputType = type; textSize = 16f
-        setTextColor(white); setHintTextColor(muted)
+        setText(value); inputType = type; textSize = sp(16f)
+        setTextColor(textColor("uiPrimaryTextColor", white)); setHintTextColor(textColor("uiSecondaryTextColor", muted))
+        textSize = sp(16f)
         setPadding(dp(12), dp(8), dp(12), dp(8))
         background = shape(panel2, 10)
         isFocusable = true
@@ -1067,7 +1113,7 @@ class MainActivity : Activity() {
     }
 
     private fun fieldLabel(value: String) = TextView(this).apply {
-        text = value; textSize = 10f; setTextColor(muted); setPadding(0, dp(4), 0, dp(2))
+        text = value; textSize = sp(10f); setTextColor(textColor("uiSecondaryTextColor", muted)); setPadding(0, dp(4), 0, dp(2))
     }
 
     private fun choosePathToExport() {
@@ -1307,12 +1353,12 @@ class MainActivity : Activity() {
     }
 
     private fun title(value: String) = TextView(this).apply {
-        text = value; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
-        setTextColor(white); setPadding(0, 0, 0, dp(8))
+        text = value; textSize = sp(15f); typeface = Typeface.DEFAULT_BOLD
+        setTextColor(textColor("uiPrimaryTextColor", white)); setPadding(0, 0, 0, dp(8))
     }
 
     private fun note(value: String) = TextView(this).apply {
-        text = value; textSize = 10f; setTextColor(muted)
+        text = value; textSize = sp(10f); setTextColor(textColor("uiSecondaryTextColor", muted))
         setPadding(0, 0, 0, dp(12))
     }
 
@@ -1344,8 +1390,8 @@ class MainActivity : Activity() {
 
     private var nextActionButtonColor = 0
     private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
-        text = value; isAllCaps = false; textSize = 11f
-        typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+        text = value; isAllCaps = false; textSize = buttonSp(11f)
+        typeface = Typeface.DEFAULT_BOLD; setTextColor(textColor("uiButtonTextColor", Color.WHITE))
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
         hsv[0] = (hsv[0] + nextActionButtonColor++ * 41f) % 360f
@@ -1367,7 +1413,8 @@ class MainActivity : Activity() {
             override fun onViewAttachedToWindow(v: View) { animator.start() }
             override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
         })
-        minHeight = dp(34); minimumHeight = dp(34); setPadding(dp(5), dp(2), dp(5), dp(2)); stateListAnimator = null
+        minHeight = dp((34 * uiButtonScale()).toInt().coerceAtLeast(24)); minimumHeight = dp((34 * uiButtonScale()).toInt().coerceAtLeast(24))
+        setPadding(dp((5 * uiButtonScale()).toInt()), dp((2 * uiButtonScale()).toInt()), dp((5 * uiButtonScale()).toInt()), dp((2 * uiButtonScale()).toInt())); stateListAnimator = null
         setOnClickListener { run() }
     }
 
