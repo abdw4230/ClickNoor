@@ -690,6 +690,11 @@ class MainActivity : Activity() {
         val hold = editField(step.optLong("longPressMs", 0L).toString(), InputType.TYPE_CLASS_NUMBER)
         val preDelaySeconds = editField((step.optLong("preDelayMs", 0L) / 1000.0).toString().trimEnd('0').trimEnd('.'), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         preDelaySeconds.hint = "0 = بدون انتظار إضافي"
+        val stepEnabled = CheckBox(this).apply {
+            text = "✓ تفعيل هذه الخطوة عند تشغيل المسار"
+            setTextColor(white)
+            isChecked = step.optBoolean("enabled", true)
+        }
         val excludeFromExtraSpeed = CheckBox(this).apply {
             text = "استثناء هذه النقرة من التسريع الإضافي (تظل على السرعة العادية)"
             setTextColor(white)
@@ -728,6 +733,7 @@ class MainActivity : Activity() {
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
                     .put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
+                    .put("enabled", stepEnabled.isChecked)
                     .put("excludeFromExtraSpeed", excludeFromExtraSpeed.isChecked)
                     .put("targetLabel", learnedLabel)
                     .put("monitor", !coordinateOnly.isChecked)
@@ -778,6 +784,8 @@ class MainActivity : Activity() {
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(fieldLabel("انتظار قبل تنفيذ هذه النقرة بالثواني (0 إلى 120)")); addView(preDelaySeconds)
             addView(note("هذا الانتظار خاص بهذه الخطوة فقط ويُنفذ قبلها كل مرة، ولا يعتمد على المساعد أو الفاصل العام."))
+            addView(stepEnabled)
+            addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(excludeFromExtraSpeed)
             addView(note("عند تفعيل الاستثناء، تتجاهل هذه النقرة التسريع الإضافي حتى 5.0x، مع استمرار السرعة التكيفية الأساسية."))
             addView(note("يتعرّف ClickNoor تلقائيًا على الهدف إذا كان له اسم أو وصف واضح. إذا لم توجد هوية قابلة للتعرّف، يحفظ النقرة بالإحداثيات كما هي دون اختراع اسم."))
@@ -939,9 +947,15 @@ class MainActivity : Activity() {
         word.hint = "مثال: متابعة"
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
+        val stepEnabled = CheckBox(this).apply {
+            text = "✓ تفعيل هذه الخطوة عند تشغيل المسار"
+            setTextColor(white)
+            isChecked = step.optBoolean("enabled", true)
+        }
         var conditionDialogRef: AlertDialog? = null
         val saveCondition: () -> Unit = {
-            step.put("skipIfWordMissing", word.text.toString().trim())
+            step.put("enabled", stepEnabled.isChecked)
+                .put("skipIfWordMissing", word.text.toString().trim())
                 .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
             steps.put(index, step)
             saveEditedSteps(steps, savedName)
@@ -995,6 +1009,8 @@ class MainActivity : Activity() {
                         }.show()
                 }
             })
+            addView(stepEnabled)
+            addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا دون حذفها من المسار."))
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
             addView(word)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها"))
