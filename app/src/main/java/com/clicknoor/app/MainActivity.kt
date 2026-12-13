@@ -1779,7 +1779,7 @@ class MainActivity : Activity() {
     }
 
     private fun title(value: String) = TextView(this).apply {
-        text = value; textSize = sp(15f); typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.DEFAULT_BOLD}
+        text = value; textSize = sp(15f); typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.NORMAL);1->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD);else->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD)}
         setTextColor(textColor("uiPrimaryTextColor", white)); setPadding(0, 0, 0, dp(8))
     }
 
@@ -1820,7 +1820,7 @@ class MainActivity : Activity() {
     private var nextActionButtonColor = 0
     private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
         text = customButtonLabels().optString(value,value); isAllCaps = false; textSize = buttonSp(11f * learning.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f))
-        typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD)}; setTextColor(textColor("uiButtonTextColor", Color.WHITE))
+        typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.NORMAL);1->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD);else->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD)}; setTextColor(textColor("uiButtonTextColor", Color.WHITE))
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
         hsv[0] = (hsv[0] + nextActionButtonColor++ * 41f) % 360f
