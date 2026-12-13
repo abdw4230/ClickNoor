@@ -292,18 +292,18 @@ class MainActivity : Activity() {
         current.addView(space(12))
         current.addView(title("التحكم الإضافي في السرعة"))
         current.addView(note("يستمر ClickNoor في حساب سرعة كل خطوة تلقائيًا كما هو. هذا التحكم يضيف تسريعًا اختياريًا فوق السرعة التكيفية دون إلغاء حساب التطبيق."))
-        val speedFactor = learning.getFloat("userSpeedFactor", 1.0f).coerceIn(1.0f, 2.5f)
+        val speedFactor = learning.getFloat("userSpeedFactor", 1.0f).coerceIn(1.0f, 5.0f)
         val speedLabel = TextView(this).apply {
             text = "التسريع الإضافي: %.1fx".format(speedFactor)
             textSize = 13f; setTextColor(white); gravity = Gravity.CENTER
         }
         current.addView(speedLabel, full())
         val speedSlider = SeekBar(this).apply {
-            max = 15
-            progress = ((speedFactor - 1.0f) * 10f).toInt().coerceIn(0, 15)
+            max = 40
+            progress = ((speedFactor - 1.0f) * 10f).toInt().coerceIn(0, 40)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val factor = 1.0f + progress * 0.1f
+                    val factor = (1.0f + progress * 0.1f).coerceIn(1.0f, 5.0f)
                     speedLabel.text = "التسريع الإضافي: %.1fx".format(factor)
                     learning.edit().putFloat("userSpeedFactor", factor).apply()
                 }
