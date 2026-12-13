@@ -225,47 +225,8 @@ class MainActivity : Activity() {
     }
 
     private fun buildHomePage(parent: LinearLayout) {
-        buildHeader(parent)
-        val issuesCount = try {
-            JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty()).length()
-        } catch (_: Exception) { 0 }
-        val grid = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        fun tileRow(first: View, second: View) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-            row.addView(first, LinearLayout.LayoutParams(0, dp(54), 1f))
-            row.addView(spaceWidth(7))
-            row.addView(second, LinearLayout.LayoutParams(0, dp(54), 1f))
-            grid.addView(row, full())
-            grid.addView(space(6))
-        }
-        tileRow(
-            action("✦ المساعد الذكي", Color.rgb(40, 115, 170)) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) },
-            action("⚠ الأخطاء $issuesCount", Color.rgb(150, 55, 70)) { showPathIssuesDialog() }
-        )
-        val floatingButton = action("☷\nالقائمة العائمة", Color.rgb(22, 145, 116)) {
-            sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-            Toast.makeText(this, "تم طلب إظهار القائمة العائمة", Toast.LENGTH_SHORT).show()
-        }.apply {
-            textSize = 14f
-            minHeight = dp(50); minimumHeight = dp(50)
-            setPadding(dp(8), dp(5), dp(8), dp(5))
-            gravity = Gravity.CENTER
-        }
-        grid.addView(floatingButton, LinearLayout.LayoutParams(dp(116), dp(88)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-        })
-        grid.addView(space(7))
-        val appearance = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        showBackgroundSettings(appearance)
-        appearance.addView(action("📂 إدارة المسارات", panel2) { showPathsDialog() },
-            LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(7) })
-        grid.addView(appearance, full())
-        parent.addView(space(8))
-        parent.addView(grid, full())
-        parent.addView(space(8))
+        // Keep every control directly on the main screen; the page itself scrolls.
+        buildFullControlsPage(parent)
     }
 
     private fun showAllControlsDialog() {
@@ -337,10 +298,18 @@ class MainActivity : Activity() {
             "لن ينتظر بسبب اختفاء اسم النقرة. عند ظهور تخطي أو X واضح يضغطه مرة واحدة ثم يكمل."
             else "النقرات تعمل مباشرة دون فحص الأغطية أو الإعلانات."), full())
         parent.addView(space(4))
-        parent.addView(action("☷ إظهار القائمة العائمة",accent) {
+        val floatingHomeButton = action("☷\nالقائمة العائمة", Color.rgb(22, 145, 116)) {
             sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
             Toast.makeText(this@MainActivity,"تم طلب إظهار القائمة العائمة",Toast.LENGTH_SHORT).show()
-        },full())
+        }.apply {
+            textSize = 14f
+            minHeight = dp(50); minimumHeight = dp(50)
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            gravity = Gravity.CENTER
+        }
+        parent.addView(floatingHomeButton, LinearLayout.LayoutParams(dp(116), dp(88)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
         parent.addView(space(4))
         val currentCount = currentSteps().length()
         val current = card()
