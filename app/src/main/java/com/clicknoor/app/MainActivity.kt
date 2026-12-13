@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private var exportName = "ClickNoor-path.json"
     private var editingSavedPath: String? = null
     private var cachedThemeBitmap: android.graphics.Bitmap? = null
+    private var pendingBackgroundCategory = "main"
 
     companion object {
         private const val REQUEST_IMPORT_PATH = 7101
@@ -72,51 +73,64 @@ class MainActivity : Activity() {
 
     private fun permissionsReady() = accessibilityEnabled() && Settings.canDrawOverlays(this)
 
-    private fun selectedThemeDrawable(panelBackground:Boolean): android.graphics.drawable.Drawable {
-        val uriText=learning.getString("appBackgroundUri","").orEmpty()
+    private val backgroundCategories = listOf(
+        "main" to "خلفية الصفحات الرئيسية",
+        "cards" to "خلفية النوافذ والصفحات الداخلية",
+        "app_dialogs" to "خلفية نوافذ التطبيق المنبثقة",
+        "floating_menu" to "خلفية القائمة العائمة",
+        "floating_dialogs" to "خلفية نوافذ القائمة العائمة"
+    )
+
+    private fun backgroundDrawable(category:String): android.graphics.drawable.Drawable {
+        val uriText=learning.getString("bg_${category}_uri","").orEmpty()
         if(uriText.isNotBlank()){
-            try {
-                val bitmap=cachedThemeBitmap ?: contentResolver.openInputStream(Uri.parse(uriText))?.use { BitmapFactory.decodeStream(it) }?.also { cachedThemeBitmap=it }
-                if(bitmap!=null) return BitmapDrawable(resources,bitmap).apply { alpha=if(panelBackground)150 else 105 }
-            } catch (_:Exception) {}
+            try{
+                val bitmap=contentResolver.openInputStream(Uri.parse(uriText))?.use{BitmapFactory.decodeStream(it)}
+                if(bitmap!=null)return BitmapDrawable(resources,bitmap).apply{alpha=if(category.contains("dialog")||category=="cards")190 else 155}
+            }catch(_:Exception){}
         }
-        val preset=learning.getInt("appBackgroundPreset",0).mod(6)
-        // Six saturated, dark-enough palettes for page and panel backgrounds.
-        // These palettes do not modify the individual action/button colors.
-        val palettes=if(panelBackground) arrayOf(
+        val preset=learning.getInt("bg_${category}_preset",learning.getInt("appBackgroundPreset",0)).mod(6)
+        val colors=arrayOf(
             intArrayOf(Color.rgb(25,92,145),Color.rgb(10,31,73)),
             intArrayOf(Color.rgb(104,48,145),Color.rgb(35,20,77)),
             intArrayOf(Color.rgb(12,116,112),Color.rgb(7,43,72)),
             intArrayOf(Color.rgb(154,65,91),Color.rgb(55,25,70)),
             intArrayOf(Color.rgb(150,91,28),Color.rgb(58,39,24)),
             intArrayOf(Color.rgb(43,94,125),Color.rgb(30,35,91))
-        ) else arrayOf(
-            intArrayOf(Color.rgb(8,43,78),Color.rgb(13,25,67)),
-            intArrayOf(Color.rgb(48,17,78),Color.rgb(17,21,60)),
-            intArrayOf(Color.rgb(5,61,62),Color.rgb(7,25,53)),
-            intArrayOf(Color.rgb(76,25,52),Color.rgb(22,15,47)),
-            intArrayOf(Color.rgb(75,43,15),Color.rgb(22,19,38)),
-            intArrayOf(Color.rgb(22,50,83),Color.rgb(19,22,69))
         )
-        return GradientDrawable(GradientDrawable.Orientation.TL_BR,palettes[preset]).apply { cornerRadius=dp(if(panelBackground)22 else 0).toFloat(); if(panelBackground)setStroke(dp(1),Color.rgb(58,83,128)) }
+        return GradientDrawable(GradientDrawable.Orientation.TL_BR,colors[preset]).apply{
+            cornerRadius=dp(if(category=="main")0 else 18).toFloat()
+            if(category!="main")setStroke(dp(1),Color.rgb(58,83,128))
+        }
     }
 
     private fun showBackgroundSettings(parent:LinearLayout){
         val box=card()
-        box.addView(title("خلفيات ClickNoor"))
-        box.addView(note("غيّر خلفية الصفحات الداكنة الكبيرة والصغيرة والقائمة العائمة. يمكنك اختيار خلفية جاهزة أو صورة من المعرض."))
-        box.addView(action("تغيير الخلفية الجاهزة",accent){
-            val next=(learning.getInt("appBackgroundPreset",0)+1).mod(6)
-            learning.edit().putInt("appBackgroundPreset",next).remove("appBackgroundUri").apply()
-            cachedThemeBitmap=null
-            Toast.makeText(this,"تم تغيير الخلفية إلى النمط "+(next+1),Toast.LENGTH_SHORT).show()
-            render()
-        },full())
-        box.addView(space(8))
-        box.addView(action("اختيار خلفية من المعرض",cyan){
-            val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)}
-            startActivityForResult(pick,REQUEST_BACKGROUND_IMAGE)
-        },full())
+        box.addView(title("خلفيات ClickNoor المستقلة"))
+        box.addView(note("كل قسم له خلفيته الخاصة؛ تغيير خلفية قسم لا يغيّر الأقسام الأخرى. يمكنك اختيار لون جاهز أو صورة من المعرض لكل قسم."))
+        backgroundCategories.forEach{(key,label)->
+            val section=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(10),dp(10),dp(10));background=shape(Color.argb(65,0,0,0),12)}
+            section.addView(title(label))
+            val current=learning.getInt("bg_${key}_preset",learning.getInt("appBackgroundPreset",0)).mod(6)
+            section.addView(note("النمط الجاهز الحالي: ${current+1}"))
+            val controls=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+            controls.addView(action("تغيير اللون الجاهز",accent){
+                val next=(learning.getInt("bg_${key}_preset",learning.getInt("appBackgroundPreset",0))+1).mod(6)
+                learning.edit().putInt("bg_${key}_preset",next).remove("bg_${key}_uri").apply()
+                cachedThemeBitmap=null
+                Toast.makeText(this,"تم تغيير خلفية: "+label,Toast.LENGTH_SHORT).show()
+                render()
+            },weighted())
+            controls.addView(action("اختيار من المعرض",cyan){
+                pendingBackgroundCategory=key
+                val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)}
+                startActivityForResult(pick,REQUEST_BACKGROUND_IMAGE)
+            },weighted())
+            section.addView(controls)
+            section.addView(space(6))
+            box.addView(section,full())
+            box.addView(space(8))
+        }
         parent.addView(box,full())
         parent.addView(space(12))
     }
@@ -129,7 +143,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(22), dp(20), dp(28))
-            background = selectedThemeDrawable(false)
+            background = backgroundDrawable("main")
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         if (!permissionsReady()) {
@@ -1220,9 +1234,9 @@ class MainActivity : Activity() {
             REQUEST_BACKGROUND_IMAGE -> {
                 try {
                     contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    learning.edit().putString("appBackgroundUri",uri.toString()).apply()
+                    learning.edit().putString("bg_${pendingBackgroundCategory}_uri",uri.toString()).apply()
                     cachedThemeBitmap=null
-                    Toast.makeText(this,"تم تطبيق صورة الخلفية على صفحات التطبيق والقائمة العائمة",Toast.LENGTH_LONG).show()
+                    Toast.makeText(this,"تم حفظ صورة الخلفية للقسم المحدد فقط",Toast.LENGTH_LONG).show()
                     render()
                 } catch(e:Exception) {
                     Toast.makeText(this,"تعذر حفظ صورة الخلفية: "+(e.message?: ""),Toast.LENGTH_LONG).show()
@@ -1251,7 +1265,7 @@ class MainActivity : Activity() {
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(16))
-        background = selectedThemeDrawable(true)
+        background = backgroundDrawable("cards")
         elevation = dp(3).toFloat()
     }
 
