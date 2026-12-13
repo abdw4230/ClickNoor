@@ -64,16 +64,16 @@ class ClickAccessibilityService: AccessibilityService() {
   val uri=prefs.getString("appBackgroundUri","").orEmpty()
   if(uri.isNotBlank()){
    try{
-    val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
-    contentResolver.openInputStream(Uri.parse(uri))?.use{BitmapFactory.decodeStream(it,null,bounds)}
+    val decodeBounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+    contentResolver.openInputStream(Uri.parse(uri))?.use{BitmapFactory.decodeStream(it,null,decodeBounds)}
     var sample=1
-    while(bounds.outWidth/sample>1200 || bounds.outHeight/sample>1600)sample*=2
+    while(decodeBounds.outWidth/sample>1200 || decodeBounds.outHeight/sample>1600)sample*=2
     val options=BitmapFactory.Options().apply{inSampleSize=sample.coerceAtLeast(1)}
     val bitmap=contentResolver.openInputStream(Uri.parse(uri))?.use{BitmapFactory.decodeStream(it,null,options)}
     if(bitmap!=null)return object:android.graphics.drawable.Drawable(){
      private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
      override fun draw(canvas:android.graphics.Canvas){
-      val area=bounds
+      val area=this.bounds
       canvas.drawBitmap(bitmap,null,area,paint)
       paint.color=Color.argb(155,5,10,24)
       canvas.drawRect(area,paint)
@@ -1099,7 +1099,7 @@ class ClickAccessibilityService: AccessibilityService() {
     }
    }
    list.adapter=adapter
-   list.setOnItemClickListener{_,_,p,_->selected=p;list.setItemChecked(p,true)}
+   list.setOnItemClickListener{_,_,p,_->selected=p;list.setItemChecked(p,true);adapter.notifyDataSetChanged()}
    val d=android.app.AlertDialog.Builder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(title).setView(list).setPositiveButton("↑",null).setNeutralButton("↓",null).setNegativeButton("حفظ",null).create()
    d.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
    d.setOnShowListener{
