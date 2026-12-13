@@ -957,7 +957,7 @@ class ClickAccessibilityService: AccessibilityService() {
    it.second in pathNames || it.second in directRunItems.map{item->item.second}.toSet()}
   val pauseItems=grouped.filter{it.second in setOf("استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","إيقاف المسار")}
   val stepControlItems=ArrayList<Triple<String,String,()->Unit>>().apply{
-   addAll(addItems);addAll(runItems);addAll(pauseItems)
+   addAll(addItems);addAll(runItems)
   }
   val stepControlButton=Triple("☷","الخطوات والتحكم",{
    showFloatingTileChooser("الخطوات والتحكم",stepControlItems)
@@ -984,6 +984,8 @@ class ClickAccessibilityService: AccessibilityService() {
   displayItems.add(stepControlButton)
   displayItems.add(openPathButton)
   displayItems.addAll(directRunItems)
+  // Pause/resume and stop belong with execution controls, not step editing.
+  displayItems.addAll(pauseItems)
   assistantItem?.let{displayItems.add(it)}
   displayItems.addAll(resizeItems)
   displayItems.addAll(otherGrouped.sortedBy{val p=order.indexOf(it.second);if(p<0)Int.MAX_VALUE else p})
