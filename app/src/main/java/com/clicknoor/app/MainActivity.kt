@@ -684,7 +684,9 @@ class MainActivity : Activity() {
 
     private fun loadPath(name: String, notify: Boolean = true) {
         val steps = readLibrary().optJSONArray(name) ?: JSONArray()
-        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).putString("activeSavedPath", name).apply()
+        val repeatCounts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val savedRepeatCount = repeatCounts.optInt(name, learning.getInt("repeatCount", 1)).coerceIn(1, 100000)
+        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).putString("activeSavedPath", name).putInt("repeatCount", savedRepeatCount).apply()
         editingSavedPath = name
         if (notify) Toast.makeText(this, "تم تحميل " + name + " (" + steps.length() + " خطوة)", Toast.LENGTH_LONG).show()
         render()
