@@ -20,9 +20,12 @@ class ClickNoorChatActivity : Activity() {
  private lateinit var input: EditText
  private val history = JSONArray()
  private var nextButtonPalette = 0
+ private fun uiFontScale()=learning.getFloat("uiFontScale",1f).coerceIn(0.75f,1.6f)
+ private fun uiButtonScale()=learning.getFloat("uiButtonScale",1f).coerceIn(0.7f,1.5f)
+ private fun uiColor(key:String,fallback:Int)=learning.getInt(key,fallback)
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun styledButton(label:String, action:()->Unit)=Button(this).apply{
-  text=label;isAllCaps=false;textSize=13f;setTextColor(Color.WHITE)
+  text=label;isAllCaps=false;textSize=13f*uiFontScale();setTextColor(uiColor("uiButtonTextColor",Color.WHITE));minimumHeight=dp((42*uiButtonScale()).toInt().coerceAtLeast(28));setPadding(dp(8),dp(4),dp(8),dp(4))
   val hue=(nextButtonPalette++ * 47f) % 360f
   val base=Color.HSVToColor(floatArrayOf(hue,0.74f,0.88f))
   val target=Color.HSVToColor(floatArrayOf((hue+24f)%360f,0.68f,0.96f))
@@ -45,19 +48,19 @@ class ClickNoorChatActivity : Activity() {
   chat.edit().remove("key").remove("api_key").apply()
   val root=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(0xff080d1e.toInt());layoutDirection=android.view.View.LAYOUT_DIRECTION_RTL}
   val head=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
-  head.addView(TextView(this).apply{text="مساعد ClickNoor للتحكم";textSize=20f;setTextColor(Color.WHITE)},LinearLayout.LayoutParams(0,-2,1f))
+  head.addView(TextView(this).apply{text="مساعد ClickNoor للتحكم";textSize=20f*uiFontScale();setTextColor(uiColor("uiPrimaryTextColor",Color.WHITE))},LinearLayout.LayoutParams(0,-2,1f))
   head.addView(styledButton("أزرار الأوامر"){showCommandButtons()})
   root.addView(head)
-  root.addView(TextView(this).apply{text="تحكم محلي دون إنترنت أو مفتاح API أو اشتراك";textSize=12f;setTextColor(0xffaab6d3.toInt());setPadding(0,dp(6),0,dp(8))})
+  root.addView(TextView(this).apply{text="تحكم محلي دون إنترنت أو مفتاح API أو اشتراك";textSize=12f*uiFontScale();setTextColor(uiColor("uiSecondaryTextColor",0xffaab6d3.toInt()));setPadding(0,dp(6),0,dp(8))})
   val scroll=ScrollView(this);log=LinearLayout(this).apply{orientation=1};scroll.addView(log);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-  input=EditText(this).apply{hint="اكتب أمرًا للتحكم في ClickNoor";setTextColor(Color.WHITE);setHintTextColor(0xff9aa8c8.toInt());minLines=2};root.addView(input)
+  input=EditText(this).apply{hint="اكتب أمرًا للتحكم في ClickNoor";textSize=16f*uiFontScale();setTextColor(uiColor("uiPrimaryTextColor",Color.WHITE));setHintTextColor(uiColor("uiSecondaryTextColor",0xff9aa8c8.toInt()));minLines=2};root.addView(input)
   root.addView(styledButton("تنفيذ الأمر"){sendMessage()})
   root.addView(styledButton("مسح المحادثة"){chat.edit().remove("history").apply();while(history.length()>0)history.remove(0);log.removeAllViews()})
   setContentView(root);restoreHistory()
   if(intent.getBooleanExtra("openCommandButtons",false)) root.post{showCommandButtons()}
   if(history.length()==0){val w="أهلًا بك. أستطيع التحكم في المسارات والخطوات والتشغيل والتسجيل وبعض الإعدادات. اكتب «كل الأوامر».";addMessage(w,false);save(w,false)}
  }
- private fun addMessage(s:String,user:Boolean){val t=TextView(this).apply{text=s;textSize=15f;setTextColor(Color.WHITE);setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(if(user)0xff493691.toInt() else 0xff1f2f4b.toInt())};log.addView(LinearLayout(this).apply{gravity=if(user)Gravity.START else Gravity.END;setPadding(0,dp(4),0,dp(4));addView(t,LinearLayout.LayoutParams((resources.displayMetrics.widthPixels*.84f).toInt(),-2))})}
+ private fun addMessage(s:String,user:Boolean){val t=TextView(this).apply{text=s;textSize=15f*uiFontScale();setTextColor(uiColor(if(user)"uiButtonTextColor" else "uiPrimaryTextColor",Color.WHITE));setPadding(dp((12*uiButtonScale()).toInt()),dp((10*uiButtonScale()).toInt()),dp((12*uiButtonScale()).toInt()),dp((10*uiButtonScale()).toInt()));setBackgroundColor(if(user)0xff493691.toInt() else 0xff1f2f4b.toInt())};log.addView(LinearLayout(this).apply{gravity=if(user)Gravity.START else Gravity.END;setPadding(0,dp(4),0,dp(4));addView(t,LinearLayout.LayoutParams((resources.displayMetrics.widthPixels*.84f).toInt(),-2))})}
  private fun save(s:String,user:Boolean){val a=try{JSONArray(chat.getString("history","[]"))}catch(_:Exception){JSONArray()};a.put(JSONObject().put("text",s).put("user",user));while(a.length()>40)a.remove(0);chat.edit().putString("history",a.toString()).apply();history.put(JSONObject().put("text",s).put("user",user));while(history.length()>40)history.remove(0)}
  private fun restoreHistory(){try{val a=JSONArray(chat.getString("history","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);addMessage(o.optString("text"),o.optBoolean("user"));history.put(o)}}catch(_:Exception){chat.edit().remove("history").apply()}}
  private fun norm(v:String):String{val a="٠١٢٣٤٥٦٧٨٩";val p="۰۱۲۳۴۵۶۷۸۹";var s=v.trim().lowercase();for(i in 0..9)s=s.replace(a[i],('0'.code+i).toChar()).replace(p[i],('0'.code+i).toChar());return s}
@@ -133,11 +136,11 @@ class ClickNoorChatActivity : Activity() {
   val panel=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(10),dp(8));setBackgroundColor(0xff101b30.toInt())}
   val scroll=ScrollView(this).apply{addView(panel)}
   fun section(name:String){
-   panel.addView(TextView(this).apply{text=name;textSize=14f;setTextColor(0xff79d8d0.toInt());setPadding(0,dp(9),0,dp(4));typeface=android.graphics.Typeface.DEFAULT_BOLD})
+   panel.addView(TextView(this).apply{text=name;textSize=14f*uiFontScale();setTextColor(uiColor("uiAccentTextColor",0xff79d8d0.toInt()));setPadding(0,dp(9),0,dp(4));typeface=android.graphics.Typeface.DEFAULT_BOLD})
   }
   fun button(label:String,action:()->Unit){
    panel.addView(styledButton(label, action),
-    LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(4)})
+    LinearLayout.LayoutParams(-1,dp((46*uiButtonScale()).toInt().coerceAtLeast(30))).apply{bottomMargin=dp(4)})
   }
   section("المسارات")
   button("عرض المسارات المحفوظة"){runQuickCommand("اعرض المسارات")}
