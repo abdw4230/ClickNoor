@@ -62,6 +62,10 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         render()
+        if (!learning.getBoolean("features_intro_seen", false)) {
+            learning.edit().putBoolean("features_intro_seen", true).apply()
+            window.decorView.post { showFeaturesDialog(firstLaunch = true) }
+        }
     }
 
     override fun onResume() {
@@ -261,6 +265,7 @@ class MainActivity : Activity() {
         })
         val cards = listOf(
             Triple("AI" to "مساعد ClickNoor الذكي", cyan, { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }),
+            Triple("ⓘ" to "مميزات التطبيق", Color.rgb(75, 104, 174), { showFeaturesDialog(firstLaunch = false) }),
             Triple("▤" to "إدارة المسارات", Color.rgb(35, 135, 115), { showRouteFilesDialog() }),
             Triple("▶" to "تشغيل المسار الحالي", Color.rgb(22, 145, 116), { runCurrentPath() }),
             Triple("✎" to "تعديل النقرات", panel2, { showStepEditor(null) }),
@@ -312,6 +317,88 @@ class MainActivity : Activity() {
             text = "المسار الحالي: ${currentSteps().length()} خطوة  •  الأذونات مفعّلة ✓"
             textSize = 10f; gravity = Gravity.CENTER; setTextColor(muted); setPadding(0, dp(2), 0, 0)
         }, full())
+    }
+
+    private fun showFeaturesDialog(firstLaunch: Boolean) {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        content.addView(title(if (firstLaunch) "أهلاً بك في ClickNoor AI" else "دليل مميزات ClickNoor"))
+        content.addView(note("تعرّف على أدوات التطبيق من مكان واحد. بعض الوظائف تعتمد على تفعيل الأذونات أو إعدادات التشغيل المناسبة."))
+        val sections = listOf(
+            "١ ـ تسجيل المسارات وتشغيلها" to listOf(
+                "تسجيل اللمسات الحقيقية مع بدايتها ونهايتها ومدتها وإحداثياتها.",
+                "تمييز النقر العادي والنقر المطوّل والسحب، ثم إعادة تشغيل الخطوات بالترتيب.",
+                "تشغيل المسار أو آخر خطوة أو البدء من خطوة محددة، مع الإيقاف والاستئناف والتكرار.",
+                "حفظ المسارات وإدارتها."
+            ),
+            "٢ ـ التعرف الذكي على العناصر" to listOf(
+                "التعرّف على العناصر بالنص أو الاسم أو الصورة أو الشكل عند توفر بيانات التعرف.",
+                "إعادة تحديد العنصر إذا تغيّر موضعه على الشاشة.",
+                "إتاحة تعطيل الرصد لخطوة معينة والاكتفاء بإحداثياتها."
+            ),
+            "٣ ـ تعديل الخطوات" to listOf(
+                "عرض اسم وصفي للخطوة والتنقل بين الخطوة السابقة والتالية.",
+                "حذف خطوة أو استبدالها أو إدراج خطوة جديدة.",
+                "تحديد تأخير قبل خطوة، وضبط شروط تخطي الخطوات عند عدم تحقق الكلمة المطلوبة."
+            ),
+            "٤ ـ التحكم في التشغيل" to listOf(
+                "التحكم في سرعة التشغيل والتأخير بين النقرات والتكرار.",
+                "متابعة رسائل وأخطاء التشغيل وسجل المحاولات.",
+                "انتظار عودة الاتصال عندما تتطلب الخطوة اتصالاً بالإنترنت."
+            ),
+            "٥ ـ أدوات القائمة العائمة" to listOf(
+                "تسجيل خطوة جديدة وتشغيل المسار والتحكم في الإيقاف المؤقت.",
+                "تنفيذ النقر المطوّل والسحب والنقرات المتعددة.",
+                "اللصق من الكلمات المحفوظة والنص العشوائي، واستبدال خطوة أو إدراج أخرى.",
+                "أوامر التنقل مثل الرجوع والرئيسية والتطبيقات الأخيرة، وأدوات النظام المتاحة."
+            ),
+            "٦ ـ مراقبة الشاشة والانتظار" to listOf(
+                "انتظار اختفاء شريط يغطي الكلمة أو عنصر مطلوب قبل تنفيذ الخطوة.",
+                "التعامل مع الإعلانات الظاهرة التي توفر زر إغلاق أو تخطٍ عند إمكانية التعرف عليها.",
+                "إعدادات فحص الأغطية واستقرار واجهة الهاتف، ويمكن تعطيل الفحص عند الحاجة."
+            ),
+            "٧ ـ الملفات والمسارات" to listOf(
+                "استيراد وتصدير ملفات المسارات من متصفح الملفات داخل التطبيق.",
+                "إدارة المسارات المحفوظة على الهاتف."
+            ),
+            "٨ ـ التوافق والإعداد الأولي" to listOf(
+                "مصمم للعمل دون روت باستخدام صلاحيات Android المطلوبة.",
+                "يطلب أذونات إمكانية الوصول والظهور فوق التطبيقات لتشغيل الوظائف الأساسية.",
+                "تظهر شاشة الإعداد الأولي عند أول تشغيل، ثم تختفي بعد إكمالها."
+            )
+        )
+        sections.forEach { (heading, bullets) ->
+            val section = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(6))
+                background = shape(panel, 14, Color.rgb(58, 83, 128))
+            }
+            section.addView(title(heading))
+            bullets.forEach { bullet ->
+                section.addView(TextView(this).apply {
+                    text = "•  $bullet"
+                    textSize = 13f
+                    setTextColor(white)
+                    setPadding(0, 0, 0, dp(8))
+                })
+            }
+            content.addView(section, full())
+            content.addView(space(9))
+        }
+        content.addView(note("ملاحظة: دقة التعرف على العناصر والتعامل مع النوافذ والإعلانات تختلف حسب التطبيق وإصدار Android والصلاحيات؛ وقد تحتاج بعض الحالات إلى ضبط الخطوة يدويًا."))
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setView(scroll)
+            .setPositiveButton(if (firstLaunch) "ابدأ استخدام ClickNoor" else "إغلاق", null)
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(cyan)
     }
 
     private fun showRunNotificationsDialog() {
