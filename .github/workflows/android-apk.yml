@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [ "main", "master", "feature/visual-long-press-replay" ]
+  pull_request:
+    branches: [ "feature/visual-long-press-replay" ]
 
 permissions:
   contents: read
