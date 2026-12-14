@@ -138,6 +138,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (method === "OPTIONS") return new Response(null,{headers:{ "access-control-allow-origin": env.APP_ORIGIN || "*", "access-control-allow-methods":"GET,POST,PUT,OPTIONS", "access-control-allow-headers":"authorization,content-type" }});
   if (path === "/owner-setup" && method === "GET") return ownerSetupPage();
   if (path === "/health") return json({ ok:true, service:"clicknoor-accounts" });
+  if (path === "/v1/runtime-status" && method === "GET") {
+    const s=await settings(env);
+    return new Response(JSON.stringify({stopped:s.globalStop==="true"}),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+  }
 
   if (path === "/v1/register" && method === "POST") {
     const b = await request.json() as any;
@@ -177,7 +181,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   const user=await currentUser(request,env);
   if (path==="/v1/config" && method==="GET") {
     const s=await settings(env);
-    return json({walletNumber:s.walletNumber||"",walletNetwork:s.walletNetwork||"",monthlyPrice:s.monthlyPrice||"",yearlyPrice:s.yearlyPrice||"",telegramUrl:s.telegramUrl||"",supportEnabled:s.supportEnabled==="true"});
+    return json({walletNumber:s.walletNumber||"",walletNetwork:s.walletNetwork||"",monthlyPrice:s.monthlyPrice||"",yearlyPrice:s.yearlyPrice||"",telegramUrl:s.telegramUrl||"",supportEnabled:s.supportEnabled==="true",globalStop:s.globalStop==="true"});
   }
   if (!user) return fail("يلزم تسجيل الدخول",401);
   if (path==="/v1/me" && method==="GET") return json({user,subscription:await activeSubscription(env,user.id)});
@@ -205,6 +209,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
     await env.DB.prepare("INSERT INTO subscriptions(id,user_id,plan,amount_minor,sender_wallet,sender_name,proof_key) VALUES(?,?,'monthly',?,?,?,?)")
       .bind(id,user.id,Math.round(amount*100),sender,senderName,proof).run();
     return json({submitted:true,id,status:"pending",message:"طلبك قيد المراجعة وسيظل معلقًا حتى قرار الإدارة"});
+  }
+  if (user.role==="owner" && path==="/v1/admin/kill-switch" && method==="POST") {
+    const b=await request.json() as any;
+    if (typeof b.stopped!=="boolean") return fail("حالة الإيقاف غير صالحة");
+    await env.DB.prepare("INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind("globalStop",String(b.stopped)).run();
+    return json({saved:true,stopped:b.stopped});
   }
   if (user.role==="owner" && path==="/v1/admin/settings" && method==="PUT") {
     const b=await request.json() as any;
