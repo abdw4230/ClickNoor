@@ -195,15 +195,15 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({requests:rows.results||[]});
   }
   if (path==="/v1/subscription-requests" && method==="POST") {
-    const b=await request.json() as any, plan=String(b.plan||""), sender=String(b.senderWallet||"").trim(), senderName=String(b.senderName||"").trim(), proof=String(b.proofKey||"");
-    if (!["monthly","yearly"].includes(plan) || !/^01[0125][0-9]{8}$/.test(sender) || !senderName || !proof.startsWith(user.id+"/")) return fail("أدخل رقم محفظة مصري صحيحًا واسم صاحب التحويل وارفع إثبات الدفع");
+    const b=await request.json() as any, amount=Number(b.amount), sender=String(b.senderWallet||"").trim(), senderName=String(b.senderName||"").trim(), proof=String(b.proofKey||"");
+    if (!Number.isFinite(amount) || amount<=0 || amount>10000000 || !/^01[0125][0-9]{8}$/.test(sender) || !senderName || !proof.startsWith(user.id+"/")) return fail("أدخل قيمة دفع صحيحة ورقم محفظة مصري واسم صاحب التحويل وارفع إثبات الدفع");
     const proofObject=await env.PAYMENT_PROOFS.get(proof,{type:"stream"});
     if (!proofObject) return fail("صورة إثبات الدفع غير موجودة");
-    const s=await settings(env), price=Number(plan==="monthly"?s.monthlyPrice:s.yearlyPrice);
-    if (!Number.isFinite(price)||price<=0) return fail("الاشتراك غير متاح حاليًا؛ تواصل مع الدعم");
     const id=randomId();
-    await env.DB.prepare("INSERT INTO subscriptions(id,user_id,plan,amount_minor,sender_wallet,sender_name,proof_key) VALUES(?,?,?,?,?,?,?)")
-      .bind(id,user.id,plan,Math.round(price*100),sender,senderName,proof).run();
+    // Keep the legacy plan value for compatibility with the existing D1 CHECK constraint.
+    // Subscription duration is assigned exclusively by the owner during approval.
+    await env.DB.prepare("INSERT INTO subscriptions(id,user_id,plan,amount_minor,sender_wallet,sender_name,proof_key) VALUES(?,?,'monthly',?,?,?,?)")
+      .bind(id,user.id,Math.round(amount*100),sender,senderName,proof).run();
     return json({submitted:true,id,status:"pending",message:"طلبك قيد المراجعة وسيظل معلقًا حتى قرار الإدارة"});
   }
   if (user.role==="owner" && path==="/v1/admin/settings" && method==="PUT") {
