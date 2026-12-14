@@ -708,8 +708,10 @@ class MainActivity : Activity() {
             val raw = getSharedPreferences("clicknoor_account", MODE_PRIVATE).getString("subscription", "").orEmpty()
             if (raw.isBlank()) false else {
                 val expires = org.json.JSONObject(raw).optString("expires_at", "")
-                val expiry = java.time.Instant.parse(expires)
-                expiry.isAfter(java.time.Instant.now())
+                val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
+                parser.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                val expiry = parser.parse(expires)
+                expiry != null && expiry.after(java.util.Date())
             }
         } catch (_: Exception) { false }
     }
