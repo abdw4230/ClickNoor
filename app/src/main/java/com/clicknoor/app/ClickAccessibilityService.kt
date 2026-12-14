@@ -1783,6 +1783,8 @@ class ClickAccessibilityService: AccessibilityService() {
         val newStep=if(isSwipe){
          org.json.JSONObject().put("type","touch").put("durationMs",duration)
           .put("points",capturedPoints.joinToString(";"){"${it.first},${it.second}"})
+          .put("screenWidth",resources.displayMetrics.widthPixels)
+          .put("screenHeight",resources.displayMetrics.heightPixels)
           .put("text","سحب مسجل").put("monitor",prefs.getBoolean("monitorNextStep",true))
           .put("recordedAt",System.currentTimeMillis())
         }else org.json.JSONObject().put("type","tap").put("monitor",consumeNextStepMonitor()).put("coordinateOnly",targetLabel.isBlank())
@@ -2877,19 +2879,56 @@ notifyMovedRepeatedPathButton(step,index)
     if(!typed){skipFailedAiStep(steps,index,text,"لم يتم العثور على خانة كتابة قابلة للتعديل أو رفضت تنفيذ الكتابة");return}
     wait=350L
    }
-   "touch"->{
-    val duration=step.optLong("durationMs",500L).coerceIn(80L,60000L)
-    val points=step.optString("points").split(";").mapNotNull{pair->
-     val xy=pair.split(",")
-     if(xy.size<2)null else {
-      val px=xy[0].toFloatOrNull();val py=xy[1].toFloatOrNull()
-      if(px==null||py==null)null else px to py
+   "touch","swipe","drag"->{
+    // Backward compatibility: older saved routes may identify the same recorded
+    // gesture as swipe/drag, or store points as a JSON array / endpoint pair.
+    val duration=step.optLong("durationMs",step.optLong("duration",step.optLong("holdMs",500L))).coerceIn(80L,60000L)
+    val rawPoints=ArrayList<Pair<Float,Float>>()
+    val pointsArray=step.optJSONArray("points")
+    if(pointsArray!=null){
+     for(pointIndex in 0 until pointsArray.length()){
+      val item=pointsArray.optJSONObject(pointIndex)
+      if(item!=null){
+       val px=item.optDouble("x",Double.NaN).toFloat()
+       val py=item.optDouble("y",Double.NaN).toFloat()
+       if(px.isFinite()&&py.isFinite())rawPoints.add(px to py)
+      }else{
+       val pair=pointsArray.optString(pointIndex).split(",")
+       if(pair.size>=2){
+        val px=pair[0].toFloatOrNull();val py=pair[1].toFloatOrNull()
+        if(px!=null&&py!=null)rawPoints.add(px to py)
+       }
+      }
+     }
+    }else{
+     step.optString("points").split(";").forEach{pair->
+      val xy=pair.split(",")
+      if(xy.size>=2){
+       val px=xy[0].toFloatOrNull();val py=xy[1].toFloatOrNull()
+       if(px!=null&&py!=null)rawPoints.add(px to py)
+      }
      }
     }
-    if(points.isEmpty()){
+    if(rawPoints.isEmpty()){
+     val sx=step.optDouble("startX",step.optDouble("x1",Double.NaN)).toFloat()
+     val sy=step.optDouble("startY",step.optDouble("y1",Double.NaN)).toFloat()
+     val ex=step.optDouble("endX",step.optDouble("x2",Double.NaN)).toFloat()
+     val ey=step.optDouble("endY",step.optDouble("y2",Double.NaN)).toFloat()
+     if(sx.isFinite()&&sy.isFinite()&&ex.isFinite()&&ey.isFinite()){
+      rawPoints.add(sx to sy);rawPoints.add(ex to ey)
+     }
+    }
+    if(rawPoints.isEmpty()){
      skipFailedAiStep(steps,index,text,"خطوة السحب لا تحتوي على مسار صالح")
      return
     }
+    val recordedWidth=step.optInt("screenWidth",0)
+    val recordedHeight=step.optInt("screenHeight",0)
+    val currentWidth=resources.displayMetrics.widthPixels
+    val currentHeight=resources.displayMetrics.heightPixels
+    val scaleX=if(recordedWidth>0)currentWidth.toFloat()/recordedWidth else 1f
+    val scaleY=if(recordedHeight>0)currentHeight.toFloat()/recordedHeight else 1f
+    val points=rawPoints.map{(px,py)->(px*scaleX) to (py*scaleY)}
     val path=Path().apply{
      moveTo(points.first().first,points.first().second)
      points.drop(1).forEach{lineTo(it.first,it.second)}
