@@ -2763,14 +2763,27 @@ notifyMovedRepeatedPathButton(step,index)
      points.drop(1).forEach{lineTo(it.first,it.second)}
     }
     val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,duration)).build()}catch(_:Exception){null}
-    if(gesture==null || !dispatchGesture(gesture,object:GestureResultCallback(){
+    if(gesture==null){
+     skipFailedAiStep(steps,index,text,"تعذر إنشاء حركة السحب")
+     return
+    }
+    // Hide the floating menu throughout every recorded swipe/touch path.
+    val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(points.first().first,points.first().second)
+    if(!dispatchGesture(gesture,object:GestureResultCallback(){
      override fun onCompleted(g:GestureDescription?){
+      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
       if(aiPlanRunning)waitForUiSettled(signatureBefore,true,null,250L,{
        pauseAiStepForConfirmation(steps,index,text,"اكتملت حركة اللمس لكن لم يصل حدث يؤكد أثرها")
       }){if(aiPlanRunning)runAiStep(steps,index+1)}
      }
-     override fun onCancelled(g:GestureDescription?){skipFailedAiStep(steps,index,text,"تم إلغاء تنفيذ حركة السحب")}
-    },h)){skipFailedAiStep(steps,index,text,"تعذر بدء حركة السحب")}
+     override fun onCancelled(g:GestureDescription?){
+      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
+      skipFailedAiStep(steps,index,text,"تم إلغاء تنفيذ حركة السحب")
+     }
+    },h)){
+     if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
+     skipFailedAiStep(steps,index,text,"تعذر بدء حركة السحب")
+    }
     return
    }
    "tap"->{
