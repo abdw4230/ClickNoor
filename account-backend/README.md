@@ -5,7 +5,7 @@ This is the server-side foundation for ClickNoor registration, sign-in, wallet-p
 ## Resources to create
 
 1. Create a Cloudflare D1 database named `clicknoor-accounts`.
-2. Create an R2 bucket named `clicknoor-payment-proofs`.
+2. A Workers KV namespace named `clicknoor-payment-proofs` has been created for payment proof images; its ID is configured in `wrangler.toml`.
 3. Put the D1 database ID in `wrangler.toml`.
 4. Install Wrangler and deploy from this directory:
    ```sh
@@ -37,4 +37,4 @@ A pending request has no automatic timeout. Approval records the number of month
 
 Passwords are stored as salted PBKDF2-HMAC-SHA256 hashes, not plaintext. The six-digit user ID is generated against the unique database key. Owner privileges are assigned only by the one-time secret-protected bootstrap endpoint. Payment approval is manual; uploading a receipt never grants access by itself.
 
-This backend is a deployable foundation, not a live payment processor. Configure the D1/R2 resources and secrets before connecting production Android clients. The Android app integration and end-to-end deployment still need to be completed and tested.
+This backend is a deployable foundation, not a live payment processor. Configure the D1/KV resources and secrets before connecting production Android clients. The Android app integration and end-to-end deployment still need to be completed and tested.
