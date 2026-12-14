@@ -53,7 +53,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun finishCycle(){cycles++;waitingForImage=false;if(maxCycles>0&&cycles>=maxCycles){stop()}else if(active){h.removeCallbacks(task);h.postDelayed(task,delay)}}
  override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
- private fun stop(){ releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
+ private fun stop(){ if(aiPlanRunning)finishAiRunTracking(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
  private fun hideFloatingMenuAfterRun(){
   if(!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingAutoHideAfterRun",true))return
   activeFloatingMenu?.let{it.visibility=View.GONE;it.scaleX=1f;it.scaleY=1f}
@@ -142,9 +142,6 @@ class ClickAccessibilityService: AccessibilityService() {
   fun setFloatingMenuVisible(visible:Boolean){
    menu.visibility=if(visible)View.VISIBLE else View.GONE
    setRelayOverlayTouchEnabled(!visible)
-   // During AI playback the visible panel becomes a visual-only overlay.
-   // Android then routes every physical touch to the app underneath it.
-   setFloatingOverlayPassThrough(aiPlanRunning && visible)
   }
   root.addView(menu,LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)})
   activeFloatingMenu=menu;activeFloatingBubble=bubbleButton
@@ -1921,6 +1918,7 @@ class ClickAccessibilityService: AccessibilityService() {
    aiPlanCycles=total;aiPlanCyclesDone=requested-1;aiPlanFailedCycles.clear();aiCycleFailureKey=""
    aiPlanStartIndex=prefs.getInt("interruptedRunStartIndex",0).coerceIn(0,steps.length()-1)
    aiPlanRunning=true;aiPlanPaused=false;aiPlanPauseRequested=false;aiWaitingForInternet=false;aiInternetAppInPath=false;aiActiveSteps=steps
+     beginAiRunTracking()
     hideFloatingMenuAfterRun()
    aiCurrentStepIndex=aiPlanStartIndex;aiPausedAtIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
    prefs.edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",total).putInt("interruptedRunStartIndex",aiPlanStartIndex).putInt("interruptedRunStepIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).remove("lastFailedStepIndex").remove("lastFailedReason").apply()
@@ -1940,6 +1938,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val resumeAt=prefs.getInt("interruptedRunStepIndex",aiPlanStartIndex).coerceIn(0,steps.length()-1)
   aiPlanFailedCycles.clear()
   aiPlanRunning=true
+  beginAiRunTracking(true)
   aiPlanPaused=false
   aiPlanPauseRequested=false
   aiWaitingForInternet=false
@@ -2027,7 +2026,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
    hideFloatingMenuAfterRun()
-   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=(startCycle.coerceIn(1,aiPlanCycles)-1);aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();releaseInternetWaitScreen();aiPlanRunning=true;aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
+   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=(startCycle.coerceIn(1,aiPlanCycles)-1);aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();releaseInternetWaitScreen();aiPlanRunning=true;beginAiRunTracking();aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
    aiCurrentStepIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
    runAiStep(steps,aiPlanStartIndex)
@@ -2122,6 +2121,56 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   aiPlanTimer=timer
   h.post(timer)
+ }
+ private fun beginAiRunTracking(preserveExisting:Boolean=false){
+  val prefs=getSharedPreferences("clicknoor_run_history",MODE_PRIVATE)
+  val existing=prefs.getLong("activeStartTime",0L)
+  if(!preserveExisting || existing<=0L){
+   prefs.edit().putLong("activeStartTime",System.currentTimeMillis())
+    .putLong("activeElapsedRealtime",android.os.SystemClock.elapsedRealtime()).apply()
+  }
+  val start=prefs.getLong("activeStartTime",System.currentTimeMillis())
+  val date=java.text.SimpleDateFormat("yyyy/MM/dd",java.util.Locale.getDefault()).format(java.util.Date(start))
+  val time=java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.getDefault()).format(java.util.Date(start))
+  postAiRunNotification("ClickNoor — المسار قيد التشغيل",
+   "بدأ التشغيل: $time\nالتاريخ: $date\nبانتظار انتهاء المسار",true)
+ }
+ private fun finishAiRunTracking(){
+  val prefs=getSharedPreferences("clicknoor_run_history",MODE_PRIVATE)
+  val start=prefs.getLong("activeStartTime",0L)
+  if(start<=0L)return
+  val end=System.currentTimeMillis()
+  val startElapsed=prefs.getLong("activeElapsedRealtime",0L)
+  val currentElapsed=android.os.SystemClock.elapsedRealtime()
+  val elapsed=if(startElapsed>0L && currentElapsed>=startElapsed)currentElapsed-startElapsed else (end-start).coerceAtLeast(0L)
+  val formatter=java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm:ss",java.util.Locale.getDefault())
+  val startText=formatter.format(java.util.Date(start))
+  val endText=formatter.format(java.util.Date(end))
+  val seconds=elapsed/1000L
+  val duration=String.format(java.util.Locale.getDefault(),"%02d:%02d:%02d",
+   seconds/3600L,(seconds%3600L)/60L,seconds%60L)
+  postAiRunNotification("ClickNoor — انتهى تشغيل المسار",
+   "بدأ: $startText\nانتهى: $endText\nإجمالي المدة: $duration (ساعة:دقيقة:ثانية)",false)
+  prefs.edit().remove("activeStartTime").remove("activeElapsedRealtime").apply()
+ }
+ private fun postAiRunNotification(title:String,message:String,ongoing:Boolean){
+  try{
+   val manager=getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+   val channelId="clicknoor_run_timing"
+   if(android.os.Build.VERSION.SDK_INT>=26){
+    manager.createNotificationChannel(android.app.NotificationChannel(channelId,
+     "مواعيد تشغيل المسارات",android.app.NotificationManager.IMPORTANCE_DEFAULT))
+   }
+   val builder=if(android.os.Build.VERSION.SDK_INT>=26)
+    android.app.Notification.Builder(this,channelId)
+   else @Suppress("DEPRECATION") android.app.Notification.Builder(this)
+   builder.setSmallIcon(android.R.drawable.stat_notify_sync)
+    .setContentTitle(title).setContentText(message)
+    .setStyle(android.app.Notification.BigTextStyle().bigText(message))
+    .setOngoing(ongoing).setAutoCancel(!ongoing)
+    .setWhen(System.currentTimeMillis()).setShowWhen(true)
+   manager.notify(7501,builder.build())
+  }catch(_:Exception){}
  }
  private fun notifyAiCycleIssue(cycle:Int,step:Int,reason:String){
   val message="التكرار رقم $cycle به مشكلة عند الخطوة $step. تم تخطيه ومتابعة باقي التكرارات."
