@@ -3212,23 +3212,28 @@ notifyMovedRepeatedPathButton(step,index)
   lateinit var next:Runnable
   next=Runnable{
    if(finished || !aiPlanRunning){finished=true;return@Runnable}
+   if(aiManualTouchActive){statusLabel?.text="لمستك اليدوية — إيقاف السحب الآلي حتى رفع الإصبع";h.postDelayed(this,150L);return@Runnable}
    if(completed>=count){finished=true;onComplete();return@Runnable}
    val path=Path().apply{moveTo(start.first,start.second);lineTo(end.first,end.second)}
    val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,speedMs.toLong())).build()}catch(_:Exception){finished=true;onComplete();return@Runnable}
    // Hide the floating menu for every swipe, even when the swipe is far away.
    val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(start.first,start.second)
+   aiGestureDispatchInProgress=true
    val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
     override fun onCompleted(gestureDescription:GestureDescription?){
+     aiGestureDispatchInProgress=false
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
      completed++
      h.postDelayed(next,220L)
     }
     override fun onCancelled(gestureDescription:GestureDescription?){
+     aiGestureDispatchInProgress=false
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
      if(!finished){finished=true;onComplete()}
     }
    },h)
    if(!accepted && !finished){
+    aiGestureDispatchInProgress=false
     if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
     finished=true;onComplete()
    }
