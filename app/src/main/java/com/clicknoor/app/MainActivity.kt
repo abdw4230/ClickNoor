@@ -275,25 +275,6 @@ class MainActivity : Activity() {
             Triple((if (overlayGuardEnabled) "◉" else "○") to (if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف"), Color.rgb(22, 125, 116), {
                 learning.edit().putBoolean("overlayGuardEnabled", !learning.getBoolean("overlayGuardEnabled", true)).apply(); render()
             }),
-            Triple((if (learning.getBoolean("touchExplorationRequested", false)) "■" else "◎") to (if (learning.getBoolean("touchExplorationRequested", false)) "إيقاف رصد اللمس" else "تفعيل رصد اللمس"), Color.rgb(122, 78, 165), {
-                if (learning.getBoolean("touchExplorationRequested", false)) {
-                    sendBroadcast(Intent(ClickAccessibilityService.TOUCH_EXPLORATION_OFF).setPackage(packageName))
-                    learning.edit().putBoolean("touchExplorationRequested", false).apply()
-                    Toast.makeText(this, "تم طلب إيقاف وضع اللمس", Toast.LENGTH_SHORT).show()
-                    render()
-                } else {
-                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-                        .setTitle("تفعيل Touch Exploration")
-                        .setMessage("هذا الوضع يغيّر طريقة استقبال اللمس على مستوى أندرويد وقد يؤثر مؤقتًا على استخدام التطبيقات الأخرى. يمكنك إيقافه من زر «إيقاف رصد اللمس» داخل ClickNoor. هل تريد المتابعة؟")
-                        .setNegativeButton("إلغاء", null)
-                        .setPositiveButton("تفعيل") { _, _ ->
-                            sendBroadcast(Intent(ClickAccessibilityService.TOUCH_EXPLORATION_ON).setPackage(packageName))
-                            learning.edit().putBoolean("touchExplorationRequested", true).apply()
-                            Toast.makeText(this, "تم إرسال طلب تفعيل وضع اللمس", Toast.LENGTH_LONG).show()
-                            render()
-                        }.show()
-                }
-            }),
             Triple("⚙" to "إعدادات إضافية", panel2, { showCompactAdvancedSettings() }),
             Triple("■" to "إيقاف التنفيذ", Color.rgb(178, 55, 77), {
                 sendBroadcast(Intent(ClickAccessibilityService.STOP).setPackage(packageName))
