@@ -284,14 +284,14 @@ class MainActivity : Activity() {
                 setOnClickListener { item.third.invoke() }
             }
             tile.addView(TextView(this).apply {
-                text = item.first
+                text = item.first.first
                 textSize = if (index == 7) 16f else 20f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
                 typeface = Typeface.DEFAULT_BOLD
             }, LinearLayout.LayoutParams(dp(38), -1))
             tile.addView(TextView(this).apply {
-                text = item.second
+                text = item.first.second
                 textSize = 11.5f
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
