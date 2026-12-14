@@ -28,6 +28,7 @@ class AccountActivity : Activity() {
  private val white=Color.WHITE; private val muted=Color.rgb(170,184,210)
  private var proofUri:Uri?=null
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);render()}
+ override fun onResume(){super.onResume();if(token.isNotBlank())profile()}
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun label(s:String,n:Float=14f,c:Int=white)=TextView(this).apply{text=s;textSize=n;setTextColor(c);gravity=Gravity.CENTER_VERTICAL}
  private fun input(h:String,secret:Boolean=false)=EditText(this).apply{hint=h;setHintTextColor(muted);setTextColor(white);textSize=14f;setPadding(dp(10),dp(7),dp(10),dp(7));setBackgroundColor(panel);if(secret)inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}
