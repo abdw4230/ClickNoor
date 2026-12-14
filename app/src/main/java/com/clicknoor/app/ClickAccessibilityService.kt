@@ -30,7 +30,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
  private var temporarilyRemovedFloatingOverlay:View?=null
  private var aiStepTouchGuard:View?=null; private var aiStepTouchGuardManager:WindowManager?=null; private var aiStepTouchGuardParams:WindowManager.LayoutParams?=null
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){if(aiPlanRunning){aiPlanPauseRequested=true;statusLabel?.text="طلب المساعد إيقاف المسار مؤقتًا بعد الخطوة الحالية"}}; if(i?.action==AI_RESUME){val steps=aiActiveSteps?:getSharedStepsForPlayback();if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){if(aiPlanRunning){aiPlanPauseRequested=true;stopAiStepTouchGuard();statusLabel?.text="طلب المساعد إيقاف المسار مؤقتًا بعد الخطوة الحالية"}}; if(i?.action==AI_RESUME){val steps=aiActiveSteps?:getSharedStepsForPlayback();if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=aiAdaptiveDelayMs.coerceIn(220L,1600L)
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
@@ -1424,7 +1424,7 @@ class ClickAccessibilityService: AccessibilityService() {
  }
 
  private fun ensureAiStepTouchGuard(path:Path?=null,point:Pair<Float,Float>?=null){
-  if(!aiPlanRunning)return
+  if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested){stopAiStepTouchGuard();return}
   try{
    val wm=aiStepTouchGuardManager ?: (getSystemService(WINDOW_SERVICE) as WindowManager).also{aiStepTouchGuardManager=it}
    var guard=aiStepTouchGuard
@@ -1513,7 +1513,7 @@ class ClickAccessibilityService: AccessibilityService() {
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
     if(aiManualTouchActive){statusLabel?.text="لمستك اليدوية — انتظار رفع الإصبع قبل تنفيذ الخطوة";h.postDelayed(this,120L);return}
     if(aiPlanPauseRequested || aiPlanPaused){
-     aiPlanPaused=true
+     aiPlanPaused=true;stopAiStepTouchGuard()
      aiPlanPauseRequested=false
      aiPausedAtIndex=index
      statusLabel?.text="متوقف عند انتظار ظهور الهدف — الخطوة "+(index+1)
@@ -2014,14 +2014,14 @@ class ClickAccessibilityService: AccessibilityService() {
   android.widget.Toast.makeText(this,"تم استرجاع المسار من آخر خطوة محفوظة",android.widget.Toast.LENGTH_LONG).show()
   val unconfirmed=prefs.getInt("lastUnconfirmedStepIndex",-1)
   if(unconfirmed>=0){
-   aiPlanPaused=true
+   aiPlanPaused=true;stopAiStepTouchGuard()
    showAiUnconfirmedDecision(steps,unconfirmed.coerceIn(0,steps.length()-1))
   }else{
    // A process interruption can happen after the action was sent but before its result was saved.
    // Never repeat a potentially sensitive action automatically after a crash/restart.
    prefs.edit().putInt("lastUnconfirmedStepIndex",resumeAt)
     .putString("lastUnconfirmedReason","توقف التطبيق أثناء تنفيذ هذه الخطوة؛ يلزم تأكيد هل تمت قبل إعادة المحاولة").apply()
-   aiPlanPaused=true
+   aiPlanPaused=true;stopAiStepTouchGuard()
    showAiUnconfirmedDecision(steps,resumeAt)
   }
   return true
@@ -2296,7 +2296,7 @@ class ClickAccessibilityService: AccessibilityService() {
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
     if(aiPlanPauseRequested || aiPlanPaused){
-     aiPlanPaused=true
+     aiPlanPaused=true;stopAiStepTouchGuard()
      aiPlanPauseRequested=false
      aiPausedAtIndex=index
      statusLabel?.text="متوقف عند انتظار ظهور الهدف — الخطوة "+(index+1)
@@ -2410,7 +2410,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      return
     }
     if(aiPlanPauseRequested || aiPlanPaused){
-     aiPlanPaused=true
+     aiPlanPaused=true;stopAiStepTouchGuard()
      aiPlanPauseRequested=false
      aiPausedAtIndex=aiCurrentStepIndex
      statusLabel?.text="متوقف عند انتظار ظهور هدف النقرة"
@@ -2515,7 +2515,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   }
   if(aiPlanPauseRequested || aiPlanPaused){
    releaseInternetWaitScreen()
-   aiPlanPaused=true
+   aiPlanPaused=true;stopAiStepTouchGuard()
    aiPlanPauseRequested=false
    aiPausedAtIndex=index
    statusLabel?.text="المسار متوقف مؤقتًا عند الخطوة "+(index+1)
@@ -3063,7 +3063,7 @@ notifyMovedRepeatedPathButton(step,index)
      if(!aiPlanRunning)return
      if(aiManualTouchActive){statusLabel?.text="لمستك اليدوية — تجميد التحقق دون تغيير الخطوة";h.postDelayed(this,150L);return}
      if(aiPlanPaused || aiPlanPauseRequested){
-      aiPlanPaused=true
+      aiPlanPaused=true;stopAiStepTouchGuard()
       aiPlanPauseRequested=false
       aiPausedAtIndex=aiCurrentStepIndex
       return
@@ -3100,7 +3100,7 @@ notifyMovedRepeatedPathButton(step,index)
      return
     }
     if(aiPlanPaused || aiPlanPauseRequested){
-     aiPlanPaused=true
+     aiPlanPaused=true;stopAiStepTouchGuard()
      aiPlanPauseRequested=false
      aiPausedAtIndex=aiCurrentStepIndex
      statusLabel?.text="إيقاف مؤقت عند الخطوة الحالية"
