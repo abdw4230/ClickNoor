@@ -96,6 +96,7 @@ class AccountActivity : Activity() {
    val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),0);setBackgroundColor(panel)}
    box.addView(label("رقم الاستقبال: "+cfg.optString("walletNumber","لم يضفه المالك بعد"),16f,cyan))
    box.addView(label("الشبكة: "+cfg.optString("walletNetwork","كل المحافظ المتاحة"),13f,muted))
+   box.addView(label("يمكن التحويل من فودافون كاش أو أورنج كاش أو اتصالات كاش أو WE Pay، وفق دعم التحويل بين المحافظ لدى جهة الاستقبال.",12f,muted))
    box.addView(label("لأي مشكلة في التحويل أو الاشتراك، تواصل مع الدعم.",12f,muted))
    box.addView(label("شهري "+cfg.optString("monthlyPrice")+" جنيه • سنوي "+cfg.optString("yearlyPrice")+" جنيه"))
    val plan=Spinner(this).apply{adapter=ArrayAdapter(this@AccountActivity,android.R.layout.simple_spinner_dropdown_item,listOf("شهري","سنوي"))}
