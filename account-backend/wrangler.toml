@@ -1,6 +1,7 @@
 name = "clicknoor-accounts"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
+account_id = "afbcd85f3bf17869c0203121b9fa9015"
 
 [[d1_databases]]
 binding = "DB"
