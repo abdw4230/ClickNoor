@@ -2,21 +2,23 @@
 
 This is the server-side foundation for ClickNoor registration, sign-in, wallet-payment requests, manual subscription approval, and owner settings.
 
-## Resources to create
+## Cloudflare resources already provisioned
 
-1. Create a Cloudflare D1 database named `clicknoor-accounts`.
-2. A Workers KV namespace named `clicknoor-payment-proofs` has been created for payment proof images; its ID is configured in `wrangler.toml`.
-3. Put the D1 database ID in `wrangler.toml`.
-4. Install Wrangler and deploy from this directory:
-   ```sh
-   npm install --save-dev wrangler typescript
-   npx wrangler d1 migrations apply clicknoor-accounts --remote
-   npx wrangler secret put JWT_SECRET
-   npx wrangler secret put ADMIN_BOOTSTRAP_TOKEN
-   npx wrangler deploy
-   ```
-   Use long, random secrets. Never put either secret in the Android app or commit them to Git.
-5. Set `APP_ORIGIN` to the intended API caller origin if you later restrict CORS.
+- D1 database: `clicknoor-accounts` (ID is already in `wrangler.toml`).
+- Workers KV namespace: `clicknoor-payment-proofs` (ID is already in `wrangler.toml`).
+
+## Deploy from GitHub Actions
+
+The repository includes `.github/workflows/deploy-clicknoor-backend.yml`. Add these repository Actions secrets before running that workflow:
+
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token with Workers Scripts Write, D1 Write, and Workers KV Storage Write permissions for this account.
+- `CLOUDFLARE_ACCOUNT_ID`: the account ID shown in Cloudflare Dashboard.
+- `CLICKNOOR_JWT_SECRET`: a long random secret (at least 32 random bytes).
+- `CLICKNOOR_ADMIN_BOOTSTRAP_TOKEN`: a separate long random one-time owner-setup token.
+
+Generate the two application secrets locally with a cryptographically secure password generator. Never commit them or put them in the Android app. Then run the **Deploy ClickNoor account backend** workflow from GitHub Actions. It applies the D1 migration, configures Worker secrets, and deploys the Worker.
+
+For a local deploy instead, install Wrangler and run `wrangler d1 migrations apply clicknoor-accounts --remote`, `wrangler secret put JWT_SECRET`, `wrangler secret put ADMIN_BOOTSTRAP_TOKEN`, and `wrangler deploy` from this directory.
 
 ## First owner
 
@@ -37,4 +39,4 @@ A pending request has no automatic timeout. Approval records the number of month
 
 Passwords are stored as salted PBKDF2-HMAC-SHA256 hashes, not plaintext. The six-digit user ID is generated against the unique database key. Owner privileges are assigned only by the one-time secret-protected bootstrap endpoint. Payment approval is manual; uploading a receipt never grants access by itself.
 
-This backend is a deployable foundation, not a live payment processor. Configure the D1/KV resources and secrets before connecting production Android clients. The Android app integration and end-to-end deployment still need to be completed and tested.
+This is a manual wallet-transfer workflow, not an automated payment processor. The Android account, payment, request-tracking, and owner screens are present; the Worker must be deployed and its URL entered in the app before end-to-end use.
