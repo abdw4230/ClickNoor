@@ -146,9 +146,9 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   if (user.role==="owner" && path.startsWith("/v1/admin/proofs/") && method==="GET") {
     const key=decodeURIComponent(path.slice("/v1/admin/proofs/".length));
-    const object=await env.PAYMENT_PROOFS.get(key);
-    if (!object) return fail("إثبات الدفع غير موجود",404);
-    return new Response(object.body,{headers:{"content-type":object.httpMetadata?.contentType||"application/octet-stream","cache-control":"private, no-store"}});
+    const object=await env.PAYMENT_PROOFS.getWithMetadata<{contentType:string}>(key,{type:"stream"});
+    if (!object.value) return fail("إثبات الدفع غير موجود",404);
+    return new Response(object.value,{headers:{"content-type":object.metadata?.contentType||"application/octet-stream","cache-control":"private, no-store"}});
   }
   if (user.role==="owner" && path==="/v1/admin/requests" && method==="GET") {
     const rows=await env.DB.prepare("SELECT s.*,u.email,u.display_name FROM subscriptions s JOIN users u ON u.id=s.user_id WHERE s.status='pending' ORDER BY s.created_at ASC").all<any>();
