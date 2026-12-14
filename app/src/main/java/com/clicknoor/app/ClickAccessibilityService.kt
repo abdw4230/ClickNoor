@@ -1884,6 +1884,7 @@ class ClickAccessibilityService: AccessibilityService() {
     val startAt=requested-1
     aiPlanStartIndex=startAt
     aiPlanRunning=true;aiPlanPaused=false;aiPlanPauseRequested=false
+    beginAiRunTracking()
     hideFloatingMenuAfterRun()
     aiPausedAtIndex=startAt;aiCurrentStepIndex=startAt;aiActiveSteps=steps
     aiSkipThroughIndex=-1;aiLastStepStartedAt=0L
@@ -2010,7 +2011,7 @@ class ClickAccessibilityService: AccessibilityService() {
     .putInt("interruptedRunStartIndex",aiPlanStartIndex).putInt("interruptedRunCycles",aiPlanCycles)
     .putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",aiPlanCyclesDone<aiPlanCycles).apply()
    if(aiPlanCyclesDone>=aiPlanCycles){
-    aiPlanRunning=false;aiPlanTimer?.let{h.removeCallbacks(it)}
+    aiPlanRunning=false;finishAiRunTracking();aiPlanTimer?.let{h.removeCallbacks(it)}
     countdownLabel?.text="اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles
     statusLabel?.text="انتهت التكرارات مع "+aiPlanFailedCycles.size+" تكرار به مشكلة"
     android.widget.Toast.makeText(this,"انتهت التكرارات. تم تسجيل أسماء الخطوات وأرقام التكرارات المتعثرة في سجل الأخطاء.",android.widget.Toast.LENGTH_LONG).show()
