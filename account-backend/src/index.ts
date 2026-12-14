@@ -95,7 +95,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role='owner'").first<any>();
     if (Number(count?.n||0)>0) return fail("تم إعداد حساب المالك بالفعل",409);
     const email=String(b.email||"").trim().toLowerCase(), name=String(b.name||"").trim(), password=String(b.password||"");
-    if (!email || !name || password.length<12) return fail("بيانات المالك غير مكتملة؛ كلمة المرور 12 حرفًا على الأقل");
+    if (!email || !name || password.length<8) return fail("بيانات المالك غير مكتملة؛ كلمة المرور 8 أحرف على الأقل");
     const salt=crypto.getRandomValues(new Uint8Array(16)), hash=await passwordHash(password,salt), id=await createSixDigitId(env);
     await env.DB.prepare("INSERT INTO users(id,email,display_name,password_hash,password_salt,role) VALUES(?,?,?,?,?,'owner')")
       .bind(id,email,name,hash,b64url(salt)).run();
