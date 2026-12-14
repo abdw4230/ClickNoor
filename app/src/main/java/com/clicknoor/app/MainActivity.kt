@@ -703,6 +703,35 @@ class MainActivity : Activity() {
         JSONArray(learning.getString("steps", "[]").orEmpty())
     } catch (_: Exception) { JSONArray() }
 
+    private fun hasActivePaidSubscription(): Boolean {
+        return try {
+            val raw = getSharedPreferences("clicknoor_account", MODE_PRIVATE).getString("subscription", "").orEmpty()
+            if (raw.isBlank()) false else {
+                val expires = org.json.JSONObject(raw).optString("expires_at", "")
+                val expiry = java.time.Instant.parse(expires)
+                expiry.isAfter(java.time.Instant.now())
+            }
+        } catch (_: Exception) { false }
+    }
+
+    private fun freePlanAllowed(steps: JSONArray, savingName: String? = null): Boolean {
+        if (hasActivePaidSubscription()) return true
+        val saved = readLibrary()
+        val keys = saved.keys()
+        var count = 0
+        while (keys.hasNext()) { keys.next(); count++ }
+        val tooManyPaths = count > 1 || (count >= 1 && (savingName == null || !saved.has(savingName)))
+        if (steps.length() > 5 || tooManyPaths) {
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("حدود الخطة المجانية")
+                .setMessage("الخطة المجانية تسمح بمسار واحد بحد أقصى 5 خطوات. اشترك لفتح جميع الميزات.")
+                .setPositiveButton("عرض الاشتراكات") { _, _ -> startActivity(Intent(this, AccountActivity::class.java)) }
+                .setNegativeButton("لاحقًا", null).show()
+            return false
+        }
+        return true
+    }
+
     private fun runCurrentPath() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7103)
@@ -712,6 +741,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "ابدأ مسارًا جديدًا وسجّل خطوة أولاً", Toast.LENGTH_LONG).show()
             return
         }
+        if (!freePlanAllowed(steps)) return
         val activePathName = learning.getString("activeSavedPath", "").orEmpty()
         val cycles = if (activePathName.isNotBlank()) getPathRepeatCount(activePathName)
             else learning.getInt("repeatCount", 1).coerceIn(1, 100000)
@@ -759,6 +789,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "لا توجد خطوات لحفظها", Toast.LENGTH_SHORT).show()
             return
         }
+        if (!freePlanAllowed(steps, learning.getString("activeSavedPath", "").orEmpty().ifBlank { null })) return
         val input = EditText(this).apply {
             hint = "اسم المسار"
             setText("مسار " + System.currentTimeMillis().toString().takeLast(6))
