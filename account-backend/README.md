@@ -12,7 +12,6 @@ This is the server-side foundation for ClickNoor registration, sign-in, wallet-p
 The repository includes `.github/workflows/deploy-clicknoor-backend.yml`. Add these repository Actions secrets before running that workflow:
 
 - `CLOUDFLARE_API_TOKEN`: a Cloudflare API token with Workers Scripts Write, D1 Write, and Workers KV Storage Write permissions for this account.
-- `CLOUDFLARE_ACCOUNT_ID`: the account ID shown in Cloudflare Dashboard.
 - `CLICKNOOR_JWT_SECRET`: a long random secret (at least 32 random bytes).
 - `CLICKNOOR_ADMIN_BOOTSTRAP_TOKEN`: a separate long random one-time owner-setup token.
 
@@ -39,4 +38,4 @@ A pending request has no automatic timeout. Approval records the number of month
 
 Passwords are stored as salted PBKDF2-HMAC-SHA256 hashes, not plaintext. The six-digit user ID is generated against the unique database key. Owner privileges are assigned only by the one-time secret-protected bootstrap endpoint. Payment approval is manual; uploading a receipt never grants access by itself.
 
-This is a manual wallet-transfer workflow, not an automated payment processor. The Android account, payment, request-tracking, and owner screens are present; the Worker must be deployed and its URL entered in the app before end-to-end use.
+This is a manual wallet-transfer workflow, not an automated payment processor. The Android account, payment, request-tracking, and owner screens are present; the Worker must be deployed before end-to-end use. The app is preconfigured for `https://clicknoor-accounts.bdw423058.workers.dev` and still allows changing the API URL.
