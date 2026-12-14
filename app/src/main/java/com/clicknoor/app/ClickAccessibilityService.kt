@@ -210,6 +210,29 @@ class ClickAccessibilityService: AccessibilityService() {
   countdownLabel=TextView(this).apply{text="المتبقي: --:--:--";textSize=8f;setTextColor(Color.rgb(130,225,210));gravity=Gravity.CENTER;setPadding(dp(1),0,dp(1),dp(4))}
   menu.addView(countdownLabel,LinearLayout.LayoutParams(-1,-2))
 
+  val buttonNameLabel=TextView(this).apply{
+   textSize=12f;typeface=android.graphics.Typeface.DEFAULT_BOLD
+   setTextColor(Color.WHITE);gravity=Gravity.CENTER
+   setPadding(dp(7),dp(5),dp(7),dp(5))
+   background=GradientDrawable().apply{
+    setColor(Color.argb(225,12,22,43));cornerRadius=dp(9).toFloat()
+    setStroke(dp(1),Color.rgb(105,165,220))
+   }
+   visibility=View.GONE
+  }
+  var buttonNameHideTask:Runnable?=null
+  fun showFloatingButtonName(name:String){
+   buttonNameHideTask?.let{h.removeCallbacks(it)}
+   buttonNameLabel.text=name
+   buttonNameLabel.visibility=View.VISIBLE
+   val hide=Runnable{buttonNameLabel.visibility=View.GONE}
+   buttonNameHideTask=hide
+   h.postDelayed(hide,1000L)
+  }
+  menu.addView(buttonNameLabel,LinearLayout.LayoutParams(-1,-2).apply{
+   leftMargin=dp(3);rightMargin=dp(3);bottomMargin=dp(4)
+  })
+
   // All floating-menu controls are stacked in one compact vertical column.
   menu.addView(tileGrid,LinearLayout.LayoutParams(-1,-2))
   val pendingTiles=ArrayList<Triple<String,String,()->Unit>>()
@@ -267,16 +290,22 @@ class ClickAccessibilityService: AccessibilityService() {
       textSize=(tileSize*0.43f).coerceIn(9f,30f)
       maxLines=1;setSingleLine(true)
      }
-     val caption=TextView(this@ClickAccessibilityService).apply{
-      text=item.second;gravity=Gravity.CENTER;setTextColor(Color.rgb(225,232,242))
-      maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;includeFontPadding=false
-      textSize=(tileSize*0.12f).coerceIn(0f,6f)
-     }
-     if(tileSize>=34){
-      addView(glyph,LinearLayout.LayoutParams(-1,dp((tileSize*0.52f).toInt().coerceAtLeast(18))))
-      addView(caption,LinearLayout.LayoutParams(-1,dp((tileSize*0.38f).toInt().coerceAtLeast(12))))
-     }else{
-      addView(glyph,LinearLayout.LayoutParams(-1,-1))
+     addView(glyph,LinearLayout.LayoutParams(-1,-1))
+     var longPressHintTask:Runnable?=null
+     setOnTouchListener{view,event->
+      when(event.actionMasked){
+       MotionEvent.ACTION_DOWN->{
+        longPressHintTask=Runnable{
+         if(view.isPressed && !menuMinimized)showFloatingButtonName(item.second)
+        }
+        h.postDelayed(longPressHintTask!!,ViewConfiguration.getLongPressTimeout().toLong())
+       }
+       MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
+        longPressHintTask?.let{h.removeCallbacks(it)}
+        longPressHintTask=null
+       }
+      }
+      false
      }
      setOnClickListener{
       item.third.invoke()
