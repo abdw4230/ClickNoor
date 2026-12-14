@@ -45,6 +45,8 @@ class ClickAccessibilityService: AccessibilityService() {
  }}
  private fun emergencyStopForGlobalSwitch(){
   if(!active && !aiPlanRunning)return
+  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").apply()
+  aiPlanPauseRequested=false;aiPlanPaused=false;aiManualTouchResumeRequired=false
   h.removeCallbacks(task);h.removeCallbacks(playbackTask);playbackWaiting=false;waitingForImage=false
   stopAiStepTouchGuard();releaseInternetWaitScreen();stop()
   statusLabel?.text="تم إيقاف ClickNoor مركزيًا بواسطة المدير — حاجز اللمس مرفوع"
