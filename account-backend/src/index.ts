@@ -144,6 +144,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
 
   if (path === "/v1/register" && method === "POST") {
+    const runtimeSettings=await settings(env);
+    if(runtimeSettings.globalStop==="true") return fail("ClickNoor متوقف مؤقتًا بقرار الإدارة",503);
     const b = await request.json() as any;
     const email = String(b.email||"").trim().toLowerCase(), name = String(b.name||"").trim(), password = String(b.password||"");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name || name.length>80 || password.length<8 || password.length>128)
@@ -163,6 +165,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const b = await request.json() as any, email=String(b.email||"").trim().toLowerCase(), password=String(b.password||"");
     const user = await env.DB.prepare("SELECT id,email,display_name,role,password_hash,password_salt FROM users WHERE email=?").bind(email).first<any>();
     if (!user || await passwordHash(password,unb64url(user.password_salt)) !== user.password_hash) return fail("البريد أو كلمة المرور غير صحيحة",401);
+    const runtimeSettings=await settings(env);
+    if(runtimeSettings.globalStop==="true" && user.role!=="owner") return fail("ClickNoor متوقف مؤقتًا بقرار الإدارة",503);
     const safe={id:user.id,email:user.email,display_name:user.display_name,role:user.role};
     return json({user:safe,token:await tokenFor(safe,env.JWT_SECRET),subscription:await activeSubscription(env,user.id)});
   }
@@ -184,6 +188,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({walletNumber:s.walletNumber||"",walletNetwork:s.walletNetwork||"",monthlyPrice:s.monthlyPrice||"",yearlyPrice:s.yearlyPrice||"",telegramUrl:s.telegramUrl||"",supportEnabled:s.supportEnabled==="true",globalStop:s.globalStop==="true"});
   }
   if (!user) return fail("يلزم تسجيل الدخول",401);
+  // Server-side enforcement: deny every authenticated non-owner API request while the global kill switch is active.
+  // The owner retains access so the emergency switch can be reversed.
+  const runtimeSettings=await settings(env);
+  if(runtimeSettings.globalStop==="true" && user.role!=="owner") return fail("ClickNoor متوقف مؤقتًا بقرار الإدارة",503);
   if (path==="/v1/me" && method==="GET") return json({user,subscription:await activeSubscription(env,user.id)});
   if (path==="/v1/payment-proof" && method==="POST") {
     const type=request.headers.get("content-type")||"";
