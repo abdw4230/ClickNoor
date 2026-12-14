@@ -39,7 +39,7 @@ async function currentUser(request: Request, env: Env) {
 }
 async function passwordHash(password: string, salt: Uint8Array) {
   const material = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 310000, hash: "SHA-256" }, material, 256);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, material, 256);
   return b64url(new Uint8Array(bits));
 }
 const randomId = () => crypto.randomUUID();
