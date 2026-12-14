@@ -75,7 +75,7 @@ class AccountActivity : Activity() {
   val d=AlertDialog.Builder(this).setTitle(if(register)"إنشاء حساب" else "تسجيل الدخول").setView(box).setPositiveButton(if(register)"إنشاء" else "دخول",null).setNegativeButton("إلغاء",null).create()
   d.setOnShowListener{d.getButton(-1).setOnClickListener{
    val body=JSONObject().put("email",email.text.toString().trim()).put("password",pass.text.toString());if(register)body.put("name",name.text.toString().trim())
-   apiCall(if(register)"/v1/register" else "/v1/login","POST",body){r->if(r!=null){prefs.edit().putString("token",r.optString("token")).putString("user",r.optJSONObject("user")?.toString()).putString("subscription",r.optJSONObject("subscription")?.toString() ?: "").apply();d.dismiss();render()}}
+   apiCall(if(register)"/v1/register" else "/v1/login","POST",body){r->if(r!=null){val newToken=r.optString("token");val user=r.optJSONObject("user");if(newToken.isBlank()||user==null){toast("استجابة تسجيل الدخول غير مكتملة");return@apiCall};prefs.edit().putString("token",newToken).putString("user",user.toString()).putString("subscription",r.optJSONObject("subscription")?.toString() ?: "").apply();d.dismiss();startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK));finish()}}
   }};d.show()
  }
  private fun myRequests(){
