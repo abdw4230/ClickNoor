@@ -66,14 +66,6 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun floatingMenuBackground(category:String="floating_menu"):android.graphics.drawable.Drawable{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val customKey=if(category=="floating_menu")"uiFloatingBackgroundColor" else "uiDialogBackgroundColor"
-  if(prefs.contains(customKey)){
-   val color=prefs.getInt(customKey,Color.rgb(8,13,30))
-   return GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(color,color)).apply{
-    cornerRadius=dp(16).toFloat()
-    setStroke(dp(prefs.getInt("uiBorderWidth",1).coerceIn(0,5)),prefs.getInt("uiBorderColor",Color.rgb(58,83,128)))
-   }
-  }
   val uri=prefs.getString("bg_${category}_uri","").orEmpty()
   if(uri.isNotBlank()){
    try{
@@ -110,49 +102,6 @@ class ClickAccessibilityService: AccessibilityService() {
   )
   return GradientDrawable(GradientDrawable.Orientation.TL_BR,colors[preset]).apply{cornerRadius=dp(10).toFloat();setStroke(dp(1),Color.rgb(52,91,116))}
  }
- private fun floatingFontScale()=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("uiFontScale",1f).coerceIn(0.75f,1.6f)
- private fun floatingButtonScale()=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getFloat("uiButtonScale",1f).coerceIn(0.7f,1.5f)
- private fun applyFloatingAppearance(view:View){
-  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  if(view is TextView){
-   view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,(view.textSize*floatingFontScale()*prefs.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f)).coerceIn(6f,160f))
-   view.typeface=when(prefs.getInt("uiFontWeight",2).coerceIn(0,2)){0->android.graphics.Typeface.DEFAULT;1->android.graphics.Typeface.create(prefs.getString("uiFontFamily","sans-serif-medium") ?: "sans-serif-medium",android.graphics.Typeface.NORMAL);else->android.graphics.Typeface.create(prefs.getString("uiFontFamily","sans-serif") ?: "sans-serif",android.graphics.Typeface.BOLD)}
-   val current=view.currentTextColor
-   if(current==Color.WHITE||current==Color.LTGRAY||current==Color.rgb(225,232,242)){
-    val secondary=view.textSize<=15f
-    view.setTextColor(prefs.getInt(if(secondary)"uiSecondaryTextColor" else "uiPrimaryTextColor",if(secondary)Color.rgb(225,232,242) else Color.WHITE))
-   }
-  }
-  if(view is ViewGroup)for(i in 0 until view.childCount)applyFloatingAppearance(view.getChildAt(i))
- }
- private fun floatingGlyph(defaultGlyph:String,label:String):String{
-  val custom=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("floatingButtonGlyphs","{}").orEmpty()).optString(label,"")}catch(_:Exception){""}
-  if(custom.isNotBlank())return custom
-  val style=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingIconStyle",0).coerceIn(0,3)
-  if(style==0)return defaultGlyph
-  val media=mapOf(
-   "تشغيل المسار بالكامل" to "▶️","تشغيل آخر خطوة" to "⏭️","تشغيل من الخطوة الحالية" to "⏩",
-   "إيقاف مؤقت / استئناف المسار" to "⏯️","تسجيل الخطوة التالية" to "⏺️",
-   "تسجيل نقرة مطولة" to "⏱️","خطوة سحب يدوي" to "↗️","رجوع" to "⏮️",
-   "إغلاق القائمة" to "⏹️","إيقاف التنفيذ" to "⏹️","اختيار مسار محفوظ" to "📂",
-   "بدء مسار جديد" to "⏺️","التطبيقات الأخيرة" to "▤","الرئيسية" to "⌂"
-  )
-  val arrows=mapOf(
-   "تشغيل المسار بالكامل" to "▶","تشغيل آخر خطوة" to "⏭","تشغيل من الخطوة الحالية" to "»",
-   "إيقاف مؤقت / استئناف المسار" to "⏯","تسجيل الخطوة التالية" to "●",
-   "تسجيل نقرة مطولة" to "Ⅱ","خطوة سحب يدوي" to "↗","رجوع" to "◀",
-   "إغلاق القائمة" to "■","إيقاف التنفيذ" to "■","اختيار مسار محفوظ" to "▣",
-   "بدء مسار جديد" to "＋","التطبيقات الأخيرة" to "▤","الرئيسية" to "⌂"
-  )
-  val emoji=mapOf(
-   "تشغيل المسار بالكامل" to "🚀","تشغيل آخر خطوة" to "⏭️","تشغيل من الخطوة الحالية" to "⚡",
-   "إيقاف مؤقت / استئناف المسار" to "⏯️","تسجيل الخطوة التالية" to "🔴",
-   "تسجيل نقرة مطولة" to "👆","خطوة سحب يدوي" to "👆","رجوع" to "↩️",
-   "إغلاق القائمة" to "✖️","إيقاف التنفيذ" to "🛑","اختيار مسار محفوظ" to "📁",
-   "بدء مسار جديد" to "🆕","التطبيقات الأخيرة" to "🗂️","الرئيسية" to "🏠"
-  )
-  return when(style){1->media[label]?:defaultGlyph;2->arrows[label]?:defaultGlyph;else->emoji[label]?:defaultGlyph}
- }
  private fun showControlPanel(){
   if(!Settings.canDrawOverlays(this)) return
   val wm=getSystemService(WINDOW_SERVICE) as WindowManager
@@ -179,7 +128,7 @@ class ClickAccessibilityService: AccessibilityService() {
    elevation=dp(7).toFloat()
    contentDescription="فتح قائمة ClickNoor AI"
   }
-  root.addView(bubbleButton,LinearLayout.LayoutParams(dp((30*floatingButtonScale()).toInt().coerceAtLeast(20)),dp((30*floatingButtonScale()).toInt().coerceAtLeast(20))))
+  root.addView(bubbleButton,LinearLayout.LayoutParams(dp(30),dp(30)))
 
   val menu=LinearLayout(this).apply{
    orientation=LinearLayout.VERTICAL;visibility=View.GONE
@@ -188,15 +137,7 @@ class ClickAccessibilityService: AccessibilityService() {
    clipToOutline=true
    elevation=dp(9).toFloat();layoutDirection=View.LAYOUT_DIRECTION_LTR
   }
-  fun floatingMenuWidth():Int {
-   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   val columns=prefs.getInt("floatingColumns",4).coerceIn(1,6)
-   val size=(prefs.getInt("floatingTileSize",46)*floatingButtonScale()).toInt().coerceIn(10,160)
-   val gap=prefs.getInt("floatingHorizontalGap",2).coerceIn(0,12)
-   val screenDp=(resources.displayMetrics.widthPixels/resources.displayMetrics.density).toInt()-24
-   return dp((columns*size+(columns-1)*gap+12).coerceIn(110,screenDp.coerceAtLeast(110)))
-  }
-  root.addView(menu,LinearLayout.LayoutParams(floatingMenuWidth(),-2).apply{topMargin=dp(4)})
+  root.addView(menu,LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)})
   activeFloatingMenu=menu;activeFloatingBubble=bubbleButton
   val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
   val headerTitle=TextView(this).apply{
@@ -213,7 +154,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(!menuMinimized)return
    menuMinimized=false
    menu.animate().cancel()
-   menu.layoutParams=LinearLayout.LayoutParams(floatingMenuWidth(),-2).apply{topMargin=dp(4)}
+   menu.layoutParams=LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)}
    menu.scaleX=1f;menu.scaleY=1f
    header.visibility=View.VISIBLE
    statusLabel?.visibility=View.VISIBLE
@@ -225,7 +166,7 @@ class ClickAccessibilityService: AccessibilityService() {
     for(c in 0 until row.childCount)row.getChildAt(c).isClickable=true
    }
    bubbleButton.visibility=View.VISIBLE
-   bubbleButton.layoutParams=LinearLayout.LayoutParams(dp((30*floatingButtonScale()).toInt().coerceAtLeast(20)),dp((30*floatingButtonScale()).toInt().coerceAtLeast(20)))
+   bubbleButton.layoutParams=LinearLayout.LayoutParams(dp(30),dp(30))
    bubbleButton.text="✦";bubbleButton.textSize=16f
    bubbleButton.contentDescription="فتح قائمة ClickNoor AI"
    menu.requestLayout();root.requestLayout()
@@ -239,10 +180,10 @@ class ClickAccessibilityService: AccessibilityService() {
    header.visibility=View.GONE
    statusLabel?.visibility=View.GONE
    countdownLabel?.visibility=View.GONE
-   menu.layoutParams=LinearLayout.LayoutParams(dp((44*floatingButtonScale()).toInt().coerceAtLeast(30)),dp((44*floatingButtonScale()).toInt().coerceAtLeast(30))).apply{topMargin=dp(4)}
+   menu.layoutParams=LinearLayout.LayoutParams(dp(44),dp(44)).apply{topMargin=dp(4)}
    menu.scaleX=1f;menu.scaleY=1f
    tileGrid.layoutParams=LinearLayout.LayoutParams(-1,-1)
-   tileGrid.pivotX=dp((22*floatingButtonScale()).toInt()).toFloat();tileGrid.pivotY=dp((22*floatingButtonScale()).toInt()).toFloat()
+   tileGrid.pivotX=dp(22).toFloat();tileGrid.pivotY=dp(22).toFloat()
    tileGrid.scaleX=0.16f;tileGrid.scaleY=0.16f
    for(r in 0 until tileGrid.childCount){
     val row=tileGrid.getChildAt(r) as? LinearLayout?:continue
@@ -271,8 +212,6 @@ class ClickAccessibilityService: AccessibilityService() {
 
   // All floating-menu controls are stacked in one compact vertical column.
   menu.addView(tileGrid,LinearLayout.LayoutParams(-1,-2))
-  val tilePrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val verticalGap=tilePrefs.getInt("floatingVerticalGap",2).coerceIn(0,12)
   val pendingTiles=ArrayList<Triple<String,String,()->Unit>>()
   fun addTileRow(items:List<Triple<String,String,()->Unit>>){pendingTiles.addAll(items)}
   fun renderTileRow(items:List<Triple<String,String,()->Unit>>){
@@ -280,12 +219,10 @@ class ClickAccessibilityService: AccessibilityService() {
     orientation=LinearLayout.HORIZONTAL
     gravity=Gravity.CENTER
    }
-   tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(verticalGap)})
-   val tileSize=(tilePrefs.getInt("floatingTileSize",46)*floatingButtonScale()).toInt().coerceIn(10,160)
-   val horizontalGap=tilePrefs.getInt("floatingHorizontalGap",2).coerceIn(0,12)
-   val showLabels=tilePrefs.getBoolean("floatingShowLabels",true)
-   val tileWidth=LinearLayout.LayoutParams(0,dp(tileSize),1f).apply{setMargins(dp(horizontalGap/2),0,dp(horizontalGap/2),0)}
-   items.forEach{item->
+   tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
+   val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(12,120)
+   val tileWidth=LinearLayout.LayoutParams(0,dp(tileSize),1f).apply{setMargins(0,0,0,0)}
+   items.take(4).forEach{item->
     val tile=LinearLayout(this).apply{
      orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
      setPadding(dp(1),dp(2),dp(1),dp(2))
@@ -319,29 +256,23 @@ class ClickAccessibilityService: AccessibilityService() {
       "إغلاق القائمة"->intArrayOf(Color.rgb(190,62,83),Color.rgb(111,35,54))
       else->intArrayOf(Color.rgb(72,91,122),Color.rgb(37,51,77))
      }
-     val perButtonColor=try{org.json.JSONObject(tilePrefs.getString("floatingTileColors","{}").orEmpty()).optInt(item.second,Int.MIN_VALUE)}catch(_:Exception){Int.MIN_VALUE}
-     val globalTileColor=if(tilePrefs.contains("floatingTileColor"))tilePrefs.getInt("floatingTileColor",tileColors[0]) else Int.MIN_VALUE
-     val selectedTileColor=if(perButtonColor!=Int.MIN_VALUE)perButtonColor else globalTileColor
-     val tilePalette=if(selectedTileColor!=Int.MIN_VALUE) intArrayOf(selectedTileColor,selectedTileColor) else tileColors
-     background=GradientDrawable(GradientDrawable.Orientation.TL_BR,tilePalette).apply{
-      val perRadius=try{org.json.JSONObject(tilePrefs.getString("floatingTileCornerRadii","{}").orEmpty()).optInt(item.second,-1)}catch(_:Exception){-1}
-      cornerRadius=dp((if(perRadius>=0)perRadius else tilePrefs.getInt("floatingTileCornerRadius",9)).coerceIn(0,32)).toFloat()
-      setStroke(dp(tilePrefs.getInt("uiBorderWidth",1).coerceIn(0,5)),tilePrefs.getInt("floatingTileBorderColor",tilePrefs.getInt("uiBorderColor",Color.argb(90,255,255,255))))
+     background=GradientDrawable(GradientDrawable.Orientation.TL_BR,tileColors).apply{
+      cornerRadius=dp(9).toFloat()
+      setStroke(dp(1),Color.argb(90,255,255,255))
      }
      elevation=dp(1).toFloat()
      val glyph=TextView(this@ClickAccessibilityService).apply{
-      text=floatingGlyph(item.first,item.second);gravity=Gravity.CENTER;setTextColor(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("uiButtonTextColor",Color.WHITE))
+      text=item.first;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
       includeFontPadding=false
       textSize=(tileSize*0.43f).coerceIn(9f,30f)
       maxLines=1;setSingleLine(true)
      }
      val caption=TextView(this@ClickAccessibilityService).apply{
-      val labels=try{org.json.JSONObject(tilePrefs.getString("uiButtonLabels","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-      text=labels.optString(item.second,item.second);gravity=Gravity.CENTER;setTextColor(tilePrefs.getInt("uiSecondaryTextColor",Color.rgb(225,232,242)))
+      text=item.second;gravity=Gravity.CENTER;setTextColor(Color.rgb(225,232,242))
       maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;includeFontPadding=false
       textSize=(tileSize*0.12f).coerceIn(0f,6f)
      }
-     if(tileSize>=34 && showLabels){
+     if(tileSize>=34){
       addView(glyph,LinearLayout.LayoutParams(-1,dp((tileSize*0.52f).toInt().coerceAtLeast(18))))
       addView(caption,LinearLayout.LayoutParams(-1,dp((tileSize*0.38f).toInt().coerceAtLeast(12))))
      }else{
@@ -1020,17 +951,6 @@ class ClickAccessibilityService: AccessibilityService() {
   addTileRow(listOf(
    Triple("✕","إغلاق القائمة",{menu.visibility=View.GONE})
   ))
-  addTileRow(listOf(
-   Triple("⚙","تخصيص القائمة والمجموعات",{
-    menu.visibility=View.GONE
-    val launch=packageManager.getLaunchIntentForPackage(packageName)
-    if(launch!=null){
-     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-     launch.putExtra("openCustomization",true)
-     startActivity(launch)
-    }else android.widget.Toast.makeText(this,"تعذر فتح إعدادات التخصيص",android.widget.Toast.LENGTH_SHORT).show()
-   })
-  ))
 
   var downX=0f;var downY=0f;var startX=0;var startY=0;var dragged=false
   bubbleButton.setOnTouchListener{_,e->when(e.actionMasked){
@@ -1060,14 +980,6 @@ class ClickAccessibilityService: AccessibilityService() {
       else->true
   }}
   // اجمع أدوات الخطوات والتحكم، واجمع خيارات فتح المسار/البدء من خطوة.
-  val customizationPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val customGroups=try{org.json.JSONArray(customizationPrefs.getString("customButtonGroups","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-  val floatingGroupDefs=(0 until customGroups.length()).mapNotNull{try{customGroups.getJSONObject(it)}catch(_:Exception){null}}.filter{it.optBoolean("floating",false)}
-  val assignedFloatingNames=mutableSetOf<String>()
-  floatingGroupDefs.forEach{g->
-   val controls=g.optJSONArray("controls")?:org.json.JSONArray()
-   for(i in 0 until controls.length()) assignedFloatingNames.add(controls.optString(i))
-  }
   val addNames=setOf(
    "استبدال خطوة برقم","تسجيل الخطوة التالية","تسجيل نقرة مطولة","خطوة سحب يدوي",
    "إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي","إعداد تمرير للمسار",
@@ -1075,12 +987,12 @@ class ClickAccessibilityService: AccessibilityService() {
    "توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد"
   )
   val runNames=setOf("تشغيل/إيقاف رصد الخطوة التالية")
-  val directRunItems=pendingTiles.filter{it.second in setOf("تشغيل آخر خطوة","تشغيل المسار بالكامل") && it.second !in assignedFloatingNames}
-  val addItems=pendingTiles.filter{it.second in addNames && it.second !in assignedFloatingNames}
-  val runItems=pendingTiles.filter{it.second in runNames && it.second !in assignedFloatingNames}
+  val directRunItems=pendingTiles.filter{it.second in setOf("تشغيل آخر خطوة","تشغيل المسار بالكامل")}
+  val addItems=pendingTiles.filter{it.second in addNames}
+  val runItems=pendingTiles.filter{it.second in runNames}
   val pathNames=setOf("اختيار مسار محفوظ","تشغيل من الخطوة الحالية","تشغيل من التكرار رقم")
-  val pathItems=pendingTiles.filter{it.second in pathNames && it.second !in assignedFloatingNames}
-  val grouped=pendingTiles.filterNot{it.second in assignedFloatingNames || it.second in addNames || it.second in runNames ||
+  val pathItems=pendingTiles.filter{it.second in pathNames}
+  val grouped=pendingTiles.filterNot{it.second in addNames || it.second in runNames ||
    it.second in pathNames || it.second in directRunItems.map{item->item.second}.toSet()}
   val pauseItems=grouped.filter{it.second in setOf("استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","إيقاف المسار")}
   var floatingOrderNames:List<String> = emptyList()
@@ -1100,31 +1012,11 @@ class ClickAccessibilityService: AccessibilityService() {
   val openPathButton=Triple("↪","فتح من خطوة أو مسار",{
    showFloatingTileChooser("فتح من هذه الخطوة أو اختيار مسار",pathItems)
   })
-  val customFloatingButtons=ArrayList<Triple<String,String,()->Unit>>()
-  floatingGroupDefs.forEach{group->
-   val names=group.optJSONArray("controls")?:org.json.JSONArray()
-   val children=ArrayList<Triple<String,String,()->Unit>>()
-   for(i in 0 until names.length()){
-    val name=names.optString(i)
-    when(name){
-     "الخطوات والتحكم"->{children.add(stepControlButton)}
-     "فتح من خطوة أو مسار"->{if(pathItems.isNotEmpty())children.add(openPathButton)}
-     "ترتيب الأزرار"->{stepControlItems.firstOrNull{it.second=="ترتيب الأزرار"}?.let{children.add(it)}}
-     else->pendingTiles.firstOrNull{it.second==name}?.let{children.add(it)}
-    }
-   }
-   if(children.isNotEmpty()){
-    val groupName=group.optString("name","مجموعتي")
-    val groupIcon=group.optString("icon","✦")
-    customFloatingButtons.add(Triple(groupIcon,groupName,{showFloatingTileChooser(groupName,children)}))
-   }
-  }
-
   val navNames=setOf("التطبيقات الأخيرة","الرئيسية","رجوع")
   val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق")
   val nav=grouped.filter{it.second in navNames}
   val system=grouped.filter{it.second in systemNames}
-  val assistantItem=pendingTiles.firstOrNull{it.second=="أوامر المساعد الذكي" && it.second !in assignedFloatingNames}
+  val assistantItem=pendingTiles.firstOrNull{it.second=="أوامر المساعد الذكي"}
   val savedOrder=try{org.json.JSONArray(orderPrefs.getString("floatingTileOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val order=(0 until savedOrder.length()).map{savedOrder.optString(it)}
   val otherGrouped=grouped.filterNot{it.second in navNames || it.second in systemNames ||
@@ -1136,9 +1028,7 @@ class ClickAccessibilityService: AccessibilityService() {
   // Required order: step/control chooser first, path/step chooser second,
   // then direct run actions, remaining controls, and system actions last.
   val movableItems=ArrayList<Triple<String,String,()->Unit>>().apply{
-   if("الخطوات والتحكم" !in assignedFloatingNames && stepControlChildren.isNotEmpty()) add(stepControlButton)
-   if("فتح من خطوة أو مسار" !in assignedFloatingNames && pathItems.isNotEmpty()) add(openPathButton)
-   addAll(customFloatingButtons);addAll(directRunItems);addAll(pauseItems)
+   add(stepControlButton);add(openPathButton);addAll(directRunItems);addAll(pauseItems)
    assistantItem?.let{add(it)};addAll(resizeItems);addAll(otherGrouped)
   }
   floatingOrderNames=movableItems.map{it.second}
@@ -1147,18 +1037,16 @@ class ClickAccessibilityService: AccessibilityService() {
   // System actions follow the other controls; navigation gets its own row
   // so the three keys can never split across a four-column row boundary.
   displayItems.addAll(system)
-  val floatingColumns=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingColumns",4).coerceIn(1,6)
-  displayItems.chunked(floatingColumns).forEach{renderTileRow(it)}
-  if(nav.isNotEmpty())nav.chunked(floatingColumns).forEach{renderTileRow(it)}
-  try{applyFloatingAppearance(root);wm.addView(root,params);bubble=root}catch(_:Exception){}
+  displayItems.chunked(4).forEach{renderTileRow(it)}
+  if(nav.isNotEmpty())renderTileRow(nav)
+  try{wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
    private fun showFloatingTileChooser(title:String,items:List<Triple<String,String,()->Unit>>){
     if(items.isEmpty()){
      android.widget.Toast.makeText(this,"لا توجد أوامر متاحة في هذه المجموعة",android.widget.Toast.LENGTH_SHORT).show()
      return
     }
-    val labelOverrides=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("uiButtonLabels","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-    val labels=items.map{labelOverrides.optString(it.second,it.second)}.toTypedArray()
+    val labels=items.map{it.second}.toTypedArray()
     val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
      .setTitle(title)
      .setItems(labels){d,which->
@@ -2071,10 +1959,9 @@ class ClickAccessibilityService: AccessibilityService() {
   dialog.show()
  }
  private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
-   skipFailedAiStep(steps,stepIndex,targetName.ifBlank{description},"لم يظهر الهدف خلال 7 ثوانٍ؛ تم تسجيل الخطوة الفاشلة والانتقال للخطوة التالية")
+   advanceAiPastFailedCycle(steps,stepIndex,targetName.ifBlank{description},"لم يظهر الهدف خلال 7 ثوانٍ؛ تم تخطي دورة المسار بالكامل والانتقال للتكرار التالي")
   }
   private fun advanceAiPastFailedCycle(steps:org.json.JSONArray,stepIndex:Int,labelInput:String,reason:String){
-   // Log this failed step and continue the same repeat from the next step.
    if(!aiPlanRunning)return
    val cycleNumber=aiPlanCyclesDone+1
    val failureKey=cycleNumber.toString()+":"+stepIndex
@@ -2082,16 +1969,24 @@ class ClickAccessibilityService: AccessibilityService() {
    aiCycleFailureKey=failureKey
    val label=labelInput.ifBlank{"الخطوة "+(stepIndex+1)}.take(180)
    recordAiCycleIssue(cycleNumber,stepIndex,label,reason,steps.optJSONObject(stepIndex),"failed")
-   aiPlanFailedCycles.add(cycleNumber)
+   aiPlanFailedCycles.add(cycleNumber);aiPlanCyclesDone++;aiCurrentStepIndex=aiPlanStartIndex
    aiPlanPauseRequested=false;aiPlanPaused=false;aiWaitingForInternet=false;aiLastStepStartedAt=0L
-   aiStepTimingKey="";aiPreDelayAppliedKey=""
-   statusLabel?.text="تعذر تنفيذ «"+label+"» في التكرار "+cycleNumber+" — متابعة الخطوة التالية"
+   statusLabel?.text="المشكلة «"+label+"» — تخطي التكرار رقم "+cycleNumber+" والانتقال للتالي"
    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
     .remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason")
-    .putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunStepIndex",stepIndex+1)
+    .putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunStepIndex",aiPlanStartIndex)
     .putInt("interruptedRunStartIndex",aiPlanStartIndex).putInt("interruptedRunCycles",aiPlanCycles)
-    .putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply()
-   h.post{if(aiPlanRunning)runAiStep(steps,stepIndex+1)}
+    .putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",aiPlanCyclesDone<aiPlanCycles).apply()
+   if(aiPlanCyclesDone>=aiPlanCycles){
+    aiPlanRunning=false;aiPlanTimer?.let{h.removeCallbacks(it)}
+    countdownLabel?.text="اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles
+    statusLabel?.text="انتهت التكرارات مع "+aiPlanFailedCycles.size+" تكرار به مشكلة"
+    android.widget.Toast.makeText(this,"انتهت التكرارات. تم تسجيل أسماء الخطوات وأرقام التكرارات المتعثرة في سجل الأخطاء.",android.widget.Toast.LENGTH_LONG).show()
+    return
+   }
+   performGlobalAction(GLOBAL_ACTION_HOME)
+   statusLabel?.text="العودة للرئيسية — بدء التكرار "+(aiPlanCyclesDone+1)
+   h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
   }
   private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
   try{

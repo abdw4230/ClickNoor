@@ -39,8 +39,6 @@ class MainActivity : Activity() {
     private var editingSavedPath: String? = null
     private var cachedThemeBitmap: android.graphics.Bitmap? = null
     private var pendingBackgroundCategory = "main"
-    private var collectingHomeActions = false
-    private val homeControlActions = linkedMapOf<String, () -> Unit>()
 
     companion object {
         private const val REQUEST_IMPORT_PATH = 7101
@@ -54,12 +52,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun uiFontScale() = learning.getFloat("uiFontScale", 1.0f).coerceIn(0.75f, 1.6f)
-    private fun uiButtonScale() = learning.getFloat("uiButtonScale", 1.0f).coerceIn(0.7f, 1.5f)
-    private fun sp(value: Float) = value * uiFontScale()
-    private fun buttonSp(value: Float) = value * uiFontScale() * uiButtonScale()
-    private fun textColor(key: String, fallback: Int) = learning.getInt(key, fallback)
-    private fun dp(v: Int) = (v * 0.78f * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun shape(color: Int, radius: Int = 20, stroke: Int = 0) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
@@ -69,19 +62,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         render()
-        if (intent.getBooleanExtra("openCustomization", false)) {
-            window.decorView.post { if (!isFinishing) showAppSettingsDialog() }
-            intent.removeExtra("openCustomization")
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        if (intent.getBooleanExtra("openCustomization", false)) {
-            window.decorView.post { if (!isFinishing) showAppSettingsDialog() }
-            intent.removeExtra("openCustomization")
-        }
     }
 
     override fun onResume() {
@@ -108,14 +88,6 @@ class MainActivity : Activity() {
     )
 
     private fun backgroundDrawable(category:String): android.graphics.drawable.Drawable {
-        val colorKey = when(category) { "main" -> "uiMainBackgroundColor"; "cards" -> "uiCardBackgroundColor"; "app_dialogs" -> "uiDialogBackgroundColor"; else -> "uiFloatingBackgroundColor" }
-        if (learning.contains(colorKey)) {
-            val c = learning.getInt(colorKey, bg)
-            return GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c,c)).apply {
-                cornerRadius = dp(if(category=="main") 0 else 18).toFloat()
-                if(category!="main") setStroke(dp(learning.getInt("uiBorderWidth",1).coerceIn(0,5)),learning.getInt("uiBorderColor",Color.rgb(58,83,128)))
-            }
-        }
         val uriText=learning.getString("bg_${category}_uri","").orEmpty()
         if(uriText.isNotBlank()){
             try{
@@ -139,31 +111,34 @@ class MainActivity : Activity() {
     }
 
     private fun showBackgroundSettings(parent:LinearLayout){
-        val settingsButton=action("🎨 إعدادات الخلفيات",panel2){
-            val labels=backgroundCategories.map{it.second}.toTypedArray()
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-                .setTitle("إعدادات الخلفيات")
-                .setItems(labels){_,which->
-                    val (key,label)=backgroundCategories[which]
-                    val options=arrayOf("تغيير اللون الجاهز","اختيار صورة من المعرض")
-                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-                        .setTitle(label)
-                        .setItems(options){_,choice->
-                            if(choice==0){
-                                val next=(learning.getInt("bg_${key}_preset",learning.getInt("appBackgroundPreset",0))+1).mod(6)
-                                learning.edit().putInt("bg_${key}_preset",next).remove("bg_${key}_uri").apply()
-                                cachedThemeBitmap=null
-                                Toast.makeText(this,"تم تغيير خلفية: "+label,Toast.LENGTH_SHORT).show()
-                                render()
-                            }else{
-                                pendingBackgroundCategory=key
-                                val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)}
-                                startActivityForResult(pick,REQUEST_BACKGROUND_IMAGE)
-                            }
-                        }.setNegativeButton("رجوع",null).show()
-                }.setNegativeButton("إغلاق",null).show()
+        val box=card()
+        box.addView(title("خلفيات ClickNoor المستقلة"))
+        box.addView(note("كل قسم له خلفيته الخاصة؛ تغيير خلفية قسم لا يغيّر الأقسام الأخرى. يمكنك اختيار لون جاهز أو صورة من المعرض لكل قسم."))
+        backgroundCategories.forEach{(key,label)->
+            val section=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(10),dp(10),dp(10));background=shape(Color.argb(65,0,0,0),12)}
+            section.addView(title(label))
+            val current=learning.getInt("bg_${key}_preset",learning.getInt("appBackgroundPreset",0)).mod(6)
+            section.addView(note("النمط الجاهز الحالي: ${current+1}"))
+            val controls=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+            controls.addView(action("تغيير اللون الجاهز",accent){
+                val next=(learning.getInt("bg_${key}_preset",learning.getInt("appBackgroundPreset",0))+1).mod(6)
+                learning.edit().putInt("bg_${key}_preset",next).remove("bg_${key}_uri").apply()
+                cachedThemeBitmap=null
+                Toast.makeText(this,"تم تغيير خلفية: "+label,Toast.LENGTH_SHORT).show()
+                render()
+            },weighted())
+            controls.addView(action("اختيار من المعرض",cyan){
+                pendingBackgroundCategory=key
+                val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*";addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)}
+                startActivityForResult(pick,REQUEST_BACKGROUND_IMAGE)
+            },weighted())
+            section.addView(controls)
+            section.addView(space(6))
+            box.addView(section,full())
+            box.addView(space(8))
         }
-        parent.addView(settingsButton,LinearLayout.LayoutParams(dp(112),dp(36)))
+        parent.addView(box,full())
+        parent.addView(space(12))
     }
 
     private fun render() {
@@ -173,7 +148,7 @@ class MainActivity : Activity() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            setPadding(dp(9), dp(7), dp(9), dp(8))
+            setPadding(dp(20), dp(22), dp(20), dp(28))
             background = backgroundDrawable("main")
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
@@ -192,7 +167,7 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(65, 42, 155), Color.rgb(17, 100, 175))).apply {
                 cornerRadius = dp(24).toFloat()
@@ -201,25 +176,25 @@ class MainActivity : Activity() {
         }
         val logo = TextView(this).apply {
             text = "✦"
-            textSize = sp(25f)
+            textSize = 34f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = shape(Color.rgb(126, 83, 238), 18, Color.WHITE)
         }
-        header.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)))
+        header.addView(logo, LinearLayout.LayoutParams(dp(62), dp(62)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), 0, 0, 0)
         }
         brand.addView(TextView(this).apply {
             text = "ClickNoor"
-            textSize = sp(20f)
+            textSize = 25f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         })
         brand.addView(TextView(this).apply {
             text = "نقر تلقائي بذكاء"
-            textSize = sp(13f)
+            textSize = 13f
             setTextColor(Color.rgb(224, 231, 255))
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
@@ -238,7 +213,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }, full())
         parent.addView(access, full())
-        parent.addView(space(5))
+        parent.addView(space(14))
         val overlay = card()
         overlay.addView(title("٢ ـ الظهور فوق التطبيقات"))
         overlay.addView(note("مطلوبة لإظهار زر ClickNoor العائم أثناء استخدام التطبيقات الأخرى."))
@@ -248,57 +223,62 @@ class MainActivity : Activity() {
         parent.addView(overlay, full())
         parent.addView(space(14))
         parent.addView(action("تحديث حالة الأذونات", panel2) { render() }, full())
-        parent.addView(space(4))
+        parent.addView(space(10))
         parent.addView(note("ملاحظة: إذن التقاط الشاشة يُطلب فقط عند استخدام ميزة تحتاج صورة الشاشة، وليس إذنًا دائمًا لبدء المسارات."))
     }
 
     private fun buildHomePage(parent: LinearLayout) {
-        // Keep every control directly on the main screen; the page itself scrolls.
-        buildFullControlsPage(parent)
-    }
-
-    private fun showAllControlsDialog() {
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(6))
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-        }
-        buildFullControlsPage(content)
-        val scroll = ScrollView(this).apply {
-            isFillViewport = false
-            addView(content)
-        }
-        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("أدوات التحكم الكاملة")
-            .setView(scroll)
-            .setPositiveButton("إغلاق", null)
-            .create()
-        dialog.show()
-        dialog.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs"))
-        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94f).toInt(),
-            (resources.displayMetrics.heightPixels * 0.88f).toInt())
-    }
-
-    private fun buildFullControlsPage(parent: LinearLayout) {
-        homeControlActions.clear()
-        collectingHomeActions = true
         buildHeader(parent)
+        showBackgroundSettings(parent)
+        parent.addView(action("✦ مساعد ClickNoor الذكي", accent) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }, full())
+        parent.addView(space(10))
+        parent.addView(space(20))
+        parent.addView(title("ابدأ تنفيذ مهامك"))
+        parent.addView(note("سجّل خطواتك بالترتيب، احفظ المسار، ثم شغّله وقتما تريد."))
+        parent.addView(space(10))
         val issuesCount = try {
             JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty()).length()
         } catch (_: Exception) { 0 }
-        val topTools=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        topTools.addView(action(if(issuesCount==0) "⚠" else "⚠ $issuesCount",Color.rgb(150,55,70)){
-            showPathIssuesDialog()
-        },LinearLayout.LayoutParams(dp(48),dp(34)))
-        topTools.addView(spaceWidth(6))
-        topTools.addView(action("⚙ إعدادات التطبيق", Color.rgb(76, 91, 170)) { showAppSettingsDialog() }, LinearLayout.LayoutParams(0, dp(36), 1f))
-        parent.addView(topTools,full())
-        parent.addView(space(3))
-        parent.addView(action("✦ مساعد ClickNoor الذكي", accent) { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }, full())
-        parent.addView(space(10))
-        parent.addView(space(5))
-        parent.addView(title("ابدأ تنفيذ مهامك"))
-        parent.addView(note("سجّل خطواتك بالترتيب، احفظ المسار، ثم شغّله وقتما تريد."))
+        val issuesButton = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = shape(Color.rgb(72, 35, 52), 14, Color.rgb(220, 85, 105))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showPathIssuesDialog() }
+        }
+        issuesButton.addView(TextView(this).apply {
+            text = "⚠"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(255, 190, 95))
+        }, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val issueText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        issueText.addView(TextView(this).apply {
+            text = "رسائل فشل المسارات والأخطاء"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(white)
+        })
+        issueText.addView(TextView(this).apply {
+            text = if (issuesCount == 0) "لا توجد أخطاء مسجلة" else "عدد الرسائل: $issuesCount"
+            textSize = 11f
+            setTextColor(muted)
+        })
+        issuesButton.addView(issueText, LinearLayout.LayoutParams(0, -2, 1f))
+        issuesButton.addView(TextView(this).apply {
+            text = issuesCount.toString()
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = shape(if (issuesCount == 0) Color.rgb(72, 82, 105) else Color.rgb(190, 48, 70), 30)
+        }, LinearLayout.LayoutParams(dp(34), dp(34)))
+        parent.addView(issuesButton, full())
         parent.addView(space(10))
         val stabilityEnabled = learning.getBoolean("monitorUiStability", true)
         parent.addView(action(
@@ -327,20 +307,27 @@ class MainActivity : Activity() {
         parent.addView(note(if (overlayGuardEnabled)
             "لن ينتظر بسبب اختفاء اسم النقرة. عند ظهور تخطي أو X واضح يضغطه مرة واحدة ثم يكمل."
             else "النقرات تعمل مباشرة دون فحص الأغطية أو الإعلانات."), full())
-        parent.addView(space(4))
-        val floatingHomeButton = action("☷\nالقائمة العائمة", Color.rgb(22, 145, 116)) {
-            sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-            Toast.makeText(this@MainActivity,"تم طلب إظهار القائمة العائمة",Toast.LENGTH_SHORT).show()
-        }.apply {
-            textSize = sp(14f)
-            minHeight = dp(50); minimumHeight = dp(50)
-            setPadding(dp(8), dp(5), dp(8), dp(5))
+        parent.addView(space(12))
+        val start = TextView(this).apply {
+            text = "＋\nبدء مسار جديد"
+            textSize = 25f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(16), dp(20), dp(16), dp(20))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(132, 74, 244), Color.rgb(20, 142, 208))).apply {
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(2), Color.rgb(178, 207, 255))
+            }
+            elevation = dp(7).toFloat()
+            setOnClickListener {
+                sendBroadcast(Intent(ClickAccessibilityService.AI_LEARNING_START).setPackage(packageName))
+                Toast.makeText(this@MainActivity, "بدأ مسار جديد وظهر الزر العائم", Toast.LENGTH_LONG).show()
+            }
         }
-        parent.addView(floatingHomeButton, LinearLayout.LayoutParams(dp(116), dp(88)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-        })
-        parent.addView(space(4))
+        parent.addView(start, LinearLayout.LayoutParams(-1, dp(150)))
+        parent.addView(space(12))
         val currentCount = currentSteps().length()
         val current = card()
         current.addView(title("المسار الحالي"))
@@ -351,17 +338,15 @@ class MainActivity : Activity() {
         }
         repeatRow.addView(TextView(this).apply {
             text = "عدد مرات تكرار المسار"
-            textSize = sp(13f)
-            setTextColor(textColor("uiPrimaryTextColor", white))
+            textSize = 13f
+            setTextColor(white)
         }, LinearLayout.LayoutParams(0, dp(48), 1f))
         val repeatInput = EditText(this).apply {
-            val activeName = learning.getString("activeSavedPath", "").orEmpty()
-            val savedCounts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-            setText((if (activeName.isNotBlank()) savedCounts.optInt(activeName, learning.getInt("repeatCount", 1)) else learning.getInt("repeatCount", 1)).coerceIn(1, 100000).toString())
+            setText(learning.getInt("repeatCount", 1).coerceIn(1, 100000).toString())
             hint = "1"
             inputType = InputType.TYPE_CLASS_NUMBER
             setSingleLine(true)
-            setTextColor(textColor("uiPrimaryTextColor", white))
+            setTextColor(white)
             setHintTextColor(muted)
             gravity = Gravity.CENTER
             background = shape(panel2, 10)
@@ -373,14 +358,8 @@ class MainActivity : Activity() {
             if (count == null || count !in 1..100000) {
                 Toast.makeText(this, "أدخل عددًا من 1 إلى 100000", Toast.LENGTH_LONG).show()
             } else {
-                val activeName = learning.getString("activeSavedPath", "").orEmpty()
-                if (activeName.isNotBlank()) {
-                    val counts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-                    counts.put(activeName, count)
-                    library.edit().putString("pathRepeatCounts", counts.toString()).apply()
-                }
                 learning.edit().putInt("repeatCount", count).apply()
-                Toast.makeText(this, if (activeName.isBlank()) "تم حفظ العدد للمسار الجاري؛ سيُحفظ مع المسار عند تسميته" else "تم حفظ $count تكرار للمسار: $activeName فقط", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "تم حفظ عدد التكرارات: " + count, Toast.LENGTH_SHORT).show()
             }
         }, LinearLayout.LayoutParams(dp(76), dp(46)).apply { marginStart = dp(8) })
         current.addView(repeatRow)
@@ -390,7 +369,7 @@ class MainActivity : Activity() {
         val speedFactor = learning.getFloat("userSpeedFactor", 1.0f).coerceIn(1.0f, 5.0f)
         val speedLabel = TextView(this).apply {
             text = "التسريع الإضافي: %.1fx".format(speedFactor)
-            textSize = sp(13f); setTextColor(textColor("uiPrimaryTextColor", white)); gravity = Gravity.CENTER
+            textSize = 13f; setTextColor(white); gravity = Gravity.CENTER
         }
         current.addView(speedLabel, full())
         val speedSlider = SeekBar(this).apply {
@@ -410,7 +389,7 @@ class MainActivity : Activity() {
         current.addView(space(8))
         val keepMenuSwitch = Switch(this).apply {
             text = "إيقاف اختفاء القائمة بعد الضغط على التشغيل"
-            setTextColor(textColor("uiPrimaryTextColor", white))
+            setTextColor(white)
             isChecked = !learning.getBoolean("floatingAutoHideAfterRun", true)
             setOnCheckedChangeListener { _, checked ->
                 learning.edit().putBoolean("floatingAutoHideAfterRun", !checked).apply()
@@ -421,7 +400,7 @@ class MainActivity : Activity() {
         current.addView(title("خاصية الزر المنقول"))
         val movedSwitch = Switch(this).apply {
             text = "تشغيل مراقبة الزر المنقول"
-            setTextColor(textColor("uiPrimaryTextColor", white))
+            setTextColor(white)
             isChecked = learning.getBoolean("movedButtonFeatureEnabled", true)
             setOnCheckedChangeListener { _, checked ->
                 learning.edit().putBoolean("movedButtonFeatureEnabled", checked).apply()
@@ -432,7 +411,7 @@ class MainActivity : Activity() {
             hint = "رقم الخطوة (0 = كل الخطوات)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(learning.getInt("movedButtonStepNumber", 0).toString())
-            setTextColor(textColor("uiPrimaryTextColor", white)); setHintTextColor(muted)
+            setTextColor(white); setHintTextColor(muted)
             setSingleLine(true)
         }
         current.addView(movedStepInput, full())
@@ -455,6 +434,10 @@ class MainActivity : Activity() {
         val saveRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         saveRow.addView(action("حفظ المسار", accent) { saveCurrentPathDialog() }, weighted())
         saveRow.addView(spaceWidth(8))
+        saveRow.addView(action("إظهار الزر العائم", panel2) {
+            sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
+            Toast.makeText(this@MainActivity, "تم طلب إظهار الزر العائم", Toast.LENGTH_SHORT).show()
+        }, weighted())
         current.addView(saveRow)
         parent.addView(current, full())
         parent.addView(space(14))
@@ -476,442 +459,8 @@ class MainActivity : Activity() {
         }, full())
         parent.addView(space(10))
         parent.addView(note("الأذونات مفعّلة ✓     •     ClickNoor"))
-        collectingHomeActions = false
-        addCustomHomeGroupIcons(parent)
     }
 
-
-    private fun hiddenHomeControlNames(): MutableSet<String> {
-        val a = try { JSONArray(learning.getString("hiddenHomeControls", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
-        return (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toMutableSet()
-    }
-
-    private fun customButtonGroups(): JSONArray = try {
-        JSONArray(learning.getString("customButtonGroups", "[]").orEmpty())
-    } catch (_: Exception) { JSONArray() }
-
-    private fun addCustomHomeGroupIcons(parent: LinearLayout) {
-        val groups = customButtonGroups()
-        val visible = (0 until groups.length()).mapNotNull { try { groups.getJSONObject(it) } catch (_: Exception) { null } }
-            .filter { it.optBoolean("home", false) }
-        if (visible.isEmpty()) return
-        parent.addView(space(8)); parent.addView(title("أيقوناتي ومجموعاتي"))
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_RTL }
-        visible.forEach { group ->
-            val icon = group.optString("icon", "✦")
-            val name = group.optString("name", "مجموعة")
-            row.addView(action(icon + "\\n" + name, panel2) { showCustomHomeGroup(group) },
-                LinearLayout.LayoutParams(0, dp(72), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-        }
-        parent.addView(row, full())
-    }
-
-    private fun showCustomHomeGroup(group: JSONObject) {
-        val names = group.optJSONArray("controls") ?: JSONArray()
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
-        val scroll = ScrollView(this).apply { addView(body) }
-        for (i in 0 until names.length()) {
-            val label = names.optString(i)
-            val callback = homeControlActions[label]
-            if(callback!=null) {
-                body.addView(action(label, panel2) { callback() }, full())
-            } else if(group.optBoolean("floating",false)) {
-                body.addView(action(label+"  ·  افتحها من القائمة العائمة", panel2) {
-                    sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                    Toast.makeText(this,"افتح المجموعة نفسها من القائمة العائمة لتنفيذ هذا الزر",Toast.LENGTH_LONG).show()
-                },full())
-            }
-            body.addView(space(4))
-        }
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle(group.optString("icon", "✦") + " " + group.optString("name", "مجموعة"))
-            .setView(scroll).setNegativeButton("إغلاق", null).show()
-    }
-
-    private fun showCustomGroupEditor() {
-        val floatingNames = listOf(
-            "الخطوات والتحكم", "فتح من خطوة أو مسار", "تشغيل آخر خطوة", "تشغيل المسار بالكامل",
-            "إيقاف مؤقت / استئناف المسار", "تسجيل الخطوة التالية", "تسجيل نقرة مطولة", "خطوة سحب يدوي",
-            "استبدال خطوة برقم", "إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي", "إعداد تمرير للمسار",
-            "إضافة تخطي داخل المسار", "إضافة نقرات متعددة للمسار", "توليد ولصق نص عشوائي أو مخصص",
-            "كلمات محفوظة للصق", "بدء مسار جديد", "اختيار مسار محفوظ", "تشغيل من الخطوة الحالية",
-            "تشغيل من التكرار رقم", "أوامر المساعد الذكي", "التطبيقات الأخيرة", "الرئيسية", "رجوع",
-            "الإشعارات", "وضع الطيران", "فتح التطبيق", "تصغير الأزرار", "تكبير الأزرار", "إغلاق القائمة", "تشغيل/إيقاف رصد الخطوة التالية", "ترتيب الأزرار", "تخصيص القائمة والمجموعات"
-        )
-        val labels = (homeControlActions.keys.toList() + floatingNames).distinct()
-        val nameInput = EditText(this).apply { hint = "اسم الأيقونة / المجموعة"; setTextColor(white); setHintTextColor(muted) }
-        val iconInput = EditText(this).apply { hint = "شكل الأيقونة أو الإيموجي"; setText("✦"); setTextColor(white); setHintTextColor(muted) }
-        val homeCheck = CheckBox(this).apply { text = "إظهارها على الشاشة الرئيسية"; setTextColor(white); isChecked = true }
-        val floatingCheck = CheckBox(this).apply { text = "إظهارها في القائمة العائمة"; setTextColor(white); isChecked = true }
-        val selected = ArrayList<CheckBox>()
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(6), dp(10), dp(6))
-            addView(nameInput); addView(iconInput); addView(homeCheck); addView(floatingCheck)
-            addView(title("اختر الأزرار التي ستوضع داخل المجموعة"))
-            labels.forEach { label ->
-                val check = CheckBox(this@MainActivity).apply { text = label; setTextColor(white); textSize = sp(11f) }
-                selected.add(check); addView(check)
-            }
-        }
-        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("إنشاء أيقونة / قائمة جديدة")
-            .setMessage("يمكنك جمع أزرار الرئيسية والقائمة العائمة في مجموعة باسم وشكل تختاره.")
-            .setView(ScrollView(this).apply { addView(form) })
-            .setNegativeButton("إلغاء", null).setPositiveButton("إنشاء", null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val name = nameInput.text.toString().trim()
-                val chosen = labels.indices.filter { selected[it].isChecked }
-                if (name.isBlank() || chosen.isEmpty() || (!homeCheck.isChecked && !floatingCheck.isChecked)) {
-                    Toast.makeText(this, "اكتب اسمًا واختر زرًا ومكان ظهور واحدًا على الأقل", Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
-                }
-                val groups = customButtonGroups()
-                val chosenNames = chosen.map { labels[it] }.toSet()
-                for (gIndex in 0 until groups.length()) {
-                    val existing = groups.getJSONObject(gIndex)
-                    val oldControls = existing.optJSONArray("controls") ?: JSONArray()
-                    val keptControls = JSONArray()
-                    for (cIndex in 0 until oldControls.length()) {
-                        val oldName = oldControls.optString(cIndex)
-                        if (oldName !in chosenNames) keptControls.put(oldName)
-                    }
-                    existing.put("controls", keptControls)
-                }
-                val controls = JSONArray(); chosen.forEach { controls.put(labels[it]) }
-                groups.put(JSONObject().put("name", name).put("icon", iconInput.text.toString().trim().ifBlank { "✦" })
-                    .put("home", homeCheck.isChecked).put("floating", floatingCheck.isChecked).put("controls", controls))
-                val hidden = mutableSetOf<String>()
-                for (gIndex in 0 until groups.length()) {
-                    val g = groups.getJSONObject(gIndex)
-                    if (g.optBoolean("home", false)) {
-                        val cs = g.optJSONArray("controls") ?: JSONArray()
-                        for (cIndex in 0 until cs.length()) if (cs.optString(cIndex) in homeControlActions.keys) hidden.add(cs.optString(cIndex))
-                    }
-                }
-                val hiddenArray = JSONArray(); hidden.forEach { hiddenArray.put(it) }
-                learning.edit().putString("customButtonGroups", groups.toString()).putString("hiddenHomeControls", hiddenArray.toString()).apply()
-                dialog.dismiss(); render()
-                sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                Toast.makeText(this, "تم حفظ المجموعة وتوزيع أزرارها", Toast.LENGTH_SHORT).show()
-            }
-        }
-        dialog.show()
-    }
-
-    private fun manageCustomGroups() {
-        val groups = customButtonGroups()
-        if (groups.length() == 0) { Toast.makeText(this, "لا توجد مجموعات مخصصة", Toast.LENGTH_SHORT).show(); return }
-        val labels = (0 until groups.length()).map { i ->
-            val g=groups.getJSONObject(i); g.optString("icon","✦")+" "+g.optString("name","مجموعة")
-        }.toTypedArray()
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("إدارة وتعديل الأيقونات").setItems(labels) { _, index ->
-                val group=groups.getJSONObject(index)
-                val knownFloating=listOf("الخطوات والتحكم","فتح من خطوة أو مسار","تشغيل آخر خطوة","تشغيل المسار بالكامل","إيقاف مؤقت / استئناف المسار","تسجيل الخطوة التالية","تسجيل نقرة مطولة","خطوة سحب يدوي","استبدال خطوة برقم","إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي","إعداد تمرير للمسار","إضافة تخطي داخل المسار","إضافة نقرات متعددة للمسار","توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد","اختيار مسار محفوظ","تشغيل من الخطوة الحالية","تشغيل من التكرار رقم","أوامر المساعد الذكي","التطبيقات الأخيرة","الرئيسية","رجوع","الإشعارات","وضع الطيران","فتح التطبيق","تصغير الأزرار","تكبير الأزرار","إغلاق القائمة","تشغيل/إيقاف رصد الخطوة التالية","ترتيب الأزرار","تخصيص القائمة والمجموعات")
-                val options=(homeControlActions.keys.toList()+knownFloating).distinct()
-                val old=group.optJSONArray("controls")?:JSONArray()
-                val selected=options.map { name -> (0 until old.length()).any { old.optString(it)==name } }
-                val nameInput=EditText(this).apply{setText(group.optString("name"));setTextColor(white);hint="اسم المجموعة"}
-                val iconInput=EditText(this).apply{setText(group.optString("icon","✦"));setTextColor(white);hint="شكل الأيقونة"}
-                val homeCheck=CheckBox(this).apply{text="إظهار على الرئيسية";setTextColor(white);isChecked=group.optBoolean("home",false)}
-                val floatCheck=CheckBox(this).apply{text="إظهار في القائمة العائمة";setTextColor(white);isChecked=group.optBoolean("floating",false)}
-                val checks=ArrayList<CheckBox>()
-                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(8),dp(10),dp(8));addView(nameInput);addView(iconInput);addView(homeCheck);addView(floatCheck);addView(title("الأزرار داخل المجموعة"))}
-                options.forEachIndexed { n,label ->
-                    val cb=CheckBox(this).apply{text=label;isChecked=selected[n];setTextColor(white);textSize=sp(11f)}
-                    checks.add(cb);body.addView(cb)
-                }
-                val edit=ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-                    .setTitle("تعديل المجموعة").setView(ScrollView(this).apply{addView(body)})
-                    .setNegativeButton("إلغاء",null).setNeutralButton("حذف المجموعة",null).setPositiveButton("حفظ التعديلات",null).create()
-                edit.setOnShowListener {
-                    edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val newName=nameInput.text.toString().trim()
-                        val chosen=options.indices.filter{checks[it].isChecked}
-                        if(newName.isBlank()||chosen.isEmpty()||(!homeCheck.isChecked&&!floatCheck.isChecked)){
-                            Toast.makeText(this,"يلزم اسم وأزرار ومكان ظهور واحد على الأقل",Toast.LENGTH_LONG).show();return@setOnClickListener
-                        }
-                        val arr=JSONArray();chosen.forEach{arr.put(options[it])}
-                        val chosenNames=chosen.map{options[it]}.toSet()
-                        // Moving a control into this group removes it from every other group.
-                        for(n in 0 until groups.length())if(n!=index){
-                            val other=groups.getJSONObject(n);val oldControls=other.optJSONArray("controls")?:JSONArray();val kept=JSONArray()
-                            for(k in 0 until oldControls.length()){val name=oldControls.optString(k);if(name !in chosenNames)kept.put(name)}
-                            other.put("controls",kept)
-                        }
-                        group.put("name",newName).put("icon",iconInput.text.toString().trim().ifBlank{"✦"})
-                            .put("home",homeCheck.isChecked).put("floating",floatCheck.isChecked).put("controls",arr)
-                        val updated=JSONArray();for(n in 0 until groups.length())updated.put(groups.getJSONObject(n))
-                        val hidden=mutableSetOf<String>()
-                        for(n in 0 until updated.length()){
-                            val g=updated.getJSONObject(n);if(g.optBoolean("home",false)){
-                                val cs=g.optJSONArray("controls")?:JSONArray()
-                                for(k in 0 until cs.length())if(cs.optString(k) in homeControlActions.keys)hidden.add(cs.optString(k))
-                            }
-                        }
-                        val h=JSONArray();hidden.forEach{h.put(it)}
-                        learning.edit().putString("customButtonGroups",updated.toString()).putString("hiddenHomeControls",h.toString()).apply()
-                        edit.dismiss();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                    }
-                    edit.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        val kept=JSONArray();for(n in 0 until groups.length())if(n!=index)kept.put(groups.getJSONObject(n))
-                        val hidden=mutableSetOf<String>()
-                        for(n in 0 until kept.length()){
-                            val g=kept.getJSONObject(n);if(g.optBoolean("home",false)){
-                                val cs=g.optJSONArray("controls")?:JSONArray()
-                                for(k in 0 until cs.length())if(cs.optString(k) in homeControlActions.keys)hidden.add(cs.optString(k))
-                            }
-                        }
-                        val h=JSONArray();hidden.forEach{h.put(it)}
-                        learning.edit().putString("customButtonGroups",kept.toString()).putString("hiddenHomeControls",h.toString()).apply()
-                        edit.dismiss();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                    }
-                }
-                edit.show()
-            }.setNegativeButton("إغلاق",null).show()
-    }
-
-
-    private fun customButtonLabels(): JSONObject = try { JSONObject(learning.getString("uiButtonLabels","{}").orEmpty()) } catch (_:Exception) { JSONObject() }
-    private fun customHomeButtonColors(): JSONObject = try { JSONObject(learning.getString("homeButtonColors","{}").orEmpty()) } catch (_:Exception) { JSONObject() }
-
-    private fun showIndividualButtonEditor() {
-        val floating = listOf("الخطوات والتحكم","فتح من خطوة أو مسار","تشغيل آخر خطوة","تشغيل المسار بالكامل","إيقاف مؤقت / استئناف المسار","تسجيل الخطوة التالية","تسجيل نقرة مطولة","خطوة سحب يدوي","استبدال خطوة برقم","إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي","إعداد تمرير للمسار","إضافة تخطي داخل المسار","إضافة نقرات متعددة للمسار","توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد","اختيار مسار محفوظ","تشغيل من الخطوة الحالية","تشغيل من التكرار رقم","أوامر المساعد الذكي","التطبيقات الأخيرة","الرئيسية","رجوع","الإشعارات","وضع الطيران","فتح التطبيق","تصغير الأزرار","تكبير الأزرار","إغلاق القائمة","تشغيل/إيقاف رصد الخطوة التالية","ترتيب الأزرار","تخصيص القائمة والمجموعات")
-        val labels=(homeControlActions.keys.toList()+floating).distinct()
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("اختر الزر المراد تخصيصه").setItems(labels.toTypedArray()) { _, index ->
-                val key=labels[index]
-                val names=customButtonLabels()
-                val labelInput=EditText(this).apply{setText(names.optString(key,key));hint="النص الذي يظهر على الزر";setTextColor(white)}
-                val savedGlyphs=try{JSONObject(learning.getString("floatingButtonGlyphs","{}").orEmpty())}catch(_:Exception){JSONObject()}
-                val iconInput=EditText(this).apply{setText(savedGlyphs.optString(key,""));hint="رمز الزر العائم";setTextColor(white)}
-                val colorNames=arrayOf("افتراضي","بنفسجي","سماوي","أخضر","برتقالي","وردي","كحلي","أسود","أبيض")
-                val colors=intArrayOf(Color.TRANSPARENT,Color.rgb(111,74,230),Color.rgb(34,176,220),Color.rgb(20,160,110),Color.rgb(220,140,40),Color.rgb(190,80,140),Color.rgb(25,40,70),Color.BLACK,Color.WHITE)
-                var colorIndex=0
-                var customButtonColor:Int?=null
-                val hexColorButton=Button(this).apply{
-                    text="لون مخصص HEX";isAllCaps=false
-                    setOnClickListener{
-                        val hex=EditText(this@MainActivity).apply{hint="#RRGGBB";setTextColor(white);setHintTextColor(muted);setSingleLine(true)}
-                        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity,android.R.style.Theme_Material_Dialog_Alert)).setTitle("لون الزر المخصص").setView(hex)
-                            .setNegativeButton("إلغاء",null).setPositiveButton("تطبيق",null).create().also{d->
-                                d.setOnShowListener{d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-                                    try{customButtonColor=Color.parseColor(hex.text.toString().trim());colorIndex=0;d.dismiss();text="لون مخصص تم اختياره"}
-                                    catch(_:Exception){hex.error="اكتب مثل #6750A4"}
-                                }}
-                            }.show()
-                    }
-                }
-                val cornerSeek=SeekBar(this).apply{
-                    max=32
-                    val radii=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
-                    progress=radii.optInt(key,learning.getInt("uiButtonCornerRadius",14)).coerceIn(0,32)
-                }
-                val hasCustomRadius=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty()).has(key)}catch(_:Exception){false}
-                val useGlobalRadius=CheckBox(this).apply{text="استخدام الاستدارة العامة";setTextColor(white);isChecked=!hasCustomRadius}
-                val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8));addView(labelInput);addView(iconInput);addView(hexColorButton);addView(TextView(this@MainActivity).apply{text="استدارة هذا الزر";setTextColor(white)});addView(cornerSeek);addView(useGlobalRadius)}
-                val dialog=ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-                    .setTitle("تخصيص: "+key).setView(body)
-                    .setNeutralButton("لون الزر",null).setNegativeButton("إلغاء",null).setPositiveButton("حفظ",null).create()
-                dialog.setOnShowListener {
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("لون الزر").setItems(colorNames) { _, which -> colorIndex=which }.setNegativeButton("رجوع",null).show()
-                    }
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val updatedLabels=customButtonLabels().put(key,labelInput.text.toString().trim().ifBlank{key})
-                        val glyphs=try{JSONObject(learning.getString("floatingButtonGlyphs","{}").orEmpty())}catch(_:Exception){JSONObject()}
-                        val glyphText=iconInput.text.toString().trim();if(glyphText.isBlank())glyphs.remove(key)else glyphs.put(key,glyphText)
-                        val homeColors=customHomeButtonColors()
-                        val floatingColors=try{JSONObject(learning.getString("floatingTileColors","{}").orEmpty())}catch(_:Exception){JSONObject()}
-                        val homeRadii=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
-                        val floatingRadii=try{JSONObject(learning.getString("floatingTileCornerRadii","{}").orEmpty())}catch(_:Exception){JSONObject()}
-                        if(customButtonColor!=null){homeColors.put(key,customButtonColor!!);floatingColors.put(key,customButtonColor!!)}else if(colorIndex==0){homeColors.remove(key);floatingColors.remove(key)}else{homeColors.put(key,colors[colorIndex]);floatingColors.put(key,colors[colorIndex])}
-                        if(useGlobalRadius.isChecked){homeRadii.remove(key);floatingRadii.remove(key)}else{homeRadii.put(key,cornerSeek.progress);floatingRadii.put(key,cornerSeek.progress)}
-                        learning.edit().putString("uiButtonLabels",updatedLabels.toString()).putString("floatingButtonGlyphs",glyphs.toString())
-                            .putString("homeButtonColors",homeColors.toString()).putString("floatingTileColors",floatingColors.toString())
-                            .putString("homeButtonCornerRadii",homeRadii.toString()).putString("floatingTileCornerRadii",floatingRadii.toString()).apply()
-                        dialog.dismiss();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                    }
-                }
-                dialog.show()
-            }.setNegativeButton("إغلاق",null).show()
-    }
-
-    private fun showAppSettingsDialog() {
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(8), dp(10), dp(8)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
-        content.addView(title("التحكم في مظهر التطبيق بالكامل"))
-        content.addView(note("تُحفظ الإعدادات وتُطبق على صفحات التطبيق وأزراره وحقول الكتابة."))
-        val fontScale = learning.getFloat("uiFontScale", 1f).coerceIn(0.75f, 1.6f)
-        val fontLabel = TextView(this).apply { textSize = sp(13f); setTextColor(textColor("uiPrimaryTextColor", white)); gravity = Gravity.CENTER }
-        fontLabel.text = "حجم الخط: " + "%.0f".format(fontScale * 100) + "%"
-        val fontSeek = SeekBar(this).apply { max = 85; progress = ((fontScale - 0.75f) * 100f).toInt().coerceIn(0, 85); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { val scale = (0.75f + progress / 100f).coerceIn(0.75f, 1.6f); fontLabel.text = "حجم الخط: " + "%.0f".format(scale * 100) + "%" }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        }) }
-        content.addView(fontLabel, full()); content.addView(fontSeek, full()); content.addView(space(8))
-        val buttonScale = learning.getFloat("uiButtonScale", 1f).coerceIn(0.7f, 1.5f)
-        val buttonLabel = TextView(this).apply { textSize = sp(13f); setTextColor(textColor("uiPrimaryTextColor", white)); gravity = Gravity.CENTER }
-        buttonLabel.text = "حجم الأزرار: " + "%.0f".format(buttonScale * 100) + "%"
-        val buttonSeek = SeekBar(this).apply { max = 80; progress = ((buttonScale - 0.7f) * 100f).toInt().coerceIn(0, 80); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { val scale = (0.7f + progress / 100f).coerceIn(0.7f, 1.5f); buttonLabel.text = "حجم الأزرار: " + "%.0f".format(scale * 100) + "%" }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        }) }
-        content.addView(buttonLabel, full()); content.addView(buttonSeek, full()); content.addView(space(10))
-        content.addView(title("ألوان النصوص"))
-        val palette = intArrayOf(Color.WHITE, Color.rgb(245,247,255), Color.rgb(120,220,255), Color.rgb(255,220,120), Color.rgb(180,255,190), Color.rgb(255,170,190), Color.rgb(210,190,255), Color.rgb(30,30,30))
-        val names = arrayOf("أبيض","أبيض ناعم","سماوي","ذهبي","أخضر فاتح","وردي","بنفسجي فاتح","أسود")
-        fun colorChoice(label: String, key: String) { content.addView(action(label, panel2) {
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر " + label).setItems(names) { _, which ->
-                learning.edit().putInt(key, palette[which]).apply(); Toast.makeText(this, "تم حفظ لون " + label, Toast.LENGTH_SHORT).show(); render()
-            }.setNegativeButton("إلغاء", null).show()
-        }, full()) }
-        colorChoice("لون النص الأساسي", "uiPrimaryTextColor"); colorChoice("لون النص الثانوي", "uiSecondaryTextColor"); colorChoice("لون الكتابة على الأزرار", "uiButtonTextColor")
-        colorChoice("لون خلفية أزرار الرئيسية", "uiButtonBackgroundColor")
-        fun customHexColor(label:String,key:String,floating:Boolean=false){
-            content.addView(action("لون مخصص HEX — "+label,panel2){
-                val field=EditText(this).apply{hint="#RRGGBB أو #AARRGGBB";setTextColor(white);setHintTextColor(muted);setSingleLine(true)}
-                ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle(label).setView(field)
-                    .setNegativeButton("إلغاء",null).setPositiveButton("تطبيق",null).create().also{dialog->
-                        dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-                            try{
-                                val color=Color.parseColor(field.text.toString().trim())
-                                learning.edit().putInt(key,color).apply();dialog.dismiss();render()
-                                if(floating)sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                            }catch(_:Exception){field.error="اكتب لونًا صحيحًا مثل #6750A4"}
-                        }}
-                    }.show()
-            },full())
-        }
-        customHexColor("خلفية التطبيق","uiMainBackgroundColor")
-        customHexColor("خلفية البطاقات","uiCardBackgroundColor")
-        customHexColor("خلفية الأزرار","uiButtonBackgroundColor")
-        customHexColor("لون النص الأساسي","uiPrimaryTextColor")
-        customHexColor("لون النص الثانوي","uiSecondaryTextColor")
-        customHexColor("لون النص على الأزرار","uiButtonTextColor")
-        customHexColor("لون حدود الأزرار","uiBorderColor")
-        customHexColor("خلفية القائمة العائمة","uiFloatingBackgroundColor",true)
-        colorChoice("لون حدود الأزرار", "uiBorderColor")
-        content.addView(action("سمك حدود الأزرار", panel2) {
-            val values=(0..5).toList()
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-                .setTitle("سمك حدود الأزرار").setItems(values.map{it.toString()+" dp"}.toTypedArray()) { _,which ->
-                    learning.edit().putInt("uiBorderWidth",values[which]).apply();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                }.setNegativeButton("إلغاء",null).show()
-        },full())
-        content.addView(action("حجم كتابة الأزرار", panel2) {
-            val values=(70..160 step 10).toList()
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-                .setTitle("حجم كتابة الأزرار").setItems(values.map{it.toString()+"%"}.toTypedArray()) { _,which ->
-                    learning.edit().putFloat("uiButtonTextScale",values[which]/100f).apply();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                }.setNegativeButton("إلغاء",null).show()
-        },full())
-        content.addView(space(8)); content.addView(title("شكل أزرار القائمة العائمة"))
-        content.addView(note("اختر مجموعة الرموز التي تظهر على أزرار القائمة العائمة."))
-        content.addView(action("تغيير شكل الرموز — " + arrayOf("الافتراضي","مشغل الوسائط","أسهم مختصرة","إيموجي ملون")[learning.getInt("floatingIconStyle",0).coerceIn(0,3)], panel2) {
-            val styles = arrayOf("الافتراضي — الرموز الحالية","مشغل الوسائط — ▶️ ⏩ ⏭️ ⏯️","أسهم مختصرة — ▶ » ⏭ ⏯","إيموجي ملون — 🚀 ⏩ ⏭️ ⏯️")
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-                .setTitle("اختر شكل أزرار القائمة العائمة")
-                .setItems(styles) { _, which ->
-                    learning.edit().putInt("floatingIconStyle", which).apply()
-                    sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                    Toast.makeText(this, "تم تطبيق شكل الأزرار", Toast.LENGTH_SHORT).show()
-                }.setNegativeButton("إلغاء", null).show()
-        }, full())
-        content.addView(space(8)); content.addView(title("تخطيط القائمة العائمة"))
-        content.addView(note("تحكم في عدد الأعمدة والمسافات وطريقة عرض أسماء الأزرار."))
-        content.addView(action("عدد الأعمدة — " + learning.getInt("floatingColumns",4).coerceIn(1,6), panel2) {
-            val values = (1..6).map { it.toString() + " عمود" }.toTypedArray()
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-                .setTitle("عدد الأعمدة الرأسية")
-                .setItems(values) { _, which ->
-                    learning.edit().putInt("floatingColumns", which + 1).apply()
-                    sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                    Toast.makeText(this, "تم تطبيق عدد الأعمدة", Toast.LENGTH_SHORT).show()
-                }.setNegativeButton("إلغاء", null).show()
-        }, full())
-        fun floatingGapChoice(label: String, key: String) {
-            val current = learning.getInt(key, 2).coerceIn(0,12)
-            content.addView(action(label + " — " + current, panel2) {
-                val values = (0..12).map { it.toString() + " dp" }.toTypedArray()
-                ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-                    .setTitle(label)
-                    .setItems(values) { _, which ->
-                        learning.edit().putInt(key, which).apply()
-                        sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                        Toast.makeText(this, "تم حفظ " + label, Toast.LENGTH_SHORT).show()
-                    }.setNegativeButton("إلغاء", null).show()
-            }, full())
-        }
-        floatingGapChoice("المسافة الأفقية بين الأزرار", "floatingHorizontalGap")
-        floatingGapChoice("المسافة الرأسية بين الصفوف", "floatingVerticalGap")
-        content.addView(action(if (learning.getBoolean("floatingShowLabels", true)) "إخفاء أسماء الأزرار" else "إظهار أسماء الأزرار", panel2) {
-            val show = !learning.getBoolean("floatingShowLabels", true)
-            learning.edit().putBoolean("floatingShowLabels", show).apply()
-            sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-            Toast.makeText(this, if (show) "تم إظهار أسماء الأزرار" else "تم إخفاء أسماء الأزرار", Toast.LENGTH_SHORT).show()
-            render()
-        }, full())
-        content.addView(space(8)); content.addView(title("استوديو التخصيص الشامل"))
-        content.addView(action("إنشاء أيقونة / مجموعة أزرار", accent) { showCustomGroupEditor() }, full())
-        content.addView(action("تعديل نص أو رمز أو لون زر منفرد", panel2) { showIndividualButtonEditor() }, full())
-        content.addView(action("إدارة المجموعات وإخراج الأزرار أو حذفها", panel2) { manageCustomGroups() }, full())
-        content.addView(action("لون خلفية التطبيق", panel2) {
-            val names = arrayOf("كحلي","أزرق داكن","بنفسجي","سماوي","أخضر","أسود","أبيض")
-            val colors = intArrayOf(Color.rgb(8,13,30),Color.rgb(20,45,80),Color.rgb(55,30,100),Color.rgb(20,120,160),Color.rgb(10,90,65),Color.BLACK,Color.WHITE)
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("خلفية التطبيق").setItems(names) { _, which -> learning.edit().putInt("uiMainBackgroundColor", colors[which]).apply(); render() }.setNegativeButton("إلغاء",null).show()
-        }, full())
-        content.addView(action("لون خلفية البطاقات", panel2) {
-            val names = arrayOf("كحلي","أزرق داكن","بنفسجي","سماوي","أخضر","أسود","أبيض")
-            val colors = intArrayOf(Color.rgb(8,13,30),Color.rgb(20,45,80),Color.rgb(55,30,100),Color.rgb(20,120,160),Color.rgb(10,90,65),Color.BLACK,Color.WHITE)
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("خلفية البطاقات").setItems(names) { _, which -> learning.edit().putInt("uiCardBackgroundColor", colors[which]).apply(); render() }.setNegativeButton("إلغاء",null).show()
-        }, full())
-        content.addView(action("خلفية القائمة العائمة", panel2) {
-            val names = arrayOf("كحلي","أزرق","بنفسجي","أخضر","أسود")
-            val colors = intArrayOf(Color.rgb(8,13,30),Color.rgb(20,45,80),Color.rgb(55,30,100),Color.rgb(10,75,65),Color.BLACK)
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("خلفية القائمة العائمة").setItems(names) { _, which -> learning.edit().putInt("uiFloatingBackgroundColor", colors[which]).apply(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName)) }.setNegativeButton("إلغاء",null).show()
-        }, full())
-        content.addView(action("لون أزرار القائمة العائمة", panel2) {
-            val names=arrayOf("ألوان افتراضية متنوعة","بنفسجي","سماوي","أخضر","برتقالي","وردي","كحلي","أسود")
-            val colors=intArrayOf(Color.TRANSPARENT,Color.rgb(111,74,230),Color.rgb(34,176,220),Color.rgb(20,160,110),Color.rgb(220,140,40),Color.rgb(190,80,140),Color.rgb(25,40,70),Color.BLACK)
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("لون أزرار القائمة").setItems(names) { _, which ->
-                val edit=learning.edit(); if(which==0) edit.remove("floatingTileColor") else edit.putInt("floatingTileColor",colors[which]); edit.apply()
-                sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-            }.setNegativeButton("إلغاء",null).show()
-        }, full())
-        content.addView(action("استدارة أزرار القائمة العائمة", panel2) {
-            val values=(0..32 step 4).toList()
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("استدارة أزرار القائمة").setItems(values.map { it.toString()+" dp" }.toTypedArray()) { _, which -> learning.edit().putInt("floatingTileCornerRadius",values[which]).apply(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName)) }.setNegativeButton("إلغاء",null).show()
-        }, full())
-        content.addView(action("استدارة الأزرار", panel2) {
-            val values = (0..32 step 4).toList()
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("استدارة الأزرار").setItems(values.map { it.toString() + " dp" }.toTypedArray()) { _, which -> learning.edit().putInt("uiButtonCornerRadius", values[which]).apply(); render() }.setNegativeButton("إلغاء",null).show()
-        }, full())
-        content.addView(action("نوع الخط", panel2) {
-            val labels=arrayOf("Sans عادي","Sans مكثف","Serif كلاسيكي","Monospace ثابت")
-            val values=arrayOf("sans-serif","sans-serif-condensed","serif","monospace")
-            val current=learning.getString("uiFontFamily","sans-serif") ?: "sans-serif"
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert)).setTitle("نوع الخط").setItems(labels) { _, which -> learning.edit().putString("uiFontFamily",values[which]).apply();render();sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName)) }.setNegativeButton("إلغاء",null).show()
-        },full())
-        content.addView(action("وزن الخط", panel2) {
-            val values = arrayOf("عادي","متوسط","عريض")
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("وزن الخط").setItems(values) { _, which -> learning.edit().putInt("uiFontWeight", which).apply(); render() }.setNegativeButton("إلغاء",null).show()
-        }, full())
-        content.addView(action("استعادة المظهر الافتراضي", panel2) {
-            val keys = arrayOf("uiFontScale","uiButtonScale","uiPrimaryTextColor","uiSecondaryTextColor","uiButtonTextColor","uiButtonBackgroundColor","uiButtonTextScale","uiBorderWidth","uiFontFamily","uiButtonCornerRadius","uiBorderColor","uiFontWeight","uiMainBackgroundColor","uiCardBackgroundColor","uiDialogBackgroundColor","uiFloatingBackgroundColor","uiButtonLabels","floatingButtonGlyphs","homeButtonColors","floatingTileColors","homeButtonCornerRadii","floatingTileCornerRadii")
-            val edit = learning.edit(); keys.forEach { edit.remove(it) }; edit.apply(); render(); sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-        }, full())
-        content.addView(space(8)); content.addView(title("الخلفيات")); showBackgroundSettings(content)
-        val scroll = ScrollView(this).apply { addView(content) }
-        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("⚙ إعدادات التطبيق").setView(scroll).setNegativeButton("إغلاق", null).setPositiveButton("حفظ المقاسات", null).create()
-        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val font = (0.75f + fontSeek.progress / 100f).coerceIn(0.75f, 1.6f); val buttons = (0.7f + buttonSeek.progress / 100f).coerceIn(0.7f, 1.5f)
-            learning.edit().putFloat("uiFontScale", font).putFloat("uiButtonScale", buttons).apply(); dialog.dismiss(); render(); Toast.makeText(this, "تم تطبيق أحجام الخطوط والأزرار", Toast.LENGTH_SHORT).show()
-        } }
-        dialog.show(); dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), (resources.displayMetrics.heightPixels * 0.86f).toInt())
-    }
     private fun showPathIssuesDialog() {
         val prefs = getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE)
         val issues = try { JSONArray(prefs.getString("issues", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
@@ -989,16 +538,14 @@ class MainActivity : Activity() {
             Toast.makeText(this, "ابدأ مسارًا جديدًا وسجّل خطوة أولاً", Toast.LENGTH_LONG).show()
             return
         }
-        val activeName = learning.getString("activeSavedPath", "").orEmpty()
-        val savedCounts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-        val cycles = (if (activeName.isNotBlank()) savedCounts.optInt(activeName, learning.getInt("repeatCount", 1)) else learning.getInt("repeatCount", 1)).coerceIn(1, 100000)
+        val cycles = learning.getInt("repeatCount", 1).coerceIn(1, 100000)
         val currentNumber = learning.getInt("currentStepNumber", 1).coerceIn(1, steps.length())
         val currentCycle = if (learning.getBoolean("interruptedRunPending", false)) (learning.getInt("interruptedRunCyclesDone", 0) + 1).coerceIn(1, cycles) else 1
         val input = editField(currentNumber.toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "رقم الخطوة"; selectAll() }
         val cycleInput = editField(currentCycle.toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "رقم التكرار"; selectAll() }
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(4), dp(10), 0)
+            setPadding(dp(20), dp(8), dp(20), 0)
             addView(note("الخطوة الحالية: $currentNumber من ${steps.length()}"))
             addView(fieldLabel("رقم الخطوة التي يبدأ منها المسار"))
             addView(input)
@@ -1048,10 +595,7 @@ class MainActivity : Activity() {
                 if (name.isBlank()) return@setPositiveButton
                 val all = readLibrary()
                 all.put(name, steps)
-                val counts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-                counts.put(name, learning.getInt("repeatCount", 1).coerceIn(1, 100000))
-                library.edit().putString("paths", all.toString()).putString("pathRepeatCounts", counts.toString()).apply()
-                learning.edit().putString("activeSavedPath", name).apply()
+                library.edit().putString("paths", all.toString()).apply()
                 Toast.makeText(this, "تم حفظ المسار داخل ClickNoor. اختر مكانًا لحفظ نسخة في تخزين الهاتف.", Toast.LENGTH_LONG).show()
                 render()
                 exportPath(name)
@@ -1094,14 +638,8 @@ class MainActivity : Activity() {
                 4 -> ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setMessage("حذف المسار " + name + "؟")
                     .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ ->
                         val all = readLibrary(); all.remove(name)
-                        val counts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-                        counts.remove(name)
-                        library.edit().putString("paths", all.toString()).putString("pathRepeatCounts", counts.toString()).apply()
-                        if (learning.getString("activeSavedPath", "") == name) {
-                            learning.edit().remove("activeSavedPath").putString("steps", "[]").putInt("stepCount", 0).apply()
-                        }
-                        Toast.makeText(this, "تم حذف المسار وعدد تكراراته المحفوظ", Toast.LENGTH_SHORT).show()
-                        render()
+                        library.edit().putString("paths", all.toString()).apply()
+                        Toast.makeText(this, "تم حذف المسار", Toast.LENGTH_SHORT).show()
                     }.show()
             }
         }.show()
@@ -1109,9 +647,7 @@ class MainActivity : Activity() {
 
     private fun loadPath(name: String, notify: Boolean = true) {
         val steps = readLibrary().optJSONArray(name) ?: JSONArray()
-        val repeatCounts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-        val savedRepeatCount = repeatCounts.optInt(name, learning.getInt("repeatCount", 1)).coerceIn(1, 100000)
-        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).putString("activeSavedPath", name).putInt("repeatCount", savedRepeatCount).apply()
+        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).putString("activeSavedPath", name).apply()
         editingSavedPath = name
         if (notify) Toast.makeText(this, "تم تحميل " + name + " (" + steps.length() + " خطوة)", Toast.LENGTH_LONG).show()
         render()
@@ -1123,55 +659,28 @@ class MainActivity : Activity() {
             Toast.makeText(this, "لا توجد خطوات لتعديلها", Toast.LENGTH_SHORT).show()
             return
         }
-        val categories=arrayOf("الجميع","السحب","النظام","النقرات","اللصق")
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("أقسام تعديل الخطوات")
-            .setItems(categories){_,which->showStepEditorCategory(source,savedName,which)}
-            .setNegativeButton("إغلاق",null).show()
-    }
-
-    private fun showStepEditorCategory(source:JSONArray,savedName:String?,category:Int){
-        fun kind(step:JSONObject):Int{
-            val type=step.optString("type","").lowercase()
-            val action=step.optString("action","").lowercase()
-            val combined=type+" "+action+" "+step.optString("description","").lowercase()
-            return when{
-                listOf("paste","clipboard","text","input","replace","لصق","كتابة").any{combined.contains(it)} -> 4
-                listOf("swipe","drag","scroll","touch","سحب","تمرير").any{combined.contains(it)} -> 1
-                listOf("home","back","recents","system","notification","airplane","navigation","نظام","رجوع","الرئيسية").any{combined.contains(it)} -> 2
-                else -> 3
+        val labels = ArrayList<String>()
+        for (i in 0 until source.length()) {
+            val step = source.optJSONObject(i) ?: JSONObject()
+            val type = step.optString("type", "خطوة")
+            val accessibleName = listOf("targetLabel", "text", "contentDescription", "recognizedImageName", "imageLabel", "visualLabel")
+                .map { step.optString(it).trim() }.firstOrNull { it.isNotBlank() }
+            val detail = when {
+                accessibleName != null && accessibleName != "سحب مسجل" -> accessibleName
+                step.optBoolean("imageRecognized", false) || step.optBoolean("visualMatch", false) -> "متعرف عليها"
+                type == "tap" -> "نقرة بدون كلمة"
+                type == "touch" -> "خطوة سحب"
+                else -> type
             }
+            labels.add((i + 1).toString() + " ـ " + detail)
         }
-        val indices=(0 until source.length()).filter{category==0 || kind(source.optJSONObject(it)?:JSONObject())==category}
-        if(indices.isEmpty()){
-            Toast.makeText(this,"لا توجد خطوات في هذا القسم",Toast.LENGTH_SHORT).show()
-            return
-        }
-        val labels=indices.map{index->
-            val step=source.optJSONObject(index)?:JSONObject()
-            val type=step.optString("type","خطوة")
-            val accessibleName=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
-                .map{step.optString(it).trim()}.firstOrNull{it.isNotBlank()}
-            val detail=when{
-                accessibleName!=null && accessibleName!="سحب مسجل" -> accessibleName
-                step.optBoolean("imageRecognized",false)||step.optBoolean("visualMatch",false)->"متعرف عليها"
-                type=="tap"->"نقرة بدون كلمة"
-                type=="touch"->"خطوة سحب"
-                else->type.ifBlank{"خطوة"}
-            }
-            "${index+1} ـ ${detail}"
-        }.toTypedArray()
-        val categoryName=arrayOf("الجميع","السحب","النظام","النقرات","اللصق")[category]
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("تعديل الخطوات — "+categoryName)
-            .setItems(labels){_,which->
-                val index=indices[which]
-                val step=source.optJSONObject(index)?:JSONObject()
-                if(step.optString("type")!="tap") editStepCondition(source,index,step,savedName)
-                else editTapStep(source,index,step,savedName)
-            }
-            .setNeutralButton("الأقسام"){_,_->showStepEditor(savedName)}
-            .setNegativeButton("إغلاق",null).show()
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر النقرة التي تريد تعديلها")
+            .setItems(labels.toTypedArray()) { _, index ->
+                val step = source.optJSONObject(index) ?: JSONObject()
+                if (step.optString("type") != "tap") {
+                    editStepCondition(source, index, step, savedName)
+                } else editTapStep(source, index, step, savedName)
+            }.setNegativeButton("إغلاق", null).show()
     }
 
     private fun editTapStep(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
@@ -1183,24 +692,24 @@ class MainActivity : Activity() {
         preDelaySeconds.hint = "0 = بدون انتظار إضافي"
         val stepEnabled = CheckBox(this).apply {
             text = "✓ تفعيل هذه الخطوة عند تشغيل المسار"
-            setTextColor(textColor("uiPrimaryTextColor", white))
+            setTextColor(white)
             isChecked = step.optBoolean("enabled", true)
         }
         val excludeFromExtraSpeed = CheckBox(this).apply {
             text = "✓ استثناء هذه الخطوة من التسريع العام (تظل 1.0x حتى لو كانت السرعة 5.0x)"
-            setTextColor(textColor("uiPrimaryTextColor", white))
+            setTextColor(white)
             isChecked = step.optBoolean("excludeFromExtraSpeed", false)
         }
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
         val waitForCover = CheckBox(this).apply {
             text = "انتظر مرور الشريط المغطي على الكلمة ثم انقر عند ظهورها"
-            setTextColor(textColor("uiPrimaryTextColor", white))
+            setTextColor(white)
             isChecked = step.optBoolean("waitForCoverToPass", false)
         }
         val coordinateOnly = CheckBox(this).apply {
             text = "منع الرصد عن هذه الخطوة — نفّذها بالإحداثيات المحفوظة فقط"
-            setTextColor(textColor("uiPrimaryTextColor", white))
+            setTextColor(white)
             isChecked = !step.optBoolean("monitor", true) || step.optBoolean("coordinateOnly", false)
         }
         val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
@@ -1289,7 +798,7 @@ class MainActivity : Activity() {
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this)
                 text = "استبدال هذه الخطوة بحركة جديدة"
-                textSize = sp(15f)
+                textSize = 15f
                 isAllCaps = false
                 setOnClickListener {
                     showReplacementGesturePicker(steps, index, savedName)
@@ -1298,14 +807,14 @@ class MainActivity : Activity() {
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this)
                 text = "＋ إضافة خطوة بين الخطوات"
-                textSize = sp(15f)
+                textSize = 15f
                 isAllCaps = false
                 setOnClickListener { showInsertionGesturePicker(steps, index, savedName) }
             })
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this, Color.rgb(178, 55, 77))
                 text = "حذف هذه النقرة"
-                textSize = sp(15f)
+                textSize = 15f
                 isAllCaps = false
                 setTextColor(Color.WHITE)
                 setOnClickListener {
@@ -1440,12 +949,12 @@ class MainActivity : Activity() {
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
         val stepEnabled = CheckBox(this).apply {
             text = "✓ تفعيل هذه الخطوة عند تشغيل المسار"
-            setTextColor(textColor("uiPrimaryTextColor", white))
+            setTextColor(white)
             isChecked = step.optBoolean("enabled", true)
         }
         val excludeFromExtraSpeed = CheckBox(this).apply {
             text = "✓ استثناء هذه الخطوة من التسريع العام (تظل 1.0x حتى لو كانت السرعة 5.0x)"
-            setTextColor(textColor("uiPrimaryTextColor", white))
+            setTextColor(white)
             isChecked = step.optBoolean("excludeFromExtraSpeed", false)
         }
         var conditionDialogRef: AlertDialog? = null
@@ -1488,7 +997,7 @@ class MainActivity : Activity() {
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this, Color.rgb(190, 48, 76))
                 text = "حذف هذه الخطوة"
-                textSize = sp(15f)
+                textSize = 15f
                 isAllCaps = false
                 setTextColor(Color.WHITE)
                 setOnClickListener {
@@ -1537,9 +1046,8 @@ class MainActivity : Activity() {
     }
 
     private fun editField(value: String, type: Int) = EditText(this).apply {
-        setText(value); inputType = type; textSize = sp(16f)
-        setTextColor(textColor("uiPrimaryTextColor", white)); setHintTextColor(textColor("uiSecondaryTextColor", muted))
-        textSize = sp(16f)
+        setText(value); inputType = type; textSize = 16f
+        setTextColor(white); setHintTextColor(muted)
         setPadding(dp(12), dp(8), dp(12), dp(8))
         background = shape(panel2, 10)
         isFocusable = true
@@ -1553,7 +1061,7 @@ class MainActivity : Activity() {
     }
 
     private fun fieldLabel(value: String) = TextView(this).apply {
-        text = value; textSize = sp(10f); typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create(learning.getString("uiFontFamily","sans-serif-medium") ?: "sans-serif-medium",Typeface.NORMAL);else->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD)}; setTextColor(textColor("uiSecondaryTextColor", muted)); setPadding(0, dp(4), 0, dp(2))
+        text = value; textSize = 12f; setTextColor(muted); setPadding(0, dp(8), 0, dp(4))
     }
 
     private fun choosePathToExport() {
@@ -1787,18 +1295,18 @@ class MainActivity : Activity() {
 
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(8), dp(7), dp(8), dp(7))
+        setPadding(dp(16), dp(16), dp(16), dp(16))
         background = backgroundDrawable("cards")
         elevation = dp(3).toFloat()
     }
 
     private fun title(value: String) = TextView(this).apply {
-        text = value; textSize = sp(15f); typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.NORMAL);1->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD);else->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD)}
-        setTextColor(textColor("uiPrimaryTextColor", white)); setPadding(0, 0, 0, dp(8))
+        text = value; textSize = 18f; typeface = Typeface.DEFAULT_BOLD
+        setTextColor(white); setPadding(0, 0, 0, dp(8))
     }
 
     private fun note(value: String) = TextView(this).apply {
-        text = value; textSize = sp(10f); typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.DEFAULT;1->Typeface.create("sans-serif-medium",Typeface.NORMAL);else->Typeface.DEFAULT_BOLD}; setTextColor(textColor("uiSecondaryTextColor", muted))
+        text = value; textSize = 13f; setTextColor(muted)
         setPadding(0, 0, 0, dp(12))
     }
 
@@ -1809,10 +1317,7 @@ class MainActivity : Activity() {
         val startColor = base ?: Color.HSVToColor(floatArrayOf(hue, 0.74f, 0.88f))
         val endColor = if (base == null) Color.HSVToColor(floatArrayOf((hue + 24f) % 360f, 0.68f, 0.96f))
             else Color.rgb((Color.red(base) * 0.62f).toInt(), (Color.green(base) * 0.62f).toInt(), (Color.blue(base) * 0.62f).toInt())
-        button.setTextColor(textColor("uiButtonTextColor", Color.WHITE))
-        button.minimumHeight = dp((34 * uiButtonScale()).toInt().coerceAtLeast(24))
-        button.setPadding(dp((6 * uiButtonScale()).toInt()), dp((3 * uiButtonScale()).toInt()),
-            dp((6 * uiButtonScale()).toInt()), dp((3 * uiButtonScale()).toInt()))
+        button.setTextColor(Color.WHITE)
         val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(startColor, endColor)).apply {
             cornerRadius = dp(14).toFloat()
             setStroke(dp(1), Color.argb(65, 255, 255, 255))
@@ -1826,33 +1331,25 @@ class MainActivity : Activity() {
             }
         }
         button.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) { if(base == null)animator.start() }
+            override fun onViewAttachedToWindow(v: View) { animator.start() }
             override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
         })
     }
 
     private var nextActionButtonColor = 0
     private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
-        text = customButtonLabels().optString(value,value); isAllCaps = false; textSize = buttonSp(11f * learning.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f))
-        typeface = when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.NORMAL);1->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD);else->Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",Typeface.BOLD)}; setTextColor(textColor("uiButtonTextColor", Color.WHITE))
+        text = value; isAllCaps = false; textSize = 13f
+        typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
         hsv[0] = (hsv[0] + nextActionButtonColor++ * 41f) % 360f
-        val uniqueColor = customHomeButtonColors().optInt(value,learning.getInt("uiButtonBackgroundColor",Color.HSVToColor(hsv)))
+        val uniqueColor = Color.HSVToColor(hsv)
         val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(uniqueColor, Color.rgb((Color.red(uniqueColor) * .72f).toInt(), (Color.green(uniqueColor) * .72f).toInt(), (Color.blue(uniqueColor) * .72f).toInt()))).apply {
             cornerRadius = dp(14).toFloat()
             setStroke(dp(1), Color.argb(65, 255, 255, 255))
         }
-        if (learning.contains("uiButtonBackgroundColor")) {
-            val custom = learning.getInt("uiButtonBackgroundColor", uniqueColor)
-            gradient.setColors(intArrayOf(custom, custom))
-        }
-        val perButtonRadius=try{JSONObject(learning.getString("homeButtonCornerRadii","{}").orEmpty()).optInt(value,-1)}catch(_:Exception){-1}
-        gradient.cornerRadius = dp((if(perButtonRadius>=0)perButtonRadius else learning.getInt("uiButtonCornerRadius",14)).coerceIn(0,32)).toFloat()
-        gradient.setStroke(dp(learning.getInt("uiBorderWidth",1).coerceIn(0,5)),learning.getInt("uiBorderColor",Color.argb(65,255,255,255)))
         background = gradient
-        val hasCustomButtonColor=learning.contains("uiButtonBackgroundColor") || customHomeButtonColors().has(value)
         val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 3000L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
             addUpdateListener { value ->
@@ -1864,12 +1361,7 @@ class MainActivity : Activity() {
             override fun onViewAttachedToWindow(v: View) { animator.start() }
             override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
         })
-        minHeight = dp((34 * uiButtonScale()).toInt().coerceAtLeast(24)); minimumHeight = dp((34 * uiButtonScale()).toInt().coerceAtLeast(24))
-        setPadding(dp((5 * uiButtonScale()).toInt()), dp((2 * uiButtonScale()).toInt()), dp((5 * uiButtonScale()).toInt()), dp((2 * uiButtonScale()).toInt())); stateListAnimator = null
-        if (collectingHomeActions) {
-            homeControlActions[value] = run
-            if (value in hiddenHomeControlNames()) visibility = View.GONE
-        }
+        minHeight = dp(48); stateListAnimator = null
         setOnClickListener { run() }
     }
 

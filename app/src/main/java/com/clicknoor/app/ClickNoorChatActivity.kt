@@ -20,20 +20,13 @@ class ClickNoorChatActivity : Activity() {
  private lateinit var input: EditText
  private val history = JSONArray()
  private var nextButtonPalette = 0
- private fun uiFontScale()=learning.getFloat("uiFontScale",1f).coerceIn(0.75f,1.6f)
- private fun uiButtonScale()=learning.getFloat("uiButtonScale",1f).coerceIn(0.7f,1.5f)
- private fun uiColor(key:String,fallback:Int)=learning.getInt(key,fallback)
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun styledButton(label:String, action:()->Unit)=Button(this).apply{
-  val labels=try{JSONObject(learning.getString("uiButtonLabels","{}").orEmpty())}catch(_:Exception){JSONObject()}
-  val colors=try{JSONObject(learning.getString("homeButtonColors","{}").orEmpty())}catch(_:Exception){JSONObject()}
-  text=labels.optString(label,label);isAllCaps=false;textSize=13f*uiFontScale()*learning.getFloat("uiButtonTextScale",1f).coerceIn(0.7f,1.6f)
-  typeface=when(learning.getInt("uiFontWeight",2).coerceIn(0,2)){0->android.graphics.Typeface.DEFAULT;1->android.graphics.Typeface.create(learning.getString("uiFontFamily","sans-serif-medium") ?: "sans-serif-medium",android.graphics.Typeface.NORMAL);else->android.graphics.Typeface.create(learning.getString("uiFontFamily","sans-serif") ?: "sans-serif",android.graphics.Typeface.BOLD)}
-  setTextColor(uiColor("uiButtonTextColor",Color.WHITE));minimumHeight=dp((42*uiButtonScale()).toInt().coerceAtLeast(28));setPadding(dp(8),dp(4),dp(8),dp(4))
+  text=label;isAllCaps=false;textSize=13f;setTextColor(Color.WHITE)
   val hue=(nextButtonPalette++ * 47f) % 360f
-  val base=colors.optInt(label,uiColor("uiButtonBackgroundColor",Color.HSVToColor(floatArrayOf(hue,0.74f,0.88f))))
+  val base=Color.HSVToColor(floatArrayOf(hue,0.74f,0.88f))
   val target=Color.HSVToColor(floatArrayOf((hue+24f)%360f,0.68f,0.96f))
-  val gradient=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(base,target)).apply{cornerRadius=dp(learning.getInt("uiButtonCornerRadius",14).coerceIn(0,32)).toFloat();setStroke(dp(learning.getInt("uiBorderWidth",1).coerceIn(0,5)),learning.getInt("uiBorderColor",0x55ffffff))}
+  val gradient=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(base,target)).apply{cornerRadius=dp(14).toFloat();setStroke(dp(1),0x55ffffff)}
   background=gradient
   val animator=android.animation.ValueAnimator.ofFloat(0f,1f).apply{
    duration=2800L;repeatCount=android.animation.ValueAnimator.INFINITE;repeatMode=android.animation.ValueAnimator.REVERSE
@@ -48,23 +41,23 @@ class ClickNoorChatActivity : Activity() {
 
  override fun onCreate(savedInstanceState:Bundle?) {
   super.onCreate(savedInstanceState)
-  window.statusBarColor=uiColor("uiMainBackgroundColor",0xff080d1e.toInt()); window.navigationBarColor=uiColor("uiMainBackgroundColor",0xff080d1e.toInt())
+  window.statusBarColor=0xff080d1e.toInt(); window.navigationBarColor=0xff080d1e.toInt()
   chat.edit().remove("key").remove("api_key").apply()
-  val root=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(uiColor("uiMainBackgroundColor",0xff080d1e.toInt()));layoutDirection=android.view.View.LAYOUT_DIRECTION_RTL}
+  val root=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(0xff080d1e.toInt());layoutDirection=android.view.View.LAYOUT_DIRECTION_RTL}
   val head=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL}
-  head.addView(TextView(this).apply{text="مساعد ClickNoor للتحكم";textSize=20f*uiFontScale();setTextColor(uiColor("uiPrimaryTextColor",Color.WHITE))},LinearLayout.LayoutParams(0,-2,1f))
+  head.addView(TextView(this).apply{text="مساعد ClickNoor للتحكم";textSize=20f;setTextColor(Color.WHITE)},LinearLayout.LayoutParams(0,-2,1f))
   head.addView(styledButton("أزرار الأوامر"){showCommandButtons()})
   root.addView(head)
-  root.addView(TextView(this).apply{text="تحكم محلي دون إنترنت أو مفتاح API أو اشتراك";textSize=12f*uiFontScale();setTextColor(uiColor("uiSecondaryTextColor",0xffaab6d3.toInt()));setPadding(0,dp(6),0,dp(8))})
+  root.addView(TextView(this).apply{text="تحكم محلي دون إنترنت أو مفتاح API أو اشتراك";textSize=12f;setTextColor(0xffaab6d3.toInt());setPadding(0,dp(6),0,dp(8))})
   val scroll=ScrollView(this);log=LinearLayout(this).apply{orientation=1};scroll.addView(log);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-  input=EditText(this).apply{hint="اكتب أمرًا للتحكم في ClickNoor";textSize=16f*uiFontScale();setTextColor(uiColor("uiPrimaryTextColor",Color.WHITE));setHintTextColor(uiColor("uiSecondaryTextColor",0xff9aa8c8.toInt()));minLines=2};root.addView(input)
+  input=EditText(this).apply{hint="اكتب أمرًا للتحكم في ClickNoor";setTextColor(Color.WHITE);setHintTextColor(0xff9aa8c8.toInt());minLines=2};root.addView(input)
   root.addView(styledButton("تنفيذ الأمر"){sendMessage()})
   root.addView(styledButton("مسح المحادثة"){chat.edit().remove("history").apply();while(history.length()>0)history.remove(0);log.removeAllViews()})
   setContentView(root);restoreHistory()
   if(intent.getBooleanExtra("openCommandButtons",false)) root.post{showCommandButtons()}
   if(history.length()==0){val w="أهلًا بك. أستطيع التحكم في المسارات والخطوات والتشغيل والتسجيل وبعض الإعدادات. اكتب «كل الأوامر».";addMessage(w,false);save(w,false)}
  }
- private fun addMessage(s:String,user:Boolean){val t=TextView(this).apply{text=s;textSize=15f*uiFontScale();setTextColor(uiColor(if(user)"uiButtonTextColor" else "uiPrimaryTextColor",Color.WHITE));setPadding(dp((12*uiButtonScale()).toInt()),dp((10*uiButtonScale()).toInt()),dp((12*uiButtonScale()).toInt()),dp((10*uiButtonScale()).toInt()));setBackgroundColor(if(user)uiColor("uiButtonBackgroundColor",0xff493691.toInt()) else uiColor("uiCardBackgroundColor",0xff1f2f4b.toInt()))};log.addView(LinearLayout(this).apply{gravity=if(user)Gravity.START else Gravity.END;setPadding(0,dp(4),0,dp(4));addView(t,LinearLayout.LayoutParams((resources.displayMetrics.widthPixels*.84f).toInt(),-2))})}
+ private fun addMessage(s:String,user:Boolean){val t=TextView(this).apply{text=s;textSize=15f;setTextColor(Color.WHITE);setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(if(user)0xff493691.toInt() else 0xff1f2f4b.toInt())};log.addView(LinearLayout(this).apply{gravity=if(user)Gravity.START else Gravity.END;setPadding(0,dp(4),0,dp(4));addView(t,LinearLayout.LayoutParams((resources.displayMetrics.widthPixels*.84f).toInt(),-2))})}
  private fun save(s:String,user:Boolean){val a=try{JSONArray(chat.getString("history","[]"))}catch(_:Exception){JSONArray()};a.put(JSONObject().put("text",s).put("user",user));while(a.length()>40)a.remove(0);chat.edit().putString("history",a.toString()).apply();history.put(JSONObject().put("text",s).put("user",user));while(history.length()>40)history.remove(0)}
  private fun restoreHistory(){try{val a=JSONArray(chat.getString("history","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);addMessage(o.optString("text"),o.optBoolean("user"));history.put(o)}}catch(_:Exception){chat.edit().remove("history").apply()}}
  private fun norm(v:String):String{val a="٠١٢٣٤٥٦٧٨٩";val p="۰۱۲۳۴۵۶۷۸۹";var s=v.trim().lowercase();for(i in 0..9)s=s.replace(a[i],('0'.code+i).toChar()).replace(p[i],('0'.code+i).toChar());return s}
@@ -83,12 +76,12 @@ class ClickNoorChatActivity : Activity() {
   if(q.contains("جيميناي")||q.contains("gemini")||q.contains("فيزا")||q.contains("مفتاح api"))return "تم حذف Gemini ومفتاح API من المساعد."
   if(q.contains("اعرض المسارات")||q.contains("قائمة المسارات")||q.contains("كل المسارات"))return if(ns.isEmpty())"لا توجد مسارات محفوظة." else "المسارات المحفوظة:\n"+ns.mapIndexed{i,n->(i+1).toString()+". "+n+" ("+(all.optJSONArray(n)?.length()?:0)+" خطوة)"}.joinToString("\n")
   val load=Regex("(?:حمّل|حمل|افتح)\\s+(?:المسار\\s+)?[«\"]?(.+?)[»\"]?$").find(q)
-  if(load!=null){val wanted=load.groupValues[1].trim();val n=ns.firstOrNull{it.equals(wanted,true)||it.contains(wanted,true)}?:return "لم أجد هذا المسار. اكتب اعرض المسارات.";val a=all.optJSONArray(n)?:JSONArray();val counts=try{JSONObject(library.getString("pathRepeatCounts","{}").orEmpty())}catch(_:Exception){JSONObject()};val cycles=counts.optInt(n,learning.getInt("repeatCount",1)).coerceIn(1,100000);learning.edit().putString("steps",a.toString()).putInt("stepCount",a.length()).putString("activeSavedPath",n).putInt("repeatCount",cycles).apply();return "تم تحميل المسار "+n+" وعدد خطواته "+a.length()+" وعدد تكراره "+cycles+"."}
+  if(load!=null){val wanted=load.groupValues[1].trim();val n=ns.firstOrNull{it.equals(wanted,true)||it.contains(wanted,true)}?:return "لم أجد هذا المسار. اكتب اعرض المسارات.";val a=all.optJSONArray(n)?:JSONArray();learning.edit().putString("steps",a.toString()).putInt("stepCount",a.length()).putString("activeSavedPath",n).apply();return "تم تحميل المسار "+n+" وعدد خطواته "+a.length()+"."}
   val delPath=Regex("(?:احذف|حذف)\\s+(?:المسار\\s+)?(.+)$").find(q)
-  if(delPath!=null&&!q.contains("الخطوة")){val wanted=delPath.groupValues[1].trim();val n=ns.firstOrNull{it.equals(wanted,true)||it.contains(wanted,true)}?:return "لم أجد المسار المطلوب.";all.remove(n);val counts=try{JSONObject(library.getString("pathRepeatCounts","{}").orEmpty())}catch(_:Exception){JSONObject()};counts.remove(n);library.edit().putString("paths",all.toString()).putString("pathRepeatCounts",counts.toString()).apply();if(learning.getString("activeSavedPath","")==n)learning.edit().remove("activeSavedPath").putString("steps","[]").putInt("stepCount",0).apply();return "تم حذف المسار "+n+"."}
+  if(delPath!=null&&!q.contains("الخطوة")){val wanted=delPath.groupValues[1].trim();val n=ns.firstOrNull{it.equals(wanted,true)||it.contains(wanted,true)}?:return "لم أجد المسار المطلوب.";all.remove(n);library.edit().putString("paths",all.toString()).apply();if(learning.getString("activeSavedPath","")==n)learning.edit().remove("activeSavedPath").putString("steps","[]").putInt("stepCount",0).apply();return "تم حذف المسار "+n+"."}
   val rename=Regex("(?:أعد تسمية|اعد تسمية|غيّر اسم|غير اسم)\\s+(?:المسار\\s+)?(.+?)\\s+(?:إلى|الى)\\s+(.+)$").find(q)
-  if(rename!=null){val old=ns.firstOrNull{it.equals(rename.groupValues[1].trim(),true)||it.contains(rename.groupValues[1].trim(),true)}?:return "لم أجد المسار القديم.";val new=rename.groupValues[2].trim().trim('«','»','"');if(new.isBlank()||all.has(new))return "الاسم الجديد فارغ أو مستخدم.";val data=all.optJSONArray(old)?:JSONArray();all.remove(old);all.put(new,data);val counts=try{JSONObject(library.getString("pathRepeatCounts","{}").orEmpty())}catch(_:Exception){JSONObject()};if(counts.has(old)){val oldCount=counts.optInt(old,1);counts.remove(old);counts.put(new,oldCount)};library.edit().putString("paths",all.toString()).putString("pathRepeatCounts",counts.toString()).apply();if(learning.getString("activeSavedPath","")==old)learning.edit().putString("activeSavedPath",new).apply();return "تمت إعادة تسمية المسار إلى "+new+"."}
-  if(q.contains("احفظ المسار")){val a=steps();if(a.length()==0)return "لا توجد خطوات لحفظها.";val n=Regex("(?:باسم|اسمه)\\s+(.+)$").find(q)?.groupValues?.get(1)?.trim()?.trim('«','»','"')?:"مسار ClickNoor "+System.currentTimeMillis().toString().takeLast(4);if(all.has(n))return "يوجد مسار بهذا الاسم بالفعل.";all.put(n,a);val counts=try{JSONObject(library.getString("pathRepeatCounts","{}").orEmpty())}catch(_:Exception){JSONObject()};val cycles=learning.getInt("repeatCount",1).coerceIn(1,100000);counts.put(n,cycles);library.edit().putString("paths",all.toString()).putString("pathRepeatCounts",counts.toString()).apply();learning.edit().putString("activeSavedPath",n).apply();return "تم حفظ المسار باسم "+n+" مع "+cycles+" تكرار."}
+  if(rename!=null){val old=ns.firstOrNull{it.equals(rename.groupValues[1].trim(),true)||it.contains(rename.groupValues[1].trim(),true)}?:return "لم أجد المسار القديم.";val new=rename.groupValues[2].trim().trim('«','»','"');if(new.isBlank()||all.has(new))return "الاسم الجديد فارغ أو مستخدم.";val data=all.optJSONArray(old)?:JSONArray();all.remove(old);all.put(new,data);library.edit().putString("paths",all.toString()).apply();if(learning.getString("activeSavedPath","")==old)learning.edit().putString("activeSavedPath",new).apply();return "تمت إعادة تسمية المسار إلى "+new+"."}
+  if(q.contains("احفظ المسار")){val a=steps();if(a.length()==0)return "لا توجد خطوات لحفظها.";val n=Regex("(?:باسم|اسمه)\\s+(.+)$").find(q)?.groupValues?.get(1)?.trim()?.trim('«','»','"')?:"مسار ClickNoor "+System.currentTimeMillis().toString().takeLast(4);if(all.has(n))return "يوجد مسار بهذا الاسم بالفعل.";all.put(n,a);library.edit().putString("paths",all.toString()).apply();learning.edit().putString("activeSavedPath",n).apply();return "تم حفظ المسار باسم "+n+"."}
   if(q.contains("ابدأ مسار جديد")||q.contains("ابدأ مسار")||q.contains("سجل مسار")){learning.edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();sendAction(ClickAccessibilityService.AI_LEARNING_START);return "بدأ تسجيل مسار جديد. استخدم القائمة العائمة لتسجيل الخطوات."}
   if(q.contains("إيقاف مؤقت")||q.contains("وقف مؤقت")){sendAction(ClickAccessibilityService.AI_PAUSE);return "أُرسل طلب الإيقاف المؤقت بعد الخطوة الحالية."}
   if(q.contains("استكمل")||q.contains("استأنف")||q.contains("استكمال")){sendAction(ClickAccessibilityService.AI_RESUME);return "أُرسل طلب استكمال المسار. قد يطلب التطبيق تأكيد نتيجة آخر خطوة."}
@@ -107,7 +100,7 @@ class ClickNoorChatActivity : Activity() {
   val pasteAt=raw.indexOf("لصق")
   if((q.contains("أضف خطوة لصق")||q.contains("اضف خطوة لصق"))&&pasteAt>=0){val value=raw.substring(pasteAt+4).trim();if(value.isBlank())return "اكتب النص بعد عبارة خطوة لصق.";return addStep(JSONObject().put("type","paste").put("content",value).put("savedPhrase",value).put("text","لصق نص محفوظ").put("monitor",learning.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()))}
   val rep=Regex("(?:كرر|كرّر|عدد التكرارات)\\s*(\\d+)").find(q)
-  if(rep!=null){val n=rep.groupValues[1].toIntOrNull()?.coerceIn(1,100000)?:1;val active=learning.getString("activeSavedPath","").orEmpty();if(active.isNotBlank()){val counts=try{JSONObject(library.getString("pathRepeatCounts","{}").orEmpty())}catch(_:Exception){JSONObject()};counts.put(active,n);library.edit().putString("pathRepeatCounts",counts.toString()).apply()};learning.edit().putInt("repeatCount",n).apply();return "تم ضبط التكرار إلى "+n+" مرة"+if(active.isBlank())" للمسار الجاري." else " للمسار "+active+" فقط."}
+  if(rep!=null){val n=rep.groupValues[1].toIntOrNull()?.coerceIn(1,100000)?:1;learning.edit().putInt("repeatCount",n).apply();return "تم ضبط التكرار إلى "+n+" مرة."}
   if(q.contains("الرصد")&&(q.contains("شغل")||q.contains("فعّل")||q.contains("أوقف")||q.contains("ايقاف"))){val on=!(q.contains("أوقف")||q.contains("ايقاف"));learning.edit().putBoolean("monitorNextStep",on).apply();return if(on)"تم تشغيل الرصد." else "تم إيقاف الرصد."}
   val disableStepMonitor=Regex("(?:امنع|أوقف|اوقف|عطّل|عطل)\\s+الرصد\\s+عن\\s+(?:هذه\\s+)?الخطوة\\s*(\\d+)").find(q)
   if(disableStepMonitor!=null){
@@ -140,11 +133,11 @@ class ClickNoorChatActivity : Activity() {
   val panel=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(10),dp(8));setBackgroundColor(0xff101b30.toInt())}
   val scroll=ScrollView(this).apply{addView(panel)}
   fun section(name:String){
-   panel.addView(TextView(this).apply{text=name;textSize=14f*uiFontScale();setTextColor(uiColor("uiAccentTextColor",0xff79d8d0.toInt()));setPadding(0,dp(9),0,dp(4));typeface=android.graphics.Typeface.DEFAULT_BOLD})
+   panel.addView(TextView(this).apply{text=name;textSize=14f;setTextColor(0xff79d8d0.toInt());setPadding(0,dp(9),0,dp(4));typeface=android.graphics.Typeface.DEFAULT_BOLD})
   }
   fun button(label:String,action:()->Unit){
    panel.addView(styledButton(label, action),
-    LinearLayout.LayoutParams(-1,dp((46*uiButtonScale()).toInt().coerceAtLeast(30))).apply{bottomMargin=dp(4)})
+    LinearLayout.LayoutParams(-1,dp(46)).apply{bottomMargin=dp(4)})
   }
   section("المسارات")
   button("عرض المسارات المحفوظة"){runQuickCommand("اعرض المسارات")}
