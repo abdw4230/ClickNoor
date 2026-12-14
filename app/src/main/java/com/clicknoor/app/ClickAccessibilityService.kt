@@ -148,6 +148,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val tileGrid=LinearLayout(this).apply{
    orientation=LinearLayout.VERTICAL
    gravity=Gravity.CENTER_HORIZONTAL
+   tag="clicknoor_floating_tile_grid"
   }
   var menuMinimized=false
   fun expandFloatingMenuFromSquare(){
@@ -1074,11 +1075,14 @@ class ClickAccessibilityService: AccessibilityService() {
 
    // Resize the existing buttons in place; rebuilding the overlay would hide the menu.
    val menu=activeFloatingMenu
-   val tileGrid=(menu as? ViewGroup)?.getChildAt(3) as? LinearLayout
+   // ابحث عن شبكة الأزرار بالوسم بدل الاعتماد على رقم ترتيبها داخل القائمة.
+   // هذا يمنع إعادة إنشاء النافذة (واختفاء القائمة) عند تغيير الحجم.
+   val tileGrid=(menu as? ViewGroup)?.findViewWithTag<LinearLayout>("clicknoor_floating_tile_grid")
    if(tileGrid==null){
-    showControlPanel()
+    android.widget.Toast.makeText(this,"تعذر العثور على أزرار القائمة لتغيير حجمها",android.widget.Toast.LENGTH_SHORT).show()
     return
    }
+   val wasMenuVisible=menu.visibility==View.VISIBLE
    for(rowIndex in 0 until tileGrid.childCount){
     val row=tileGrid.getChildAt(rowIndex) as? LinearLayout ?: continue
     for(tileIndex in 0 until row.childCount){
@@ -1090,6 +1094,8 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    tileGrid.requestLayout()
    menu.requestLayout()
+   // احتفظ بحالة ظهور القائمة كما هي، ولا تعِد بناء الـ overlay عند التصغير أو التكبير.
+   menu.visibility=if(wasMenuVisible)View.VISIBLE else View.GONE
    val root=menu.parent as? View
    root?.requestLayout()
    if(root!=null){
