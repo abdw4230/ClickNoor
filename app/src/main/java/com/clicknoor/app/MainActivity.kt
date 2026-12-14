@@ -709,28 +709,120 @@ class MainActivity : Activity() {
             Toast.makeText(this, "لا توجد خطوات لتعديلها", Toast.LENGTH_SHORT).show()
             return
         }
-        val labels = ArrayList<String>()
-        for (i in 0 until source.length()) {
-            val step = source.optJSONObject(i) ?: JSONObject()
+
+        // تصنيف الخطوات مع الاحتفاظ بفهرسها الأصلي حتى لا يتغير ترتيب المسار عند التعديل.
+        val allItems = (0 until source.length()).mapNotNull { index ->
+            val step = source.optJSONObject(index) ?: return@mapNotNull null
             val type = step.optString("type", "خطوة")
+            val systemAction = step.optBoolean("systemAction", false) ||
+                type in setOf("home", "back", "recents", "notifications", "airplane_settings")
+            val category = when {
+                systemAction -> "أزرار النظام"
+                type == "paste" -> "اللصق"
+                type in setOf("touch", "scroll") -> "السحب"
+                type == "tap" -> "النقرات"
+                else -> "أخرى"
+            }
             val accessibleName = listOf("targetLabel", "text", "contentDescription", "recognizedImageName", "imageLabel", "visualLabel")
                 .map { step.optString(it).trim() }.firstOrNull { it.isNotBlank() }
             val detail = when {
                 accessibleName != null && accessibleName != "سحب مسجل" -> accessibleName
                 step.optBoolean("imageRecognized", false) || step.optBoolean("visualMatch", false) -> "متعرف عليها"
                 type == "tap" -> "نقرة بدون كلمة"
-                type == "touch" -> "خطوة سحب"
-                else -> type
+                type == "touch" -> "سحب مسجل"
+                type == "paste" -> step.optString("text", "خطوة لصق")
+                systemAction -> step.optString("text", type)
+                else -> step.optString("text", type)
             }
-            labels.add((i + 1).toString() + " ـ " + detail)
+            Triple(index, category, (index + 1).toString() + " ـ " + detail)
         }
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر النقرة التي تريد تعديلها")
-            .setItems(labels.toTypedArray()) { _, index ->
-                val step = source.optJSONObject(index) ?: JSONObject()
-                if (step.optString("type") != "tap") {
-                    editStepCondition(source, index, step, savedName)
-                } else editTapStep(source, index, step, savedName)
-            }.setNegativeButton("إغلاق", null).show()
+
+        val categories = listOf("الجميع", "النقرات", "السحب", "أزرار النظام", "اللصق")
+        val dialogContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(4))
+            setBackgroundColor(bg)
+        }
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val list = android.widget.ListView(this).apply {
+            divider = android.graphics.drawable.ColorDrawable(Color.argb(55, 255, 255, 255))
+            dividerHeight = dp(1)
+            setBackgroundColor(bg)
+        }
+        dialogContent.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tabs, android.view.ViewGroup.LayoutParams(-2, dp(48)))
+        })
+        dialogContent.addView(list, LinearLayout.LayoutParams(-1, dp(300)))
+
+        var selectedCategory = "الجميع"
+        lateinit var editorDialog: AlertDialog
+        fun refreshCategory() {
+            val filtered = allItems.filter { item ->
+                selectedCategory == "الجميع" ||
+                    (selectedCategory == "النقرات" && item.second == "النقرات") ||
+                    (selectedCategory == "السحب" && item.second == "السحب") ||
+                    (selectedCategory == "أزرار النظام" && item.second == "أزرار النظام") ||
+                    (selectedCategory == "اللصق" && item.second == "اللصق")
+            }
+            list.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, filtered.map { it.third }).also { adapter ->
+                // استخدم ألوان الواجهة الداكنة حتى تكون أسماء الخطوات واضحة.
+                list.setOnItemClickListener { _, _, position, _ ->
+                    val originalIndex = filtered[position].first
+                    val step = source.optJSONObject(originalIndex) ?: return@setOnItemClickListener
+                    editorDialog.dismiss()
+                    if (step.optString("type") != "tap") {
+                        editStepCondition(source, originalIndex, step, savedName)
+                    } else editTapStep(source, originalIndex, step, savedName)
+                }
+            }
+            for (i in 0 until list.childCount) {
+                (list.getChildAt(i) as? android.widget.TextView)?.setTextColor(white)
+            }
+            for (i in 0 until tabs.childCount) {
+                val button = tabs.getChildAt(i) as? android.widget.TextView ?: continue
+                val active = button.text.toString().substringBefore("  (") == selectedCategory
+                button.setTextColor(if (active) Color.WHITE else muted)
+                button.background = shape(if (active) accent else Color.rgb(45, 48, 64), 12)
+            }
+        }
+        categories.forEach { category ->
+            val count = when (category) {
+                "الجميع" -> allItems.size
+                else -> allItems.count { it.second == category }
+            }
+            val tab = android.widget.TextView(this).apply {
+                text = "$category  ($count)"
+                textSize = 13f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(white)
+                setPadding(dp(12), 0, dp(12), 0)
+                layoutParams = LinearLayout.LayoutParams(-2, dp(40)).apply {
+                    marginStart = dp(3)
+                    marginEnd = dp(3)
+                }
+                setOnClickListener {
+                    selectedCategory = category
+                    refreshCategory()
+                }
+            }
+            tabs.addView(tab)
+        }
+        editorDialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("تعديل خطوات المسار")
+            .setView(dialogContent)
+            .setNegativeButton("إغلاق", null)
+            .create()
+        refreshCategory()
+        editorDialog.show()
+        editorDialog.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs"))
+        editorDialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun editTapStep(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
