@@ -22,7 +22,7 @@ class AccountActivity : Activity() {
  private val prefs by lazy { getSharedPreferences("clicknoor_account", MODE_PRIVATE) }
  private val http=OkHttpClient()
  private val token get()=prefs.getString("token","").orEmpty()
- private val api get()=prefs.getString("api_url","https://clicknoor-accounts.bdw423058.workers.dev").orEmpty().trim().trimEnd('/')
+ private val api="https://clicknoor-accounts.bdw423058.workers.dev"
  private val bg=Color.rgb(8,13,30); private val panel=Color.rgb(24,35,62)
  private val accent=Color.rgb(92,76,220); private val cyan=Color.rgb(24,153,190)
  private val white=Color.WHITE; private val muted=Color.rgb(170,184,210)
@@ -40,7 +40,6 @@ class AccountActivity : Activity() {
   box.addView(label("أنشئ حسابًا أو سجّل الدخول، ثم تابع طلبات الاشتراك.",13f,muted))
   box.addView(btn("تسجيل الدخول"){auth(false)})
   box.addView(btn("إنشاء حساب",cyan){auth(true)})
-  box.addView(btn("إعداد رابط الخدمة الخلفية",panel){apiDialog()})
   val raw=prefs.getString("user","").orEmpty()
   if(raw.isNotBlank())try{
    val u=JSONObject(raw)
@@ -49,12 +48,10 @@ class AccountActivity : Activity() {
    box.addView(btn("متابعة طلبات الاشتراك",panel){myRequests()})
    box.addView(btn("تحديث الحساب",panel){profile()})
    if(u.optString("role")=="owner")box.addView(btn("مركز تحكم المالك",cyan){admin()})
-   box.addView(btn("تسجيل الخروج",Color.rgb(130,55,75)){val endpoint=api;prefs.edit().clear().putString("api_url",endpoint).apply();render()})
+   box.addView(btn("تسجيل الخروج",Color.rgb(130,55,75)){prefs.edit().clear().apply();render()})
   }catch(_:Exception){}
   setContentView(ScrollView(this).apply{addView(box)})
  }
- private fun apiDialog(){val e=input("رابط Cloudflare Worker").apply{setText(api)}
-  AlertDialog.Builder(this).setTitle("رابط الخدمة الخلفية").setView(e).setPositiveButton("حفظ"){_,_->prefs.edit().putString("api_url",e.text.toString().trim().trimEnd('/')).apply();render()}.setNegativeButton("إلغاء",null).show()}
  private fun auth(register:Boolean){
   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(8),dp(14),0);setBackgroundColor(panel)}
   val name=input("الاسم").apply{if(!register)visibility=View.GONE};val email=input("البريد الإلكتروني");val pass=input("كلمة المرور",true)
@@ -104,7 +101,7 @@ class AccountActivity : Activity() {
  }
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==8101&&resultCode==RESULT_OK){proofUri=data?.data;toast("تم اختيار صورة الإثبات")}}
  private fun upload(uri:Uri,done:(String?)->Unit){
-  if(api.isBlank()){toast("اضبط رابط الخدمة أولًا");done(null);return}
+
   Thread{try{
    val bytes=contentResolver.openInputStream(uri)?.use{it.readBytes()}?:throw IOException()
    val mime=contentResolver.getType(uri)?:"image/jpeg"
@@ -168,7 +165,7 @@ class AccountActivity : Activity() {
   };d.show()
  }
  private fun apiCall(path:String,method:String,body:JSONObject?,done:(JSONObject?)->Unit){
-  if(api.isBlank()){toast("اضبط رابط الخدمة الخلفية");done(null);return}
+
   Thread{try{
    val b=Request.Builder().url(api+path);if(token.isNotBlank())b.header("Authorization","Bearer "+token)
    val data=body?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
