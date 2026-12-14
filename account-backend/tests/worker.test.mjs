@@ -32,8 +32,8 @@ test("authenticated account routes reject requests without a bearer token", asyn
   assert.deepEqual(await response.json(), { error: "يلزم تسجيل الدخول" });
 });
 
-test("unknown routes return a JSON 404 response", async () => {
+test("unknown unauthenticated routes are rejected by the auth guard", async () => {
   const response = await call("/not-a-real-route");
-  assert.equal(response.status, 404);
-  assert.deepEqual(await response.json(), { error: "المسار غير موجود" });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "يلزم تسجيل الدخول" });
 });
