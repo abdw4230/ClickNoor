@@ -61,9 +61,58 @@ async function activeSubscription(env: Env, userId: string) {
   return env.DB.prepare("SELECT plan,starts_at,expires_at FROM entitlements WHERE user_id=? AND starts_at<=? AND expires_at>?")
     .bind(userId, nowIso(), nowIso()).first<any>();
 }
+const ownerSetupPage = () => new Response(`<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>ClickNoor — إعداد حساب المدير</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:radial-gradient(circle at 15% 10%,#173c64 0,transparent 38%),#090f1d;color:#f3f6ff}
+main{width:min(100%,470px);padding:28px;border:1px solid #263957;border-radius:22px;background:#111c30;box-shadow:0 22px 70px #0008}
+h1{font-size:24px;margin:0 0 8px}p{color:#b8c6dc;line-height:1.7;margin:0 0 20px}
+label{display:block;margin:14px 0 7px;font-size:14px;color:#dce7f8}
+input{width:100%;padding:13px 14px;border-radius:11px;border:1px solid #354966;background:#0b1424;color:white;font:inherit;outline:none}
+input:focus{border-color:#53a6ff;box-shadow:0 0 0 3px #2784e533}
+button{width:100%;margin-top:20px;padding:14px;border:0;border-radius:12px;background:linear-gradient(100deg,#2878e8,#16b6a2);color:white;font:700 16px inherit;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+#result{display:none;margin-top:16px;padding:12px;border-radius:10px;line-height:1.6;overflow-wrap:anywhere}
+#result.ok{display:block;background:#123b32;color:#b9ffe8}#result.err{display:block;background:#48232c;color:#ffd6dc}
+.note{font-size:12px;color:#94a8c4;margin-top:16px}
+</style></head>
+<body><main>
+<h1>إعداد حساب مدير ClickNoor</h1>
+<p>أنشئ حساب المالك الأول لمركز التحكم. هذه الصفحة خارج التطبيق وتتصل بخادم ClickNoor مباشرة.</p>
+<form id="ownerForm" autocomplete="off">
+<label for="name">اسم المدير</label><input id="name" name="name" maxlength="80" required>
+<label for="email">البريد الإلكتروني</label><input id="email" name="email" type="email" required>
+<label for="password">كلمة المرور (8 أحرف على الأقل)</label><input id="password" name="password" type="password" minlength="8" maxlength="128" required>
+<label for="bootstrapToken">رمز التهيئة السري</label><input id="bootstrapToken" name="bootstrapToken" type="password" required autocomplete="new-password">
+<button id="submit" type="submit">إنشاء حساب المدير</button>
+</form><div id="result" role="status" aria-live="polite"></div>
+<div class="note">لا تشارك رمز التهيئة أو كلمة المرور مع أي شخص. لا تحفظهما الصفحة.</div>
+</main>
+<script>
+const form=document.getElementById('ownerForm'),button=document.getElementById('submit'),result=document.getElementById('result');
+form.addEventListener('submit',async e=>{
+ e.preventDefault();button.disabled=true;button.textContent='جارٍ إنشاء الحساب…';result.className='';result.style.display='none';
+ const data=Object.fromEntries(new FormData(form).entries());
+ try{
+  const response=await fetch('/v1/bootstrap-owner',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(body.error||'تعذر إنشاء الحساب ('+response.status+')');
+  result.className='ok';result.textContent='تم إنشاء حساب المدير بنجاح. رقم المدير: '+(body.user?.id||'—')+' — يمكنك الآن تسجيل الدخول من التطبيق.';
+  form.reset();
+ }catch(error){result.className='err';result.textContent=error.message||'تعذر الاتصال بالخادم. حاول لاحقًا.';}
+ finally{button.disabled=false;button.textContent='إنشاء حساب المدير';}
+});
+</script></body></html>`,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url), path = url.pathname, method = request.method;
   if (method === "OPTIONS") return new Response(null,{headers:{ "access-control-allow-origin": env.APP_ORIGIN || "*", "access-control-allow-methods":"GET,POST,PUT,OPTIONS", "access-control-allow-headers":"authorization,content-type" }});
+  if (path === "/owner-setup" && method === "GET") return ownerSetupPage();
   if (path === "/health") return json({ ok:true, service:"clicknoor-accounts" });
 
   if (path === "/v1/register" && method === "POST") {
