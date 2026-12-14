@@ -1101,7 +1101,7 @@ class ClickAccessibilityService: AccessibilityService() {
      params.width=dp(newSize)
      params.height=dp(newSize)
      tile.layoutParams=params
-     val glyph=tile.getChildAt(0) as? TextView
+     val glyph=(tile as? ViewGroup)?.getChildAt(0) as? TextView
      glyph?.textSize=(newSize*0.62f).coerceIn(14f,42f)
     }
    }
