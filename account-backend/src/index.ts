@@ -67,7 +67,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path === "/health") return json({ ok:true, service:"clicknoor-accounts" });
 
   if (path === "/v1/register" && method === "POST") {
-    const b = await request.json<any>();
+    const b = await request.json() as any;
     const email = String(b.email||"").trim().toLowerCase(), name = String(b.name||"").trim(), password = String(b.password||"");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name || name.length>80 || password.length<8 || password.length>128)
       return fail("أدخل اسمًا وبريدًا صحيحًا وكلمة مرور من 8 أحرف على الأقل");
@@ -83,14 +83,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
     }
   }
   if (path === "/v1/login" && method === "POST") {
-    const b = await request.json<any>(), email=String(b.email||"").trim().toLowerCase(), password=String(b.password||"");
+    const b = await request.json() as any, email=String(b.email||"").trim().toLowerCase(), password=String(b.password||"");
     const user = await env.DB.prepare("SELECT id,email,display_name,role,password_hash,password_salt FROM users WHERE email=?").bind(email).first<any>();
     if (!user || await passwordHash(password,unb64url(user.password_salt)) !== user.password_hash) return fail("البريد أو كلمة المرور غير صحيحة",401);
     const safe={id:user.id,email:user.email,display_name:user.display_name,role:user.role};
     return json({user:safe,token:await tokenFor(safe,env.JWT_SECRET),subscription:await activeSubscription(env,user.id)});
   }
   if (path === "/v1/bootstrap-owner" && method === "POST") {
-    const b=await request.json<any>();
+    const b=await request.json() as any;
     if (!env.ADMIN_BOOTSTRAP_TOKEN || b.bootstrapToken !== env.ADMIN_BOOTSTRAP_TOKEN) return fail("غير مصرح",403);
     const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role='owner'").first<any>();
     if (Number(count?.n||0)>0) return fail("تم إعداد حساب المالك بالفعل",409);
@@ -117,9 +117,9 @@ async function handle(request: Request, env: Env): Promise<Response> {
     await env.PAYMENT_PROOFS.put(key,data,{httpMetadata:{contentType:type}});
     return json({proofKey:key});
   }
-  if (path==="/v1/subscription-requests" && method==="POST") {
-    const b=await request.json<any>(), plan=String(b.plan||""), sender=String(b.senderWallet||"").trim(), senderName=String(b.senderName||"").trim(), proof=String(b.proofKey||"");
-    if (!["monthly","yearly"].includes(plan) || !sender || !senderName || !proof.startsWith(user.id+"/")) return fail("أكمل بيانات التحويل وارفع إثبات الدفع");
+  if (path==="/v1/subscription-requests" && method==="GET") {\n    const rows=await env.DB.prepare("SELECT id,plan,amount_minor,currency,status,created_at,reviewed_at,approved_months,starts_at,expires_at FROM subscriptions WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all<any>();\n    return json({requests:rows.results||[]});\n  }\n  if (path==="/v1/subscription-requests" && method==="POST") {
+    const b=await request.json() as any, plan=String(b.plan||""), sender=String(b.senderWallet||"").trim(), senderName=String(b.senderName||"").trim(), proof=String(b.proofKey||"");
+    if (!["monthly","yearly"].includes(plan) || !/^01[0125][0-9]{8}$/.test(sender) || !senderName || !proof.startsWith(user.id+"/")) return fail("أدخل رقم محفظة مصري صحيحًا واسم صاحب التحويل وارفع إثبات الدفع");
     const proofObject=await env.PAYMENT_PROOFS.head(proof);
     if (!proofObject) return fail("صورة إثبات الدفع غير موجودة");
     const s=await settings(env), price=Number(plan==="monthly"?s.monthlyPrice:s.yearlyPrice);
@@ -140,7 +140,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     }
     return json({saved:true});
   }
-  if (user.role==="owner" && path==="/v1/admin/requests" && method==="GET") {
+  if (user.role==="owner" && path.startsWith("/v1/admin/proofs/") && method==="GET") {\n    const key=decodeURIComponent(path.slice("/v1/admin/proofs/".length));\n    const object=await env.PAYMENT_PROOFS.get(key);\n    if (!object) return fail("إثبات الدفع غير موجود",404);\n    return new Response(object.body,{headers:{"content-type":object.httpMetadata?.contentType||"application/octet-stream","cache-control":"private, no-store"}});\n  }\n  if (user.role==="owner" && path==="/v1/admin/requests" && method==="GET") {
     const rows=await env.DB.prepare("SELECT s.*,u.email,u.display_name FROM subscriptions s JOIN users u ON u.id=s.user_id WHERE s.status='pending' ORDER BY s.created_at ASC").all<any>();
     return json({requests:rows.results||[]});
   }
