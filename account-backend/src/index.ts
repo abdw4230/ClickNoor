@@ -58,8 +58,8 @@ async function settings(env: Env) {
   return out;
 }
 async function activeSubscription(env: Env, userId: string) {
-  return env.DB.prepare("SELECT plan,starts_at,expires_at FROM entitlements WHERE user_id=? AND expires_at>?")
-    .bind(userId, nowIso()).first<any>();
+  return env.DB.prepare("SELECT plan,starts_at,expires_at FROM entitlements WHERE user_id=? AND starts_at<=? AND expires_at>?")
+    .bind(userId, nowIso(), nowIso()).first<any>();
 }
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url), path = url.pathname, method = request.method;
@@ -165,13 +165,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
     }
     const months=Number(b.months);
     if (!Number.isInteger(months)||months<1||months>120) return fail("أدخل مدة من شهر إلى 120 شهرًا");
-    const current=await activeSubscription(env,item.user_id);
-    const start=current && new Date(current.expires_at)>new Date() ? new Date(current.expires_at) : new Date();
-    const expires=new Date(start); expires.setUTCMonth(expires.getUTCMonth()+months);
-    const startIso=start.toISOString(), expiresIso=expires.toISOString();
+    const existing=await env.DB.prepare("SELECT starts_at,expires_at FROM entitlements WHERE user_id=? AND expires_at>?").bind(item.user_id,nowIso()).first<any>();
+    const periodStart=existing ? new Date(existing.expires_at) : new Date();
+    const entitlementStart=existing ? new Date(existing.starts_at) : periodStart;
+    const expires=new Date(periodStart); expires.setUTCMonth(expires.getUTCMonth()+months);
+    const periodStartIso=periodStart.toISOString(), entitlementStartIso=entitlementStart.toISOString(), expiresIso=expires.toISOString();
     await env.DB.batch([
-      env.DB.prepare("UPDATE subscriptions SET status='approved',reviewed_at=?,reviewed_by=?,approved_months=?,starts_at=?,expires_at=? WHERE id=? AND status='pending'").bind(nowIso(),user.id,months,startIso,expiresIso,requestId),
-      env.DB.prepare("INSERT INTO entitlements(user_id,plan,starts_at,expires_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET plan=excluded.plan,starts_at=excluded.starts_at,expires_at=excluded.expires_at,updated_at=CURRENT_TIMESTAMP").bind(item.user_id,item.plan,startIso,expiresIso)
+      env.DB.prepare("UPDATE subscriptions SET status='approved',reviewed_at=?,reviewed_by=?,approved_months=?,starts_at=?,expires_at=? WHERE id=? AND status='pending'").bind(nowIso(),user.id,months,periodStartIso,expiresIso,requestId),
+      env.DB.prepare("INSERT INTO entitlements(user_id,plan,starts_at,expires_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET plan=excluded.plan,starts_at=excluded.starts_at,expires_at=excluded.expires_at,updated_at=CURRENT_TIMESTAMP").bind(item.user_id,item.plan,entitlementStartIso,expiresIso)
     ]);
     return json({reviewed:true,status:"approved",months,startsAt:startIso,expiresAt:expiresIso});
   }
