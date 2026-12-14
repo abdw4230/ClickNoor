@@ -1,0 +1,11 @@
+{
+  "name": "clicknoor-accounts",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --experimental-strip-types --test"
+  },
+  "engines": {
+    "node": ">=22.6.0"
+  }
+}
