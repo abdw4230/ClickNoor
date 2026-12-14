@@ -46,6 +46,7 @@ class AccountActivity : Activity() {
    val u=JSONObject(raw)
    box.addView(label("مرحبًا "+u.optString("display_name")+" • رقم المستخدم "+u.optString("id"),15f,cyan))
    box.addView(btn("الاشتراك وطلب الدفع"){payment()})
+   box.addView(btn("متابعة طلبات الاشتراك",panel){myRequests()})
    box.addView(btn("تحديث الحساب",panel){profile()})
    if(u.optString("role")=="owner")box.addView(btn("مركز تحكم المالك",cyan){admin()})
    box.addView(btn("تسجيل الخروج",Color.rgb(130,55,75)){val endpoint=api;prefs.edit().clear().putString("api_url",endpoint).apply();render()})
@@ -76,12 +77,26 @@ class AccountActivity : Activity() {
    apiCall(if(register)"/v1/register" else "/v1/login","POST",body){r->if(r!=null){prefs.edit().putString("token",r.optString("token")).putString("user",r.optJSONObject("user")?.toString()).putString("subscription",r.optJSONObject("subscription")?.toString() ?: "").apply();d.dismiss();render()}}
   }};d.show()
  }
+ private fun myRequests(){
+  apiCall("/v1/subscription-requests","GET",null){r->
+   if(r==null)return@apiCall
+   val arr=r.optJSONArray("requests")?:JSONArray()
+   if(arr.length()==0){toast("لا توجد طلبات اشتراك مسجلة");return@apiCall}
+   val lines=(0 until arr.length()).map{i->
+    val x=arr.getJSONObject(i)
+    val status=when(x.optString("status")){"pending"->"قيد مراجعة الإدارة — لا يوجد حد زمني";"approved"->"تمت الموافقة حتى "+x.optString("expires_at");"rejected"->"مرفوض";else->x.optString("status")}
+    (if(x.optString("plan")=="yearly")"سنوي" else "شهري")+" • "+status
+   }
+   AlertDialog.Builder(this).setTitle("طلبات اشتراكي").setItems(lines.toTypedArray(),null).setPositiveButton("تحديث"){_,_->myRequests()}.setNegativeButton("إغلاق",null).show()
+  }
+ }
  private fun profile(){apiCall("/v1/me","GET",null){r->if(r!=null){prefs.edit().putString("user",r.optJSONObject("user")?.toString()).putString("subscription",r.optJSONObject("subscription")?.toString() ?: "").apply();render()}}}
  private fun payment(){
   apiCall("/v1/config","GET",null){cfg->if(cfg==null)return@apiCall
    val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),0);setBackgroundColor(panel)}
    box.addView(label("رقم الاستقبال: "+cfg.optString("walletNumber","لم يضفه المالك بعد"),16f,cyan))
    box.addView(label("الشبكة: "+cfg.optString("walletNetwork","كل المحافظ المتاحة"),13f,muted))
+   box.addView(label("لأي مشكلة في التحويل أو الاشتراك، تواصل مع الدعم.",12f,muted))
    box.addView(label("شهري "+cfg.optString("monthlyPrice")+" جنيه • سنوي "+cfg.optString("yearlyPrice")+" جنيه"))
    val plan=Spinner(this).apply{adapter=ArrayAdapter(this@AccountActivity,android.R.layout.simple_spinner_dropdown_item,listOf("شهري","سنوي"))}
    val sender=input("اسم صاحب التحويل");val phone=input("رقم المحفظة المُحوِّل منها").apply{inputType=android.text.InputType.TYPE_CLASS_PHONE}
