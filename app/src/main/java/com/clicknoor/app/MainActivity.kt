@@ -59,8 +59,24 @@ class MainActivity : Activity() {
         if (stroke != 0) setStroke(dp(1), stroke)
     }
 
+    private var redirectingToAccount = false
+
+    private fun requireLogin(): Boolean {
+        val account = getSharedPreferences("clicknoor_account", MODE_PRIVATE)
+        val token = account.getString("token", "").orEmpty()
+        val user = account.getString("user", "").orEmpty()
+        if (token.isNotBlank() && user.isNotBlank()) return true
+        if (!redirectingToAccount) {
+            redirectingToAccount = true
+            startActivity(Intent(this, AccountActivity::class.java))
+            finish()
+        }
+        return false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!requireLogin()) return
         render()
         if (!learning.getBoolean("features_intro_seen", false)) {
             learning.edit().putBoolean("features_intro_seen", true).apply()
@@ -70,6 +86,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (!requireLogin()) return
         render()
     }
 
