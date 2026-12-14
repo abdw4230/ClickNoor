@@ -768,19 +768,22 @@ class MainActivity : Activity() {
                     (selectedCategory == "أزرار النظام" && item.second == "أزرار النظام") ||
                     (selectedCategory == "اللصق" && item.second == "اللصق")
             }
-            list.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, filtered.map { it.third }).also { adapter ->
-                // استخدم ألوان الواجهة الداكنة حتى تكون أسماء الخطوات واضحة.
-                list.setOnItemClickListener { _, _, position, _ ->
-                    val originalIndex = filtered[position].first
-                    val step = source.optJSONObject(originalIndex) ?: return@setOnItemClickListener
-                    editorDialog.dismiss()
-                    if (step.optString("type") != "tap") {
-                        editStepCondition(source, originalIndex, step, savedName)
-                    } else editTapStep(source, originalIndex, step, savedName)
+            list.adapter = object : android.widget.ArrayAdapter<String>(
+                this, android.R.layout.simple_list_item_1, filtered.map { it.third }
+            ) {
+                override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
+                    return super.getView(position, convertView, parent).also { row ->
+                        (row as? android.widget.TextView)?.setTextColor(white)
+                    }
                 }
             }
-            for (i in 0 until list.childCount) {
-                (list.getChildAt(i) as? android.widget.TextView)?.setTextColor(white)
+            list.setOnItemClickListener { _, _, position, _ ->
+                val originalIndex = filtered[position].first
+                val step = source.optJSONObject(originalIndex) ?: return@setOnItemClickListener
+                editorDialog.dismiss()
+                if (step.optString("type") != "tap") {
+                    editStepCondition(source, originalIndex, step, savedName)
+                } else editTapStep(source, originalIndex, step, savedName)
             }
             for (i in 0 until tabs.childCount) {
                 val button = tabs.getChildAt(i) as? android.widget.TextView ?: continue
