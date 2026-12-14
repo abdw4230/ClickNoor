@@ -16,6 +16,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Run backend smoke tests
+        run: npm test
       - name: Install Wrangler
         run: npm install --global wrangler@4
       - name: Apply D1 migrations
