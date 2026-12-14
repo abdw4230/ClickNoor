@@ -322,6 +322,27 @@ class MainActivity : Activity() {
         val dateOnly = java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.getDefault())
         val timeOnly = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+
+        if (history.length() > 0) {
+            val clearAll = android.widget.Button(this).apply {
+                text = "حذف سجل التشغيل بالكامل"
+                setTextColor(Color.WHITE)
+                background = shape(Color.rgb(150, 45, 55), 12)
+                setOnClickListener {
+                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("حذف سجل التشغيل")
+                        .setMessage("هل تريد حذف جميع إشعارات التشغيل المحفوظة؟ لن يؤثر ذلك على المسار الجاري تشغيله.")
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("حذف الكل") { _, _ ->
+                            prefs.edit().putString("history", "[]").apply()
+                            showRunNotificationsDialog()
+                        }.show()
+                }
+            }
+            content.addView(clearAll, full())
+            content.addView(space(10))
+        }
+
         if (activeStart > 0L) {
             val activeCard = card()
             activeCard.addView(title("المسار قيد التشغيل الآن"))
@@ -343,6 +364,26 @@ class MainActivity : Activity() {
                 entry.addView(note("بدأ: " + dateTime.format(java.util.Date(start))))
                 entry.addView(note("انتهى: " + dateTime.format(java.util.Date(end))))
                 entry.addView(TextView(this).apply { text = "إجمالي وقت التشغيل: " + durationText + " (ساعة:دقيقة:ثانية)"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(cyan); setPadding(0, dp(4), 0, dp(2)) })
+                val deleteOne = android.widget.Button(this).apply {
+                    text = "حذف هذا الإشعار"
+                    setTextColor(Color.WHITE)
+                    background = shape(Color.rgb(125, 48, 58), 10)
+                    setOnClickListener {
+                        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                            .setTitle("حذف إشعار التشغيل")
+                            .setMessage("هل تريد حذف هذا السجل فقط؟")
+                            .setNegativeButton("إلغاء", null)
+                            .setPositiveButton("حذف") { _, _ ->
+                                val updated = try { JSONArray(prefs.getString("history", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+                                if (i >= 0 && i < updated.length()) {
+                                    updated.remove(i)
+                                    prefs.edit().putString("history", updated.toString()).apply()
+                                }
+                                showRunNotificationsDialog()
+                            }.show()
+                    }
+                }
+                entry.addView(deleteOne, full())
                 content.addView(entry, full())
                 content.addView(space(9))
             }
