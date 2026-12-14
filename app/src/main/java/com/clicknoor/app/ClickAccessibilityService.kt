@@ -1413,8 +1413,19 @@ class ClickAccessibilityService: AccessibilityService() {
   if(!accepted) restoreTouchOverlay()
  }
 
- private fun tap(x:Float,y:Float){ val path=Path().apply{moveTo(x,y)}; val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,tapDuration)).build(); dispatchGesture(g,null,null) }
- private fun longTap(x:Float,y:Float,durationMs:Long=850L){ val path=Path().apply{moveTo(x,y)}; val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,durationMs.coerceIn(80L,60000L))).build(); dispatchGesture(g,null,null) }
+ private fun dispatchAutomatedGesture(gesture:GestureDescription){
+  // Hide the entire floating overlay immediately before Android receives the touch.
+  val hidden=temporarilyHideFloatingOverlayForTarget(-1f,-1f)
+  val accepted=try{
+   dispatchGesture(gesture,object:GestureResultCallback(){
+    override fun onCompleted(gestureDescription:GestureDescription?){if(hidden)restoreFloatingOverlayAfterTarget()}
+    override fun onCancelled(gestureDescription:GestureDescription?){if(hidden)restoreFloatingOverlayAfterTarget()}
+   },h)
+  }catch(_:Exception){false}
+  if(!accepted && hidden)restoreFloatingOverlayAfterTarget()
+ }
+ private fun tap(x:Float,y:Float){ val path=Path().apply{moveTo(x,y)}; val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,tapDuration)).build(); dispatchAutomatedGesture(g) }
+ private fun longTap(x:Float,y:Float,durationMs:Long=850L){ val path=Path().apply{moveTo(x,y)}; val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,durationMs.coerceIn(80L,60000L))).build(); dispatchAutomatedGesture(g) }
  private fun longClickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; val ok=node?.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)==true; found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
  private fun clickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; var n=node?.let{AccessibilityNodeInfo.obtain(it)}; while(n!=null&&!n.isClickable){val p=n.parent;n.recycle();n=p}; val ok=n?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true; n?.recycle(); found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
  // Re-resolve the intended control from the current accessibility tree on every attempt.
@@ -1543,7 +1554,7 @@ class ClickAccessibilityService: AccessibilityService() {
    val gesture=GestureDescription.Builder()
     .addStroke(GestureDescription.StrokeDescription(path,0L,duration))
     .build()
-   dispatchGesture(gesture,null,null)
+   dispatchAutomatedGesture(gesture)
   }catch(_:Exception){}
  }
 
@@ -3214,7 +3225,7 @@ notifyMovedRepeatedPathButton(step,index)
   val endY=if(up)metrics.heightPixels*0.30f else metrics.heightPixels*0.74f
   val path=Path().apply{moveTo(x,startY);lineTo(x,endY)}
   val gesture=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,450)).build()
-  dispatchGesture(gesture,null,null)
+  dispatchAutomatedGesture(gesture)
  }
 
  override fun onAccessibilityEvent(event:AccessibilityEvent?){
