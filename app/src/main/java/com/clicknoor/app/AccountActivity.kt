@@ -73,10 +73,10 @@ class AccountActivity : Activity() {
   val d=AlertDialog.Builder(this).setTitle(if(register)"إنشاء حساب" else "تسجيل الدخول").setView(box).setPositiveButton(if(register)"إنشاء" else "دخول",null).setNegativeButton("إلغاء",null).create()
   d.setOnShowListener{d.getButton(-1).setOnClickListener{
    val body=JSONObject().put("email",email.text.toString().trim()).put("password",pass.text.toString());if(register)body.put("name",name.text.toString().trim())
-   apiCall(if(register)"/v1/register" else "/v1/login","POST",body){r->if(r!=null){prefs.edit().putString("token",r.optString("token")).putString("user",r.optJSONObject("user")?.toString()).apply();d.dismiss();render()}}
+   apiCall(if(register)"/v1/register" else "/v1/login","POST",body){r->if(r!=null){prefs.edit().putString("token",r.optString("token")).putString("user",r.optJSONObject("user")?.toString()).putString("subscription",r.optJSONObject("subscription")?.toString() ?: "").apply();d.dismiss();render()}}
   }};d.show()
  }
- private fun profile(){apiCall("/v1/me","GET",null){r->if(r!=null){prefs.edit().putString("user",r.optJSONObject("user")?.toString()).apply();render()}}}
+ private fun profile(){apiCall("/v1/me","GET",null){r->if(r!=null){prefs.edit().putString("user",r.optJSONObject("user")?.toString()).putString("subscription",r.optJSONObject("subscription")?.toString() ?: "").apply();render()}}}
  private fun payment(){
   apiCall("/v1/config","GET",null){cfg->if(cfg==null)return@apiCall
    val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),0);setBackgroundColor(panel)}
