@@ -655,65 +655,124 @@ class MainActivity : Activity() {
     private fun showPathIssuesDialog() {
         val prefs = getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE)
         val issues = try { JSONArray(prefs.getString("issues", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
-        if (issues.length() == 0) {
-            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-                .setTitle("رسائل فشل المسارات والأخطاء")
-                .setMessage("لا توجد رسائل أخطاء مسجلة حتى الآن. عند تعثر أي تكرار ستظهر رسالته هنا.")
-                .setPositiveButton("حسنًا", null)
-                .show()
-            return
-        }
         val rows = (0 until issues.length()).mapNotNull { index ->
             try { issues.getJSONObject(index) } catch (_: Exception) { null }
-        }.reversed()
-        val labels = rows.map { issue ->
-            val state = when(issue.optString("status")) {
-                "needs_confirmation" -> "تحتاج تأكيد"
-                "moved" -> "زر منقول"
-                else -> "فشل"
-            }
-            "$state • التكرار ${issue.optInt("cycle")} • الخطوة ${issue.optInt("step")}\n${issue.optString("reason", "خطأ غير محدد")}"
-        }.toTypedArray()
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("رسائل فشل المسارات (${rows.size})")
-            .setItems(labels) { _, which ->
-                val issue = rows[which]
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        content.addView(TextView(this).apply {
+            text = "سجل متابعة المسارات"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER_VERTICAL
+        })
+        content.addView(TextView(this).apply {
+            text = "يتم الاحتفاظ بآخر 1000 رسالة، مرتبة من الأقدم إلى الأحدث. أحدث رسالة تظهر في الأسفل."
+            textSize = 12f
+            setTextColor(Color.rgb(170, 184, 210))
+            setPadding(0, dp(5), 0, dp(12))
+        })
+        if (rows.isEmpty()) {
+            content.addView(TextView(this).apply {
+                text = "لا توجد رسائل أخطاء مسجلة حتى الآن. عند تعثر أي تكرار ستظهر رسالته هنا."
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(dp(18), dp(28), dp(18), dp(28))
+                background = shape(Color.rgb(28, 40, 66), 14)
+            })
+        } else {
+            rows.forEachIndexed { index, issue ->
+                val state = when (issue.optString("status")) {
+                    "needs_confirmation" -> "تحتاج تأكيد"
+                    "moved" -> "زر منقول"
+                    else -> "فشل"
+                }
                 val time = try {
                     java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm:ss", java.util.Locale.getDefault())
                         .format(java.util.Date(issue.optLong("time")))
                 } catch (_: Exception) { "وقت غير معروف" }
-                ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-                    .setTitle("تفاصيل المشكلة")
-                    .setMessage(
-                        "الحالة: " + when(issue.optString("status","failed")) {
-                            "needs_confirmation" -> "تحتاج تأكيدك"
-                            "failed" -> "فشل مؤكد"
-                            "moved" -> "تم اكتشاف زر منقول — سيتم النقر على موضعه الحالي"
-                            else -> issue.optString("status")
-                        } + "\n" +
-                        "التكرار رقم: ${issue.optInt("cycle")}\n" +
-                        "الخطوة رقم: ${issue.optInt("step")}\n" +
-                        "نوع الخطوة: ${issue.optString("stepType","غير معروف")}\n" +
-                        "الهدف: ${issue.optString("target","غير محدد")}\n" +
-                        "وصف الخطوة: ${issue.optString("description", "غير متاح")}\n" +
-                        "سبب المشكلة: ${issue.optString("reason", "غير محدد")}\n" +
-                        "التطبيق الظاهر: ${issue.optString("packageName","غير معروف")}\n" +
-                        "آخر حدث من الشاشة: ${issue.optString("lastUiEvent","لا يوجد")}\n" +
-                        "تفاصيل الحدث: ${issue.optString("lastUiEventText","")}\n" +
-                        "وقت التسجيل: $time\n\n" +
-                        "محتوى عناصر الشاشة وقت المشكلة:\n" +
-                        issue.optString("screenSnapshot","غير متاح").take(1100)
-                    )
-                    .setPositiveButton("رجوع") { _, _ -> showPathIssuesDialog() }
-                    .show()
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(13), dp(10), dp(13), dp(10))
+                    background = shape(Color.rgb(25, 38, 63), 14)
+                    isClickable = true
+                    isFocusable = true
+                }
+                card.addView(TextView(this).apply {
+                    text = "${index + 1}. $state   •   التكرار ${issue.optInt("cycle")}   •   الخطوة ${issue.optInt("step")}"
+                    textSize = 13f
+                    setTextColor(when (issue.optString("status")) {
+                        "moved" -> Color.rgb(90, 205, 190)
+                        "needs_confirmation" -> Color.rgb(255, 190, 90)
+                        else -> Color.rgb(255, 125, 135)
+                    })
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                })
+                card.addView(TextView(this).apply {
+                    text = issue.optString("reason", "خطأ غير محدد")
+                    textSize = 14f
+                    setTextColor(Color.WHITE)
+                    setPadding(0, dp(6), 0, dp(5))
+                    maxLines = 4
+                })
+                card.addView(TextView(this).apply {
+                    text = time + "   •   اضغط لعرض التفاصيل"
+                    textSize = 11f
+                    setTextColor(Color.rgb(155, 174, 205))
+                })
+                card.setOnClickListener {
+                    val statusText = when(issue.optString("status","failed")) {
+                        "needs_confirmation" -> "تحتاج تأكيدك"
+                        "failed" -> "فشل مؤكد"
+                        "moved" -> "تم اكتشاف زر منقول — سيتم النقر على موضعه الحالي"
+                        else -> issue.optString("status")
+                    }
+                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("تفاصيل المشكلة")
+                        .setMessage(
+                            "الحالة: $statusText\n" +
+                            "التكرار رقم: ${issue.optInt("cycle")}\n" +
+                            "الخطوة رقم: ${issue.optInt("step")}\n" +
+                            "نوع الخطوة: ${issue.optString("stepType","غير معروف")}\n" +
+                            "الهدف: ${issue.optString("target","غير محدد")}\n" +
+                            "وصف الخطوة: ${issue.optString("description", "غير متاح")}\n" +
+                            "سبب المشكلة: ${issue.optString("reason", "غير محدد")}\n" +
+                            "التطبيق الظاهر: ${issue.optString("packageName","غير معروف")}\n" +
+                            "آخر حدث من الشاشة: ${issue.optString("lastUiEvent","لا يوجد")}\n" +
+                            "تفاصيل الحدث: ${issue.optString("lastUiEventText","")}\n" +
+                            "وقت التسجيل: $time\n\n" +
+                            "محتوى عناصر الشاشة وقت المشكلة:\n" +
+                            issue.optString("screenSnapshot","غير متاح").take(1100)
+                        )
+                        .setPositiveButton("رجوع") { _, _ -> showPathIssuesDialog() }
+                        .show()
+                }
+                content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(9)
+                })
             }
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("رسائل فشل المسارات (${rows.size}/1000)")
+            .setView(scroll)
             .setPositiveButton("إغلاق", null)
             .setNeutralButton("مسح السجل") { _, _ ->
                 prefs.edit().putString("issues", "[]").apply()
                 Toast.makeText(this, "تم مسح سجل الأخطاء", Toast.LENGTH_SHORT).show()
                 render()
             }
-            .show()
+            .create()
+        dialog.show()
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun currentSteps(): JSONArray = try {
