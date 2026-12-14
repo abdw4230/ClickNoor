@@ -3223,7 +3223,8 @@ notifyMovedRepeatedPathButton(step,index)
      .put("uiEventsAfterStart",(aiStepUiEventCount-aiStepEventBaseline).coerceAtLeast(0))
      .put("time",System.currentTimeMillis()))
     val trimmed=org.json.JSONArray()
-    for(i in (issues.length()-100).coerceAtLeast(0) until issues.length()) trimmed.put(issues.getJSONObject(i))
+    // Keep the newest 1000 entries; preserve chronological order for the history screen.
+    for(i in (issues.length()-1000).coerceAtLeast(0) until issues.length()) trimmed.put(issues.getJSONObject(i))
     prefs.edit().putString("issues",trimmed.toString()).apply()
    }catch(_:Exception){}
   }
