@@ -1,0 +1,47 @@
+name: Deploy ClickNoor account backend
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/visual-long-press-replay
+    paths:
+      - "account-backend/**"
+      - ".github/workflows/deploy-clicknoor-backend.yml"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: account-backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+      - name: Apply D1 migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler d1 migrations apply clicknoor-accounts --remote
+      - name: Configure Worker secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          JWT_SECRET: ${{ secrets.CLICKNOOR_JWT_SECRET }}
+          ADMIN_BOOTSTRAP_TOKEN: ${{ secrets.CLICKNOOR_ADMIN_BOOTSTRAP_TOKEN }}
+        run: |
+          test -n "$JWT_SECRET"
+          test -n "$ADMIN_BOOTSTRAP_TOKEN"
+          printf '%s' "$JWT_SECRET" | wrangler secret put JWT_SECRET --name clicknoor-accounts
+          printf '%s' "$ADMIN_BOOTSTRAP_TOKEN" | wrangler secret put ADMIN_BOOTSTRAP_TOKEN --name clicknoor-accounts
+      - name: Deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler deploy
