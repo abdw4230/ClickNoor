@@ -172,7 +172,7 @@ class ClickAccessibilityService: AccessibilityService() {
    setRelayOverlayTouchEnabled(!visible)
   }
   val initialTileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(24,120)
-  root.addView(menu,LinearLayout.LayoutParams(dp(initialTileSize*3+8),-2).apply{topMargin=dp(4)})
+  root.addView(menu,LinearLayout.LayoutParams(dp(initialTileSize*4+8),-2).apply{topMargin=dp(4)})
   activeFloatingMenu=menu;activeFloatingBubble=bubbleButton
   val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
   val headerTitle=TextView(this).apply{
@@ -191,7 +191,7 @@ class ClickAccessibilityService: AccessibilityService() {
    menuMinimized=false
    menu.animate().cancel()
    val expandedTileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(24,120)
-   menu.layoutParams=LinearLayout.LayoutParams(dp(expandedTileSize*3+8),-2).apply{topMargin=dp(4)}
+   menu.layoutParams=LinearLayout.LayoutParams(dp(expandedTileSize*4+8),-2).apply{topMargin=dp(4)}
    menu.scaleX=1f;menu.scaleY=1f
    header.visibility=View.VISIBLE
    statusLabel?.visibility=View.VISIBLE
@@ -1098,7 +1098,7 @@ class ClickAccessibilityService: AccessibilityService() {
   // System actions follow the other controls; navigation gets its own row
   // so the three keys can never split across a four-column row boundary.
   displayItems.addAll(system)
-  displayItems.chunked(3).forEach{renderTileRow(it)}
+  displayItems.chunked(4).forEach{renderTileRow(it)}
   if(nav.isNotEmpty())renderTileRow(nav)
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
