@@ -117,7 +117,11 @@ async function handle(request: Request, env: Env): Promise<Response> {
     await env.PAYMENT_PROOFS.put(key,data,{httpMetadata:{contentType:type}});
     return json({proofKey:key});
   }
-  if (path==="/v1/subscription-requests" && method==="GET") {\n    const rows=await env.DB.prepare("SELECT id,plan,amount_minor,currency,status,created_at,reviewed_at,approved_months,starts_at,expires_at FROM subscriptions WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all<any>();\n    return json({requests:rows.results||[]});\n  }\n  if (path==="/v1/subscription-requests" && method==="POST") {
+  if (path==="/v1/subscription-requests" && method==="GET") {
+    const rows=await env.DB.prepare("SELECT id,plan,amount_minor,currency,status,created_at,reviewed_at,approved_months,starts_at,expires_at FROM subscriptions WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all<any>();
+    return json({requests:rows.results||[]});
+  }
+  if (path==="/v1/subscription-requests" && method==="POST") {
     const b=await request.json() as any, plan=String(b.plan||""), sender=String(b.senderWallet||"").trim(), senderName=String(b.senderName||"").trim(), proof=String(b.proofKey||"");
     if (!["monthly","yearly"].includes(plan) || !/^01[0125][0-9]{8}$/.test(sender) || !senderName || !proof.startsWith(user.id+"/")) return fail("أدخل رقم محفظة مصري صحيحًا واسم صاحب التحويل وارفع إثبات الدفع");
     const proofObject=await env.PAYMENT_PROOFS.head(proof);
@@ -140,7 +144,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
     }
     return json({saved:true});
   }
-  if (user.role==="owner" && path.startsWith("/v1/admin/proofs/") && method==="GET") {\n    const key=decodeURIComponent(path.slice("/v1/admin/proofs/".length));\n    const object=await env.PAYMENT_PROOFS.get(key);\n    if (!object) return fail("إثبات الدفع غير موجود",404);\n    return new Response(object.body,{headers:{"content-type":object.httpMetadata?.contentType||"application/octet-stream","cache-control":"private, no-store"}});\n  }\n  if (user.role==="owner" && path==="/v1/admin/requests" && method==="GET") {
+  if (user.role==="owner" && path.startsWith("/v1/admin/proofs/") && method==="GET") {
+    const key=decodeURIComponent(path.slice("/v1/admin/proofs/".length));
+    const object=await env.PAYMENT_PROOFS.get(key);
+    if (!object) return fail("إثبات الدفع غير موجود",404);
+    return new Response(object.body,{headers:{"content-type":object.httpMetadata?.contentType||"application/octet-stream","cache-control":"private, no-store"}});
+  }
+  if (user.role==="owner" && path==="/v1/admin/requests" && method==="GET") {
     const rows=await env.DB.prepare("SELECT s.*,u.email,u.display_name FROM subscriptions s JOIN users u ON u.id=s.user_id WHERE s.status='pending' ORDER BY s.created_at ASC").all<any>();
     return json({requests:rows.results||[]});
   }
