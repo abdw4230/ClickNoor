@@ -538,7 +538,9 @@ class MainActivity : Activity() {
             Toast.makeText(this, "ابدأ مسارًا جديدًا وسجّل خطوة أولاً", Toast.LENGTH_LONG).show()
             return
         }
-        val cycles = learning.getInt("repeatCount", 1).coerceIn(1, 100000)
+        val activePathName = learning.getString("activeSavedPath", "").orEmpty()
+        val cycles = if (activePathName.isNotBlank()) getPathRepeatCount(activePathName)
+            else learning.getInt("repeatCount", 1).coerceIn(1, 100000)
         val currentNumber = learning.getInt("currentStepNumber", 1).coerceIn(1, steps.length())
         val currentCycle = if (learning.getBoolean("interruptedRunPending", false)) (learning.getInt("interruptedRunCyclesDone", 0) + 1).coerceIn(1, cycles) else 1
         val input = editField(currentNumber.toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "رقم الخطوة"; selectAll() }
@@ -595,7 +597,10 @@ class MainActivity : Activity() {
                 if (name.isBlank()) return@setPositiveButton
                 val all = readLibrary()
                 all.put(name, steps)
-                library.edit().putString("paths", all.toString()).apply()
+                val repeatCounts = readPathRepeatCounts()
+                repeatCounts.put(name, learning.getInt("repeatCount", 1).coerceIn(1, 100000))
+                library.edit().putString("paths", all.toString())
+                    .putString("pathRepeatCounts", repeatCounts.toString()).apply()
                 Toast.makeText(this, "تم حفظ المسار داخل ClickNoor. اختر مكانًا لحفظ نسخة في تخزين الهاتف.", Toast.LENGTH_LONG).show()
                 render()
                 exportPath(name)
@@ -627,18 +632,58 @@ class MainActivity : Activity() {
             .setNegativeButton("إغلاق", null).show()
     }
 
+    private fun readPathRepeatCounts(): JSONObject = try {
+        JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty())
+    } catch (_: Exception) { JSONObject() }
+
+    private fun getPathRepeatCount(name: String): Int =
+        readPathRepeatCounts().optInt(name, learning.getInt("repeatCount", 1)).coerceIn(1, 100000)
+
+    private fun editPathRepeatCount(name: String) {
+        val countInput = editField(getPathRepeatCount(name).toString(), InputType.TYPE_CLASS_NUMBER).apply {
+            hint = "عدد التكرارات من 1 إلى 100000"
+            selectAll()
+        }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("عدد تكرار المسار: $name")
+            .setMessage("هذا العدد مستقل عن باقي المسارات، وسيظل محفوظًا بعد إغلاق التطبيق.")
+            .setView(countInput).setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val count = countInput.text.toString().toIntOrNull()
+                if (count == null || count !in 1..100000) {
+                    Toast.makeText(this, "أدخل عددًا من 1 إلى 100000", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                val counts = readPathRepeatCounts()
+                counts.put(name, count)
+                library.edit().putString("pathRepeatCounts", counts.toString()).apply()
+                if (learning.getString("activeSavedPath", "").orEmpty() == name) {
+                    learning.edit().putInt("repeatCount", count).apply()
+                }
+                Toast.makeText(this, "تم حفظ $count تكرار للمسار $name", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
     private fun showPathActions(name: String) {
-        val options = arrayOf("تحميل المسار الحالي", "تشغيل المسار", "تعديل نقرة داخله", "تصدير إلى ملف", "حذف المسار")
+        val options = arrayOf("تحميل المسار الحالي", "تشغيل المسار", "تعديل نقرة داخله", "تحديد عدد مرات التكرار", "تصدير إلى ملف", "حذف المسار")
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(name).setItems(options) { _, which ->
             when (which) {
                 0 -> loadPath(name)
                 1 -> { loadPath(name, false); runCurrentPath() }
                 2 -> showStepEditor(name)
-                3 -> exportPath(name)
-                4 -> ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setMessage("حذف المسار " + name + "؟")
+                3 -> editPathRepeatCount(name)
+                4 -> exportPath(name)
+                5 -> ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setMessage("حذف المسار " + name + "؟")
                     .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ ->
                         val all = readLibrary(); all.remove(name)
-                        library.edit().putString("paths", all.toString()).apply()
+                        val repeatCounts = readPathRepeatCounts(); repeatCounts.remove(name)
+                        library.edit().putString("paths", all.toString())
+                            .putString("pathRepeatCounts", repeatCounts.toString()).apply()
                         Toast.makeText(this, "تم حذف المسار", Toast.LENGTH_SHORT).show()
                     }.show()
             }
@@ -647,7 +692,9 @@ class MainActivity : Activity() {
 
     private fun loadPath(name: String, notify: Boolean = true) {
         val steps = readLibrary().optJSONArray(name) ?: JSONArray()
-        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).putString("activeSavedPath", name).apply()
+        val pathCycles = getPathRepeatCount(name)
+        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length())
+            .putString("activeSavedPath", name).putInt("repeatCount", pathCycles).apply()
         editingSavedPath = name
         if (notify) Toast.makeText(this, "تم تحميل " + name + " (" + steps.length() + " خطوة)", Toast.LENGTH_LONG).show()
         render()
