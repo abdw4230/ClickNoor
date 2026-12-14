@@ -1,6 +1,6 @@
 export interface Env {
   DB: D1Database;
-  PAYMENT_PROOFS: R2Bucket;
+  PAYMENT_PROOFS: KVNamespace;
   JWT_SECRET: string;
   ADMIN_BOOTSTRAP_TOKEN: string;
   APP_ORIGIN?: string;
@@ -114,7 +114,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const data=await request.arrayBuffer();
     if (data.byteLength===0 || data.byteLength>5*1024*1024) return fail("حجم الصورة يجب ألا يتجاوز 5 ميجابايت");
     const key=user.id+"/"+randomId();
-    await env.PAYMENT_PROOFS.put(key,data,{httpMetadata:{contentType:type}});
+    await env.PAYMENT_PROOFS.put(key,data,{metadata:{contentType:type}});
     return json({proofKey:key});
   }
   if (path==="/v1/subscription-requests" && method==="GET") {
@@ -124,7 +124,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path==="/v1/subscription-requests" && method==="POST") {
     const b=await request.json() as any, plan=String(b.plan||""), sender=String(b.senderWallet||"").trim(), senderName=String(b.senderName||"").trim(), proof=String(b.proofKey||"");
     if (!["monthly","yearly"].includes(plan) || !/^01[0125][0-9]{8}$/.test(sender) || !senderName || !proof.startsWith(user.id+"/")) return fail("أدخل رقم محفظة مصري صحيحًا واسم صاحب التحويل وارفع إثبات الدفع");
-    const proofObject=await env.PAYMENT_PROOFS.head(proof);
+    const proofObject=await env.PAYMENT_PROOFS.get(proof,{type:"stream"});
     if (!proofObject) return fail("صورة إثبات الدفع غير موجودة");
     const s=await settings(env), price=Number(plan==="monthly"?s.monthlyPrice:s.yearlyPrice);
     if (!Number.isFinite(price)||price<=0) return fail("الاشتراك غير متاح حاليًا؛ تواصل مع الدعم");
