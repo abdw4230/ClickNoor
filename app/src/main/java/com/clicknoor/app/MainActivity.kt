@@ -322,6 +322,7 @@ class MainActivity : Activity() {
         val dateOnly = java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.getDefault())
         val timeOnly = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        var historyDialog: AlertDialog? = null
 
         if (history.length() > 0) {
             val clearAll = android.widget.Button(this).apply {
@@ -335,6 +336,7 @@ class MainActivity : Activity() {
                         .setNegativeButton("إلغاء", null)
                         .setPositiveButton("حذف الكل") { _, _ ->
                             prefs.edit().putString("history", "[]").apply()
+                            historyDialog?.dismiss()
                             showRunNotificationsDialog()
                         }.show()
                 }
@@ -379,6 +381,7 @@ class MainActivity : Activity() {
                                     updated.remove(i)
                                     prefs.edit().putString("history", updated.toString()).apply()
                                 }
+                                historyDialog?.dismiss()
                                 showRunNotificationsDialog()
                             }.show()
                     }
@@ -390,7 +393,8 @@ class MainActivity : Activity() {
         }
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("إشعارات تشغيل المسارات").setView(scroll).setNegativeButton("إغلاق", null).show()
+            .setTitle("إشعارات تشغيل المسارات").setView(scroll).setNegativeButton("إغلاق", null)
+            .create().also { historyDialog = it; it.show() }
     }
     private fun showRouteFilesDialog() {
         val options = arrayOf("فتح وإدارة المسارات المحفوظة", "استيراد مسار من الهاتف", "تصدير مسار إلى ملف")
