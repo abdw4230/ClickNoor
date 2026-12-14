@@ -2537,6 +2537,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    aiCurrentStepIndex=aiPlanStartIndex
    if(aiPlanCyclesDone>=aiPlanCycles){
     aiPlanRunning=false
+     finishAiRunTracking()
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply()
     aiPlanTimer?.let{h.removeCallbacks(it)}
     countdownLabel?.text="اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles
