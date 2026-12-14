@@ -36,3 +36,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: wrangler deploy
+      - name: Smoke test deployed API
+        env:
+          WORKER_URL: https://clicknoor-accounts.bdw423058.workers.dev
+        run: |
+          curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 3 "$WORKER_URL/health" | grep -q '"ok":true'
