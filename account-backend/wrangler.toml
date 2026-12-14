@@ -15,3 +15,11 @@ id = "80de19e48003488db12984d44fb179c1"
 
 [vars]
 APP_ORIGIN = "*"
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+invocation_logs = true
