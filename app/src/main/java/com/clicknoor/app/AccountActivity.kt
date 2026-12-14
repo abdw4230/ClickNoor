@@ -118,7 +118,8 @@ class AccountActivity : Activity() {
    box.addView(label("مدة الاشتراك وقيمته تحددهما لكل عميل عند مراجعة طلب الدفع.",13f,muted))
    val emergencyStatus=label(if(cfg.optBoolean("globalStop",false)) "حالة النظام: متوقف طارئًا على جميع الأجهزة" else "حالة النظام: يعمل بصورة طبيعية",13f,if(cfg.optBoolean("globalStop",false)) Color.rgb(255,105,105) else Color.rgb(90,220,170))
    box.addView(emergencyStatus)
-   val emergencyButton=btn(if(cfg.optBoolean("globalStop",false)) "إعادة تشغيل ClickNoor للجميع" else "إيقاف طوارئ لجميع الأجهزة",if(cfg.optBoolean("globalStop",false)) Color.rgb(20,145,105) else Color.rgb(175,45,65)) {
+   lateinit var emergencyButton: Button
+   emergencyButton=btn(if(cfg.optBoolean("globalStop",false)) "إعادة تشغيل ClickNoor للجميع" else "إيقاف طوارئ لجميع الأجهزة",if(cfg.optBoolean("globalStop",false)) Color.rgb(20,145,105) else Color.rgb(175,45,65)) {
     val currentlyStopped=cfg.optBoolean("globalStop",false)
     val nextStopped=!currentlyStopped
     AlertDialog.Builder(this).setTitle(if(nextStopped) "تأكيد الإيقاف الطارئ" else "تأكيد إعادة التشغيل")
