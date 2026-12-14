@@ -114,9 +114,10 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   val params=WindowManager.LayoutParams(
    -2,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-   WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT
+   WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT
   ).apply{gravity=Gravity.TOP or Gravity.END;x=8;y=110}
   overlayManager=wm;overlayParams=params
+  setRelayOverlayTouchEnabled(true)
 
   val bubbleButton=TextView(this).apply{
    text="✦";textSize=16f;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
@@ -136,6 +137,11 @@ class ClickAccessibilityService: AccessibilityService() {
    background=floatingMenuBackground()
    clipToOutline=true
    elevation=dp(9).toFloat();layoutDirection=View.LAYOUT_DIRECTION_LTR
+  }
+  // Pass touches through the full-screen recording relay while the menu is open.
+  fun setFloatingMenuVisible(visible:Boolean){
+   menu.visibility=if(visible)View.VISIBLE else View.GONE
+   setRelayOverlayTouchEnabled(!visible)
   }
   root.addView(menu,LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)})
   activeFloatingMenu=menu;activeFloatingBubble=bubbleButton
@@ -176,7 +182,7 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   fun minimizeFloatingMenuToSquare(){
    menuMinimized=true
-   menu.visibility=View.VISIBLE
+   setFloatingMenuVisible(true)
    menu.animate().cancel()
    header.visibility=View.GONE
    statusLabel?.visibility=View.GONE
@@ -333,7 +339,7 @@ class ClickAccessibilityService: AccessibilityService() {
          .putBoolean("pendingReplacement",true).putBoolean("pendingManualSwipe",false)
          .putString("pendingReplacementGesture","tap")
          .putString("replaceSavedPath",prefs.getString("activeSavedPath","")?: "").apply()
-        stepNumberDialog?.dismiss();menu.visibility=View.VISIBLE
+        stepNumberDialog?.dismiss();setFloatingMenuVisible(true)
         android.widget.Toast.makeText(this@ClickAccessibilityService,"وضع إضافة خطوة بعد الخطوة "+n+" جاهز — اختر نوع الخطوة من القائمة العائمة",android.widget.Toast.LENGTH_LONG).show()
        }
       },LinearLayout.LayoutParams(-1,dp(48)))
@@ -354,7 +360,7 @@ class ClickAccessibilityService: AccessibilityService() {
       }
       prefs.edit().putInt("replaceStepIndex",n-1).putInt("insertStepIndex",-1).putBoolean("pendingReplacement",true)
        .putString("replaceSavedPath",prefs.getString("activeSavedPath","")?: "").apply()
-      dialog.dismiss();menu.visibility=View.VISIBLE
+      dialog.dismiss();setFloatingMenuVisible(true)
       android.widget.Toast.makeText(this,"وضع الاستبدال جاهز: اختر الآن أي خطوة من القائمة العائمة",android.widget.Toast.LENGTH_LONG).show()
      }}
      dialog.show()
@@ -364,7 +370,7 @@ class ClickAccessibilityService: AccessibilityService() {
   addTileRow(listOf(
    Triple("＋","تسجيل الخطوة التالية",{
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",false).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
-     menu.visibility=View.GONE
+     setFloatingMenuVisible(false)
       val pathPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
       val replacing=pathPrefs.getInt("replaceStepIndex",-1)>=0 || pathPrefs.getInt("insertStepIndex",-1)>=0
       getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingReplacementGesture","tap").apply()
@@ -372,7 +378,7 @@ class ClickAccessibilityService: AccessibilityService() {
     }),
     Triple("⏱","تسجيل نقرة مطولة",{
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("pendingLongPress",true).putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
-     menu.visibility=View.GONE
+     setFloatingMenuVisible(false)
       val pathPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
        val replacing=pathPrefs.getInt("replaceStepIndex",-1)>=0 || pathPrefs.getInt("insertStepIndex",-1)>=0
       getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingReplacementGesture","long").apply()
@@ -383,7 +389,7 @@ class ClickAccessibilityService: AccessibilityService() {
       .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).let{it.getInt("replaceStepIndex",-1)>=0 || it.getInt("insertStepIndex",-1)>=0})
       .putBoolean("pendingManualSwipe",true).putString("pendingReplacementGesture","swipe")
       .putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
-     menu.visibility=View.GONE
+     setFloatingMenuVisible(false)
      startAiTapSelection("اسحب إصبعك على الشاشة من نقطة البداية إلى نقطة النهاية لتسجيل خطوة السحب")
     }),
     Triple("📋","إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي",{
@@ -578,7 +584,7 @@ class ClickAccessibilityService: AccessibilityService() {
      dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
       val count=countInput.text.toString().toIntOrNull()?.coerceIn(1,20)?:2
       statusLabel?.text="حدد موضع "+count+" ضغطات"
-      menu.visibility=View.GONE
+      setFloatingMenuVisible(false)
       dialog.dismiss()
       val intent=Intent(AI_SELECT_TAP).setPackage(packageName)
        .putExtra("prompt","حدد موضع النقرات المتعددة على الشاشة")
@@ -900,7 +906,7 @@ class ClickAccessibilityService: AccessibilityService() {
   ))
   fun saveAndRunSystemAction(type:String,label:String,globalAction:Int){
    stopAiTapSelection()
-   menu.visibility=View.GONE
+   setFloatingMenuVisible(false)
    aiPlanRunning=false
    saveLearnedSystemAction(type,label)
    if(type=="airplane_settings"){
@@ -916,7 +922,7 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   addTileRow(listOf(
    Triple("✦","أوامر المساعد الذكي",{
-    menu.visibility=View.GONE
+    setFloatingMenuVisible(false)
     try{
      startActivity(Intent(this,ClickNoorChatActivity::class.java)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -947,7 +953,7 @@ class ClickAccessibilityService: AccessibilityService() {
     saveAndRunSystemAction("airplane_settings","وضع الطيران",-1)
    }),
    Triple("📱","فتح التطبيق",{
-    menu.visibility=View.GONE
+    setFloatingMenuVisible(false)
     val launch=packageManager.getLaunchIntentForPackage(packageName)
     if(launch!=null){launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP);startActivity(launch)}
     else android.widget.Toast.makeText(this,"تعذر فتح ClickNoor",android.widget.Toast.LENGTH_SHORT).show()
@@ -958,7 +964,7 @@ class ClickAccessibilityService: AccessibilityService() {
    Triple("+","تكبير الأزرار",{resizeFloatingMenu(1)})
   ))
   addTileRow(listOf(
-   Triple("✕","إغلاق القائمة",{menu.visibility=View.GONE})
+   Triple("✕","إغلاق القائمة",{setFloatingMenuVisible(false)})
   ))
 
   var downX=0f;var downY=0f;var startX=0;var startY=0;var dragged=false
@@ -976,7 +982,7 @@ class ClickAccessibilityService: AccessibilityService() {
       expandFloatingMenuFromSquare()
      }else{
       val opening=menu.visibility!=View.VISIBLE
-      menu.visibility=if(opening)View.VISIBLE else View.GONE
+      setFloatingMenuVisible(opening)
       menu.scaleX=1f;menu.scaleY=1f
       bubbleButton.layoutParams=if(opening)LinearLayout.LayoutParams(dp(30),dp(30)) else LinearLayout.LayoutParams(dp(18),dp(38))
       bubbleButton.text=if(opening)"✦" else "＋"
@@ -1242,7 +1248,15 @@ class ClickAccessibilityService: AccessibilityService() {
   return false
  }
  private fun updateStatus(){statusLabel?.text=when{active&&recording->"الحالة: نقر تلقائي + تسجيل";active->"الحالة: قيد التشغيل";recording->"الحالة: جاري التسجيل";else->"الحالة: متوقف"}}
- private fun hideControlPanel(){try{bubble?.let{overlayManager?.removeView(it)}}catch(_:Exception){};bubble=null;statusLabel=null}
+ private fun setRelayOverlayTouchEnabled(enabled:Boolean){
+  val root=relayWindow?:return
+  val wm=relayManager?:return
+  val params=relayParams?:return
+  params.flags=if(enabled) params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+   else params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+  try{wm.updateViewLayout(root,params)}catch(_:Exception){}
+ }
+ private fun hideControlPanel(){try{bubble?.let{overlayManager?.removeView(it)}}catch(_:Exception){};bubble=null;statusLabel=null;setRelayOverlayTouchEnabled(true)}
  private fun startFromSavedSettings(){
   val p=getSharedPreferences("clicknoor_runtime",MODE_PRIVATE)
   targetImageUri=p.getString("targetImageUri",null)
