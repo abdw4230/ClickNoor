@@ -3212,7 +3212,7 @@ notifyMovedRepeatedPathButton(step,index)
   lateinit var next:Runnable
   next=Runnable{
    if(finished || !aiPlanRunning){finished=true;return@Runnable}
-   if(aiManualTouchActive){statusLabel?.text="لمستك اليدوية — إيقاف السحب الآلي حتى رفع الإصبع";h.postDelayed(this,150L);return@Runnable}
+   if(aiManualTouchActive){statusLabel?.text="لمستك اليدوية — إيقاف السحب الآلي حتى رفع الإصبع";h.postDelayed(next,150L);return@Runnable}
    if(completed>=count){finished=true;onComplete();return@Runnable}
    val path=Path().apply{moveTo(start.first,start.second);lineTo(end.first,end.second)}
    val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,speedMs.toLong())).build()}catch(_:Exception){finished=true;onComplete();return@Runnable}
