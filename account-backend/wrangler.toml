@@ -5,7 +5,7 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "clicknoor-accounts"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "e35870fc-7a74-47fd-b652-1d8957611c5f"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
