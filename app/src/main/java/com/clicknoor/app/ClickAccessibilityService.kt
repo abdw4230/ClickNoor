@@ -1434,10 +1434,10 @@ class ClickAccessibilityService: AccessibilityService() {
    val clip=android.graphics.Region(0,0,width,height)
    if(path!=null){
     val measure=android.graphics.PathMeasure(path,false);val length=measure.length;val corridor=Path();val xy=FloatArray(2)
-    if(length<=1f){measure.getPosTan(0f,xy,null);corridor.addCircle(xy[0],xy[1],42f,Path.Direction.CW)}
-    else{val step=(length/24f).coerceAtLeast(8f);var d=0f;while(d<=length){measure.getPosTan(d,xy,null);corridor.addCircle(xy[0],xy[1],42f,Path.Direction.CW);d+=step};measure.getPosTan(length,xy,null);corridor.addCircle(xy[0],xy[1],42f,Path.Direction.CW)}
+    if(length<=1f){measure.getPosTan(0f,xy,null);corridor.addCircle(xy[0],xy[1],24f,Path.Direction.CW)}
+    else{val step=(length/24f).coerceAtLeast(8f);var d=0f;while(d<=length){measure.getPosTan(d,xy,null);corridor.addCircle(xy[0],xy[1],24f,Path.Direction.CW);d+=step};measure.getPosTan(length,xy,null);corridor.addCircle(xy[0],xy[1],24f,Path.Direction.CW)}
     allowed.setPath(corridor,clip)
-   }else if(point!=null){allowed.op(android.graphics.Rect((point.first-42f).toInt(),(point.second-42f).toInt(),(point.first+43f).toInt(),(point.second+43f).toInt()),android.graphics.Region.Op.UNION)}
+   }else if(point!=null){allowed.op(android.graphics.Rect((point.first-24f).toInt(),(point.second-24f).toInt(),(point.first+25f).toInt(),(point.second+25f).toInt()),android.graphics.Region.Op.UNION)}
    blocked.op(allowed,android.graphics.Region.Op.DIFFERENCE)
    val floating=bubble
    if(floating!=null && floating.isAttachedToWindow){val xy=IntArray(2);floating.getLocationOnScreen(xy);val r=android.graphics.Rect(xy[0],xy[1],xy[0]+floating.width,xy[1]+floating.height);if(!r.isEmpty)blocked.op(r,android.graphics.Region.Op.DIFFERENCE)}
@@ -1452,6 +1452,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun dispatchAutomatedGesture(gesture:GestureDescription,point:Pair<Float,Float>?=null){
   if(aiPlanRunning)ensureAiStepTouchGuard(point=point)
   val hidden=temporarilyHideFloatingOverlayForTarget(-1f,-1f)
+  if(aiPlanRunning && hidden)ensureAiStepTouchGuard(point=point)
   aiGestureDispatchInProgress=true
   val accepted=try{dispatchGesture(gesture,object:GestureResultCallback(){
    override fun onCompleted(gestureDescription:GestureDescription?){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget()}
@@ -2438,6 +2439,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      // Hide the entire floating panel for every automated tap/long-press,
      // regardless of where the target is. Restore it as soon as the gesture ends.
      val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(targetX,targetY)
+     if(hiddenOverlay)ensureAiStepTouchGuard(point=targetX to targetY)
      aiGestureDispatchInProgress=true
      attempts++
      val retryDelay=(450L*(1L shl (attempts-1).coerceAtMost(3))).coerceAtMost(3600L)
@@ -2849,6 +2851,7 @@ notifyMovedRepeatedPathButton(step,index)
     }
     // Hide the floating menu throughout every recorded swipe/touch path.
     val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(points.first().first,points.first().second)
+    if(hiddenOverlay)ensureAiStepTouchGuard(path=path)
     if(!dispatchGesture(gesture,object:GestureResultCallback(){
      override fun onCompleted(g:GestureDescription?){
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
@@ -3266,6 +3269,7 @@ notifyMovedRepeatedPathButton(step,index)
    val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,speedMs.toLong())).build()}catch(_:Exception){finished=true;onComplete();return@Runnable}
    // Hide the floating menu for every swipe, even when the swipe is far away.
    val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(start.first,start.second)
+   if(hiddenOverlay)ensureAiStepTouchGuard(path=path)
    aiGestureDispatchInProgress=true
    val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
     override fun onCompleted(gestureDescription:GestureDescription?){
