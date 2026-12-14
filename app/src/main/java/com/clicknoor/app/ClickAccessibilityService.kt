@@ -2130,11 +2130,6 @@ class ClickAccessibilityService: AccessibilityService() {
    prefs.edit().putLong("activeStartTime",System.currentTimeMillis())
     .putLong("activeElapsedRealtime",android.os.SystemClock.elapsedRealtime()).apply()
   }
-  val start=prefs.getLong("activeStartTime",System.currentTimeMillis())
-  val date=java.text.SimpleDateFormat("yyyy/MM/dd",java.util.Locale.getDefault()).format(java.util.Date(start))
-  val time=java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.getDefault()).format(java.util.Date(start))
-  postAiRunNotification("ClickNoor — المسار قيد التشغيل",
-   "بدأ التشغيل: $time\nالتاريخ: $date\nبانتظار انتهاء المسار",true)
  }
  private fun finishAiRunTracking(){
   val prefs=getSharedPreferences("clicknoor_run_history",MODE_PRIVATE)
@@ -2144,35 +2139,19 @@ class ClickAccessibilityService: AccessibilityService() {
   val startElapsed=prefs.getLong("activeElapsedRealtime",0L)
   val currentElapsed=android.os.SystemClock.elapsedRealtime()
   val elapsed=if(startElapsed>0L && currentElapsed>=startElapsed)currentElapsed-startElapsed else (end-start).coerceAtLeast(0L)
-  val formatter=java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm:ss",java.util.Locale.getDefault())
-  val startText=formatter.format(java.util.Date(start))
-  val endText=formatter.format(java.util.Date(end))
-  val seconds=elapsed/1000L
-  val duration=String.format(java.util.Locale.getDefault(),"%02d:%02d:%02d",
-   seconds/3600L,(seconds%3600L)/60L,seconds%60L)
-  postAiRunNotification("ClickNoor — انتهى تشغيل المسار",
-   "بدأ: $startText\nانتهى: $endText\nإجمالي المدة: $duration (ساعة:دقيقة:ثانية)",false)
-  prefs.edit().remove("activeStartTime").remove("activeElapsedRealtime").apply()
- }
- @Suppress("DEPRECATION")
- private fun postAiRunNotification(title:String,message:String,ongoing:Boolean){
   try{
-   val manager=getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-   val channelId="clicknoor_run_timing"
-   if(android.os.Build.VERSION.SDK_INT>=26){
-    manager.createNotificationChannel(android.app.NotificationChannel(channelId,
-     "مواعيد تشغيل المسارات",android.app.NotificationManager.IMPORTANCE_DEFAULT))
-   }
-   val builder=if(android.os.Build.VERSION.SDK_INT>=26)
-    android.app.Notification.Builder(this,channelId)
-   else android.app.Notification.Builder(this)
-   builder.setSmallIcon(android.R.drawable.stat_notify_sync)
-    .setContentTitle(title).setContentText(message)
-    .setStyle(android.app.Notification.BigTextStyle().bigText(message))
-    .setOngoing(ongoing).setAutoCancel(!ongoing)
-    .setWhen(System.currentTimeMillis()).setShowWhen(true)
-   manager.notify(7501,builder.build())
-  }catch(_:Exception){}
+   val history=org.json.JSONArray(prefs.getString("history","[]").orEmpty())
+   val item=org.json.JSONObject()
+    .put("start",start).put("end",end).put("duration",elapsed)
+    .put("status","completed").put("label","تشغيل المسار")
+   history.put(item)
+   val trimmed=org.json.JSONArray()
+   for(i in (history.length()-100).coerceAtLeast(0) until history.length())trimmed.put(history.getJSONObject(i))
+   prefs.edit().putString("history",trimmed.toString())
+    .remove("activeStartTime").remove("activeElapsedRealtime").apply()
+  }catch(_:Exception){
+   prefs.edit().remove("activeStartTime").remove("activeElapsedRealtime").apply()
+  }
  }
  private fun notifyAiCycleIssue(cycle:Int,step:Int,reason:String){
   val message="التكرار رقم $cycle به مشكلة عند الخطوة $step. تم تخطيه ومتابعة باقي التكرارات."
