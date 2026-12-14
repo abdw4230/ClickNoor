@@ -722,7 +722,10 @@ class MainActivity : Activity() {
         val keys = saved.keys()
         var count = 0
         while (keys.hasNext()) { keys.next(); count++ }
-        val tooManyPaths = if (savingName == "__run__") count > 1 else count > 1 || (count >= 1 && (savingName == null || !saved.has(savingName)))
+        val activePath = learning.getString("activeSavedPath", "").orEmpty()
+        val tooManyPaths = if (savingName == "__run__") {
+            count > 1 || (count == 1 && (activePath.isBlank() || !saved.has(activePath)))
+        } else count > 1 || (count >= 1 && (savingName == null || !saved.has(savingName)))
         if (steps.length() > 5 || tooManyPaths) {
             ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
                 .setTitle("حدود الخطة المجانية")
