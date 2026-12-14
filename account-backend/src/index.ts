@@ -174,7 +174,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       env.DB.prepare("UPDATE subscriptions SET status='approved',reviewed_at=?,reviewed_by=?,approved_months=?,starts_at=?,expires_at=? WHERE id=? AND status='pending'").bind(nowIso(),user.id,months,periodStartIso,expiresIso,requestId),
       env.DB.prepare("INSERT INTO entitlements(user_id,plan,starts_at,expires_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET plan=excluded.plan,starts_at=excluded.starts_at,expires_at=excluded.expires_at,updated_at=CURRENT_TIMESTAMP").bind(item.user_id,item.plan,entitlementStartIso,expiresIso)
     ]);
-    return json({reviewed:true,status:"approved",months,startsAt:startIso,expiresAt:expiresIso});
+    return json({reviewed:true,status:"approved",months,startsAt:periodStartIso,expiresAt:expiresIso});
   }
   return fail("المسار غير موجود",404);
 }

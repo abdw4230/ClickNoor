@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [ "main", "master", "feature/visual-long-press-replay" ]
+  pull_request:
+    branches: [ "feature/visual-long-press-replay" ]
 
 permissions:
   contents: read
@@ -14,6 +16,13 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run account backend smoke tests
+        working-directory: account-backend
+        run: npm test
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
