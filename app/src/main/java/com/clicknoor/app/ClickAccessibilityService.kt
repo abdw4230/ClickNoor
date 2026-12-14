@@ -1434,11 +1434,22 @@ class ClickAccessibilityService: AccessibilityService() {
    return false
   }
 
+ private fun performAiTapWithHiddenMenu(step:org.json.JSONObject):Boolean{
+  val hidden=temporarilyHideFloatingOverlayForTarget(
+   step.optDouble("x",-1.0).toFloat(),step.optDouble("y",-1.0).toFloat()
+  )
+  val success=performAiTap(step)
+  if(hidden){
+   if(success)h.postDelayed({restoreFloatingOverlayAfterTarget()},250L)
+   else restoreFloatingOverlayAfterTarget()
+  }
+  return success
+ }
  private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
    val monitor=step.optBoolean("monitor",true)
    if(!monitor){
     statusLabel?.text="الخطوة "+(index+1)+": الرصد متوقف — محاولة فورية دون انتظار الاسم"
-    if(performAiTap(step)){
+    if(performAiTapWithHiddenMenu(step)){
      h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
     }else{
      skipFailedAiStep(steps,index,description,"الرصد متوقف ولم يكن الهدف ظاهرًا لحظة المحاولة؛ لم يتم الانتظار")
