@@ -3040,6 +3040,11 @@ notifyMovedRepeatedPathButton(step,index)
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
+    if(aiManualTouchActive){
+     statusLabel?.text="لمستك اليدوية — انتظار رفع إصبعك قبل استكمال التحقق"
+     h.postDelayed(this,120L)
+     return
+    }
     if(aiPlanPaused || aiPlanPauseRequested){
      aiPlanPaused=true
      aiPlanPauseRequested=false
@@ -3252,7 +3257,9 @@ notifyMovedRepeatedPathButton(step,index)
 
  override fun onAccessibilityEvent(event:AccessibilityEvent?){
   if(event==null)return
-  if(aiPlanRunning && !aiGestureDispatchInProgress){
+  if(aiPlanRunning){
+   // Track real interaction boundaries even if an automated gesture callback is
+   // still pending; otherwise a user's finger-down can be missed during that window.
    when(event.eventType){
     AccessibilityEvent.TYPE_TOUCH_INTERACTION_START->{
      aiManualTouchActive=true
