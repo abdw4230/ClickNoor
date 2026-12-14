@@ -130,7 +130,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({submitted:true,id,status:"pending",message:"طلبك قيد المراجعة وسيظل معلقًا حتى قرار الإدارة"});
   }
   if (user.role==="owner" && path==="/v1/admin/settings" && method==="PUT") {
-    const b=await request.json<any>();
+    const b=await request.json() as any;
     const allowed=["walletNumber","walletNetwork","monthlyPrice","yearlyPrice","telegramUrl","supportEnabled"];
     for (const key of allowed) if (b[key]!==undefined) {
       const value=String(b[key]).trim();
@@ -146,7 +146,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   const review=path.match(/^\/v1\/admin\/requests\/([0-9a-f-]+)\/(approve|reject)$/);
   if (user.role==="owner" && review && method==="POST") {
-    const requestId=review[1], action=review[2], b=await request.json<any>();
+    const requestId=review[1], action=review[2], b=await request.json() as any;
     const item=await env.DB.prepare("SELECT * FROM subscriptions WHERE id=? AND status='pending'").bind(requestId).first<any>();
     if (!item) return fail("الطلب غير موجود أو تمت مراجعته",404);
     if (action==="reject") {
