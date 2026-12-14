@@ -1471,7 +1471,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
-   val targetWaitTimeout=7000L
+   val targetWaitTimeout=60_000L
    val coverLabel=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription")).map{it.trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
    val poll=object:Runnable{
    override fun run(){
@@ -2017,7 +2017,7 @@ class ClickAccessibilityService: AccessibilityService() {
   dialog.show()
  }
  private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
-   advanceAiPastFailedCycle(steps,stepIndex,targetName.ifBlank{description},"لم يظهر الهدف خلال 7 ثوانٍ؛ تم تخطي دورة المسار بالكامل والانتقال للتكرار التالي")
+   advanceAiPastFailedCycle(steps,stepIndex,targetName.ifBlank{description},"لم يظهر الهدف خلال 60 ثانية؛ تم تسجيل الخطأ وتخطي دورة المسار بالكامل والانتقال للتكرار التالي")
   }
   private fun advanceAiPastFailedCycle(steps:org.json.JSONArray,stepIndex:Int,labelInput:String,reason:String){
    if(!aiPlanRunning)return
@@ -2361,7 +2361,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   val speedFactor=getStepSpeedFactor(step)
   val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(70L)
   val targetWaitStartedAt=android.os.SystemClock.elapsedRealtime()
-  val targetWaitTimeout=7000L
+  val targetWaitTimeout=60_000L
   var completed=0
   var attempts=0
   var finished=false
@@ -2392,7 +2392,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
        skipMissingTargetCycle(steps,index,targetName.ifBlank{"هدف غير معروف"},targetName)
        return
       }
-      statusLabel?.text="الهدف غير ظاهر الآن — أراقب الشاشة وأنتظر ظهوره دون تخطي الخطوة (حتى 7 ثوانٍ)"
+      statusLabel?.text="الهدف غير ظاهر الآن — أراقب الشاشة وأنتظر ظهوره دون تخطي الخطوة (حتى 60 ثانية)"
       h.postDelayed(this,(aiAdaptiveDelayMs.coerceIn(300L,1000L)/speedFactor).toLong().coerceAtLeast(70L))
       return
      }
@@ -2503,6 +2503,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
     statusLabel?.text="انقطع الإنترنت فجأة — تجميد المسار بالكامل عند الخطوة "+(index+1)
     countdownLabel?.text="انتظار عودة الإنترنت — الشاشة ستظل مستيقظة"
     aiInternetWaitRunnable?.let{h.removeCallbacks(it)}
+    val internetWaitStartedAt=android.os.SystemClock.elapsedRealtime()
     val waitForInternet=object:Runnable{
      override fun run(){
       if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested){
@@ -2516,8 +2517,13 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
        releaseInternetWaitScreen()
        statusLabel?.text=if(hasValidatedInternet()) "عاد الاتصال — استكمال المسار من الخطوة "+(index+1) else "إعدادات الشبكة/وضع الطيران — متابعة الخطوة "+(index+1)
        runAiStep(steps,index)
+      }else if(android.os.SystemClock.elapsedRealtime()-internetWaitStartedAt>=60_000L){
+       aiInternetWaitRunnable=null
+       releaseInternetWaitScreen()
+       advanceAiPastFailedCycle(steps,index,"انقطاع الإنترنت","انتهت مهلة انتظار الإنترنت بعد 60 ثانية دون اتصال صالح")
       }else{
-       statusLabel?.text="المسار كله متوقف — لا نقرات ولا لصق حتى عودة الإنترنت"
+       val remaining=(60_000L-(android.os.SystemClock.elapsedRealtime()-internetWaitStartedAt)).coerceAtLeast(0L)/1000L
+       statusLabel?.text="انتظار عودة الإنترنت — متبقي "+remaining+" ثانية قبل تسجيل الخطأ"
        h.postDelayed(this,1200L)
       }
      }
