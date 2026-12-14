@@ -2153,6 +2153,7 @@ class ClickAccessibilityService: AccessibilityService() {
    "بدأ: $startText\nانتهى: $endText\nإجمالي المدة: $duration (ساعة:دقيقة:ثانية)",false)
   prefs.edit().remove("activeStartTime").remove("activeElapsedRealtime").apply()
  }
+ @Suppress("DEPRECATION")
  private fun postAiRunNotification(title:String,message:String,ongoing:Boolean){
   try{
    val manager=getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
@@ -2163,7 +2164,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    val builder=if(android.os.Build.VERSION.SDK_INT>=26)
     android.app.Notification.Builder(this,channelId)
-   else @Suppress("DEPRECATION") android.app.Notification.Builder(this)
+   else android.app.Notification.Builder(this)
    builder.setSmallIcon(android.R.drawable.stat_notify_sync)
     .setContentTitle(title).setContentText(message)
     .setStyle(android.app.Notification.BigTextStyle().bigText(message))
