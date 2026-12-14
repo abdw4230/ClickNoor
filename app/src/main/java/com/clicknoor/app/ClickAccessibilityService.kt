@@ -145,7 +145,8 @@ class ClickAccessibilityService: AccessibilityService() {
    menu.visibility=if(visible)View.VISIBLE else View.GONE
    setRelayOverlayTouchEnabled(!visible)
   }
-  root.addView(menu,LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)})
+  val initialTileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(24,120)
+  root.addView(menu,LinearLayout.LayoutParams(dp(initialTileSize*4+8),-2).apply{topMargin=dp(4)})
   activeFloatingMenu=menu;activeFloatingBubble=bubbleButton
   val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
   val headerTitle=TextView(this).apply{
@@ -163,7 +164,8 @@ class ClickAccessibilityService: AccessibilityService() {
    if(!menuMinimized)return
    menuMinimized=false
    menu.animate().cancel()
-   menu.layoutParams=LinearLayout.LayoutParams(dp(164),-2).apply{topMargin=dp(4)}
+   val expandedTileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(24,120)
+   menu.layoutParams=LinearLayout.LayoutParams(dp(expandedTileSize*4+8),-2).apply{topMargin=dp(4)}
    menu.scaleX=1f;menu.scaleY=1f
    header.visibility=View.VISIBLE
    statusLabel?.visibility=View.VISIBLE
@@ -253,8 +255,8 @@ class ClickAccessibilityService: AccessibilityService() {
     gravity=Gravity.CENTER
    }
    tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
-   val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(12,120)
-   val tileWidth=LinearLayout.LayoutParams(0,dp(tileSize),1f).apply{setMargins(0,0,0,0)}
+   val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(24,120)
+   val tileWidth=LinearLayout.LayoutParams(dp(tileSize),dp(tileSize)).apply{setMargins(0,0,0,0)}
    items.take(4).forEach{item->
     val tile=LinearLayout(this).apply{
      orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
@@ -274,7 +276,7 @@ class ClickAccessibilityService: AccessibilityService() {
      val glyph=TextView(this@ClickAccessibilityService).apply{
       text=item.first;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
       includeFontPadding=false
-      textSize=(tileSize*0.68f).coerceIn(16f,42f)
+      textSize=(tileSize*0.62f).coerceIn(14f,42f)
       typeface=android.graphics.Typeface.DEFAULT_BOLD
       maxLines=1;setSingleLine(true)
      }
@@ -1077,8 +1079,8 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    private fun resizeFloatingMenu(delta:Int){
    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   val old=prefs.getInt("floatingTileSize",46).coerceIn(12,120)
-   val newSize=(old+delta*6).coerceIn(12,120)
+   val old=prefs.getInt("floatingTileSize",46).coerceIn(24,120)
+   val newSize=(old+delta*6).coerceIn(24,120)
    prefs.edit().putInt("floatingTileSize",newSize).apply()
 
    // Resize the existing buttons in place; rebuilding the overlay would hide the menu.
@@ -1096,10 +1098,16 @@ class ClickAccessibilityService: AccessibilityService() {
     for(tileIndex in 0 until row.childCount){
      val tile=row.getChildAt(tileIndex)
      val params=tile.layoutParams as? LinearLayout.LayoutParams ?: continue
+     params.width=dp(newSize)
      params.height=dp(newSize)
      tile.layoutParams=params
+     val glyph=tile.getChildAt(0) as? TextView
+     glyph?.textSize=(newSize*0.62f).coerceIn(14f,42f)
     }
    }
+   val menuParams=menu.layoutParams as? LinearLayout.LayoutParams
+   menuParams?.width=dp(newSize*4+8)
+   if(menuParams!=null)menu.layoutParams=menuParams
    tileGrid.requestLayout()
    menu.requestLayout()
    // احتفظ بحالة ظهور القائمة كما هي، ولا تعِد بناء الـ overlay عند التصغير أو التكبير.
