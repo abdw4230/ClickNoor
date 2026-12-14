@@ -22,7 +22,7 @@ class AccountActivity : Activity() {
  private val prefs by lazy { getSharedPreferences("clicknoor_account", MODE_PRIVATE) }
  private val http=OkHttpClient()
  private val token get()=prefs.getString("token","").orEmpty()
- private val api get()=prefs.getString("api_url","").orEmpty().trim().trimEnd('/')
+ private val api get()=prefs.getString("api_url","https://clicknoor-accounts.bdw423058.workers.dev").orEmpty().trim().trimEnd('/')
  private val bg=Color.rgb(8,13,30); private val panel=Color.rgb(24,35,62)
  private val accent=Color.rgb(92,76,220); private val cyan=Color.rgb(24,153,190)
  private val white=Color.WHITE; private val muted=Color.rgb(170,184,210)
