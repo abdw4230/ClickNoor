@@ -116,6 +116,18 @@ class AccountActivity : Activity() {
    val network=input("الشبكة أو اكتب كل المحافظ").apply{setText(cfg.optString("walletNetwork"))}
    val telegram=input("رابط تيليجرام للدعم").apply{setText(cfg.optString("telegramUrl"))}
    box.addView(label("مدة الاشتراك وقيمته تحددهما لكل عميل عند مراجعة طلب الدفع.",13f,muted))
+   val emergencyStatus=label(if(cfg.optBoolean("globalStop",false)) "حالة النظام: متوقف طارئًا على جميع الأجهزة" else "حالة النظام: يعمل بصورة طبيعية",13f,if(cfg.optBoolean("globalStop",false)) Color.rgb(255,105,105) else Color.rgb(90,220,170))
+   box.addView(emergencyStatus)
+   val emergencyButton=btn(if(cfg.optBoolean("globalStop",false)) "إعادة تشغيل ClickNoor للجميع" else "إيقاف طوارئ لجميع الأجهزة",if(cfg.optBoolean("globalStop",false)) Color.rgb(20,145,105) else Color.rgb(175,45,65)) {
+    val currentlyStopped=cfg.optBoolean("globalStop",false)
+    val nextStopped=!currentlyStopped
+    AlertDialog.Builder(this).setTitle(if(nextStopped) "تأكيد الإيقاف الطارئ" else "تأكيد إعادة التشغيل")
+     .setMessage(if(nextStopped) "سيتم إيقاف المسارات والنقر التلقائي على جميع الأجهزة المتصلة، وإزالة حاجز اللمس. لن يتمكن المستخدمون من بدء التشغيل حتى تعيد تفعيل التطبيق." else "سيُسمح للتطبيق بالعمل مجددًا على الأجهزة بعد وصول تحديث الحالة من الخادم.")
+     .setNegativeButton("إلغاء",null).setPositiveButton(if(nextStopped) "إيقاف الجميع الآن" else "إعادة التشغيل") { _,_->
+      apiCall("/v1/admin/kill-switch","POST",JSONObject().put("stopped",nextStopped)){result->if(result!=null){cfg.put("globalStop",nextStopped);emergencyStatus.text=if(nextStopped) "حالة النظام: متوقف طارئًا على جميع الأجهزة" else "حالة النظام: يعمل بصورة طبيعية";emergencyStatus.setTextColor(if(nextStopped) Color.rgb(255,105,105) else Color.rgb(90,220,170));emergencyButton.text=if(nextStopped) "إعادة تشغيل ClickNoor للجميع" else "إيقاف طوارئ لجميع الأجهزة";emergencyButton.setBackgroundColor(if(nextStopped) Color.rgb(20,145,105) else Color.rgb(175,45,65));toast(if(nextStopped) "تم إرسال أمر الإيقاف الطارئ لجميع الأجهزة المتصلة" else "تمت إعادة تشغيل الخدمة لجميع الأجهزة")}}
+     }.show()
+   }
+   box.addView(emergencyButton)
    listOf(wallet,network,telegram).forEach{box.addView(it)}
    AlertDialog.Builder(this).setTitle("إعدادات المالك").setView(box)
     .setPositiveButton("حفظ"){_,_->apiCall("/v1/admin/settings","PUT",JSONObject().put("walletNumber",wallet.text.toString()).put("walletNetwork",network.text.toString()).put("telegramUrl",telegram.text.toString())){if(it!=null)toast("تم حفظ الإعدادات")}}
