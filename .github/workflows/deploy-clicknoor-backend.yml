@@ -2,12 +2,6 @@ name: Deploy ClickNoor account backend
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feature/visual-long-press-replay
-    paths:
-      - "account-backend/**"
-      - ".github/workflows/deploy-clicknoor-backend.yml"
 
 jobs:
   deploy:
