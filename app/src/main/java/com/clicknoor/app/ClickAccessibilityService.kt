@@ -673,6 +673,26 @@ class ClickAccessibilityService: AccessibilityService() {
      statusLabel?.text="سيتم الإيقاف مؤقتًا بعد انتهاء الخطوة الحالية"
      android.widget.Toast.makeText(this,"جارٍ إيقاف المسار مؤقتًا بعد الخطوة الحالية",android.widget.Toast.LENGTH_SHORT).show()
     }
+   }),
+   Triple("■","إيقاف التنفيذ",{
+    val wasRunning=active || aiPlanRunning || playbackWaiting || recording || relayRecordingActive
+    aiPlanPauseRequested=false
+    aiPlanPaused=false
+    aiManualTouchResumeRequired=false
+    waitingForImage=false
+    playbackWaiting=false
+    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+     .putBoolean("interruptedRunPending",false)
+     .remove("lastUnconfirmedStepIndex")
+     .remove("lastUnconfirmedReason")
+     .apply()
+    h.removeCallbacks(task)
+    h.removeCallbacks(playbackTask)
+    stopAiStepTouchGuard()
+    releaseInternetWaitScreen()
+    stop()
+    statusLabel?.text="تم إيقاف التنفيذ بالكامل — حاجز اللمس مرفوع"
+    android.widget.Toast.makeText(this,if(wasRunning)"تم إيقاف التنفيذ ورفع حاجز اللمس" else "لا يوجد تنفيذ نشط",android.widget.Toast.LENGTH_SHORT).show()
    })
   ))
   addTileRow(listOf(
@@ -1039,7 +1059,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val pathItems=pendingTiles.filter{it.second in pathNames}
   val grouped=pendingTiles.filterNot{it.second in addNames || it.second in runNames ||
    it.second in pathNames || it.second in directRunItems.map{item->item.second}.toSet()}
-  val pauseItems=grouped.filter{it.second in setOf("استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","إيقاف المسار")}
+  val pauseItems=grouped.filter{it.second in setOf("استوب / إيقاف مؤقت واستئناف","إيقاف مؤقت / استئناف المسار","إيقاف المسار","إيقاف التنفيذ")}
   var floatingOrderNames:List<String> = emptyList()
   val orderPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val savedStepOrder=try{org.json.JSONArray(orderPrefs.getString("stepControlOrder","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
