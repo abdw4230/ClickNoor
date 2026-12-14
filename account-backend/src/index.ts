@@ -94,19 +94,43 @@ button:disabled{opacity:.6;cursor:wait}
 <div class="note">لا تشارك رمز التهيئة أو كلمة المرور مع أي شخص. لا تحفظهما الصفحة.</div>
 </main>
 <script>
-const form=document.getElementById('ownerForm'),button=document.getElementById('submit'),result=document.getElementById('result');
-form.addEventListener('submit',async e=>{
- e.preventDefault();button.disabled=true;button.textContent='جارٍ إنشاء الحساب…';result.className='';result.style.display='none';
- const data=Object.fromEntries(new FormData(form).entries());
+const form=document.getElementById('ownerForm');
+const button=document.getElementById('submit');
+const result=document.getElementById('result');
+function showResult(message,ok){
+ result.style.display='block';result.className=ok?'ok':'err';result.textContent=message;
+}
+form.addEventListener('submit',async function(e){
+ e.preventDefault();
+ if(button.disabled)return;
+ button.disabled=true;button.textContent='جارٍ إنشاء الحساب…';
+ showResult('جارٍ الاتصال بالخادم…',true);
+ const data={
+  name:document.getElementById('name').value.trim(),
+  email:document.getElementById('email').value.trim(),
+  password:document.getElementById('password').value,
+  bootstrapToken:document.getElementById('bootstrapToken').value
+ };
  try{
-  const response=await fetch('/v1/bootstrap-owner',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
-  const body=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(body.error||'تعذر إنشاء الحساب ('+response.status+')');
-  result.className='ok';result.textContent='تم إنشاء حساب المدير بنجاح. رقم المدير: '+(body.user?.id||'—')+' — يمكنك الآن تسجيل الدخول من التطبيق.';
+  const response=await fetch(new URL('/v1/bootstrap-owner',window.location.href).toString(),{
+   method:'POST',mode:'same-origin',cache:'no-store',
+   headers:{'content-type':'application/json','accept':'application/json'},
+   body:JSON.stringify(data)
+  });
+  const raw=await response.text();
+  let body={};try{body=raw?JSON.parse(raw):{};}catch(_){}
+  if(!response.ok)throw new Error(body.error||('تعذر إنشاء الحساب. رمز الاستجابة: '+response.status));
+  if(!body.created||!body.user)throw new Error('وصل رد غير متوقع من الخادم؛ لم يتم تأكيد إنشاء الحساب.');
+  showResult('تم إنشاء حساب المدير بنجاح. رقم المدير: '+body.user.id+' — يمكنك الآن تسجيل الدخول من التطبيق.',true);
   form.reset();
- }catch(error){result.className='err';result.textContent=error.message||'تعذر الاتصال بالخادم. حاول لاحقًا.';}
- finally{button.disabled=false;button.textContent='إنشاء حساب المدير';}
+ }catch(error){
+  showResult((error&&error.message)?error.message:'تعذر الاتصال بالخادم. تأكد من اتصال الإنترنت ثم أعد المحاولة.',false);
+ }finally{
+  button.disabled=false;button.textContent='إنشاء حساب المدير';
+ }
 });
+window.addEventListener('error',function(){showResult('تعذر تشغيل نموذج التسجيل في المتصفح. حدّث الصفحة وافتحها في Chrome.',false);});
+
 </script></body></html>`,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
 
 async function handle(request: Request, env: Env): Promise<Response> {
