@@ -41,7 +41,6 @@ class AccountActivity : Activity() {
   box.addView(btn("تسجيل الدخول"){auth(false)})
   box.addView(btn("إنشاء حساب",cyan){auth(true)})
   box.addView(btn("إعداد رابط الخدمة الخلفية",panel){apiDialog()})
-  box.addView(btn("تهيئة حساب المالك لأول مرة",panel){bootstrapOwner()})
   val raw=prefs.getString("user","").orEmpty()
   if(raw.isNotBlank())try{
    val u=JSONObject(raw)
@@ -53,18 +52,6 @@ class AccountActivity : Activity() {
    box.addView(btn("تسجيل الخروج",Color.rgb(130,55,75)){val endpoint=api;prefs.edit().clear().putString("api_url",endpoint).apply();render()})
   }catch(_:Exception){}
   setContentView(ScrollView(this).apply{addView(box)})
- }
- private fun bootstrapOwner(){
-  val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),0);setBackgroundColor(panel)}
-  val secret=input("رمز التهيئة السري من إعدادات الخادم",true)
-  val name=input("اسم المالك");val email=input("البريد الإلكتروني");val password=input("كلمة مرور (8 أحرف على الأقل)",true)
-  listOf(secret,name,email,password).forEach{box.addView(it)}
-  AlertDialog.Builder(this).setTitle("إنشاء حساب المالك الأول").setView(box)
-   .setPositiveButton("إنشاء"){_,_->
-    apiCall("/v1/bootstrap-owner","POST",JSONObject().put("bootstrapToken",secret.text.toString()).put("name",name.text.toString()).put("email",email.text.toString()).put("password",password.text.toString())){r->
-     if(r!=null)toast("تم إنشاء المالك. سجّل الدخول بالبريد وكلمة المرور.")
-    }
-   }.setNegativeButton("إلغاء",null).show()
  }
  private fun apiDialog(){val e=input("رابط Cloudflare Worker").apply{setText(api)}
   AlertDialog.Builder(this).setTitle("رابط الخدمة الخلفية").setView(e).setPositiveButton("حفظ"){_,_->prefs.edit().putString("api_url",e.text.toString().trim().trimEnd('/')).apply();render()}.setNegativeButton("إلغاء",null).show()}
@@ -86,7 +73,7 @@ class AccountActivity : Activity() {
    val lines=(0 until arr.length()).map{i->
     val x=arr.getJSONObject(i)
     val status=when(x.optString("status")){"pending"->"قيد مراجعة الإدارة — لا يوجد حد زمني";"approved"->"تمت الموافقة حتى "+x.optString("expires_at");"rejected"->"مرفوض";else->x.optString("status")}
-    (if(x.optString("plan")=="yearly")"سنوي" else "شهري")+" • "+status
+    "المبلغ: "+String.format(java.util.Locale.US,"%.2f",x.optLong("amount_minor",0L)/100.0)+" جنيه • "+status+(if(x.optInt("approved_months",0)>0)" • المدة: "+x.optInt("approved_months")+" شهر" else "")
    }
    AlertDialog.Builder(this).setTitle("طلبات اشتراكي").setItems(lines.toTypedArray(),null).setPositiveButton("تحديث"){_,_->myRequests()}.setNegativeButton("إغلاق",null).show()
   }
@@ -99,16 +86,17 @@ class AccountActivity : Activity() {
    box.addView(label("الشبكة: "+cfg.optString("walletNetwork","كل المحافظ المتاحة"),13f,muted))
    box.addView(label("يمكن التحويل من فودافون كاش أو أورنج كاش أو اتصالات كاش أو WE Pay، وفق دعم التحويل بين المحافظ لدى جهة الاستقبال.",12f,muted))
    box.addView(label("لأي مشكلة في التحويل أو الاشتراك، تواصل مع الدعم.",12f,muted))
-   box.addView(label("شهري "+cfg.optString("monthlyPrice")+" جنيه • سنوي "+cfg.optString("yearlyPrice")+" جنيه"))
-   val plan=Spinner(this).apply{adapter=ArrayAdapter(this@AccountActivity,android.R.layout.simple_spinner_dropdown_item,listOf("شهري","سنوي"))}
+   box.addView(label("أدخل قيمة المبلغ الذي حوّلته؛ مدة الاشتراك يحددها المدير بعد مراجعة الطلب.",13f,muted))
+   val amount=input("قيمة الدفع بالجنيه المصري").apply{inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL}
    val sender=input("اسم صاحب التحويل");val phone=input("رقم المحفظة المُحوِّل منها").apply{inputType=android.text.InputType.TYPE_CLASS_PHONE}
-   box.addView(plan);box.addView(sender);box.addView(phone);box.addView(btn("اختيار صورة إثبات الدفع",cyan){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*"},8101)})
+   box.addView(amount);box.addView(sender);box.addView(phone);box.addView(btn("اختيار صورة إثبات الدفع",cyan){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="image/*"},8101)})
    val telegram=cfg.optString("telegramUrl","");if(telegram.isNotBlank())box.addView(btn("تواصل مع الدعم",panel){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(telegram)))})
    val d=AlertDialog.Builder(this).setTitle("طلب اشتراك").setView(box).setPositiveButton("إرسال",null).setNegativeButton("إغلاق",null).create()
    d.setOnShowListener{d.getButton(-1).setOnClickListener{
+    val paid=amount.text.toString().trim().toDoubleOrNull();if(paid==null||paid<=0.0||paid>10000000.0){toast("أدخل قيمة دفع صحيحة");return@setOnClickListener}
     val uri=proofUri;if(uri==null){toast("اختر صورة إثبات الدفع");return@setOnClickListener}
     upload(uri){key->if(key.isNullOrBlank())return@upload
-     val body=JSONObject().put("plan",if(plan.selectedItemPosition==0)"monthly" else "yearly").put("senderName",sender.text.toString()).put("senderWallet",phone.text.toString()).put("proofKey",key)
+     val body=JSONObject().put("amount",paid).put("senderName",sender.text.toString()).put("senderWallet",phone.text.toString()).put("proofKey",key)
      apiCall("/v1/subscription-requests","POST",body){r->if(r!=null){proofUri=null;d.dismiss();toast("طلبك قيد المراجعة حتى قرار الإدارة")}}
     }
    }};d.show()
@@ -129,19 +117,18 @@ class AccountActivity : Activity() {
    val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),0);setBackgroundColor(panel)}
    val wallet=input("رقم محفظة الاستقبال").apply{setText(cfg.optString("walletNumber"))}
    val network=input("الشبكة أو اكتب كل المحافظ").apply{setText(cfg.optString("walletNetwork"))}
-   val monthly=input("السعر الشهري").apply{setText(cfg.optString("monthlyPrice"))}
-   val yearly=input("السعر السنوي").apply{setText(cfg.optString("yearlyPrice"))}
    val telegram=input("رابط تيليجرام للدعم").apply{setText(cfg.optString("telegramUrl"))}
-   listOf(wallet,network,monthly,yearly,telegram).forEach{box.addView(it)}
+   box.addView(label("مدة الاشتراك وقيمته تحددهما لكل عميل عند مراجعة طلب الدفع.",13f,muted))
+   listOf(wallet,network,telegram).forEach{box.addView(it)}
    AlertDialog.Builder(this).setTitle("إعدادات المالك").setView(box)
-    .setPositiveButton("حفظ"){_,_->apiCall("/v1/admin/settings","PUT",JSONObject().put("walletNumber",wallet.text.toString()).put("walletNetwork",network.text.toString()).put("monthlyPrice",monthly.text.toString()).put("yearlyPrice",yearly.text.toString()).put("telegramUrl",telegram.text.toString())){if(it!=null)toast("تم حفظ الإعدادات")}}
+    .setPositiveButton("حفظ"){_,_->apiCall("/v1/admin/settings","PUT",JSONObject().put("walletNumber",wallet.text.toString()).put("walletNetwork",network.text.toString()).put("telegramUrl",telegram.text.toString())){if(it!=null)toast("تم حفظ الإعدادات")}}
     .setNeutralButton("طلبات الدفع"){_,_->requests()}.setNegativeButton("إغلاق",null).show()
   }
  }
  private fun requests(){
   apiCall("/v1/admin/requests","GET",null){r->if(r==null)return@apiCall
    val arr=r.optJSONArray("requests")?:JSONArray();if(arr.length()==0){toast("لا توجد طلبات معلقة");return@apiCall}
-   val labels=(0 until arr.length()).map{i->val x=arr.getJSONObject(i);x.optString("display_name")+" • "+x.optString("sender_wallet")+" • "+x.optString("plan")}
+   val labels=(0 until arr.length()).map{i->val x=arr.getJSONObject(i);x.optString("display_name")+" • "+x.optString("sender_wallet")+" • "+String.format(java.util.Locale.US,"%.2f",x.optLong("amount_minor",0L)/100.0)+" جنيه"}
    AlertDialog.Builder(this).setTitle("طلبات الدفع").setItems(labels.toTypedArray()){_,i->review(arr.getJSONObject(i))}.setNegativeButton("إغلاق",null).show()
   }
  }
@@ -169,12 +156,14 @@ class AccountActivity : Activity() {
   box.addView(label("البريد: "+x.optString("email"),12f,muted))
   box.addView(label("رقم المحفظة المحوِّلة: "+x.optString("sender_wallet"),14f,cyan))
   box.addView(label("صاحب التحويل: "+x.optString("sender_name")))
-  box.addView(label("مفتاح الإثبات: "+x.optString("proof_key"),11f,muted))
+  box.addView(label("قيمة التحويل: "+String.format(java.util.Locale.US,"%.2f",x.optLong("amount_minor",0L)/100.0)+" جنيه مصري",17f,cyan))
+  box.addView(label("رقم الطلب: "+x.optString("id"),11f,muted))
   box.addView(btn("عرض صورة إثبات الدفع",cyan){showProof(x.optString("proof_key"))})
-  val months=input("مدة الاشتراك بالأشهر (12 = سنة)").apply{setText(if(x.optString("plan")=="yearly")"12" else "1");inputType=android.text.InputType.TYPE_CLASS_NUMBER};box.addView(months)
+  box.addView(label("حدد مدة اشتراك هذا العميل قبل الموافقة.",13f,muted))
+  val months=input("مدة الاشتراك لهذا العميل بالأشهر").apply{inputType=android.text.InputType.TYPE_CLASS_NUMBER};box.addView(months)
   val d=AlertDialog.Builder(this).setTitle("مراجعة الدفع").setView(box).setPositiveButton("موافقة",null).setNeutralButton("رفض",null).setNegativeButton("إغلاق",null).create()
   d.setOnShowListener{
-   d.getButton(-1).setOnClickListener{apiCall("/v1/admin/requests/"+x.optString("id")+"/approve","POST",JSONObject().put("months",months.text.toString().toIntOrNull()?:0)){r->if(r!=null){d.dismiss();toast("تم تفعيل الاشتراك");requests()}}}
+   d.getButton(-1).setOnClickListener{val duration=months.text.toString().toIntOrNull();if(duration==null||duration !in 1..120){toast("اكتب مدة صحيحة من شهر إلى 120 شهرًا");return@setOnClickListener};apiCall("/v1/admin/requests/"+x.optString("id")+"/approve","POST",JSONObject().put("months",duration)){r->if(r!=null){d.dismiss();toast("تم تفعيل الاشتراك لمدة "+duration+" شهرًا");requests()}}}
    d.getButton(-3).setOnClickListener{apiCall("/v1/admin/requests/"+x.optString("id")+"/reject","POST",JSONObject()){r->if(r!=null){d.dismiss();toast("تم رفض الطلب");requests()}}}
   };d.show()
  }
