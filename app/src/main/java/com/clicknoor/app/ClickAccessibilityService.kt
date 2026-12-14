@@ -2376,8 +2376,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      val path=Path().apply{moveTo(targetX,targetY)}
      val gesture=GestureDescription.Builder()
       .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
-     // Temporarily remove the floating panel only when it covers this target.
-     // The panel remains interactive between gestures and returns immediately.
+     // Hide the entire floating panel for every automated tap/long-press,
+     // regardless of where the target is. Restore it as soon as the gesture ends.
      val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(targetX,targetY)
      aiGestureDispatchInProgress=true
      attempts++
@@ -2416,10 +2416,10 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   h.post(tap)
  }
  private fun temporarilyHideFloatingOverlayForTarget(x:Float,y:Float):Boolean{
+  // The menu must disappear during every automated gesture, not only when
+  // the gesture coordinates overlap its current bounds.
   val overlay=bubble?:return false
   if(overlay.visibility!=View.VISIBLE)return false
-  val bounds=android.graphics.Rect()
-  if(!overlay.getGlobalVisibleRect(bounds) || !bounds.contains(x.toInt(),y.toInt()))return false
   overlay.visibility=View.INVISIBLE
   return true
  }
@@ -3163,16 +3163,23 @@ notifyMovedRepeatedPathButton(step,index)
    if(completed>=count){finished=true;onComplete();return@Runnable}
    val path=Path().apply{moveTo(start.first,start.second);lineTo(end.first,end.second)}
    val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,speedMs.toLong())).build()}catch(_:Exception){finished=true;onComplete();return@Runnable}
+   // Hide the floating menu for every swipe, even when the swipe is far away.
+   val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(start.first,start.second)
    val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
     override fun onCompleted(gestureDescription:GestureDescription?){
+     if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
      completed++
      h.postDelayed(next,220L)
     }
     override fun onCancelled(gestureDescription:GestureDescription?){
+     if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
      if(!finished){finished=true;onComplete()}
     }
    },h)
-   if(!accepted && !finished){finished=true;onComplete()}
+   if(!accepted && !finished){
+    if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
+    finished=true;onComplete()
+   }
   }
   h.post(next)
  }
