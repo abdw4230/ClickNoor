@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.widget.ImageView
+import java.io.IOException
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -37,6 +40,7 @@ class AccountActivity : Activity() {
   box.addView(btn("تسجيل الدخول"){auth(false)})
   box.addView(btn("إنشاء حساب",cyan){auth(true)})
   box.addView(btn("إعداد رابط الخدمة الخلفية",panel){apiDialog()})
+  box.addView(btn("تهيئة حساب المالك لأول مرة",panel){bootstrapOwner()})
   val raw=prefs.getString("user","").orEmpty()
   if(raw.isNotBlank())try{
    val u=JSONObject(raw)
@@ -47,6 +51,18 @@ class AccountActivity : Activity() {
    box.addView(btn("تسجيل الخروج",Color.rgb(130,55,75)){val endpoint=api;prefs.edit().clear().putString("api_url",endpoint).apply();render()})
   }catch(_:Exception){}
   setContentView(ScrollView(this).apply{addView(box)})
+ }
+ private fun bootstrapOwner(){
+  val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),0);setBackgroundColor(panel)}
+  val secret=input("رمز التهيئة السري من إعدادات الخادم",true)
+  val name=input("اسم المالك");val email=input("البريد الإلكتروني");val password=input("كلمة مرور قوية (12 حرفًا على الأقل)",true)
+  listOf(secret,name,email,password).forEach{box.addView(it)}
+  AlertDialog.Builder(this).setTitle("إنشاء حساب المالك الأول").setView(box)
+   .setPositiveButton("إنشاء"){_,_->
+    apiCall("/v1/bootstrap-owner","POST",JSONObject().put("bootstrapToken",secret.text.toString()).put("name",name.text.toString()).put("email",email.text.toString()).put("password",password.text.toString())){r->
+     if(r!=null)toast("تم إنشاء المالك. سجّل الدخول بالبريد وكلمة المرور.")
+    }
+   }.setNegativeButton("إلغاء",null).show()
  }
  private fun apiDialog(){val e=input("رابط Cloudflare Worker").apply{setText(api)}
   AlertDialog.Builder(this).setTitle("رابط الخدمة الخلفية").setView(e).setPositiveButton("حفظ"){_,_->prefs.edit().putString("api_url",e.text.toString().trim().trimEnd('/')).apply();render()}.setNegativeButton("إلغاء",null).show()}
@@ -112,6 +128,24 @@ class AccountActivity : Activity() {
    AlertDialog.Builder(this).setTitle("طلبات الدفع").setItems(labels.toTypedArray()){_,i->review(arr.getJSONObject(i))}.setNegativeButton("إغلاق",null).show()
   }
  }
+ private fun showProof(key:String){
+  if(key.isBlank())return
+  Thread{try{
+   val req=Request.Builder().url(api+"/v1/admin/proofs/"+Uri.encode(key)).header("Authorization","Bearer "+token).get().build()
+   http.newCall(req).execute().use{res->
+    val bytes=res.body?.bytes()
+    runOnUiThread{
+     if(res.isSuccessful&&bytes!=null){
+      val bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size)
+      if(bitmap!=null){
+       val image=ImageView(this).apply{setImageBitmap(bitmap);adjustViewBounds=true;scaleType=ImageView.ScaleType.FIT_CENTER}
+       AlertDialog.Builder(this).setTitle("إثبات التحويل").setView(ScrollView(this).apply{addView(image)}).setPositiveButton("إغلاق",null).show()
+      }else toast("تعذر قراءة صورة الإثبات")
+     }else toast("تعذر تحميل صورة الإثبات")
+    }
+   }
+  }catch(_:Exception){runOnUiThread{toast("تعذر تحميل صورة الإثبات")}}}.start()
+ }
  private fun review(x:JSONObject){
   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),0);setBackgroundColor(panel)}
   box.addView(label("المستخدم: "+x.optString("display_name")))
@@ -119,6 +153,7 @@ class AccountActivity : Activity() {
   box.addView(label("رقم المحفظة المحوِّلة: "+x.optString("sender_wallet"),14f,cyan))
   box.addView(label("صاحب التحويل: "+x.optString("sender_name")))
   box.addView(label("مفتاح الإثبات: "+x.optString("proof_key"),11f,muted))
+  box.addView(btn("عرض صورة إثبات الدفع",cyan){showProof(x.optString("proof_key"))})
   val months=input("مدة الاشتراك بالأشهر (12 = سنة)").apply{setText(if(x.optString("plan")=="yearly")"12" else "1");inputType=android.text.InputType.TYPE_CLASS_NUMBER};box.addView(months)
   val d=AlertDialog.Builder(this).setTitle("مراجعة الدفع").setView(box).setPositiveButton("موافقة",null).setNeutralButton("رفض",null).setNegativeButton("إغلاق",null).create()
   d.setOnShowListener{
