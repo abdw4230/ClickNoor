@@ -1252,17 +1252,6 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun updateStatus(){
   statusLabel?.text=when{active&&recording->"الحالة: نقر تلقائي + تسجيل";active->"الحالة: قيد التشغيل";recording->"الحالة: جاري التسجيل";else->"الحالة: متوقف"}
-  setFloatingOverlayPassThrough(aiPlanRunning && activeFloatingMenu?.visibility==View.VISIBLE)
- }
- private fun setFloatingOverlayPassThrough(enabled:Boolean){
-  val root=bubble?:return
-  val wm=overlayManager?:return
-  val params=overlayParams?:return
-  val currentlyEnabled=(params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)!=0
-  if(currentlyEnabled==enabled)return
-  params.flags=if(enabled) params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-   else params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-  try{wm.updateViewLayout(root,params)}catch(_:Exception){}
  }
  private fun setRelayOverlayTouchEnabled(enabled:Boolean){
   val root=relayWindow?:return
@@ -2038,7 +2027,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
    hideFloatingMenuAfterRun()
-   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=(startCycle.coerceIn(1,aiPlanCycles)-1);aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();releaseInternetWaitScreen();aiPlanRunning=true;setFloatingOverlayPassThrough(activeFloatingMenu?.visibility==View.VISIBLE);aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
+   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=(startCycle.coerceIn(1,aiPlanCycles)-1);aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();releaseInternetWaitScreen();aiPlanRunning=true;aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
    aiCurrentStepIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
    runAiStep(steps,aiPlanStartIndex)
