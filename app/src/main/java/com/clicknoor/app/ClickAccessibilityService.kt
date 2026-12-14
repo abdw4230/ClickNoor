@@ -237,6 +237,7 @@ class ClickAccessibilityService: AccessibilityService() {
   menu.addView(tileGrid,LinearLayout.LayoutParams(-1,-2))
   val pendingTiles=ArrayList<Triple<String,String,()->Unit>>()
   fun addTileRow(items:List<Triple<String,String,()->Unit>>){pendingTiles.addAll(items)}
+  var floatingTileColorIndex=0
   fun renderTileRow(items:List<Triple<String,String,()->Unit>>){
    val row=LinearLayout(this).apply{
     orientation=LinearLayout.HORIZONTAL
@@ -250,35 +251,12 @@ class ClickAccessibilityService: AccessibilityService() {
      orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
      setPadding(dp(1),dp(2),dp(1),dp(2))
      contentDescription=item.second
-     val tileColors=when(item.second){
-      "استبدال خطوة برقم"->intArrayOf(Color.rgb(103,72,205),Color.rgb(57,39,116))
-      "تسجيل الخطوة التالية"->intArrayOf(Color.rgb(15,163,145),Color.rgb(8,91,101))
-      "تسجيل نقرة مطولة"->intArrayOf(Color.rgb(48,139,220),Color.rgb(24,69,139))
-      "خطوة سحب يدوي"->intArrayOf(Color.rgb(220,143,52),Color.rgb(137,70,22))
-      "إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي"->intArrayOf(Color.rgb(188,86,164),Color.rgb(104,45,119))
-      "إعداد تمرير للمسار"->intArrayOf(Color.rgb(42,153,190),Color.rgb(29,73,121))
-      "إضافة تخطي داخل المسار"->intArrayOf(Color.rgb(60,132,198),Color.rgb(32,75,143))
-      "إضافة نقرات متعددة للمسار"->intArrayOf(Color.rgb(146,102,220),Color.rgb(83,51,151))
-      "تشغيل آخر خطوة"->intArrayOf(Color.rgb(37,172,105),Color.rgb(15,105,66))
-      "تشغيل المسار بالكامل"->intArrayOf(Color.rgb(20,183,122),Color.rgb(9,105,76))
-      "إيقاف مؤقت / استئناف المسار"->intArrayOf(Color.rgb(219,157,48),Color.rgb(143,83,20))
-      "تشغيل من الخطوة الحالية"->intArrayOf(Color.rgb(40,150,92),Color.rgb(15,91,58))
-      "تشغيل/إيقاف رصد الخطوة التالية"->intArrayOf(Color.rgb(31,151,158),Color.rgb(18,82,104))
-      "توليد ولصق نص عشوائي أو مخصص"->intArrayOf(Color.rgb(43,145,202),Color.rgb(28,74,140))
-      "كلمات محفوظة للصق"->intArrayOf(Color.rgb(163,92,193),Color.rgb(90,48,135))
-      "بدء مسار جديد"->intArrayOf(Color.rgb(213,104,65),Color.rgb(137,57,41))
-      "التطبيقات الأخيرة"->intArrayOf(Color.rgb(75,120,170),Color.rgb(38,69,119))
-      "الرئيسية"->intArrayOf(Color.rgb(50,111,177),Color.rgb(25,62,119))
-      "رجوع"->intArrayOf(Color.rgb(103,117,143),Color.rgb(55,67,92))
-      "الإشعارات"->intArrayOf(Color.rgb(91,119,192),Color.rgb(48,70,137))
-      "وضع الطيران"->intArrayOf(Color.rgb(52,155,184),Color.rgb(23,83,121))
-      "فتح التطبيق"->intArrayOf(Color.rgb(39,160,137),Color.rgb(19,91,84))
-      "ترتيب الأزرار يدويًا"->intArrayOf(Color.rgb(190,126,47),Color.rgb(115,73,24))
-      "تصغير الأزرار"->intArrayOf(Color.rgb(108,125,153),Color.rgb(54,69,96))
-      "تكبير الأزرار"->intArrayOf(Color.rgb(59,163,117),Color.rgb(22,96,69))
-      "إغلاق القائمة"->intArrayOf(Color.rgb(190,62,83),Color.rgb(111,35,54))
-      else->intArrayOf(Color.rgb(72,91,122),Color.rgb(37,51,77))
-     }
+     val colorIndex=floatingTileColorIndex++
+     val hue=(colorIndex*137.508f)%360f
+     val tileColors=intArrayOf(
+      Color.HSVToColor(floatArrayOf(hue,0.78f,0.96f)),
+      Color.HSVToColor(floatArrayOf(hue,0.88f,0.48f))
+     )
      background=GradientDrawable(GradientDrawable.Orientation.TL_BR,tileColors).apply{
       cornerRadius=dp(9).toFloat()
       setStroke(dp(1),Color.argb(90,255,255,255))
@@ -287,7 +265,8 @@ class ClickAccessibilityService: AccessibilityService() {
      val glyph=TextView(this@ClickAccessibilityService).apply{
       text=item.first;gravity=Gravity.CENTER;setTextColor(Color.WHITE)
       includeFontPadding=false
-      textSize=(tileSize*0.43f).coerceIn(9f,30f)
+      textSize=(tileSize*0.68f).coerceIn(16f,42f)
+      typeface=android.graphics.Typeface.DEFAULT_BOLD
       maxLines=1;setSingleLine(true)
      }
      addView(glyph,LinearLayout.LayoutParams(-1,-1))
