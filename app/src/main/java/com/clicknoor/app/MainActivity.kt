@@ -266,7 +266,8 @@ class MainActivity : Activity() {
             Triple("✎" to "تعديل النقرات", panel2, { showStepEditor(null) }),
             Triple("＋" to "حفظ المسار الحالي", accent, { saveCurrentPathDialog() }),
             Triple("▧" to "الخلفيات", Color.rgb(91, 82, 175), { showHomeBackgroundDialog() }),
-            Triple("🔔 $issuesCount" to "رسائل الأخطاء", Color.rgb(135, 48, 68), { showPathIssuesDialog() }),
+            Triple("⚠ $issuesCount" to "رسائل الأخطاء", Color.rgb(135, 48, 68), { showPathIssuesDialog() }),
+            Triple("🔔" to "إشعارات التشغيل", Color.rgb(91, 72, 170), { showRunNotificationsDialog() }),
             Triple("⚡" to "السرعة والتكرار", Color.rgb(40, 117, 160), { showPlaybackSettingsDialog() }),
             Triple((if (stabilityEnabled) "⏸" else "▶") to (if (stabilityEnabled) "استقرار الهاتف: يعمل" else "استقرار الهاتف: متوقف"), Color.rgb(45, 112, 153), {
                 learning.edit().putBoolean("monitorUiStability", !learning.getBoolean("monitorUiStability", true)).apply(); render()
@@ -313,6 +314,43 @@ class MainActivity : Activity() {
         }, full())
     }
 
+    private fun showRunNotificationsDialog() {
+        val prefs = getSharedPreferences("clicknoor_run_history", MODE_PRIVATE)
+        val history = try { JSONArray(prefs.getString("history", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        val activeStart = prefs.getLong("activeStartTime", 0L)
+        val dateTime = java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm:ss", java.util.Locale.getDefault())
+        val dateOnly = java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.getDefault())
+        val timeOnly = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        if (activeStart > 0L) {
+            val activeCard = card()
+            activeCard.addView(title("المسار قيد التشغيل الآن"))
+            activeCard.addView(note("بدأ الساعة " + timeOnly.format(java.util.Date(activeStart)) + " بتاريخ " + dateOnly.format(java.util.Date(activeStart))))
+            content.addView(activeCard, full())
+            content.addView(space(10))
+        }
+        if (history.length() == 0) {
+            content.addView(note(if (activeStart > 0L) "لا توجد تشغيلات مكتملة محفوظة حتى الآن." else "لا توجد إشعارات تشغيل محفوظة حتى الآن. عند انتهاء أي مسار ستظهر تفاصيله هنا."))
+        } else {
+            for (i in history.length() - 1 downTo 0) {
+                val item = history.optJSONObject(i) ?: continue
+                val start = item.optLong("start", 0L)
+                val end = item.optLong("end", 0L)
+                val duration = item.optLong("duration", 0L).coerceAtLeast(0L) / 1000L
+                val durationText = String.format(java.util.Locale.getDefault(), "%02d:%02d:%02d", duration / 3600L, (duration % 3600L) / 60L, duration % 60L)
+                val entry = card()
+                entry.addView(title("✓ " + item.optString("label", "تشغيل المسار")))
+                entry.addView(note("بدأ: " + dateTime.format(java.util.Date(start))))
+                entry.addView(note("انتهى: " + dateTime.format(java.util.Date(end))))
+                entry.addView(TextView(this).apply { text = "إجمالي وقت التشغيل: " + durationText + " (ساعة:دقيقة:ثانية)"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(cyan); setPadding(0, dp(4), 0, dp(2)) })
+                content.addView(entry, full())
+                content.addView(space(9))
+            }
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("إشعارات تشغيل المسارات").setView(scroll).setNegativeButton("إغلاق", null).show()
+    }
     private fun showRouteFilesDialog() {
         val options = arrayOf("فتح وإدارة المسارات المحفوظة", "استيراد مسار من الهاتف", "تصدير مسار إلى ملف")
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
