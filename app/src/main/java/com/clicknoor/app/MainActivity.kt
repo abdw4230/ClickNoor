@@ -266,6 +266,7 @@ class MainActivity : Activity() {
         val cards = listOf(
             Triple("AI" to "مساعد ClickNoor الذكي", cyan, { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }),
             Triple("ⓘ" to "مميزات التطبيق", Color.rgb(75, 104, 174), { showFeaturesDialog(firstLaunch = false) }),
+            Triple("♙" to "الحساب والاشتراك", Color.rgb(28, 125, 155), { startActivity(Intent(this, AccountActivity::class.java)) }),
             Triple("▤" to "إدارة المسارات", Color.rgb(35, 135, 115), { showRouteFilesDialog() }),
             Triple("▶" to "تشغيل المسار الحالي", Color.rgb(22, 145, 116), { runCurrentPath() }),
             Triple("✎" to "تعديل النقرات", panel2, { showStepEditor(null) }),
