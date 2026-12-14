@@ -210,8 +210,21 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const b=await request.json() as any;
     const allowed=["walletNumber","walletNetwork","monthlyPrice","yearlyPrice","telegramUrl","supportEnabled"];
     for (const key of allowed) if (b[key]!==undefined) {
-      const value=String(b[key]).trim();
-      if (key==="telegramUrl" && value && !/^https:\/\/(t\.me|telegram\.me)\//i.test(value)) return fail("رابط تيليجرام غير صالح");
+      let value=String(b[key]).trim();
+      if (key==="telegramUrl" && value) {
+        // Accept common Telegram forms: @name, t.me/name, telegram.me/name, or full HTTPS links.
+        if (value.startsWith("@")) value="https://t.me/"+value.slice(1);
+        else if (/^(t\.me|telegram\.me|telegram\.dog)\//i.test(value)) value="https://"+value;
+        let telegram: URL;
+        try { telegram=new URL(value); } catch { return fail("أدخل رابط تيليجرام صحيحًا مثل https://t.me/username أو @username"); }
+        const host=telegram.hostname.toLowerCase();
+        if (!["t.me","telegram.me","telegram.dog"].includes(host) || !["https:","http:"].includes(telegram.protocol) || !telegram.pathname || telegram.pathname==="/") {
+          return fail("أدخل رابط تيليجرام صحيحًا مثل https://t.me/username أو @username");
+        }
+        telegram.protocol="https:";
+        telegram.hostname="t.me";
+        value=telegram.toString();
+      }
       if ((key==="monthlyPrice"||key==="yearlyPrice") && value && (!Number.isFinite(Number(value))||Number(value)<0)) return fail("السعر غير صالح");
       await env.DB.prepare("INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(key,value).run();
     }
