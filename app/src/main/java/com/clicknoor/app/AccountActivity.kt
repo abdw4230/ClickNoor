@@ -57,7 +57,7 @@ class AccountActivity : Activity() {
  private fun bootstrapOwner(){
   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),0);setBackgroundColor(panel)}
   val secret=input("رمز التهيئة السري من إعدادات الخادم",true)
-  val name=input("اسم المالك");val email=input("البريد الإلكتروني");val password=input("كلمة مرور قوية (12 حرفًا على الأقل)",true)
+  val name=input("اسم المالك");val email=input("البريد الإلكتروني");val password=input("كلمة مرور (8 أحرف على الأقل)",true)
   listOf(secret,name,email,password).forEach{box.addView(it)}
   AlertDialog.Builder(this).setTitle("إنشاء حساب المالك الأول").setView(box)
    .setPositiveButton("إنشاء"){_,_->
