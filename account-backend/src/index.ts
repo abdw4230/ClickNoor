@@ -189,7 +189,21 @@ export default {
       headers.set("access-control-allow-headers","authorization,content-type");
       return new Response(response.body,{status:response.status,headers});
     } catch (error) {
-      return fail("حدث خطأ بالخدمة؛ حاول لاحقًا",500);
+      const requestId = crypto.randomUUID();
+      const errorName = error instanceof Error ? error.name : "UnknownError";
+      const errorMessage = error instanceof Error ? error.message.slice(0, 300) : "Unknown error";
+      // Never log request bodies, passwords, bootstrap tokens, or authorization headers.
+      console.error("clicknoor request failed", {
+        requestId,
+        path: new URL(request.url).pathname,
+        method: request.method,
+        errorName,
+        errorMessage
+      });
+      return json(
+        { error: "حدث خطأ بالخدمة؛ حاول لاحقًا", requestId },
+        500
+      );
     }
   }
 };
