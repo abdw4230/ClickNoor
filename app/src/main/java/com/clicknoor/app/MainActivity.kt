@@ -720,7 +720,7 @@ class MainActivity : Activity() {
         val keys = saved.keys()
         var count = 0
         while (keys.hasNext()) { keys.next(); count++ }
-        val tooManyPaths = count > 1 || (count >= 1 && (savingName == null || !saved.has(savingName)))
+        val tooManyPaths = if (savingName == "__run__") count > 1 else count > 1 || (count >= 1 && (savingName == null || !saved.has(savingName)))
         if (steps.length() > 5 || tooManyPaths) {
             ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
                 .setTitle("حدود الخطة المجانية")
@@ -741,7 +741,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "ابدأ مسارًا جديدًا وسجّل خطوة أولاً", Toast.LENGTH_LONG).show()
             return
         }
-        if (!freePlanAllowed(steps)) return
+        if (!freePlanAllowed(steps, "__run__")) return
         val activePathName = learning.getString("activeSavedPath", "").orEmpty()
         val cycles = if (activePathName.isNotBlank()) getPathRepeatCount(activePathName)
             else learning.getInt("repeatCount", 1).coerceIn(1, 100000)
@@ -801,6 +801,13 @@ class MainActivity : Activity() {
                 val name = input.text.toString().trim()
                 if (name.isBlank()) return@setPositiveButton
                 val all = readLibrary()
+                if (!hasActivePaidSubscription() && all.length() >= 1 && !all.has(name)) {
+                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("حدود الخطة المجانية").setMessage("الخطة المجانية تسمح بحفظ مسار واحد فقط. اشترك لإضافة مسارات أخرى.")
+                        .setPositiveButton("عرض الاشتراكات") { _, _ -> startActivity(Intent(this, AccountActivity::class.java)) }
+                        .setNegativeButton("إلغاء", null).show()
+                    return@setPositiveButton
+                }
                 all.put(name, steps)
                 val repeatCounts = readPathRepeatCounts()
                 repeatCounts.put(name, learning.getInt("repeatCount", 1).coerceIn(1, 100000))
