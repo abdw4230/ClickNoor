@@ -229,20 +229,38 @@ class MainActivity : Activity() {
 
     private fun buildHomePage(parent: LinearLayout) {
         buildHeader(parent)
-        parent.addView(title("لوحة التحكم"), LinearLayout.LayoutParams(-1, dp(30)))
+        parent.addView(title("لوحة التحكم"), LinearLayout.LayoutParams(-1, dp(28)))
         val issuesCount = try {
             JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty()).length()
         } catch (_: Exception) { 0 }
         val stabilityEnabled = learning.getBoolean("monitorUiStability", true)
         val overlayGuardEnabled = learning.getBoolean("overlayGuardEnabled", true)
-        val cards = listOf(
-            Triple("✦" to "إظهار القائمة العائمة", accent, {
+        val primary = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(7), dp(6), dp(7), dp(6))
+            background = shape(accent, 18, Color.argb(100, 220, 235, 255))
+            elevation = dp(3).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
                 sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                Toast.makeText(this, "تم طلب إظهار القائمة العائمة", Toast.LENGTH_SHORT).show()
-            }),
-            Triple("AI" to "مساعد ClickNoor الذكي", cyan, {
-                startActivity(Intent(this, ClickNoorChatActivity::class.java))
-            }),
+                Toast.makeText(this@MainActivity, "تم طلب إظهار القائمة العائمة", Toast.LENGTH_SHORT).show()
+            }
+        }
+        primary.addView(TextView(this).apply {
+            text = "✦"; textSize = 30f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(-1, dp(43)))
+        primary.addView(TextView(this).apply {
+            text = "إظهار القائمة العائمة"; textSize = 12f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; maxLines = 2
+        }, LinearLayout.LayoutParams(-1, -2))
+        parent.addView(primary, LinearLayout.LayoutParams(dp(126), dp(104)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(5)
+        })
+        val cards = listOf(
+            Triple("AI" to "مساعد ClickNoor الذكي", cyan, { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }),
             Triple("▤" to "إدارة المسارات", Color.rgb(35, 135, 115), { showRouteFilesDialog() }),
             Triple("▶" to "تشغيل المسار الحالي", Color.rgb(22, 145, 116), { runCurrentPath() }),
             Triple("✎" to "تعديل النقرات", panel2, { showStepEditor(null) }),
@@ -251,14 +269,10 @@ class MainActivity : Activity() {
             Triple("🔔 $issuesCount" to "رسائل الأخطاء", Color.rgb(135, 48, 68), { showPathIssuesDialog() }),
             Triple("⚡" to "السرعة والتكرار", Color.rgb(40, 117, 160), { showPlaybackSettingsDialog() }),
             Triple((if (stabilityEnabled) "⏸" else "▶") to (if (stabilityEnabled) "استقرار الهاتف: يعمل" else "استقرار الهاتف: متوقف"), Color.rgb(45, 112, 153), {
-                val next = !learning.getBoolean("monitorUiStability", true)
-                learning.edit().putBoolean("monitorUiStability", next).apply()
-                render()
+                learning.edit().putBoolean("monitorUiStability", !learning.getBoolean("monitorUiStability", true)).apply(); render()
             }),
             Triple((if (overlayGuardEnabled) "◉" else "○") to (if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف"), Color.rgb(22, 125, 116), {
-                val next = !learning.getBoolean("overlayGuardEnabled", true)
-                learning.edit().putBoolean("overlayGuardEnabled", next).apply()
-                render()
+                learning.edit().putBoolean("overlayGuardEnabled", !learning.getBoolean("overlayGuardEnabled", true)).apply(); render()
             }),
             Triple("⚙" to "إعدادات إضافية", panel2, { showCompactAdvancedSettings() }),
             Triple("■" to "إيقاف التنفيذ", Color.rgb(178, 55, 77), {
@@ -267,54 +281,35 @@ class MainActivity : Activity() {
             })
         )
         val grid = GridLayout(this).apply {
-            columnCount = 2
-            useDefaultMargins = false
-            alignmentMode = GridLayout.ALIGN_BOUNDS
-            setPadding(0, dp(2), 0, 0)
+            columnCount = 3; useDefaultMargins = false
+            alignmentMode = GridLayout.ALIGN_BOUNDS; setPadding(0, dp(1), 0, 0)
         }
         cards.forEachIndexed { index, item ->
             val tile = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                setPadding(dp(6), dp(4), dp(6), dp(4))
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(dp(4), dp(4), dp(4), dp(4))
                 background = shape(item.second, 13, Color.argb(75, 220, 235, 255))
-                elevation = dp(1).toFloat()
-                isClickable = true
-                isFocusable = true
+                elevation = dp(1).toFloat(); isClickable = true; isFocusable = true
                 setOnClickListener { item.third.invoke() }
             }
             tile.addView(TextView(this).apply {
-                text = item.first.first
-                textSize = if (index == 7) 16f else 20f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-            }, LinearLayout.LayoutParams(dp(38), -1))
+                text = item.first.first; textSize = if (index == 6) 15f else 22f
+                gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD; maxLines = 1
+            }, LinearLayout.LayoutParams(-1, dp(34)))
             tile.addView(TextView(this).apply {
-                text = item.first.second
-                textSize = 11.5f
-                gravity = Gravity.CENTER
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-                maxLines = 2
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            val lp = GridLayout.LayoutParams(
-                GridLayout.spec(index / 2, 1f),
-                GridLayout.spec(index % 2, 1f)
-            ).apply {
-                width = 0
-                height = dp(58)
-                setMargins(dp(3), dp(3), dp(3), dp(3))
+                text = item.first.second; textSize = 9.5f; gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE); maxLines = 2
+            }, LinearLayout.LayoutParams(-1, -2))
+            val lp = GridLayout.LayoutParams(GridLayout.spec(index / 3, 1f), GridLayout.spec(index % 3, 1f)).apply {
+                width = 0; height = dp(82); setMargins(dp(3), dp(3), dp(3), dp(3))
             }
             grid.addView(tile, lp)
         }
         parent.addView(grid, full())
         parent.addView(TextView(this).apply {
             text = "المسار الحالي: ${currentSteps().length()} خطوة  •  الأذونات مفعّلة ✓"
-            textSize = 10.5f
-            gravity = Gravity.CENTER
-            setTextColor(muted)
-            setPadding(0, dp(3), 0, 0)
+            textSize = 10f; gravity = Gravity.CENTER; setTextColor(muted); setPadding(0, dp(2), 0, 0)
         }, full())
     }
 
