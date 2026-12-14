@@ -236,35 +236,35 @@ class MainActivity : Activity() {
         val stabilityEnabled = learning.getBoolean("monitorUiStability", true)
         val overlayGuardEnabled = learning.getBoolean("overlayGuardEnabled", true)
         val cards = listOf(
-            Triple("✦", "إظهار القائمة العائمة", accent) {
+            Triple("✦" to "إظهار القائمة العائمة", accent, {
                 sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
                 Toast.makeText(this, "تم طلب إظهار القائمة العائمة", Toast.LENGTH_SHORT).show()
-            },
-            Triple("AI", "مساعد ClickNoor الذكي", cyan) {
+            }),
+            Triple("AI" to "مساعد ClickNoor الذكي", cyan, {
                 startActivity(Intent(this, ClickNoorChatActivity::class.java))
-            },
-            Triple("▤", "إدارة المسارات", Color.rgb(35, 135, 115)) { showRouteFilesDialog() },
-            Triple("▶", "تشغيل المسار الحالي", Color.rgb(22, 145, 116)) { runCurrentPath() },
-            Triple("✎", "تعديل النقرات", panel2) { showStepEditor(null) },
-            Triple("＋", "حفظ المسار الحالي", accent) { saveCurrentPathDialog() },
-            Triple("▧", "الخلفيات", Color.rgb(91, 82, 175)) { showHomeBackgroundDialog() },
-            Triple("🔔 $issuesCount", "رسائل الأخطاء", Color.rgb(135, 48, 68)) { showPathIssuesDialog() },
-            Triple("⚡", "السرعة والتكرار", Color.rgb(40, 117, 160)) { showPlaybackSettingsDialog() },
-            Triple(if (stabilityEnabled) "⏸" else "▶", if (stabilityEnabled) "استقرار الهاتف: يعمل" else "استقرار الهاتف: متوقف", Color.rgb(45, 112, 153)) {
+            }),
+            Triple("▤" to "إدارة المسارات", Color.rgb(35, 135, 115), { showRouteFilesDialog() }),
+            Triple("▶" to "تشغيل المسار الحالي", Color.rgb(22, 145, 116), { runCurrentPath() }),
+            Triple("✎" to "تعديل النقرات", panel2, { showStepEditor(null) }),
+            Triple("＋" to "حفظ المسار الحالي", accent, { saveCurrentPathDialog() }),
+            Triple("▧" to "الخلفيات", Color.rgb(91, 82, 175), { showHomeBackgroundDialog() }),
+            Triple("🔔 $issuesCount" to "رسائل الأخطاء", Color.rgb(135, 48, 68), { showPathIssuesDialog() }),
+            Triple("⚡" to "السرعة والتكرار", Color.rgb(40, 117, 160), { showPlaybackSettingsDialog() }),
+            Triple((if (stabilityEnabled) "⏸" else "▶") to (if (stabilityEnabled) "استقرار الهاتف: يعمل" else "استقرار الهاتف: متوقف"), Color.rgb(45, 112, 153), {
                 val next = !learning.getBoolean("monitorUiStability", true)
                 learning.edit().putBoolean("monitorUiStability", next).apply()
                 render()
-            },
-            Triple(if (overlayGuardEnabled) "◉" else "○", if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف", Color.rgb(22, 125, 116)) {
+            }),
+            Triple((if (overlayGuardEnabled) "◉" else "○") to (if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف"), Color.rgb(22, 125, 116), {
                 val next = !learning.getBoolean("overlayGuardEnabled", true)
                 learning.edit().putBoolean("overlayGuardEnabled", next).apply()
                 render()
-            },
-            Triple("⚙", "إعدادات إضافية", panel2) { showCompactAdvancedSettings() },
-            Triple("■", "إيقاف التنفيذ", Color.rgb(178, 55, 77)) {
+            }),
+            Triple("⚙" to "إعدادات إضافية", panel2, { showCompactAdvancedSettings() }),
+            Triple("■" to "إيقاف التنفيذ", Color.rgb(178, 55, 77), {
                 sendBroadcast(Intent(ClickAccessibilityService.STOP).setPackage(packageName))
                 Toast.makeText(this, "تم إرسال أمر الإيقاف", Toast.LENGTH_SHORT).show()
-            }
+            })
         )
         val grid = GridLayout(this).apply {
             columnCount = 2
@@ -277,11 +277,11 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 setPadding(dp(6), dp(4), dp(6), dp(4))
-                background = shape(item.third, 13, Color.argb(75, 220, 235, 255))
+                background = shape(item.second, 13, Color.argb(75, 220, 235, 255))
                 elevation = dp(1).toFloat()
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { item.fourth.invoke() }
+                setOnClickListener { item.third.invoke() }
             }
             tile.addView(TextView(this).apply {
                 text = item.first
