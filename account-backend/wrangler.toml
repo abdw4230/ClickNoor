@@ -8,9 +8,9 @@ database_name = "clicknoor-accounts"
 database_id = "e35870fc-7a74-47fd-b652-1d8957611c5f"
 migrations_dir = "migrations"
 
-[[r2_buckets]]
+[[kv_namespaces]]
 binding = "PAYMENT_PROOFS"
-bucket_name = "clicknoor-payment-proofs"
+id = "80de19e48003488db12984d44fb179c1"
 
 [vars]
 APP_ORIGIN = "*"
