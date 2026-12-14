@@ -185,7 +185,7 @@ class AccountActivity : Activity() {
    val data=body?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
    when(method){"POST"->b.post(data?:ByteArray(0).toRequestBody(null));"PUT"->b.put(data?:ByteArray(0).toRequestBody(null));else->b.get()}
    http.newCall(b.build()).execute().use{res->val j=try{JSONObject(res.body?.string().orEmpty())}catch(_:Exception){JSONObject()}
-    runOnUiThread{if(res.isSuccessful)done(j)else{toast(j.optString("error","تعذر الاتصال بالخدمة"));done(null)}}
+    runOnUiThread{if(res.isSuccessful)done(j)else{toast(j.optString("error","تعذر الاتصال بالخدمة") + if(j.optString("requestId").isNotBlank()) "\\nكود المتابعة: " + j.optString("requestId") else "");done(null)}}
    }
   }catch(_:Exception){runOnUiThread{toast("تعذر الاتصال بالخدمة الخلفية");done(null)}}}.start()
  }
