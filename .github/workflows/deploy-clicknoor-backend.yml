@@ -1,4 +1,5 @@
 name: Deploy ClickNoor account backend
+# Trigger deployment after owner setup page update.
 
 on:
   workflow_dispatch:
