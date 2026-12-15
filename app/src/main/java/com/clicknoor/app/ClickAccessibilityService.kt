@@ -3507,21 +3507,21 @@ notifyMovedRepeatedPathButton(step,index)
     override fun onCompleted(gestureDescription:GestureDescription?){
      aiGestureDispatchInProgress=false
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-     if(aiPlanRunning)ensureAiStepTouchGuard(path=path)
+     if(aiPlanRunning)ensureAiStepTouchGuard()
      completed++
      h.postDelayed(next,220L)
     }
     override fun onCancelled(gestureDescription:GestureDescription?){
      aiGestureDispatchInProgress=false
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-     if(aiPlanRunning)ensureAiStepTouchGuard(path=path)
+     if(aiPlanRunning)ensureAiStepTouchGuard()
      if(!finished){finished=true;onComplete()}
     }
    },h)
    if(!accepted && !finished){
     aiGestureDispatchInProgress=false
     if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-    if(aiPlanRunning)ensureAiStepTouchGuard(path=path)
+    if(aiPlanRunning)ensureAiStepTouchGuard()
     finished=true;onComplete()
    }
   }
