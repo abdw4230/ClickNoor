@@ -982,7 +982,9 @@ class ClickAccessibilityService: AccessibilityService() {
   fun saveAndRunSystemAction(type:String,label:String,globalAction:Int){
    stopAiTapSelection()
    setFloatingMenuVisible(false)
-   aiPlanRunning=false
+   // Navigation actions are steps/controls, not a request to cancel the active route.
+   // In particular, Android Recents must not terminate playback before a following
+   // "Close all" step can run.
    saveLearnedSystemAction(type,label)
    if(type=="airplane_settings"){
     try{startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
@@ -994,6 +996,21 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    val ok=performGlobalAction(globalAction)
    if(!ok)android.widget.Toast.makeText(this,"تعذر تنفيذ الأمر: "+label,android.widget.Toast.LENGTH_SHORT).show()
+   if(type=="recents"){
+    // Android 12 may detach or cover accessibility overlays while opening Overview.
+    // Reattach the compact floating control after the system transition without
+    // changing the current route state or interfering with the next recorded step.
+    h.postDelayed({
+     if(floatingOverlayRequested && temporarilyRemovedFloatingOverlay==null &&
+        !aiGestureDispatchInProgress){
+      try{
+       bubble?.let{overlayManager?.removeViewImmediate(it)}
+      }catch(_:Exception){}
+      bubble=null
+      showControlPanel()
+     }
+    },850L)
+   }
   }
   addTileRow(listOf(
    Triple("✦","أوامر المساعد الذكي",{
