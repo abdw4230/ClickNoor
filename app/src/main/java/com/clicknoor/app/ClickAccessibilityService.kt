@@ -1579,14 +1579,18 @@ class ClickAccessibilityService: AccessibilityService() {
    updateAiStepTouchPassage(path,point)
    return
   }
+  var attachedManager:WindowManager?=null
+  var attachedBlocker:FrameLayout?=null
   try{
    val wm=aiStepTouchGuardManager ?: (getSystemService(WINDOW_SERVICE) as WindowManager).also{aiStepTouchGuardManager=it}
+   attachedManager=wm
    val blocker=FrameLayout(this).apply{
     isClickable=true
     isFocusable=false
     setBackgroundColor(Color.TRANSPARENT)
     setOnTouchListener{_,_->true}
    }
+   attachedBlocker=blocker
    // Register the hidden Android insets callback reflectively so this compiles
    // against SDKs that do not expose the internal-insets API.
    val listenerType=Class.forName("android.view.ViewTreeObserver\$OnComputeInternalInsetsListener")
@@ -1620,7 +1624,8 @@ class ClickAccessibilityService: AccessibilityService() {
   }catch(_:Exception){
    // If setup fails after addView(), never leave an untracked full-screen
    // accessibility overlay behind; it can block touches in every app.
-   try{if(blocker.isAttachedToWindow)wm.removeView(blocker)}catch(_:Exception){}
+   val failedBlocker=attachedBlocker
+   try{if(failedBlocker?.isAttachedToWindow==true)attachedManager?.removeView(failedBlocker)}catch(_:Exception){}
    aiStepTouchGuard=null
    aiStepTouchGuardParams=null
    aiStepTouchGuardAllowedRegion=null
