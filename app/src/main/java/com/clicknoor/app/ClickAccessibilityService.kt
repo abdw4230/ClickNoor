@@ -290,7 +290,6 @@ class ClickAccessibilityService: AccessibilityService() {
        cornerRadius=dp(9).toFloat()
        setStroke(dp(1),Color.argb(90,255,255,255))
       }
-      tile.contentDescription=if(enable)"إيقاف حاجز اللمس" else "تشغيل حاجز اللمس"
      }
     }
    }
