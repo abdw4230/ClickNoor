@@ -2505,8 +2505,14 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   }catch(_:Exception){}
  }
  private fun dispatchCoordinateTapSequence(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,onComplete:(Boolean)->Unit){
-  val x=step.optDouble("x",-1.0).toFloat()
-  val y=step.optDouble("y",-1.0).toFloat()
+  val recordedWidth=step.optInt("screenWidth",step.optInt("screenWidthPx",0))
+  val recordedHeight=step.optInt("screenHeight",step.optInt("screenHeightPx",0))
+  val currentWidth=resources.displayMetrics.widthPixels
+  val currentHeight=resources.displayMetrics.heightPixels
+  val scaleX=if(recordedWidth>0)currentWidth.toFloat()/recordedWidth else 1f
+  val scaleY=if(recordedHeight>0)currentHeight.toFloat()/recordedHeight else 1f
+  val x=(step.optDouble("x",-1.0)*scaleX).toFloat()
+  val y=(step.optDouble("y",-1.0)*scaleY).toFloat()
   val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,5000L)
   // When monitoring is disabled, replay the exact recorded screen coordinates.
   // Do not require a label, accessibility node, screenshot, or visual similarity.
