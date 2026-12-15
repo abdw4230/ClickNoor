@@ -2530,8 +2530,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   tap=object:Runnable{
    override fun run(){
     if(finished || !aiPlanRunning)return
-    // Reassert full-screen protection on every coordinate-only retry/wait.
-    if(aiPlanRunning)ensureAiStepTouchGuard()
+    // Keep this step's passage open during retries; the next step relocates it.
     if(aiManualTouchActive){
      statusLabel?.text="الشاشة محمية — النقر متوقف حتى رفع إصبعك"
      h.postDelayed(this,180L)
@@ -2576,7 +2575,6 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       override fun onCompleted(gesture:GestureDescription?){
        aiGestureDispatchInProgress=false
        if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-       if(aiPlanRunning)ensureAiStepTouchGuard()
        completed++
        if(completed>=count){finished=true;onComplete(true)}
        else h.postDelayed(tap,intervalMs)
@@ -2584,7 +2582,6 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       override fun onCancelled(gesture:GestureDescription?){
        aiGestureDispatchInProgress=false
        if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-       if(aiPlanRunning)ensureAiStepTouchGuard()
        if(!finished){
         if(attempts<8){
          statusLabel?.text="تعذر إرسال اللمسة مؤقتًا — إعادة المحاولة على نفس الخطوة"
@@ -2596,7 +2593,6 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      if(!accepted && !finished){
       aiGestureDispatchInProgress=false
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-      if(aiPlanRunning)ensureAiStepTouchGuard()
       if(attempts<8)h.postDelayed(tap,retryDelay)
       else{finished=true;onComplete(false)}
      }
@@ -3027,7 +3023,6 @@ notifyMovedRepeatedPathButton(step,index)
     if(!dispatchGesture(gesture,object:GestureResultCallback(){
      override fun onCompleted(g:GestureDescription?){
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-      if(aiPlanRunning)ensureAiStepTouchGuard()
       if(aiPlanRunning)waitForUiSettled(signatureBefore,true,null,250L,{
        pauseAiStepForConfirmation(steps,index,text,"اكتملت حركة اللمس لكن لم يصل حدث يؤكد أثرها")
       }){if(aiPlanRunning)runAiStep(steps,index+1)}
@@ -3038,7 +3033,6 @@ notifyMovedRepeatedPathButton(step,index)
      }
     },h)){
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-     if(aiPlanRunning)ensureAiStepTouchGuard()
      skipFailedAiStep(steps,index,text,"تعذر بدء حركة السحب")
     }
     return
