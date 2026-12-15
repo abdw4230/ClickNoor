@@ -30,6 +30,7 @@ class AccountActivity : Activity() {
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);render()}
  override fun onResume(){super.onResume();if(token.isNotBlank())profile()}
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+ private fun dateOnly(raw:String):String{if(raw.isBlank())return "غير متاح";return try{java.text.SimpleDateFormat("dd/MM/yyyy",java.util.Locale("ar")).format(java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss",java.util.Locale.US).parse(raw.take(19))!!)}catch(_:Exception){raw.take(10)}}
  private fun label(s:String,n:Float=14f,c:Int=white)=TextView(this).apply{text=s;textSize=n;setTextColor(c);gravity=Gravity.CENTER_VERTICAL}
  private fun input(h:String,secret:Boolean=false)=EditText(this).apply{hint=h;setHintTextColor(muted);setTextColor(white);textSize=14f;setPadding(dp(10),dp(7),dp(10),dp(7));setBackgroundColor(panel);if(secret)inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}
  private fun btn(s:String,c:Int=accent,fn:()->Unit)=Button(this).apply{text=s;setTextColor(white);setBackgroundColor(c);setOnClickListener{fn()}}
@@ -73,18 +74,30 @@ class AccountActivity : Activity() {
    if(arr.length()==0){toast("لا توجد طلبات اشتراك مسجلة");return@apiCall}
    val lines=(0 until arr.length()).map{i->
     val x=arr.getJSONObject(i)
-    val status=when(x.optString("status")){"pending"->"قيد مراجعة الإدارة — لا يوجد حد زمني";"approved"->"تمت الموافقة حتى "+x.optString("expires_at");"rejected"->"مرفوض";else->x.optString("status")}
+    val status=when(x.optString("status")){"pending"->"قيد مراجعة الإدارة — لا يوجد حد زمني";"approved"->"تم الاشتراك لمدة "+x.optInt("approved_months",0)+" شهر • تاريخ الانتهاء: "+dateOnly(x.optString("expires_at"));"rejected"->"مرفوض";else->x.optString("status")}
     "المبلغ: "+String.format(java.util.Locale.US,"%.2f",x.optLong("amount_minor",0L)/100.0)+" جنيه • "+status+(if(x.optInt("approved_months",0)>0)" • المدة: "+x.optInt("approved_months")+" شهر" else "")
    }
    AlertDialog.Builder(this).setTitle("طلبات اشتراكي").setItems(lines.toTypedArray(),null).setPositiveButton("تحديث"){_,_->myRequests()}.setNegativeButton("إغلاق",null).show()
   }
  }
  private fun profile(){apiCall("/v1/me","GET",null){r->if(r!=null){prefs.edit().putString("user",r.optJSONObject("user")?.toString()).putString("subscription",r.optJSONObject("subscription")?.toString() ?: "").apply();render()}}}
+ private fun monthlyCardState(monthly:Button,yearly:Button,isMonthly:Boolean){monthly.setBackgroundColor(if(isMonthly)accent else panel);yearly.setBackgroundColor(if(isMonthly)panel else accent)}
  private fun payment(){
   apiCall("/v1/config","GET",null){cfg->if(cfg==null)return@apiCall
    val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),0);setBackgroundColor(panel)}
    box.addView(label("رقم الاستقبال: "+cfg.optString("walletNumber","لم يضفه المالك بعد"),16f,cyan))
    box.addView(label("الشبكة: "+cfg.optString("walletNetwork","كل المحافظ المتاحة"),13f,muted))
+   box.addView(label("اختر نوع الاشتراك:",14f,cyan))
+   var selectedPlan="monthly"
+   val monthlyPrice=cfg.optString("monthlyPrice").toDoubleOrNull()?:0.0
+   val yearlyPrice=cfg.optString("yearlyPrice").toDoubleOrNull()?:0.0
+   val planInfo=label("الاشتراك الشهري: "+String.format(java.util.Locale.US,"%.2f",monthlyPrice)+" جنيه",13f,white)
+   val plans=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;weightSum=2f}
+   val monthlyCard=btn("الاشتراك الشهري\nانقر هنا",accent){selectedPlan="monthly";planInfo.text="الاشتراك الشهري: "+String.format(java.util.Locale.US,"%.2f",monthlyPrice)+" جنيه";monthlyCardState(monthlyCard,yearlyCard,true)}
+   val yearlyCard=btn("الاشتراك السنوي\nانقر هنا",panel){selectedPlan="yearly";planInfo.text="الاشتراك السنوي: "+String.format(java.util.Locale.US,"%.2f",yearlyPrice)+" جنيه";monthlyCardState(monthlyCard,yearlyCard,false)}
+   plans.addView(monthlyCard,LinearLayout.LayoutParams(0,dp(58),1f).apply{marginEnd=dp(5)})
+   plans.addView(yearlyCard,LinearLayout.LayoutParams(0,dp(58),1f).apply{marginStart=dp(5)})
+   box.addView(plans);box.addView(planInfo)
    box.addView(label("يمكن التحويل من فودافون كاش أو أورنج كاش أو اتصالات كاش أو WE Pay، وفق دعم التحويل بين المحافظ لدى جهة الاستقبال.",12f,muted))
    box.addView(label("لأي مشكلة في التحويل أو الاشتراك، تواصل مع الدعم.",12f,muted))
    box.addView(label("أدخل قيمة المبلغ الذي حوّلته؛ مدة الاشتراك يحددها المدير بعد مراجعة الطلب.",13f,muted))
@@ -95,10 +108,13 @@ class AccountActivity : Activity() {
    val d=AlertDialog.Builder(this).setTitle("طلب اشتراك").setView(box).setPositiveButton("إرسال",null).setNegativeButton("إغلاق",null).create()
    d.setOnShowListener{d.getButton(-1).setOnClickListener{
     val paid=amount.text.toString().trim().toDoubleOrNull();if(paid==null||paid<=0.0||paid>10000000.0){toast("أدخل قيمة دفع صحيحة");return@setOnClickListener}
+    val required=if(selectedPlan=="monthly")monthlyPrice else yearlyPrice
+    if(required<=0.0){toast("سعر هذا الاشتراك غير محدد حاليًا؛ تواصل مع الإدارة");return@setOnClickListener}
+    if(paid+0.0001<required){toast("تعذر قبول المبلغ؛ المبلغ قليل. قيمة الاشتراك المطلوب "+String.format(java.util.Locale.US,"%.2f",required)+" جنيه");return@setOnClickListener}
     val uri=proofUri;if(uri==null){toast("اختر صورة إثبات الدفع");return@setOnClickListener}
     upload(uri){key->if(key.isNullOrBlank())return@upload
-     val body=JSONObject().put("amount",paid).put("senderName",sender.text.toString()).put("senderWallet",phone.text.toString()).put("proofKey",key)
-     apiCall("/v1/subscription-requests","POST",body){r->if(r!=null){proofUri=null;d.dismiss();toast("طلبك قيد المراجعة حتى قرار الإدارة")}}
+     val body=JSONObject().put("amount",paid).put("plan",selectedPlan).put("senderName",sender.text.toString()).put("senderWallet",phone.text.toString()).put("proofKey",key)
+     apiCall("/v1/subscription-requests","POST",body){r->if(r!=null){proofUri=null;d.dismiss();val months=r.optInt("equivalentMonths",0);toast(if(months>0)"تم استلام طلبك؛ المبلغ يعادل "+months+" شهرًا، والمدة النهائية بعد موافقة الإدارة." else "تم استلام طلبك للمراجعة؛ المدة النهائية بعد موافقة الإدارة.")}}
     }
    }};d.show()
   }
