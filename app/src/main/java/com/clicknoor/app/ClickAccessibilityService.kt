@@ -1466,26 +1466,11 @@ class ClickAccessibilityService: AccessibilityService() {
  }
 
  private fun ensureAiStepTouchGuard(path:Path?=null,point:Pair<Float,Float>?=null){
-  if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested){stopAiStepTouchGuard();return}
-  try{
-   val wm=aiStepTouchGuardManager ?: (getSystemService(WINDOW_SERVICE) as WindowManager).also{aiStepTouchGuardManager=it}
-   var guard=aiStepTouchGuard
-   var params=aiStepTouchGuardParams
-   if(guard==null || params==null){
-    guard=FrameLayout(this).apply{isClickable=true;setOnTouchListener{_,_->true}}
-    params=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-     PixelFormat.TRANSLUCENT)
-    wm.addView(guard,params);aiStepTouchGuard=guard;aiStepTouchGuardParams=params
-   }
-   if(guard.isAttachedToWindow)wm.updateViewLayout(guard,params)
-   // Keep ClickNoor's floating controls above the full-screen touch blocker.
-   val floating=bubble
-   val floatingParams=overlayParams
-   if(floating!=null && floatingParams!=null && floating.isAttachedToWindow){
-    try{wm.removeView(floating);wm.addView(floating,floatingParams)}catch(_:Exception){}
-   }
-  }catch(_:Exception){stopAiStepTouchGuard()}
+  // Compatibility mode: do not place a full-screen touch-consuming overlay
+  // between recorded route steps. Older saved paths rely on the original
+  // AccessibilityService gesture flow and must remain replayable normally.
+  // Emergency stop still cancels execution and calls stopAiStepTouchGuard().
+  stopAiStepTouchGuard()
  }
  private fun stopAiStepTouchGuard(){
   try{aiStepTouchGuard?.let{aiStepTouchGuardManager?.removeView(it)}}catch(_:Exception){}
