@@ -67,7 +67,7 @@ class ClickAccessibilityService: AccessibilityService() {
   statusLabel?.text="تم إيقاف ClickNoor مركزيًا بواسطة المدير — حاجز اللمس مرفوع"
   android.widget.Toast.makeText(this,"تم إيقاف ClickNoor عن بُعد بواسطة المدير",android.widget.Toast.LENGTH_LONG).show()
  }
- private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiPlanRunning=false; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiLearningMode=false; private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; private var aiPlanRunning=false; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiLearningMode=false; private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
  private var temporarilyRemovedFloatingOverlay:View?=null
  private var aiStepTouchGuard:View?=null; private var aiStepTouchGuardManager:WindowManager?=null; private var aiStepTouchGuardParams:WindowManager.LayoutParams?=null; private var aiStepTouchGuardAllowedRegion:Region?=null
@@ -2632,11 +2632,16 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      val path=Path().apply{moveTo(targetX,targetY)}
      val gesture=GestureDescription.Builder()
       .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
-     ensureAiStepTouchGuard(point=targetX to targetY)
+     val recentsTarget=aiRecentsStepPending
+     // Android Overview is a SystemUI/launcher surface. On some Android 12
+     // builds the accessibility overlay intercepts its Clear all button even
+     // when the coordinate passage is open. Remove only the blocker for this
+     // single system-UI gesture, then immediately restore it.
+     if(recentsTarget)stopAiStepTouchGuard() else ensureAiStepTouchGuard(point=targetX to targetY)
      // Hide the entire floating panel for every automated tap/long-press,
      // regardless of where the target is. Restore it as soon as the gesture ends.
      val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(targetX,targetY)
-     if(hiddenOverlay)ensureAiStepTouchGuard(point=targetX to targetY)
+     if(hiddenOverlay && !recentsTarget)ensureAiStepTouchGuard(point=targetX to targetY)
      aiGestureDispatchInProgress=true
      attempts++
      val retryDelay=(450L*(1L shl (attempts-1).coerceAtMost(3))).coerceAtMost(3600L)
@@ -2644,6 +2649,10 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       override fun onCompleted(gesture:GestureDescription?){
        aiGestureDispatchInProgress=false
        if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
+       if(recentsTarget){
+        aiRecentsStepPending=false
+        ensureAiStepTouchGuard(point=targetX to targetY)
+       }
        completed++
        if(completed>=count){finished=true;onComplete(true)}
        else h.postDelayed(tap,intervalMs)
@@ -2651,6 +2660,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       override fun onCancelled(gesture:GestureDescription?){
        aiGestureDispatchInProgress=false
        if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
+       if(recentsTarget)ensureAiStepTouchGuard(point=targetX to targetY)
        if(!finished){
         if(attempts<8){
          statusLabel?.text="تعذر إرسال اللمسة مؤقتًا — إعادة المحاولة على نفس الخطوة"
@@ -3138,7 +3148,7 @@ notifyMovedRepeatedPathButton(step,index)
    }
    "back"->{performGlobalAction(GLOBAL_ACTION_BACK);wait=600L}
     "home"->{performGlobalAction(GLOBAL_ACTION_HOME);wait=900L}
-    "recents"->{performGlobalAction(GLOBAL_ACTION_RECENTS);wait=700L}
+    "recents"->{aiRecentsStepPending=true;performGlobalAction(GLOBAL_ACTION_RECENTS);wait=1000L}
    "notifications"->{performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);wait=700L}
    "airplane_settings"->{
     try{startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))}
@@ -3673,5 +3683,17 @@ notifyMovedRepeatedPathButton(step,index)
    if(p.size>=7 && (p[0]=="CLICK" || p[0]=="LONG_CLICK") && p[6]==eventId) p.toMutableList().also{it[5]=path}.joinToString("|") else if(p.size>=6 && p[0]=="TOUCH" && p[3]==eventId) p.toMutableList().also{it[4]=path}.joinToString("|") else line
   }.toList()
   prefs.edit().putString("events",lines.filter{it.isNotBlank()}.joinToString("\n",postfix="\n")).apply()
- }; override fun onInterrupt(){stop()}; override fun onDestroy(){h.removeCallbacks(globalStopPoll);h.removeCallbacks(floatingOverlayWatch);stopAiStepTouchGuard();releaseInternetWaitScreen();flushPendingScroll();stopAiTapSelection();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
+ }; override fun onInterrupt(){
+  // Android may interrupt accessibility feedback while switching to Overview.
+  // That callback is not a user Stop command: never cancel an active route here.
+  if(aiPlanRunning){
+   statusLabel?.text="مقاطعة مؤقتة من النظام — المسار مستمر"
+   if(!aiPlanPaused && !aiPlanPauseRequested)h.postDelayed({
+    if(aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested)ensureAiStepTouchGuard()
+   },250L)
+  }else{
+   stopAiTapSelection()
+   updateStatus()
+  }
+ }; override fun onDestroy(){h.removeCallbacks(globalStopPoll);h.removeCallbacks(floatingOverlayWatch);stopAiStepTouchGuard();releaseInternetWaitScreen();flushPendingScroll();stopAiTapSelection();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
 }
