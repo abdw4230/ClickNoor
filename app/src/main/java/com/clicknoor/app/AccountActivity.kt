@@ -53,6 +53,7 @@ class AccountActivity : Activity() {
    if(active.isNotBlank())try{val sub=JSONObject(active);val expiry=sub.optString("expires_at");if(expiry.isNotBlank()){
     val statusCard=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));setBackgroundColor(Color.rgb(18,67,62))}
     statusCard.addView(label("تم تفعيل اشتراكك بنجاح",17f,Color.rgb(130,255,205)))
+    if(sub.optInt("approved_months",0)>0)statusCard.addView(label("مدة اشتراكك: "+sub.optInt("approved_months")+" شهر",15f,white))
     statusCard.addView(label("تاريخ انتهاء الاشتراك: "+dateOnly(expiry),14f,white))
     box.addView(statusCard)
    }}catch(_:Exception){}
@@ -82,7 +83,7 @@ class AccountActivity : Activity() {
    val lines=(0 until arr.length()).map{i->
     val x=arr.getJSONObject(i)
     val status=when(x.optString("status")){"pending"->"قيد مراجعة الإدارة — لا يوجد حد زمني";"approved"->"تم الاشتراك لمدة "+x.optInt("approved_months",0)+" شهر • تاريخ الانتهاء: "+dateOnly(x.optString("expires_at"));"rejected"->"مرفوض";else->x.optString("status")}
-    "المبلغ: "+String.format(java.util.Locale.US,"%.2f",x.optLong("amount_minor",0L)/100.0)+" جنيه • "+status+(if(x.optInt("approved_months",0)>0)" • المدة: "+x.optInt("approved_months")+" شهر" else "")
+    (if(x.optString("plan")=="yearly")"اشتراك سنوي" else "اشتراك شهري")+" • المبلغ: "+String.format(java.util.Locale.US,"%.2f",x.optLong("amount_minor",0L)/100.0)+" جنيه • "+status+(if(x.optInt("approved_months",0)>0)" • المدة: "+x.optInt("approved_months")+" شهر" else "")
    }
    AlertDialog.Builder(this).setTitle("طلبات اشتراكي").setItems(lines.toTypedArray(),null).setPositiveButton("تحديث"){_,_->myRequests()}.setNegativeButton("إغلاق",null).show()
   }
@@ -210,6 +211,7 @@ class AccountActivity : Activity() {
   box.addView(label("البريد: "+x.optString("email"),12f,muted))
   box.addView(label("رقم المحفظة المحوِّلة: "+x.optString("sender_wallet"),14f,cyan))
   box.addView(label("صاحب التحويل: "+x.optString("sender_name")))
+  box.addView(label("نوع الطلب: "+(if(x.optString("plan")=="yearly")"اشتراك سنوي" else "اشتراك شهري"),14f,cyan))
   box.addView(label("قيمة التحويل: "+String.format(java.util.Locale.US,"%.2f",x.optLong("amount_minor",0L)/100.0)+" جنيه مصري",17f,cyan))
   box.addView(label("رقم الطلب: "+x.optString("id"),11f,muted))
   box.addView(btn("عرض صورة إثبات الدفع",cyan){showProof(x.optString("proof_key"))})
