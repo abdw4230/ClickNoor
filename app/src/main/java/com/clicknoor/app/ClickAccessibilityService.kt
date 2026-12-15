@@ -3,6 +3,9 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.*
 import android.graphics.Path
+import android.graphics.Region
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.PixelFormat
 import android.provider.Settings
 import android.os.Handler
@@ -56,7 +59,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiPlanRunning=false; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiLearningMode=false; private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
  private var temporarilyRemovedFloatingOverlay:View?=null
- private var aiStepTouchGuard:View?=null; private var aiStepTouchGuardManager:WindowManager?=null; private var aiStepTouchGuardParams:WindowManager.LayoutParams?=null
+ private var aiStepTouchGuard:View?=null; private var aiStepTouchGuardManager:WindowManager?=null; private var aiStepTouchGuardParams:WindowManager.LayoutParams?=null; private var aiStepTouchGuardAllowedRegion:Region?=null
  private var manualTouchBarrier:View?=null; private var manualTouchBarrierManager:WindowManager?=null; private var manualTouchBarrierEnabled=false
  private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=aiActiveSteps?:getSharedStepsForPlayback();if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
@@ -1526,9 +1529,45 @@ class ClickAccessibilityService: AccessibilityService() {
    if(persist)android.widget.Toast.makeText(this,"تم إيقاف حاجز اللمس",android.widget.Toast.LENGTH_SHORT).show()
   }
  }
+ private fun buildAiTouchPassage(path:Path?,point:Pair<Float,Float>?,width:Int,height:Int):Region?{
+  if(path==null && point==null)return null
+  val density=resources.displayMetrics.density
+  val corridor=Path()
+  if(path!=null){
+   val bounds=android.graphics.RectF()
+   path.computeBounds(bounds,true)
+   if(bounds.width()<1f && bounds.height()<1f){
+    val p=point ?: (bounds.centerX() to bounds.centerY())
+    corridor.addCircle(p.first,p.second,24f*density,Path.Direction.CW)
+   }else{
+    val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+     style=Paint.Style.STROKE
+     strokeWidth=48f*density
+     strokeCap=Paint.Cap.ROUND
+     strokeJoin=Paint.Join.ROUND
+    }
+    paint.getFillPath(path,corridor)
+   }
+  }else{
+   corridor.addCircle(point!!.first,point.second,24f*density,Path.Direction.CW)
+  }
+  val clip=Region(0,0,width.coerceAtLeast(1),height.coerceAtLeast(1))
+  val allowed=Region()
+  allowed.setPath(corridor,clip)
+  return if(allowed.isEmpty)null else allowed
+ }
+ private fun updateAiStepTouchPassage(path:Path?,point:Pair<Float,Float>?){
+  val blocker=aiStepTouchGuard ?: return
+  aiStepTouchGuardAllowedRegion=buildAiTouchPassage(path,point,blocker.width,blocker.height)
+  blocker.requestLayout()
+  blocker.invalidate()
+ }
  private fun ensureAiStepTouchGuard(path:Path?=null,point:Pair<Float,Float>?=null){
-  if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested || aiGestureDispatchInProgress)return
-  if(aiStepTouchGuard!=null)return
+  if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested)return
+  if(aiStepTouchGuard!=null){
+   updateAiStepTouchPassage(path,point)
+   return
+  }
   try{
    val wm=aiStepTouchGuardManager ?: (getSystemService(WINDOW_SERVICE) as WindowManager).also{aiStepTouchGuardManager=it}
    val blocker=FrameLayout(this).apply{
@@ -1537,12 +1576,19 @@ class ClickAccessibilityService: AccessibilityService() {
     setBackgroundColor(Color.TRANSPARENT)
     setOnTouchListener{_,_->true}
    }
+   blocker.viewTreeObserver.addOnComputeInternalInsetsListener{info->
+    info.setTouchableInsets(ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION)
+    val full=Region(0,0,blocker.width.coerceAtLeast(resources.displayMetrics.widthPixels),blocker.height.coerceAtLeast(resources.displayMetrics.heightPixels))
+    aiStepTouchGuardAllowedRegion?.let{full.op(it,Region.Op.DIFFERENCE)}
+    info.touchableRegion.set(full)
+   }
    val lp=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
     PixelFormat.TRANSLUCENT)
    wm.addView(blocker,lp)
    aiStepTouchGuard=blocker
    aiStepTouchGuardParams=lp
+   updateAiStepTouchPassage(path,point)
    // Keep the floating controls above the blocker so Pause/Stop remain usable.
    val floating=bubble
    val floatingParams=overlayParams
@@ -1552,12 +1598,13 @@ class ClickAccessibilityService: AccessibilityService() {
   }catch(_:Exception){
    aiStepTouchGuard=null
    aiStepTouchGuardParams=null
+   aiStepTouchGuardAllowedRegion=null
    statusLabel?.text="تعذر تفعيل حماية اللمس لهذه الخطوة"
   }
  }
  private fun stopAiStepTouchGuard(){
   try{aiStepTouchGuard?.let{aiStepTouchGuardManager?.removeView(it)}}catch(_:Exception){}
-  aiStepTouchGuard=null;aiStepTouchGuardParams=null
+  aiStepTouchGuard=null;aiStepTouchGuardParams=null;aiStepTouchGuardAllowedRegion=null
  }
  // Pause immediately and release the per-step touch blocker.
  // Delayed step callbacks check aiPlanPaused before executing.
@@ -1572,17 +1619,18 @@ class ClickAccessibilityService: AccessibilityService() {
   releaseInternetWaitScreen()
   statusLabel?.text="المسار متوقف مؤقتًا — حاجز اللمس مرفوع"
  }
- private fun dispatchAutomatedGesture(gesture:GestureDescription,point:Pair<Float,Float>?=null){
-  if(aiPlanRunning)ensureAiStepTouchGuard(point=point)
+ private fun dispatchAutomatedGesture(gesture:GestureDescription,point:Pair<Float,Float>?=null,path:Path?=null){
+  if(aiPlanRunning)ensureAiStepTouchGuard(path=path,point=point)
   val hidden=temporarilyHideFloatingOverlayForTarget(-1f,-1f)
-  if(aiPlanRunning && hidden)ensureAiStepTouchGuard(point=point)
-  stopAiStepTouchGuard()
+  if(aiPlanRunning && hidden)ensureAiStepTouchGuard(path=path,point=point)
+  // Keep the full-screen blocker attached. Its touchable region has a narrow
+  // temporary passage only along this automated gesture.
   aiGestureDispatchInProgress=true
   val accepted=try{dispatchGesture(gesture,object:GestureResultCallback(){
-   override fun onCompleted(gestureDescription:GestureDescription?){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget();if(aiPlanRunning)ensureAiStepTouchGuard(point=point)}
-   override fun onCancelled(gestureDescription:GestureDescription?){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget();if(aiPlanRunning)ensureAiStepTouchGuard(point=point)}
+   override fun onCompleted(gestureDescription:GestureDescription?){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget();if(aiPlanRunning)ensureAiStepTouchGuard()}
+   override fun onCancelled(gestureDescription:GestureDescription?){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget();if(aiPlanRunning)ensureAiStepTouchGuard()}
   },h)}catch(_:Exception){false}
-  if(!accepted){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget();if(aiPlanRunning)ensureAiStepTouchGuard(point=point)}
+  if(!accepted){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget();if(aiPlanRunning)ensureAiStepTouchGuard()}
  }
  private fun tap(x:Float,y:Float){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,tapDuration)).build();dispatchAutomatedGesture(g,x to y)}
  private fun longTap(x:Float,y:Float,durationMs:Long=850L){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,durationMs.coerceIn(80L,60000L))).build();dispatchAutomatedGesture(g,x to y)}
