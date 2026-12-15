@@ -1816,8 +1816,8 @@ class ClickAccessibilityService: AccessibilityService() {
      }
     }else{
      statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
-     val speedFactor=getStepSpeedFactor(step)
-     val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else (aiAdaptiveDelayMs.coerceIn(250L,900L)/speedFactor).toLong().coerceAtLeast(70L)
+     // AI target recognition keeps its normal cadence; speed applies to actions only.
+     val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else aiAdaptiveDelayMs.coerceIn(250L,900L)
      h.postDelayed(this,retryDelay)
     }
    }
@@ -2758,7 +2758,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
        return
       }
       statusLabel?.text="الهدف غير ظاهر الآن — أراقب الشاشة وأنتظر ظهوره دون تخطي الخطوة (حتى 7 ثوانٍ)"
-      h.postDelayed(this,(aiAdaptiveDelayMs.coerceIn(300L,1000L)/speedFactor).toLong().coerceAtLeast(70L))
+      // Target re-detection is AI work, so do not accelerate it.
+      h.postDelayed(this,aiAdaptiveDelayMs.coerceIn(300L,1000L))
       return
      }
      val targetX=liveCenter?.first?:x
@@ -2974,8 +2975,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   ensureAiStepTouchGuard()
   // Adapt pacing to measured UI response time; no user-configured speed is used.
   val now=android.os.SystemClock.uptimeMillis()
-  val speedFactor=getStepSpeedFactor(steps.optJSONObject(index))
-  val autoGap=(aiAdaptiveDelayMs.coerceIn(180L,1800L)/speedFactor).toLong().coerceAtLeast(70L)
+  // Keep the AI adaptive step cadence unchanged by the action-speed setting.
+  val autoGap=aiAdaptiveDelayMs.coerceIn(180L,1800L)
   val elapsed=now-aiLastStepStartedAt
   if(aiLastStepStartedAt>0L && autoGap>elapsed){
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},autoGap-elapsed)
@@ -3620,8 +3621,8 @@ notifyMovedRepeatedPathButton(step,index)
     if(currentSignature==previousSignature)stablePolls++ else {stablePolls=0;previousSignature=currentSignature}
     val elapsed=android.os.SystemClock.elapsedRealtime()-startedAt
     val eventSeen=aiStepUiEventCount>baseline
-    val speedFactor=getStepSpeedFactor(aiActiveSteps?.optJSONObject(aiCurrentStepIndex))
-    val adaptiveFloor=(aiAdaptiveDelayMs.coerceIn(220L,1800L)/speedFactor).toLong().coerceAtLeast(45L)
+    // AI screen-stability verification retains its original adaptive timing.
+    val adaptiveFloor=aiAdaptiveDelayMs.coerceIn(220L,1800L)
     if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen)){
      aiLastUiLatencyMs=elapsed
      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.55+elapsed*0.45).toLong().coerceIn(220L,2200L)
@@ -3632,7 +3633,7 @@ notifyMovedRepeatedPathButton(step,index)
     }
     // Coordinate taps often intentionally leave the screen unchanged. Gesture dispatch
     // is sufficient evidence to continue after a learned safety interval; do not call it failure.
-    if(!requireScreenChange && elapsed>=adaptiveFloor+(180L/speedFactor).toLong().coerceAtLeast(35L)){
+    if(!requireScreenChange && elapsed>=adaptiveFloor+180L){
      if(eventSeen){
       aiLastUiLatencyMs=elapsed
       aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.7+elapsed*0.3).toLong().coerceIn(220L,1800L)
@@ -3656,7 +3657,8 @@ notifyMovedRepeatedPathButton(step,index)
    }
   }
   statusLabel?.text="تحليل استجابة الشاشة وتقدير زمن الخطوة تلقائيًا"
-  h.postDelayed(poll,(offlineDelay.coerceIn(100L,700L)/getStepSpeedFactor(aiActiveSteps?.optJSONObject(aiCurrentStepIndex))).toLong().coerceAtLeast(35L))
+  // AI monitoring cadence is not affected by route action speed.
+  h.postDelayed(poll,offlineDelay.coerceIn(100L,700L))
  }
  private fun isDeviceUnderPressure():Boolean{
   return try{
