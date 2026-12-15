@@ -38,9 +38,13 @@ class AccountActivity : Activity() {
   val box=root()
   box.addView(label("حساب ClickNoor والاشتراكات",22f))
   box.addView(label("أنشئ حسابًا أو سجّل الدخول، ثم تابع طلبات الاشتراك.",13f,muted))
-  box.addView(btn("تسجيل الدخول"){auth(false)})
-  box.addView(btn("إنشاء حساب",cyan){auth(true)})
   val raw=prefs.getString("user","").orEmpty()
+  // Once login or registration succeeds, keep the auth entry points hidden.
+  // They reappear only after logout or when no valid local session is stored.
+  if(token.isBlank() || raw.isBlank()){
+   box.addView(btn("تسجيل الدخول"){auth(false)})
+   box.addView(btn("إنشاء حساب",cyan){auth(true)})
+  }
   if(raw.isNotBlank())try{
    val u=JSONObject(raw)
    box.addView(label("مرحبًا "+u.optString("display_name")+" • رقم المستخدم "+u.optString("id"),15f,cyan))
