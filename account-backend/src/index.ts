@@ -58,7 +58,7 @@ async function settings(env: Env) {
   return out;
 }
 async function activeSubscription(env: Env, userId: string) {
-  return env.DB.prepare("SELECT plan,starts_at,expires_at FROM entitlements WHERE user_id=? AND starts_at<=? AND expires_at>?")
+  return env.DB.prepare("SELECT e.plan,e.starts_at,e.expires_at,(SELECT s.approved_months FROM subscriptions s WHERE s.user_id=e.user_id AND s.status='approved' ORDER BY s.reviewed_at DESC LIMIT 1) AS approved_months FROM entitlements e WHERE e.user_id=? AND e.starts_at<=? AND e.expires_at>?")
     .bind(userId, nowIso(), nowIso()).first<any>();
 }
 const ownerSetupPage = () => new Response(`<!doctype html>
