@@ -112,9 +112,9 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
  private fun stop(){ stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
  private fun hideFloatingMenuAfterRun(){
-  if(!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingAutoHideAfterRun",true))return
-  activeFloatingMenu?.let{it.visibility=View.GONE;it.scaleX=1f;it.scaleY=1f}
-  activeFloatingBubble?.let{it.visibility=View.VISIBLE;it.layoutParams=LinearLayout.LayoutParams(dp(18),dp(38));it.text="＋";it.textSize=16f;it.contentDescription="المس لفتح قائمة ClickNoor"}
+  // Keep the full floating controls visible while a route is running.
+  // Hiding the menu here makes ClickNoor look as if it stopped after the first step.
+  return
  }
  private inner class ThemedFloatingAlertBuilder(context:android.content.Context):android.app.AlertDialog.Builder(context){
   override fun create():android.app.AlertDialog{
