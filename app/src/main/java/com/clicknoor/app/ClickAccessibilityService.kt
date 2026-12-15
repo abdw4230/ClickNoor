@@ -105,7 +105,7 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f);h.removeCallbacks(globalStopPoll);h.postDelayed(globalStopPoll,900L);h.removeCallbacks(floatingOverlayWatch);h.postDelayed(floatingOverlayWatch,1200L);if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)){floatingOverlayRequested=true;h.postDelayed({if(floatingOverlayRequested && bubble?.isAttachedToWindow!=true)showControlPanel()},500L)} }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
- private fun stop(){ stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
+ private fun stop(){ stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
  private fun hideFloatingMenuAfterRun(){
   if(!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingAutoHideAfterRun",true))return
   activeFloatingMenu?.let{it.visibility=View.GONE;it.scaleX=1f;it.scaleY=1f}
@@ -2334,7 +2334,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
    hideFloatingMenuAfterRun()
-   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=(startCycle.coerceIn(1,aiPlanCycles)-1);aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();aiRecentsStepPending=false;releaseInternetWaitScreen();aiPlanRunning=true;beginAiRunTracking();aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
+   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=(startCycle.coerceIn(1,aiPlanCycles)-1);aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();aiRecentsStepPending=false;releaseInternetWaitScreen();aiPlanRunning=true;startAiRouteForeground();beginAiRunTracking();aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
    aiCurrentStepIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
    runAiStep(steps,aiPlanStartIndex)
@@ -2343,6 +2343,41 @@ class ClickAccessibilityService: AccessibilityService() {
    stopAiStepTouchGuard()
    android.widget.Toast.makeText(this,"تعذر قراءة خطة الذكاء الاصطناعي",android.widget.Toast.LENGTH_SHORT).show()
   }
+ }
+ private var aiRouteForegroundActive=false
+ private fun startAiRouteForeground(){
+  if(aiRouteForegroundActive)return
+  try{
+   val channelId="clicknoor_route_running"
+   if(android.os.Build.VERSION.SDK_INT>=26){
+    val manager=getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+    manager.createNotificationChannel(android.app.NotificationChannel(channelId,"تشغيل المسار في الخلفية",android.app.NotificationManager.IMPORTANCE_LOW))
+   }
+   val notification=android.app.Notification.Builder(this,channelId)
+    .setSmallIcon(android.R.drawable.stat_notify_sync)
+    .setContentTitle("ClickNoor AI يعمل")
+    .setContentText("المسار يعمل في الخلفية — استخدم القائمة العائمة للإيقاف")
+    .setOngoing(true)
+    .setCategory(android.app.Notification.CATEGORY_SERVICE)
+    .build()
+   if(android.os.Build.VERSION.SDK_INT>=34){
+    startForeground(9101,notification,android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+   }else{
+    startForeground(9101,notification)
+   }
+   aiRouteForegroundActive=true
+  }catch(_:Exception){
+   // Keep route execution functional if the device rejects foreground promotion.
+   aiRouteForegroundActive=false
+  }
+ }
+ private fun stopAiRouteForeground(){
+  if(!aiRouteForegroundActive)return
+  try{
+   if(android.os.Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE)
+   else @Suppress("DEPRECATION") stopForeground(true)
+  }catch(_:Exception){}
+  aiRouteForegroundActive=false
  }
  private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
   val global=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
