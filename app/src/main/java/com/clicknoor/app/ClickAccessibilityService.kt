@@ -2665,9 +2665,11 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      val path=Path().apply{moveTo(targetX,targetY)}
      val gesture=GestureDescription.Builder()
       .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
-     // Keep the full-screen blocker attached. Only the narrow passage for this
-     // coordinate gesture is opened; labelled Overview controls were handled
-     // above through ACTION_CLICK without opening a passage.
+     // Keep the full-screen blocker attached. Open a narrow pass-through at
+     // the exact current target before dispatching, including SystemUI buttons.
+     // A human touch at this same target may pass during the gesture; all other
+     // screen areas remain blocked and the floating controls stay exempt.
+     ensureAiStepTouchGuard(point=targetX to targetY)
      val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(targetX,targetY)
      restoreBarrier=temporarilyReleaseAiTouchBarrierForGesture()
      aiGestureDispatchInProgress=true
@@ -2757,8 +2759,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   // Set the active step before any delayed overlay/cover checks so every
   // step after the first remains eligible for the automatic cover watcher.
   aiCurrentStepIndex=index
-  // Protect the screen throughout this step's waits and checks; automated
-  // gestures temporarily remove the blocker immediately before dispatch.
+  // Protect the screen throughout this step's waits and checks. Immediately
+  // before each gesture, only that gesture's target/path becomes pass-through.
   ensureAiStepTouchGuard()
   // Adapt pacing to measured UI response time; no user-configured speed is used.
   val now=android.os.SystemClock.uptimeMillis()
