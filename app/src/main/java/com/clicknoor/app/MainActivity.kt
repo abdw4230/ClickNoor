@@ -1204,6 +1204,11 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("excludeFromExtraSpeed", false)
         }
+        val disableTouchBarrierForStep = CheckBox(this).apply {
+            text = "✓ إلغاء حاجز اللمس أثناء هذه الخطوة فقط"
+            setTextColor(white)
+            isChecked = step.optBoolean("disableTouchBarrier", false)
+        }
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
         val waitForCover = CheckBox(this).apply {
@@ -1239,6 +1244,7 @@ class MainActivity : Activity() {
                     .put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
                     .put("enabled", stepEnabled.isChecked)
                     .put("excludeFromExtraSpeed", excludeFromExtraSpeed.isChecked)
+                    .put("disableTouchBarrier", disableTouchBarrierForStep.isChecked)
                     .put("targetLabel", learnedLabel)
                     .put("monitor", !coordinateOnly.isChecked)
                     .put("coordinateOnly", coordinateOnly.isChecked || learnedLabel.isBlank())
@@ -1292,6 +1298,8 @@ class MainActivity : Activity() {
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(excludeFromExtraSpeed)
             addView(note("عند وضع علامة الصح، تُنفّذ هذه الخطوة بسرعة 1.0x ثابتة ولا تتأثر بمنزلق السرعة العام حتى 5.0x. بقية الخطوات تظل على السرعة التي اخترتها."))
+            addView(disableTouchBarrierForStep)
+            addView(note("عند تفعيلها يُرفع حاجز اللمس طوال تنفيذ هذه النقرة أو الضغطة المطوّلة فقط، ثم يعود تلقائيًا قبل الخطوة التالية."))
             addView(note("يتعرّف ClickNoor تلقائيًا على الهدف إذا كان له اسم أو وصف واضح. إذا لم توجد هوية قابلة للتعرّف، يحفظ النقرة بالإحداثيات كما هي دون اختراع اسم."))
             addView(fieldLabel("الاسم الذي تم التقاطه تلقائيًا (للعرض فقط)")); targetLabel.isEnabled = false; addView(targetLabel)
             addView(waitForCover)
