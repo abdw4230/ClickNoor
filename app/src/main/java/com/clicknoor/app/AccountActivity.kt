@@ -30,7 +30,7 @@ class AccountActivity : Activity() {
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);render()}
  override fun onResume(){super.onResume();if(token.isNotBlank())profile()}
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
- private fun dateOnly(raw:String):String{if(raw.isBlank())return "غير متاح";return try{java.text.SimpleDateFormat("dd/MM/yyyy",java.util.Locale("ar")).format(java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss",java.util.Locale.US).parse(raw.take(19))!!)}catch(_:Exception){raw.take(10)}}
+ private fun dateOnly(raw:String):String{if(raw.isBlank())return "غير متاح";val p=raw.take(10).split("-");return if(p.size==3)"${p[2]}/${p[1]}/${p[0]}" else raw.take(10)}
  private fun label(s:String,n:Float=14f,c:Int=white)=TextView(this).apply{text=s;textSize=n;setTextColor(c);gravity=Gravity.CENTER_VERTICAL}
  private fun input(h:String,secret:Boolean=false)=EditText(this).apply{hint=h;setHintTextColor(muted);setTextColor(white);textSize=14f;setPadding(dp(10),dp(7),dp(10),dp(7));setBackgroundColor(panel);if(secret)inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}
  private fun btn(s:String,c:Int=accent,fn:()->Unit)=Button(this).apply{text=s;setTextColor(white);setBackgroundColor(c);setOnClickListener{fn()}}
@@ -49,6 +49,13 @@ class AccountActivity : Activity() {
   if(raw.isNotBlank())try{
    val u=JSONObject(raw)
    box.addView(label("مرحبًا "+u.optString("display_name")+" • رقم المستخدم "+u.optString("id"),15f,cyan))
+   val active=prefs.getString("subscription","").orEmpty()
+   if(active.isNotBlank())try{val sub=JSONObject(active);val expiry=sub.optString("expires_at");if(expiry.isNotBlank()){
+    val statusCard=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));setBackgroundColor(Color.rgb(18,67,62))}
+    statusCard.addView(label("تم تفعيل اشتراكك بنجاح",17f,Color.rgb(130,255,205)))
+    statusCard.addView(label("تاريخ انتهاء الاشتراك: "+dateOnly(expiry),14f,white))
+    box.addView(statusCard)
+   }}catch(_:Exception){}
    box.addView(btn("الاشتراك وطلب الدفع"){payment()})
    box.addView(btn("متابعة طلبات الاشتراك",panel){myRequests()})
    box.addView(btn("تحديث الحساب",panel){profile()})
