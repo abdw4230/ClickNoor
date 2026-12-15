@@ -2621,7 +2621,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       override fun onCompleted(gesture:GestureDescription?){
        aiGestureDispatchInProgress=false
        if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-       if(aiPlanRunning){if(completed+1>=count)ensureAiStepTouchGuard() else ensureAiStepTouchGuard(point=targetX to targetY)}
+       if(aiPlanRunning)ensureAiStepTouchGuard()
        completed++
        if(completed>=count){finished=true;onComplete(true)}
        else h.postDelayed(tap,intervalMs)
