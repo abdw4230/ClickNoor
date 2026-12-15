@@ -1665,7 +1665,57 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun tap(x:Float,y:Float){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,tapDuration)).build();dispatchAutomatedGesture(g,x to y)}
  private fun longTap(x:Float,y:Float,durationMs:Long=850L){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,durationMs.coerceIn(80L,60000L))).build();dispatchAutomatedGesture(g,x to y)}
  private fun longClickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; val ok=node?.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)==true; found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
- private fun clickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; var n=node?.let{AccessibilityNodeInfo.obtain(it)}; while(n!=null&&!n.isClickable){val p=n.parent;n.recycle();n=p}; val ok=n?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true; n?.recycle(); found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
+ private fun clickText(t:String):Boolean {
+  if(t.isBlank())return false
+  fun clickInRoot(root:AccessibilityNodeInfo?):Boolean{
+   if(root==null)return false
+   val pending=java.util.ArrayDeque<AccessibilityNodeInfo>()
+   pending.add(AccessibilityNodeInfo.obtain(root))
+   try{
+    while(pending.isNotEmpty()){
+     val node=pending.removeFirst()
+     val textValue=node.text?.toString().orEmpty()
+     val description=node.contentDescription?.toString().orEmpty()
+     val matches=node.isVisibleToUser && node.isEnabled &&
+      (textValue.contains(t,true) || description.contains(t,true) ||
+       t.contains(textValue,true) && textValue.isNotBlank() ||
+       t.contains(description,true) && description.isNotBlank())
+     if(matches){
+      var target:AccessibilityNodeInfo?=AccessibilityNodeInfo.obtain(node)
+      while(target!=null && !target.isClickable){
+       val parent=target.parent
+       target.recycle()
+       target=parent
+      }
+      val clicked=target?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true
+      target?.recycle()
+      if(clicked){node.recycle();return true}
+     }
+     for(i in 0 until node.childCount){
+      val child=node.getChild(i)
+      if(child!=null)pending.add(child)
+     }
+     node.recycle()
+    }
+   }finally{while(pending.isNotEmpty())try{pending.removeFirst().recycle()}catch(_:Exception){}}
+   return false
+  }
+  return try{
+   // Overview/Recents belongs to SystemUI and may not be the active app window.
+   // Search every interactive window, then the active root as a fallback.
+   val visibleWindows=try{windows.toList()}catch(_:Exception){emptyList()}
+   for(window in visibleWindows){
+    val root=try{window.root}catch(_:Exception){null}
+    val clicked=clickInRoot(root)
+    try{root?.recycle()}catch(_:Exception){}
+    if(clicked)return true
+   }
+   val activeRoot=try{rootInActiveWindow}catch(_:Exception){null}
+   val clicked=clickInRoot(activeRoot)
+   try{activeRoot?.recycle()}catch(_:Exception){}
+   clicked
+  }catch(_:Exception){false}
+ }
  // Re-resolve the intended control from the current accessibility tree on every attempt.
  // A labelled icon can therefore be clicked at its new bounds instead of stale coordinates.
  private fun performAiTap(step:org.json.JSONObject):Boolean {
