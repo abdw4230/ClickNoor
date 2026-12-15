@@ -33,12 +33,19 @@ class AccountActivity : Activity() {
  private fun dateOnly(raw:String):String{if(raw.isBlank())return "غير متاح";val p=raw.take(10).split("-");return if(p.size==3)"${p[2]}/${p[1]}/${p[0]}" else raw.take(10)}
  private fun label(s:String,n:Float=14f,c:Int=white)=TextView(this).apply{text=s;textSize=n;setTextColor(c);gravity=Gravity.CENTER_VERTICAL}
  private fun input(h:String,secret:Boolean=false)=EditText(this).apply{hint=h;setHintTextColor(muted);setTextColor(white);textSize=14f;setPadding(dp(10),dp(7),dp(10),dp(7));setBackgroundColor(panel);if(secret)inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}
- private fun btn(s:String,c:Int=accent,fn:()->Unit)=Button(this).apply{text=s;setTextColor(white);setBackgroundColor(c);setOnClickListener{fn()}}
+ private fun btn(s:String,c:Int=accent,fn:()->Unit)=Button(this).apply{
+  text=s;setTextColor(white);textSize=14f;isAllCaps=false;minHeight=dp(48);setPadding(dp(14),dp(8),dp(14),dp(8))
+  background=android.graphics.drawable.GradientDrawable().apply{setColor(c);cornerRadius=dp(13).toFloat()}
+  elevation=dp(2).toFloat();setOnClickListener{fn()}
+ }
  private fun root()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(16),dp(16),dp(20));setBackgroundColor(bg);layoutDirection=View.LAYOUT_DIRECTION_RTL}
  private fun render(){
   val box=root()
-  box.addView(label("حساب ClickNoor والاشتراكات",22f))
-  box.addView(label("أنشئ حسابًا أو سجّل الدخول، ثم تابع طلبات الاشتراك.",13f,muted))
+  val pageHeader=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(16),dp(16),dp(16));background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(Color.rgb(48,56,132),Color.rgb(17,119,139))).apply{cornerRadius=dp(18).toFloat()}}
+  pageHeader.addView(label("مركز حسابك",22f,white))
+  pageHeader.addView(label("بياناتك الشخصية واشتراكاتك وطلبات الدفع في مكان واحد.",13f,Color.rgb(220,230,250)))
+  box.addView(pageHeader)
+  box.addView(label("إدارة الحساب والاشتراك",15f,cyan))
   val raw=prefs.getString("user","").orEmpty()
   // Once login or registration succeeds, keep the auth entry points hidden.
   // They reappear only after logout or when no valid local session is stored.
@@ -64,7 +71,7 @@ class AccountActivity : Activity() {
    box.addView(profileCard)
    val active=prefs.getString("subscription","").orEmpty()
    if(active.isNotBlank())try{val sub=JSONObject(active);val expiry=sub.optString("expires_at");if(expiry.isNotBlank()){
-    val statusCard=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));setBackgroundColor(Color.rgb(18,67,62))}
+    val statusCard=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(18,67,62));cornerRadius=dp(16).toFloat()}}
     statusCard.addView(label("تم تفعيل اشتراكك بنجاح",17f,Color.rgb(130,255,205)))
     if(sub.optInt("approved_months",0)>0)statusCard.addView(label("مدة اشتراكك: "+sub.optInt("approved_months")+" شهر",15f,white))
     statusCard.addView(label("تاريخ انتهاء الاشتراك: "+dateOnly(expiry),14f,white))
