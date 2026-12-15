@@ -619,8 +619,9 @@ class MainActivity : Activity() {
             background = shape(panel2, 10)
         }
         val speed = learning.getFloat("userSpeedFactor", 1f).coerceIn(1f, 5f)
+        val aiSpeed = learning.getFloat("aiSpeedFactor", 1f).coerceIn(1f, 3f)
         val speedLabel = TextView(this).apply {
-            text = "التسريع الإضافي: %.1fx".format(speed)
+            text = "سرعة تنفيذ الخطوات: %.1fx".format(speed)
             setTextColor(white); gravity = Gravity.CENTER
         }
         val slider = SeekBar(this).apply {
@@ -629,8 +630,25 @@ class MainActivity : Activity() {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     val factor = 1f + progress * .1f
-                    speedLabel.text = "التسريع الإضافي: %.1fx".format(factor)
+                    speedLabel.text = "سرعة تنفيذ الخطوات: %.1fx".format(factor)
                     learning.edit().putFloat("userSpeedFactor", factor).apply()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        val aiSpeedLabel = TextView(this).apply {
+            text = "سرعة الذكاء الاصطناعي: %.1fx".format(aiSpeed)
+            setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
+        }
+        val aiSlider = SeekBar(this).apply {
+            max = 20
+            progress = ((aiSpeed - 1f) * 10f).toInt()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val factor = 1f + progress * .1f
+                    aiSpeedLabel.text = "سرعة الذكاء الاصطناعي: %.1fx".format(factor)
+                    learning.edit().putFloat("aiSpeedFactor", factor).apply()
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -644,6 +662,10 @@ class MainActivity : Activity() {
             addView(space(8))
             addView(speedLabel, full())
             addView(slider, full())
+            addView(space(8))
+            addView(aiSpeedLabel, full())
+            addView(note("يقلل زمن البحث عن الأهداف وتحليل الشاشة والتحقق من الاستجابة، ولا يغيّر مدة النقر أو السحب."))
+            addView(aiSlider, full())
         }
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("السرعة والتكرار").setView(box)
