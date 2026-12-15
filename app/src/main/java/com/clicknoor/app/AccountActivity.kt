@@ -119,7 +119,12 @@ class AccountActivity : Activity() {
    val wallet=input("رقم محفظة الاستقبال").apply{setText(cfg.optString("walletNumber"))}
    val network=input("الشبكة أو اكتب كل المحافظ").apply{setText(cfg.optString("walletNetwork"))}
    val telegram=input("رابط تيليجرام للدعم").apply{setText(cfg.optString("telegramUrl"))}
-   box.addView(label("مدة الاشتراك وقيمته تحددهما لكل عميل عند مراجعة طلب الدفع.",13f,muted))
+   val monthlyPrice=input("سعر الاشتراك الشهري بالجنيه").apply{setText(cfg.optString("monthlyPrice"));inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL}
+   val yearlyPrice=input("سعر الاشتراك السنوي بالجنيه").apply{setText(cfg.optString("yearlyPrice"));inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL}
+   box.addView(label("الأسعار التي ستظهر في البطاقة العائمة لغير المشتركين:",13f,cyan))
+   box.addView(monthlyPrice)
+   box.addView(yearlyPrice)
+   box.addView(label("مدة الاشتراك الفعلية يحددها المالك عند مراجعة طلب الدفع.",13f,muted))
    val emergencyStatus=label(if(cfg.optBoolean("globalStop",false)) "حالة النظام: متوقف طارئًا على جميع الأجهزة" else "حالة النظام: يعمل بصورة طبيعية",13f,if(cfg.optBoolean("globalStop",false)) Color.rgb(255,105,105) else Color.rgb(90,220,170))
    box.addView(emergencyStatus)
    lateinit var emergencyButton: Button
@@ -135,7 +140,17 @@ class AccountActivity : Activity() {
    box.addView(emergencyButton)
    listOf(wallet,network,telegram).forEach{box.addView(it)}
    AlertDialog.Builder(this).setTitle("إعدادات المالك").setView(box)
-    .setPositiveButton("حفظ"){_,_->apiCall("/v1/admin/settings","PUT",JSONObject().put("walletNumber",wallet.text.toString()).put("walletNetwork",network.text.toString()).put("telegramUrl",telegram.text.toString())){if(it!=null)toast("تم حفظ الإعدادات")}}
+    .setPositiveButton("حفظ"){_,_->
+     val m=monthlyPrice.text.toString().trim().toDoubleOrNull()
+     val y=yearlyPrice.text.toString().trim().toDoubleOrNull()
+     if(m==null||y==null||m<0||y<0){toast("أدخل سعرًا صحيحًا للاشتراك الشهري والسنوي");return@setPositiveButton}
+     apiCall("/v1/admin/settings","PUT",JSONObject()
+      .put("walletNumber",wallet.text.toString())
+      .put("walletNetwork",network.text.toString())
+      .put("telegramUrl",telegram.text.toString())
+      .put("monthlyPrice",monthlyPrice.text.toString().trim())
+      .put("yearlyPrice",yearlyPrice.text.toString().trim())){if(it!=null)toast("تم حفظ الإعدادات والأسعار")}
+    }
     .setNeutralButton("طلبات الدفع"){_,_->requests()}.setNegativeButton("إغلاق",null).show()
   }
  }
