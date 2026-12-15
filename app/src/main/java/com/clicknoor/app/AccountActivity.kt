@@ -93,8 +93,10 @@ class AccountActivity : Activity() {
    val yearlyPrice=cfg.optString("yearlyPrice").toDoubleOrNull()?:0.0
    val planInfo=label("الاشتراك الشهري: "+String.format(java.util.Locale.US,"%.2f",monthlyPrice)+" جنيه",13f,white)
    val plans=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;weightSum=2f}
-   val monthlyCard=btn("الاشتراك الشهري\nانقر هنا",accent){selectedPlan="monthly";planInfo.text="الاشتراك الشهري: "+String.format(java.util.Locale.US,"%.2f",monthlyPrice)+" جنيه";monthlyCardState(monthlyCard,yearlyCard,true)}
-   val yearlyCard=btn("الاشتراك السنوي\nانقر هنا",panel){selectedPlan="yearly";planInfo.text="الاشتراك السنوي: "+String.format(java.util.Locale.US,"%.2f",yearlyPrice)+" جنيه";monthlyCardState(monthlyCard,yearlyCard,false)}
+   lateinit var monthlyCard:Button
+   lateinit var yearlyCard:Button
+   monthlyCard=btn("الاشتراك الشهري\nانقر هنا",accent){selectedPlan="monthly";planInfo.text="الاشتراك الشهري: "+String.format(java.util.Locale.US,"%.2f",monthlyPrice)+" جنيه";monthlyCardState(monthlyCard,yearlyCard,true)}
+   yearlyCard=btn("الاشتراك السنوي\nانقر هنا",panel){selectedPlan="yearly";planInfo.text="الاشتراك السنوي: "+String.format(java.util.Locale.US,"%.2f",yearlyPrice)+" جنيه";monthlyCardState(monthlyCard,yearlyCard,false)}
    plans.addView(monthlyCard,LinearLayout.LayoutParams(0,dp(58),1f).apply{marginEnd=dp(5)})
    plans.addView(yearlyCard,LinearLayout.LayoutParams(0,dp(58),1f).apply{marginStart=dp(5)})
    box.addView(plans);box.addView(planInfo)
