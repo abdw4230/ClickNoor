@@ -3271,8 +3271,7 @@ notifyMovedRepeatedPathButton(step,index)
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
-    // Keep the rest of the screen blocked throughout post-gesture verification.
-    ensureAiStepTouchGuard()
+    // Keep the current step passage until the next step takes over.
     if(aiManualTouchActive){
      statusLabel?.text="لمستك اليدوية — انتظار رفع إصبعك قبل استكمال التحقق"
      h.postDelayed(this,120L)
