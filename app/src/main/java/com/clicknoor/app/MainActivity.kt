@@ -754,7 +754,7 @@ class MainActivity : Activity() {
                             "محتوى عناصر الشاشة وقت المشكلة:\n" +
                             issue.optString("screenSnapshot","غير متاح").take(1100)
                         )
-                        .setPositiveButton("رجوع") { _, _ -> showPathIssuesDialog() }
+                        .setPositiveButton("رجوع") { _, _ -> showPathIssuesDialog(movedOnly) }
                         .show()
                 }
                 content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
@@ -770,7 +770,7 @@ class MainActivity : Activity() {
             .setTitle(if (movedOnly) "أخطاء الزر المنقول (${rows.size})" else "رسائل فشل المسارات (${rows.size}/1000)")
             .setView(scroll)
             .setPositiveButton("إغلاق", null)
-            .setNeutralButton("مسح السجل") { _, _ ->
+            .setNeutralButton(if (movedOnly) "مسح أخطاء الزر المنقول" else "مسح السجل") { _, _ ->
                 if (movedOnly) {
                     val remaining = JSONArray()
                     for (i in 0 until issues.length()) {
