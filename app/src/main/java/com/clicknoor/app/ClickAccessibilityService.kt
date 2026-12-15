@@ -1620,12 +1620,14 @@ class ClickAccessibilityService: AccessibilityService() {
   if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested)return
   try{
    if(aiStepTouchGuardManager==null)aiStepTouchGuardManager=getSystemService(WINDOW_SERVICE) as WindowManager
+   val previousPanels=aiStepTouchGuardPanels.toList()
    updateAiStepTouchPassage(path,point)
-   // Put the floating controls above the blocker once, without detaching them on each step.
+   // Reorder only when the blocker windows are first created or structurally changed.
+   val panelsChanged=previousPanels!=aiStepTouchGuardPanels
    val floating=bubble
    val floatingParams=overlayParams
    val wm=aiStepTouchGuardManager
-   if(floating!=null && floatingParams!=null && wm!=null && floating.isAttachedToWindow && aiStepTouchGuardPanels.isNotEmpty()){
+   if(panelsChanged && floating!=null && floatingParams!=null && wm!=null && floating.isAttachedToWindow && aiStepTouchGuardPanels.isNotEmpty()){
     try{wm.removeView(floating);wm.addView(floating,floatingParams)}catch(_:Exception){}
    }
   }catch(_:Exception){
