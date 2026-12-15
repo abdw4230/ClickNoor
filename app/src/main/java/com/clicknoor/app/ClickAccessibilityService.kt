@@ -1632,6 +1632,8 @@ class ClickAccessibilityService: AccessibilityService() {
    val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
+    // Keep the barrier active while waiting for a named or coordinate target.
+    ensureAiStepTouchGuard()
     if(aiManualTouchActive){statusLabel?.text="لمستك اليدوية — انتظار رفع الإصبع قبل تنفيذ الخطوة";h.postDelayed(this,120L);return}
     if(aiPlanPauseRequested || aiPlanPaused){
      aiPlanPaused=true;stopAiStepTouchGuard()
@@ -2528,6 +2530,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   tap=object:Runnable{
    override fun run(){
     if(finished || !aiPlanRunning)return
+    // Reassert full-screen protection on every coordinate-only retry/wait.
+    if(aiPlanRunning)ensureAiStepTouchGuard()
     if(aiManualTouchActive){
      statusLabel?.text="الشاشة محمية — النقر متوقف حتى رفع إصبعك"
      h.postDelayed(this,180L)
@@ -3268,6 +3272,8 @@ notifyMovedRepeatedPathButton(step,index)
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
+    // Keep the rest of the screen blocked throughout post-gesture verification.
+    ensureAiStepTouchGuard()
     if(aiManualTouchActive){
      statusLabel?.text="لمستك اليدوية — انتظار رفع إصبعك قبل استكمال التحقق"
      h.postDelayed(this,120L)
