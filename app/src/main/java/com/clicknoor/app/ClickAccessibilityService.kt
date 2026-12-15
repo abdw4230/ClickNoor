@@ -2612,6 +2612,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      statusLabel?.text="متوقف عند انتظار ظهور هدف النقرة"
      return
     }
+    val recentsTarget=aiRecentsStepPending
     try{
      // A named target may disappear temporarily while a page animates or loads.
      // Keep the same step pending until its current accessible bounds return.
@@ -2632,7 +2633,6 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      val path=Path().apply{moveTo(targetX,targetY)}
      val gesture=GestureDescription.Builder()
       .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
-     val recentsTarget=aiRecentsStepPending
      // Android Overview is a SystemUI/launcher surface. On some Android 12
      // builds the accessibility overlay intercepts its Clear all button even
      // when the coordinate passage is open. Remove only the blocker for this
