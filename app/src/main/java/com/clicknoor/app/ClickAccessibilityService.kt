@@ -36,6 +36,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private val floatingOverlayWatch=object:Runnable{
   override fun run(){
    if(!floatingOverlayRequested)return
+   if(hasActivePaidSubscription())removeFreePlanSubscriptionCard()
    if(Settings.canDrawOverlays(this@ClickAccessibilityService) &&
       temporarilyRemovedFloatingOverlay==null && !aiGestureDispatchInProgress &&
       bubble?.isAttachedToWindow!=true){
@@ -71,6 +72,10 @@ class ClickAccessibilityService: AccessibilityService() {
  private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
  private var temporarilyRemovedFloatingOverlay:View?=null
  private var aiStepTouchGuard:View?=null; private var aiStepTouchGuardManager:WindowManager?=null; private var aiStepTouchGuardParams:WindowManager.LayoutParams?=null; private var aiStepTouchGuardAllowedRegion:Region?=null
+ private var freePlanCard:View?=null
+ private var freePlanCardManager:WindowManager?=null
+ private var freePlanCardPricesLoaded=false
+
  private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=aiActiveSteps?:getSharedStepsForPlayback();if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=aiAdaptiveDelayMs.coerceIn(220L,1600L)
@@ -2339,7 +2344,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
    hideFloatingMenuAfterRun()
-   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=repeatCount.coerceIn(1,100000);aiPlanCyclesDone=(startCycle.coerceIn(1,aiPlanCycles)-1);aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();aiRecentsStepPending=false;releaseInternetWaitScreen();aiPlanRunning=true;startAiRouteForeground();beginAiRunTracking();aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
+   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=if(hasActivePaidSubscription())repeatCount.coerceIn(1,100000) else 1;aiPlanCyclesDone=if(hasActivePaidSubscription())(startCycle.coerceIn(1,aiPlanCycles)-1) else 0;aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();aiRecentsStepPending=false;releaseInternetWaitScreen();aiPlanRunning=true;startAiRouteForeground();beginAiRunTracking();aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
    aiCurrentStepIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
    runAiStep(steps,aiPlanStartIndex)
@@ -2823,8 +2828,121 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    try{wm.addView(overlay,params)}catch(_:Exception){}
   }
  }
+ private fun hasActivePaidSubscription():Boolean{
+  return try{
+   val raw=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("subscription","").orEmpty()
+   if(raw.isBlank())false else{
+    val expires=org.json.JSONObject(raw).optString("expires_at","")
+    val parser=java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",java.util.Locale.US)
+    parser.timeZone=java.util.TimeZone.getTimeZone("UTC")
+    val date=parser.parse(expires)
+    date!=null && date.after(java.util.Date())
+   }
+  }catch(_:Exception){false}
+ }
+ private fun removeFreePlanSubscriptionCard(){
+  try{freePlanCard?.let{freePlanCardManager?.removeView(it)}}catch(_:Exception){}
+  freePlanCard=null
+  freePlanCardManager=null
+ }
+ private fun showFreePlanSubscriptionCard(){
+  if(hasActivePaidSubscription())return
+  if(freePlanCard?.isAttachedToWindow==true)return
+  val wm=getSystemService(WINDOW_SERVICE) as WindowManager
+  val card=LinearLayout(this).apply{
+   orientation=LinearLayout.VERTICAL
+   gravity=Gravity.CENTER
+   setPadding(dp(14),dp(12),dp(14),dp(12))
+   background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+    intArrayOf(Color.rgb(29,35,73),Color.rgb(18,105,124))).apply{
+     cornerRadius=dp(16).toFloat()
+     setStroke(dp(1),Color.rgb(100,215,230))
+   }
+   elevation=dp(12).toFloat()
+  }
+  val heading=TextView(this).apply{
+   text="انتهت الخطوات المجانية"
+   textSize=16f;typeface=android.graphics.Typeface.DEFAULT_BOLD
+   setTextColor(Color.WHITE);gravity=Gravity.CENTER
+  }
+  val prices=TextView(this).apply{
+   text="جارٍ تحميل أسعار الاشتراك..."
+   textSize=13f;setTextColor(Color.WHITE);gravity=Gravity.CENTER
+   setPadding(0,dp(7),0,dp(7))
+  }
+  val action=TextView(this).apply{
+   text="انقر هنا للشحن والاشتراك"
+   textSize=14f;typeface=android.graphics.Typeface.DEFAULT_BOLD
+   setTextColor(Color.WHITE);gravity=Gravity.CENTER
+   setPadding(dp(10),dp(9),dp(10),dp(9))
+   background=GradientDrawable().apply{
+    setColor(Color.rgb(104,70,190));cornerRadius=dp(10).toFloat()
+   }
+  }
+  card.addView(heading,LinearLayout.LayoutParams(-1,dp(28)))
+  card.addView(prices,LinearLayout.LayoutParams(-1,dp(42)))
+  card.addView(action,LinearLayout.LayoutParams(-1,dp(42)))
+  val openAccount={
+   try{
+    startActivity(Intent(this,AccountActivity::class.java)
+     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+   }catch(_:Exception){}
+  }
+  card.setOnClickListener{openAccount()}
+  action.setOnClickListener{openAccount()}
+  val lp=WindowManager.LayoutParams(
+   dp(292),WindowManager.LayoutParams.WRAP_CONTENT,
+   WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+   WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+   PixelFormat.TRANSLUCENT
+  ).apply{gravity=Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL;y=dp(82)}
+  try{
+   wm.addView(card,lp)
+   freePlanCard=card
+   freePlanCardManager=wm
+  }catch(_:Exception){return}
+  Thread{
+   var monthly=""
+   var yearly=""
+   try{
+    val connection=(URL("https://clicknoor-accounts.bdw423058.workers.dev/v1/config").openConnection() as HttpURLConnection).apply{
+     requestMethod="GET";connectTimeout=4000;readTimeout=4000;useCaches=false
+    }
+    try{
+     if(connection.responseCode in 200..299){
+      val cfg=org.json.JSONObject(connection.inputStream.bufferedReader().use{it.readText()})
+      monthly=cfg.optString("monthlyPrice","").trim()
+      yearly=cfg.optString("yearlyPrice","").trim()
+     }
+    }finally{connection.disconnect()}
+   }catch(_:Exception){}
+   h.post{
+    if(freePlanCard===card){
+     prices.text="الاشتراك الشهري: ${monthly.ifBlank{"غير محدد"}} جنيه\nالاشتراك السنوي: ${yearly.ifBlank{"غير محدد"}} جنيه"
+    }
+   }
+  }.start()
+ }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  // Free accounts get one route run with at most five executed steps.
+  // Stop at the first boundary after that allowance, before dispatching step 6
+  // or starting another repeat, and leave the upgrade card above other apps.
+  if(!hasActivePaidSubscription() && (index>=5 || index>=steps.length() || aiPlanCyclesDone>0)){
+   aiPlanRunning=false
+   aiPlanPaused=false
+   aiPlanPauseRequested=false
+   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+    .putBoolean("interruptedRunPending",false).apply()
+   aiPlanTimer?.let{h.removeCallbacks(it)};aiPlanTimer=null
+   stopAiRouteForeground()
+   stopAiStepTouchGuard()
+   releaseInternetWaitScreen()
+   finishAiRunTracking()
+   statusLabel?.text="انتهت التجربة المجانية — اشترك لمتابعة المسارات"
+   showFreePlanSubscriptionCard()
+   return
+  }
   if(aiManualTouchActive){
    aiPausedAtIndex=index
    aiManualTouchResumeRequired=true
@@ -3821,5 +3939,5 @@ notifyMovedRepeatedPathButton(step,index)
    stopAiTapSelection()
    updateStatus()
   }
- }; override fun onDestroy(){h.removeCallbacks(globalStopPoll);h.removeCallbacks(floatingOverlayWatch);stopAiStepTouchGuard();releaseInternetWaitScreen();flushPendingScroll();stopAiTapSelection();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
+ }; override fun onDestroy(){h.removeCallbacks(globalStopPoll);h.removeCallbacks(floatingOverlayWatch);removeFreePlanSubscriptionCard();stopAiStepTouchGuard();releaseInternetWaitScreen();flushPendingScroll();stopAiTapSelection();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
 }
