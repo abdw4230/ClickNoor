@@ -1577,10 +1577,10 @@ class ClickAccessibilityService: AccessibilityService() {
   // temporary passage only along this automated gesture.
   aiGestureDispatchInProgress=true
   val accepted=try{dispatchGesture(gesture,object:GestureResultCallback(){
-   override fun onCompleted(gestureDescription:GestureDescription?){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget();if(aiPlanRunning)ensureAiStepTouchGuard()}
-   override fun onCancelled(gestureDescription:GestureDescription?){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget();if(aiPlanRunning)ensureAiStepTouchGuard()}
+   override fun onCompleted(gestureDescription:GestureDescription?){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget()}
+   override fun onCancelled(gestureDescription:GestureDescription?){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget()}
   },h)}catch(_:Exception){false}
-  if(!accepted){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget();if(aiPlanRunning)ensureAiStepTouchGuard()}
+  if(!accepted){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget()}
  }
  private fun tap(x:Float,y:Float){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,tapDuration)).build();dispatchAutomatedGesture(g,x to y)}
  private fun longTap(x:Float,y:Float,durationMs:Long=850L){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,durationMs.coerceIn(80L,60000L))).build();dispatchAutomatedGesture(g,x to y)}
@@ -3465,21 +3465,18 @@ notifyMovedRepeatedPathButton(step,index)
     override fun onCompleted(gestureDescription:GestureDescription?){
      aiGestureDispatchInProgress=false
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-     if(aiPlanRunning)ensureAiStepTouchGuard()
      completed++
      h.postDelayed(next,220L)
     }
     override fun onCancelled(gestureDescription:GestureDescription?){
      aiGestureDispatchInProgress=false
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-     if(aiPlanRunning)ensureAiStepTouchGuard()
      if(!finished){finished=true;onComplete()}
     }
    },h)
    if(!accepted && !finished){
     aiGestureDispatchInProgress=false
     if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-    if(aiPlanRunning)ensureAiStepTouchGuard()
     finished=true;onComplete()
    }
   }
