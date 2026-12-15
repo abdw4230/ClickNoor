@@ -1763,7 +1763,7 @@ class ClickAccessibilityService: AccessibilityService() {
    val gesture=GestureDescription.Builder()
     .addStroke(GestureDescription.StrokeDescription(path,0L,duration))
     .build()
-   dispatchAutomatedGesture(gesture)
+   dispatchAutomatedGesture(gesture,path=path)
   }catch(_:Exception){}
  }
 
@@ -2617,12 +2617,11 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      aiGestureDispatchInProgress=true
      attempts++
      val retryDelay=(450L*(1L shl (attempts-1).coerceAtMost(3))).coerceAtMost(3600L)
-     stopAiStepTouchGuard()
      val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
       override fun onCompleted(gesture:GestureDescription?){
        aiGestureDispatchInProgress=false
        if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-       if(aiPlanRunning)ensureAiStepTouchGuard(point=targetX to targetY)
+       if(aiPlanRunning){if(completed+1>=count)ensureAiStepTouchGuard() else ensureAiStepTouchGuard(point=targetX to targetY)}
        completed++
        if(completed>=count){finished=true;onComplete(true)}
        else h.postDelayed(tap,intervalMs)
@@ -2630,7 +2629,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       override fun onCancelled(gesture:GestureDescription?){
        aiGestureDispatchInProgress=false
        if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-       if(aiPlanRunning)ensureAiStepTouchGuard(point=targetX to targetY)
+       if(aiPlanRunning)ensureAiStepTouchGuard()
        if(!finished){
         if(attempts<8){
          statusLabel?.text="تعذر إرسال اللمسة مؤقتًا — إعادة المحاولة على نفس الخطوة"
@@ -2642,7 +2641,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      if(!accepted && !finished){
       aiGestureDispatchInProgress=false
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-      if(aiPlanRunning)ensureAiStepTouchGuard(point=targetX to targetY)
+      if(aiPlanRunning)ensureAiStepTouchGuard()
       if(attempts<8)h.postDelayed(tap,retryDelay)
       else{finished=true;onComplete(false)}
      }
@@ -3069,23 +3068,22 @@ notifyMovedRepeatedPathButton(step,index)
     // Hide the floating menu throughout every recorded swipe/touch path.
     val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(points.first().first,points.first().second)
     if(hiddenOverlay)ensureAiStepTouchGuard(path=path)
-    stopAiStepTouchGuard()
     if(!dispatchGesture(gesture,object:GestureResultCallback(){
      override fun onCompleted(g:GestureDescription?){
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-      if(aiPlanRunning)ensureAiStepTouchGuard(path=path)
+      if(aiPlanRunning)ensureAiStepTouchGuard()
       if(aiPlanRunning)waitForUiSettled(signatureBefore,true,null,250L,{
        pauseAiStepForConfirmation(steps,index,text,"اكتملت حركة اللمس لكن لم يصل حدث يؤكد أثرها")
       }){if(aiPlanRunning)runAiStep(steps,index+1)}
      }
      override fun onCancelled(g:GestureDescription?){
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-      if(aiPlanRunning)ensureAiStepTouchGuard(path=path)
+      if(aiPlanRunning)ensureAiStepTouchGuard()
       skipFailedAiStep(steps,index,text,"تم إلغاء تنفيذ حركة السحب")
      }
     },h)){
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-     if(aiPlanRunning)ensureAiStepTouchGuard(path=path)
+     if(aiPlanRunning)ensureAiStepTouchGuard()
      skipFailedAiStep(steps,index,text,"تعذر بدء حركة السحب")
     }
     return
@@ -3492,7 +3490,6 @@ notifyMovedRepeatedPathButton(step,index)
    // Hide the floating menu for every swipe, even when the swipe is far away.
    val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(start.first,start.second)
    if(hiddenOverlay)ensureAiStepTouchGuard(path=path)
-   stopAiStepTouchGuard()
    aiGestureDispatchInProgress=true
    val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
     override fun onCompleted(gestureDescription:GestureDescription?){
@@ -3525,7 +3522,7 @@ notifyMovedRepeatedPathButton(step,index)
   val endY=if(up)metrics.heightPixels*0.30f else metrics.heightPixels*0.74f
   val path=Path().apply{moveTo(x,startY);lineTo(x,endY)}
   val gesture=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,450)).build()
-  dispatchAutomatedGesture(gesture)
+  dispatchAutomatedGesture(gesture,path=path)
  }
 
  override fun onAccessibilityEvent(event:AccessibilityEvent?){
