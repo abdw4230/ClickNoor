@@ -251,9 +251,12 @@ class MainActivity : Activity() {
     private fun buildHomePage(parent: LinearLayout) {
         buildHeader(parent)
         parent.addView(title("لوحة التحكم"), LinearLayout.LayoutParams(-1, dp(28)))
-        val issuesCount = try {
-            JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty()).length()
-        } catch (_: Exception) { 0 }
+        val issueRows = try {
+            val saved = JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty())
+            (0 until saved.length()).mapNotNull { i -> try { saved.getJSONObject(i) } catch (_: Exception) { null } }
+        } catch (_: Exception) { emptyList<JSONObject>() }
+        val issuesCount = issueRows.size
+        val movedIssuesCount = issueRows.count { it.optString("status") == "moved" }
         val stabilityEnabled = learning.getBoolean("monitorUiStability", true)
         val overlayGuardEnabled = learning.getBoolean("overlayGuardEnabled", true)
         val primary = LinearLayout(this).apply {
@@ -290,6 +293,7 @@ class MainActivity : Activity() {
             Triple("＋" to "حفظ المسار الحالي", accent, { saveCurrentPathDialog() }),
             Triple("▧" to "الخلفيات", Color.rgb(91, 82, 175), { showHomeBackgroundDialog() }),
             Triple("⚠ $issuesCount" to "رسائل الأخطاء", Color.rgb(135, 48, 68), { showPathIssuesDialog() }),
+            Triple("↗ $movedIssuesCount" to "أخطاء الزر المنقول", Color.rgb(24, 125, 132), { showPathIssuesDialog(movedOnly = true) }),
             Triple("🔔" to "إشعارات التشغيل", Color.rgb(91, 72, 170), { showRunNotificationsDialog() }),
             Triple("⚡" to "السرعة والتكرار", Color.rgb(40, 117, 160), { showPlaybackSettingsDialog() }),
             Triple((if (stabilityEnabled) "⏸" else "▶") to (if (stabilityEnabled) "استقرار الهاتف: يعمل" else "استقرار الهاتف: متوقف"), Color.rgb(45, 112, 153), {
@@ -652,33 +656,34 @@ class MainActivity : Activity() {
             }
     }
 
-    private fun showPathIssuesDialog() {
+    private fun showPathIssuesDialog(movedOnly: Boolean = false) {
         val prefs = getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE)
         val issues = try { JSONArray(prefs.getString("issues", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
-        val rows = (0 until issues.length()).mapNotNull { index ->
+        val allRows = (0 until issues.length()).mapNotNull { index ->
             try { issues.getJSONObject(index) } catch (_: Exception) { null }
         }
+        val rows = if (movedOnly) allRows.filter { it.optString("status") == "moved" } else allRows
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(14))
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         content.addView(TextView(this).apply {
-            text = "سجل متابعة المسارات"
+            text = if (movedOnly) "سجل أخطاء الزر المنقول" else "سجل متابعة المسارات"
             textSize = 18f
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
         })
         content.addView(TextView(this).apply {
-            text = "يتم الاحتفاظ بآخر 1000 رسالة، مرتبة من الأقدم إلى الأحدث. أحدث رسالة تظهر في الأسفل."
+            text = if (movedOnly) "هذا القسم يعرض رسائل اكتشاف الزر المنقول فقط، من الأقدم إلى الأحدث. أحدث رسالة تظهر في الأسفل." else "يتم الاحتفاظ بآخر 1000 رسالة، مرتبة من الأقدم إلى الأحدث. أحدث رسالة تظهر في الأسفل."
             textSize = 12f
             setTextColor(Color.rgb(170, 184, 210))
             setPadding(0, dp(5), 0, dp(12))
         })
         if (rows.isEmpty()) {
             content.addView(TextView(this).apply {
-                text = "لا توجد رسائل أخطاء مسجلة حتى الآن. عند تعثر أي تكرار ستظهر رسالته هنا."
+                text = if (movedOnly) "لا توجد رسائل للزر المنقول حتى الآن." else "لا توجد رسائل أخطاء مسجلة حتى الآن. عند تعثر أي تكرار ستظهر رسالته هنا."
                 textSize = 14f
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
@@ -762,12 +767,12 @@ class MainActivity : Activity() {
             addView(content)
         }
         val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("رسائل فشل المسارات (${rows.size}/1000)")
+            .setTitle(if (movedOnly) "أخطاء الزر المنقول (${rows.size})" else "رسائل فشل المسارات (${rows.size}/1000)")
             .setView(scroll)
             .setPositiveButton("إغلاق", null)
             .setNeutralButton("مسح السجل") { _, _ ->
                 prefs.edit().putString("issues", "[]").apply()
-                Toast.makeText(this, "تم مسح سجل الأخطاء", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (movedOnly) "تم مسح سجل أخطاء الزر المنقول" else "تم مسح سجل الأخطاء", Toast.LENGTH_SHORT).show()
                 render()
             }
             .create()
