@@ -1516,14 +1516,14 @@ class ClickAccessibilityService: AccessibilityService() {
    path.computeBounds(bounds,true)
    if(bounds.width()<1f && bounds.height()<1f){
     val p=point ?: (bounds.centerX() to bounds.centerY())
-    corridor.addCircle(p.first,p.second,36f*density,Path.Direction.CW)
+    corridor.addCircle(p.first,p.second,72f*density,Path.Direction.CW)
    }else{
     val vertical=bounds.height()>=bounds.width()*1.15f
     val horizontal=bounds.width()>=bounds.height()*1.15f
     if(vertical){
      // A long top-to-bottom / bottom-to-top passage, wide enough for a natural swipe.
-     val halfWidth=52f*density
-     val endPadding=34f*density
+     val halfWidth=76f*density
+     val endPadding=64f*density
      corridor.addRoundRect(
       android.graphics.RectF(bounds.centerX()-halfWidth,bounds.top-endPadding,
        bounds.centerX()+halfWidth,bounds.bottom+endPadding),
@@ -1531,7 +1531,7 @@ class ClickAccessibilityService: AccessibilityService() {
      )
     }else if(horizontal){
      // A long left-to-right / right-to-left passage.
-     val halfHeight=52f*density
+     val halfHeight=76f*density
      val endPadding=34f*density
      corridor.addRoundRect(
       android.graphics.RectF(bounds.left-endPadding,bounds.centerY()-halfHeight,
@@ -1541,7 +1541,7 @@ class ClickAccessibilityService: AccessibilityService() {
     }else{
      val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{
       style=Paint.Style.STROKE
-      strokeWidth=96f*density
+      strokeWidth=144f*density
       strokeCap=Paint.Cap.ROUND
       strokeJoin=Paint.Join.ROUND
      }
@@ -1550,7 +1550,7 @@ class ClickAccessibilityService: AccessibilityService() {
    }
   }else{
    // Give taps a small forgiving target while keeping the rest of the display blocked.
-   corridor.addCircle(point!!.first,point.second,36f*density,Path.Direction.CW)
+   corridor.addCircle(point!!.first,point.second,72f*density,Path.Direction.CW)
   }
   val clip=Region(0,0,width.coerceAtLeast(1),height.coerceAtLeast(1))
   val allowed=Region()
