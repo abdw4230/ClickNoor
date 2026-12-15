@@ -24,6 +24,7 @@ import android.text.InputType
 import org.json.JSONArray
 import org.json.JSONObject
 
+// The touch barrier is configurable here and only guards active route playback.
 class MainActivity : Activity() {
     private val learning by lazy { getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE) }
     private val library by lazy { getSharedPreferences("clicknoor_ai_library", MODE_PRIVATE) }
