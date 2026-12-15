@@ -1564,6 +1564,10 @@ class ClickAccessibilityService: AccessibilityService() {
   blocker.invalidate()
  }
  private fun ensureAiStepTouchGuard(path:Path?=null,point:Pair<Float,Float>?=null){
+  // A per-step opt-out is temporary: the next step re-enters this function
+  // with its own setting and reinstates the full-screen barrier automatically.
+  val activeStep=aiActiveSteps?.optJSONObject(aiCurrentStepIndex)
+  if(activeStep?.optBoolean("disableTouchBarrier",false)==true){stopAiStepTouchGuard();return}
   if(!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("routeTouchBarrierEnabled",true)){stopAiStepTouchGuard();return}
   if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested)return
   if(aiStepTouchGuard!=null){
