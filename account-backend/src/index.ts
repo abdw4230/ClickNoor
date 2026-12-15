@@ -192,6 +192,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
   // The owner retains access so the emergency switch can be reversed.
   const runtimeSettings=await settings(env);
   if(runtimeSettings.globalStop==="true" && user.role!=="owner") return fail("ClickNoor متوقف مؤقتًا بقرار الإدارة",503);
+  if (path==="/v1/profile" && method==="PUT") {
+    const b=await request.json() as any;
+    const name=String(b.display_name||"").trim();
+    if(name.length<2 || name.length>80 || /[<>]/.test(name)) return fail("الاسم يجب أن يكون من حرفين إلى 80 حرفًا");
+    await env.DB.prepare("UPDATE users SET display_name=? WHERE id=?").bind(name,user.id).run();
+    const updated=await env.DB.prepare("SELECT id,email,display_name,role FROM users WHERE id=?").bind(user.id).first<any>();
+    return json({saved:true,user:updated});
+  }
   if (path==="/v1/me" && method==="GET") return json({user,subscription:await activeSubscription(env,user.id)});
   if (path==="/v1/payment-proof" && method==="POST") {
     const type=request.headers.get("content-type")||"";
