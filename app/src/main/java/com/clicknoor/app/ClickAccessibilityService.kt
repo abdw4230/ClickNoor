@@ -2246,6 +2246,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val resumeAt=prefs.getInt("interruptedRunStepIndex",aiPlanStartIndex).coerceIn(0,steps.length()-1)
   aiPlanFailedCycles.clear()
   aiPlanRunning=true
+  startAiRouteForeground()
   beginAiRunTracking(true)
   aiPlanPaused=false
   aiPlanPauseRequested=false
@@ -2318,7 +2319,7 @@ class ClickAccessibilityService: AccessibilityService() {
     .putInt("interruptedRunStartIndex",aiPlanStartIndex).putInt("interruptedRunCycles",aiPlanCycles)
     .putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",aiPlanCyclesDone<aiPlanCycles).apply()
    if(aiPlanCyclesDone>=aiPlanCycles){
-    aiPlanRunning=false;stopAiStepTouchGuard();finishAiRunTracking();aiPlanTimer?.let{h.removeCallbacks(it)}
+    aiPlanRunning=false;stopAiRouteForeground();stopAiStepTouchGuard();finishAiRunTracking();aiPlanTimer?.let{h.removeCallbacks(it)}
     countdownLabel?.text="اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles
     statusLabel?.text="انتهت التكرارات مع "+aiPlanFailedCycles.size+" تكرار به مشكلة"
     android.widget.Toast.makeText(this,"انتهت التكرارات. تم تسجيل أسماء الخطوات وأرقام التكرارات المتعثرة في سجل الأخطاء.",android.widget.Toast.LENGTH_LONG).show()
@@ -2340,6 +2341,7 @@ class ClickAccessibilityService: AccessibilityService() {
    runAiStep(steps,aiPlanStartIndex)
   }catch(_:Exception){
    aiPlanRunning=false
+   stopAiRouteForeground()
    stopAiStepTouchGuard()
    android.widget.Toast.makeText(this,"تعذر قراءة خطة الذكاء الاصطناعي",android.widget.Toast.LENGTH_SHORT).show()
   }
@@ -2917,6 +2919,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    aiCurrentStepIndex=aiPlanStartIndex
    if(aiPlanCyclesDone>=aiPlanCycles){
     aiPlanRunning=false
+     stopAiRouteForeground()
      stopAiStepTouchGuard()
      finishAiRunTracking()
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply()
