@@ -178,11 +178,16 @@ class MainActivity : Activity() {
         }
         if (!ready) {
             buildPermissionPage(page)
-            setContentView(ScrollView(this).apply { isFillViewport = true; addView(page) })
         } else {
             buildHomePage(page)
-            setContentView(page)
         }
+        // Keep every screen vertically scrollable so short displays and large
+        // system font settings never hide controls below the fold.
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(page, ScrollView.LayoutParams(-1, -2))
+        })
     }
 
     private fun buildHeader(parent: LinearLayout) {
@@ -314,9 +319,17 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "تم إرسال أمر الإيقاف", Toast.LENGTH_SHORT).show()
             })
         )
+        val screenWidthDp = resources.configuration.screenWidthDp
+        val columns = when {
+            screenWidthDp >= 600 -> 4
+            screenWidthDp >= 380 -> 3
+            else -> 2
+        }
         val grid = GridLayout(this).apply {
-            columnCount = 3; useDefaultMargins = false
-            alignmentMode = GridLayout.ALIGN_BOUNDS; setPadding(0, dp(1), 0, 0)
+            columnCount = columns
+            useDefaultMargins = false
+            alignmentMode = GridLayout.ALIGN_BOUNDS
+            setPadding(0, dp(2), 0, dp(4))
         }
         cards.forEachIndexed { index, item ->
             val tile = LinearLayout(this).apply {
@@ -327,16 +340,32 @@ class MainActivity : Activity() {
                 setOnClickListener { item.third.invoke() }
             }
             tile.addView(TextView(this).apply {
-                text = item.first.first; textSize = if (index == 6) 15f else 22f
-                gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD; maxLines = 1
-            }, LinearLayout.LayoutParams(-1, dp(34)))
+                text = item.first.first
+                textSize = if (index == 6) 17f else 23f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+                includeFontPadding = true
+            }, LinearLayout.LayoutParams(-1, dp(38)))
             tile.addView(TextView(this).apply {
-                text = item.first.second; textSize = 9.5f; gravity = Gravity.CENTER
-                typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE); maxLines = 2
+                text = item.first.second
+                textSize = if (screenWidthDp < 360) 10f else 11f
+                gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                maxLines = 2
+                minLines = 2
+                includeFontPadding = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(-1, -2))
-            val lp = GridLayout.LayoutParams(GridLayout.spec(index / 3, 1f), GridLayout.spec(index % 3, 1f)).apply {
-                width = 0; height = dp(82); setMargins(dp(3), dp(3), dp(3), dp(3))
+            val lp = GridLayout.LayoutParams(
+                GridLayout.spec(index / columns, 1f),
+                GridLayout.spec(index % columns, 1f)
+            ).apply {
+                width = 0
+                height = dp(if (screenWidthDp < 360) 94 else 90)
+                setMargins(dp(3), dp(3), dp(3), dp(3))
             }
             grid.addView(tile, lp)
         }
