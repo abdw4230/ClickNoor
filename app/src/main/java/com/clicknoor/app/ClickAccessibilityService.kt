@@ -2815,17 +2815,12 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   h.post(tap)
  }
  private fun temporarilyHideFloatingOverlayForTarget(x:Float,y:Float):Boolean{
-  // Remove the actual accessibility-overlay window before dispatching a touch.
-  // INVISIBLE alone can leave the window in the input pipeline and steal/cancel
-  // the gesture on some Android builds.
-  val overlay=bubble?:return false
-  if(temporarilyRemovedFloatingOverlay!=null)return false
-  val wm=overlayManager?:return false
-  return try{
-   wm.removeViewImmediate(overlay)
-   temporarilyRemovedFloatingOverlay=overlay
-   true
-  }catch(_:Exception){false}
+  // Keep the compact ClickNoor control attached while route gestures run.
+  // The per-step touch guard already opens the exact target passage, and the
+  // floating control is explicitly re-layered above that guard. Removing this
+  // window for every tap can fail to reattach on some Android builds, making
+  // the control disappear and appear as if ClickNoor stopped.
+  return false
  }
  private fun restoreFloatingOverlayAfterTarget(){
   h.post{
