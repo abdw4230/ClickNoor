@@ -1562,80 +1562,83 @@ class ClickAccessibilityService: AccessibilityService() {
   allowed.setPath(corridor,clip)
   return if(allowed.isEmpty)null else allowed
  }
+ private val aiStepTouchGuardPanels=ArrayList<FrameLayout>()
+ private val aiStepTouchGuardPanelParams=ArrayList<WindowManager.LayoutParams>()
+ private fun newAiTouchBlocker():FrameLayout=FrameLayout(this).apply{
+  isClickable=true
+  isFocusable=false
+  setBackgroundColor(Color.TRANSPARENT)
+  setOnTouchListener{_,_->true}
+ }
  private fun updateAiStepTouchPassage(path:Path?,point:Pair<Float,Float>?){
-  val blocker=aiStepTouchGuard ?: return
-  aiStepTouchGuardAllowedRegion=buildAiTouchPassage(path,point,blocker.width.coerceAtLeast(resources.displayMetrics.widthPixels),blocker.height.coerceAtLeast(resources.displayMetrics.heightPixels))
-  blocker.requestLayout()
-  blocker.invalidate()
+  val wm=aiStepTouchGuardManager ?: return
+  val width=resources.displayMetrics.widthPixels.coerceAtLeast(1)
+  val height=resources.displayMetrics.heightPixels.coerceAtLeast(1)
+  val allowed=buildAiTouchPassage(path,point,width,height)
+  aiStepTouchGuardAllowedRegion=allowed
+  val bounds=android.graphics.Rect()
+  allowed?.getBounds(bounds)
+  val hasPassage=allowed!=null && !bounds.isEmpty
+  val rects=if(hasPassage) listOf(
+   android.graphics.Rect(0,0,width,bounds.top.coerceIn(0,height)),
+   android.graphics.Rect(0,bounds.bottom.coerceIn(0,height),width,height),
+   android.graphics.Rect(0,bounds.top.coerceIn(0,height),bounds.left.coerceIn(0,width),bounds.bottom.coerceIn(0,height)),
+   android.graphics.Rect(bounds.right.coerceIn(0,width),bounds.top.coerceIn(0,height),width,bounds.bottom.coerceIn(0,height))
+  ).filter{it.width()>0 && it.height()>0} else listOf(android.graphics.Rect(0,0,width,height))
+  try{
+   while(aiStepTouchGuardPanels.size>rects.size){
+    val view=aiStepTouchGuardPanels.removeAt(aiStepTouchGuardPanels.lastIndex)
+    aiStepTouchGuardPanelParams.removeAt(aiStepTouchGuardPanelParams.lastIndex)
+    if(view.isAttachedToWindow)wm.removeView(view)
+   }
+   rects.forEachIndexed{index,rect->
+    if(index>=aiStepTouchGuardPanels.size){
+     val view=newAiTouchBlocker()
+     val lp=WindowManager.LayoutParams(rect.width(),rect.height(),WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+      PixelFormat.TRANSLUCENT).apply{x=rect.left;y=rect.top}
+     wm.addView(view,lp)
+     aiStepTouchGuardPanels.add(view)
+     aiStepTouchGuardPanelParams.add(lp)
+    }else{
+     val lp=aiStepTouchGuardPanelParams[index]
+     lp.width=rect.width();lp.height=rect.height();lp.x=rect.left;lp.y=rect.top
+     wm.updateViewLayout(aiStepTouchGuardPanels[index],lp)
+    }
+   }
+   aiStepTouchGuard=aiStepTouchGuardPanels.firstOrNull()
+   aiStepTouchGuardParams=aiStepTouchGuardPanelParams.firstOrNull()
+  }catch(_:Exception){
+   stopAiStepTouchGuard()
+   statusLabel?.text="تعذر تحديث حاجز اللمس — تمت إزالته بأمان"
+  }
  }
  private fun ensureAiStepTouchGuard(path:Path?=null,point:Pair<Float,Float>?=null){
-  // A per-step opt-out is temporary: the next step re-enters this function
-  // with its own setting and reinstates the full-screen barrier automatically.
   val activeStep=aiActiveSteps?.optJSONObject(aiCurrentStepIndex)
   if(activeStep?.optBoolean("disableTouchBarrier",false)==true){stopAiStepTouchGuard();return}
   if(!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("routeTouchBarrierEnabled",true)){stopAiStepTouchGuard();return}
   if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested)return
-  if(aiStepTouchGuard!=null){
-   updateAiStepTouchPassage(path,point)
-   return
-  }
-  var attachedManager:WindowManager?=null
-  var attachedBlocker:FrameLayout?=null
   try{
-   val wm=aiStepTouchGuardManager ?: (getSystemService(WINDOW_SERVICE) as WindowManager).also{aiStepTouchGuardManager=it}
-   attachedManager=wm
-   val blocker=FrameLayout(this).apply{
-    isClickable=true
-    isFocusable=false
-    setBackgroundColor(Color.TRANSPARENT)
-    setOnTouchListener{_,_->true}
-   }
-   attachedBlocker=blocker
-   // Register the hidden Android insets callback reflectively so this compiles
-   // against SDKs that do not expose the internal-insets API.
-   val listenerType=Class.forName("android.view.ViewTreeObserver\$OnComputeInternalInsetsListener")
-   val listener=java.lang.reflect.Proxy.newProxyInstance(listenerType.classLoader,arrayOf(listenerType)){_,method,args->
-    if(method.name=="onComputeInternalInsets" && args!=null && args.isNotEmpty()){
-     val info=args[0]
-     val infoType=info.javaClass
-     val region=infoType.getField("touchableRegion").get(info) as Region
-     val insetMode=infoType.getField("TOUCHABLE_INSETS_REGION").getInt(null)
-     infoType.getMethod("setTouchableInsets",Int::class.javaPrimitiveType).invoke(info,insetMode)
-     val full=Region(0,0,blocker.width.coerceAtLeast(resources.displayMetrics.widthPixels),blocker.height.coerceAtLeast(resources.displayMetrics.heightPixels))
-     aiStepTouchGuardAllowedRegion?.let{full.op(it,Region.Op.DIFFERENCE)}
-     region.set(full)
-    }
-    null
-   }
-   blocker.viewTreeObserver.javaClass.getMethod("addOnComputeInternalInsetsListener",listenerType).invoke(blocker.viewTreeObserver,listener)
-   val lp=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-    PixelFormat.TRANSLUCENT)
-   wm.addView(blocker,lp)
-   aiStepTouchGuard=blocker
-   aiStepTouchGuardParams=lp
+   if(aiStepTouchGuardManager==null)aiStepTouchGuardManager=getSystemService(WINDOW_SERVICE) as WindowManager
    updateAiStepTouchPassage(path,point)
-   // Keep the floating controls above the blocker so Pause/Stop remain usable.
+   // Put the floating controls above the blocker once, without detaching them on each step.
    val floating=bubble
    val floatingParams=overlayParams
-   if(floating!=null && floatingParams!=null && floating.isAttachedToWindow){
+   val wm=aiStepTouchGuardManager
+   if(floating!=null && floatingParams!=null && wm!=null && floating.isAttachedToWindow && aiStepTouchGuardPanels.isNotEmpty()){
     try{wm.removeView(floating);wm.addView(floating,floatingParams)}catch(_:Exception){}
    }
   }catch(_:Exception){
-   // If setup fails after addView(), never leave an untracked full-screen
-   // accessibility overlay behind; it can block touches in every app.
-   val failedBlocker=attachedBlocker
-   try{if(failedBlocker?.isAttachedToWindow==true)attachedManager?.removeView(failedBlocker)}catch(_:Exception){}
-   aiStepTouchGuard=null
-   aiStepTouchGuardParams=null
-   aiStepTouchGuardAllowedRegion=null
-   statusLabel?.text="تعذر تفعيل حماية اللمس لهذه الخطوة — تمت إزالة الحاجز الاحتياطي"
+   stopAiStepTouchGuard()
+   statusLabel?.text="تعذر تفعيل حاجز اللمس — تمت إزالته بأمان"
   }
  }
  private fun stopAiStepTouchGuard(){
-  val blocker=aiStepTouchGuard
+  val wm=aiStepTouchGuardManager
+  aiStepTouchGuardPanels.toList().forEach{view->try{if(view.isAttachedToWindow)wm?.removeView(view)}catch(_:Exception){}}
+  aiStepTouchGuardPanels.clear()
+  aiStepTouchGuardPanelParams.clear()
   aiStepTouchGuard=null;aiStepTouchGuardParams=null;aiStepTouchGuardAllowedRegion=null
-  try{if(blocker!=null && blocker.isAttachedToWindow)aiStepTouchGuardManager?.removeView(blocker)}catch(_:Exception){}
  }
  // Pause immediately and release the per-step touch blocker.
  // Delayed step callbacks check aiPlanPaused before executing.
