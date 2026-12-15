@@ -47,7 +47,6 @@ class ClickAccessibilityService: AccessibilityService() {
   }.start()
  }}
  private fun emergencyStopForGlobalSwitch(){
-  setManualTouchBarrier(false, persist=false)
   if(!active && !aiPlanRunning)return
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").apply()
   aiPlanPauseRequested=false;aiPlanPaused=false;aiManualTouchResumeRequired=false
@@ -60,7 +59,6 @@ class ClickAccessibilityService: AccessibilityService() {
  private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
  private var temporarilyRemovedFloatingOverlay:View?=null
  private var aiStepTouchGuard:View?=null; private var aiStepTouchGuardManager:WindowManager?=null; private var aiStepTouchGuardParams:WindowManager.LayoutParams?=null; private var aiStepTouchGuardAllowedRegion:Region?=null
- private var manualTouchBarrier:View?=null; private var manualTouchBarrierManager:WindowManager?=null; private var manualTouchBarrierEnabled=false
  private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){executeAiPlan(i.getStringExtra("steps").orEmpty(),i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=aiActiveSteps?:getSharedStepsForPlayback();if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=aiAdaptiveDelayMs.coerceIn(220L,1600L)
@@ -279,25 +277,6 @@ class ClickAccessibilityService: AccessibilityService() {
   menu.addView(tileGrid,LinearLayout.LayoutParams(-1,-2))
   val pendingTiles=ArrayList<Triple<String,String,()->Unit>>()
   fun addTileRow(items:List<Triple<String,String,()->Unit>>){pendingTiles.addAll(items)}
-  addTileRow(listOf(Triple("🛡","تشغيل/إيقاف حاجز اللمس",{
-   val enable=!manualTouchBarrierEnabled
-   setManualTouchBarrier(enable)
-   for(r in 0 until tileGrid.childCount){
-    val row=tileGrid.getChildAt(r) as? LinearLayout?:continue
-    for(c in 0 until row.childCount){
-     val tile=row.getChildAt(c) as? LinearLayout?:continue
-     if(tile.contentDescription=="تشغيل/إيقاف حاجز اللمس"){
-      (tile.getChildAt(0) as? TextView)?.text=if(enable)"🛡" else "🔓"
-      tile.background=GradientDrawable().apply{
-       setColor(if(enable)Color.rgb(155,55,65) else Color.rgb(35,125,95))
-       cornerRadius=dp(9).toFloat()
-       setStroke(dp(1),Color.argb(90,255,255,255))
-      }
-     }
-    }
-   }
-  })))
-
   var floatingTileColorIndex=0
   fun renderTileRow(items:List<Triple<String,String,()->Unit>>){
    val row=LinearLayout(this).apply{
@@ -1488,47 +1467,6 @@ class ClickAccessibilityService: AccessibilityService() {
   if(!accepted) restoreTouchOverlay()
  }
 
- private fun setManualTouchBarrier(enabled:Boolean,persist:Boolean=true){
-  manualTouchBarrierEnabled=enabled
-  if(persist)getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-   .putBoolean("manualTouchBarrierEnabled",enabled).apply()
-  if(enabled){
-   try{
-    val wm=manualTouchBarrierManager ?: (getSystemService(WINDOW_SERVICE) as WindowManager).also{manualTouchBarrierManager=it}
-    if(manualTouchBarrier==null){
-     val blocker=FrameLayout(this).apply{
-      isClickable=true
-      isFocusable=false
-      setBackgroundColor(Color.TRANSPARENT)
-      setOnTouchListener{_,_->true}
-     }
-     val lp=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-      PixelFormat.TRANSLUCENT)
-     wm.addView(blocker,lp)
-     manualTouchBarrier=blocker
-    }
-    // Keep ClickNoor's floating controls above the blocker so the same button
-    // can always disable the barrier again.
-    val floating=bubble
-    val floatingParams=overlayParams
-    if(floating!=null && floatingParams!=null && floating.isAttachedToWindow){
-     try{wm.removeView(floating);wm.addView(floating,floatingParams)}catch(_:Exception){}
-    }
-    statusLabel?.text="حاجز اللمس يعمل — استخدم أيقونة الدرع لإيقافه"
-    android.widget.Toast.makeText(this,"تم تشغيل حاجز اللمس",android.widget.Toast.LENGTH_SHORT).show()
-   }catch(_:Exception){
-    manualTouchBarrierEnabled=false
-    if(persist)getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("manualTouchBarrierEnabled",false).apply()
-    android.widget.Toast.makeText(this,"تعذر تشغيل حاجز اللمس على هذا الجهاز",android.widget.Toast.LENGTH_LONG).show()
-   }
-  }else{
-   try{manualTouchBarrier?.let{manualTouchBarrierManager?.removeView(it)}}catch(_:Exception){}
-   manualTouchBarrier=null
-   statusLabel?.text="تم إيقاف حاجز اللمس — الشاشة متاحة للمس"
-   if(persist)android.widget.Toast.makeText(this,"تم إيقاف حاجز اللمس",android.widget.Toast.LENGTH_SHORT).show()
-  }
- }
  private fun buildAiTouchPassage(path:Path?,point:Pair<Float,Float>?,width:Int,height:Int):Region?{
   if(path==null && point==null)return null
   val density=resources.displayMetrics.density
@@ -1563,6 +1501,7 @@ class ClickAccessibilityService: AccessibilityService() {
   blocker.invalidate()
  }
  private fun ensureAiStepTouchGuard(path:Path?=null,point:Pair<Float,Float>?=null){
+  if(!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("routeTouchBarrierEnabled",true)){stopAiStepTouchGuard();return}
   if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested)return
   if(aiStepTouchGuard!=null){
    updateAiStepTouchPassage(path,point)
@@ -3668,5 +3607,5 @@ notifyMovedRepeatedPathButton(step,index)
    if(p.size>=7 && (p[0]=="CLICK" || p[0]=="LONG_CLICK") && p[6]==eventId) p.toMutableList().also{it[5]=path}.joinToString("|") else if(p.size>=6 && p[0]=="TOUCH" && p[3]==eventId) p.toMutableList().also{it[4]=path}.joinToString("|") else line
   }.toList()
   prefs.edit().putString("events",lines.filter{it.isNotBlank()}.joinToString("\n",postfix="\n")).apply()
- }; override fun onInterrupt(){stop()}; override fun onDestroy(){h.removeCallbacks(globalStopPoll);setManualTouchBarrier(false,persist=false);stopAiStepTouchGuard();releaseInternetWaitScreen();flushPendingScroll();stopAiTapSelection();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
+ }; override fun onInterrupt(){stop()}; override fun onDestroy(){h.removeCallbacks(globalStopPoll);stopAiStepTouchGuard();releaseInternetWaitScreen();flushPendingScroll();stopAiTapSelection();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
 }
