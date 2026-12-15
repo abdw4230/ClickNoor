@@ -1558,7 +1558,7 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun updateAiStepTouchPassage(path:Path?,point:Pair<Float,Float>?){
   val blocker=aiStepTouchGuard ?: return
-  aiStepTouchGuardAllowedRegion=buildAiTouchPassage(path,point,blocker.width,blocker.height)
+  aiStepTouchGuardAllowedRegion=buildAiTouchPassage(path,point,blocker.width.coerceAtLeast(resources.displayMetrics.widthPixels),blocker.height.coerceAtLeast(resources.displayMetrics.heightPixels))
   blocker.requestLayout()
   blocker.invalidate()
  }
