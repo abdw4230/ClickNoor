@@ -186,7 +186,7 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            addView(page, ScrollView.LayoutParams(-1, -2))
+            addView(page, android.view.ViewGroup.LayoutParams(-1, -2))
         })
     }
 
