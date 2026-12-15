@@ -1461,10 +1461,16 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("excludeFromExtraSpeed", false)
         }
+        val disableTouchBarrierForStep = CheckBox(this).apply {
+            text = "✓ إلغاء حاجز اللمس أثناء هذه الخطوة فقط"
+            setTextColor(white)
+            isChecked = step.optBoolean("disableTouchBarrier", false)
+        }
         var conditionDialogRef: AlertDialog? = null
         val saveCondition: () -> Unit = {
             step.put("enabled", stepEnabled.isChecked)
                 .put("excludeFromExtraSpeed", excludeFromExtraSpeed.isChecked)
+                .put("disableTouchBarrier", disableTouchBarrierForStep.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
             steps.put(index, step)
@@ -1523,6 +1529,8 @@ class MainActivity : Activity() {
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا دون حذفها من المسار."))
             addView(excludeFromExtraSpeed)
             addView(note("عند وضع علامة الصح، تُنفّذ هذه الخطوة بسرعة 1.0x ثابتة ولا تتأثر بمنزلق السرعة العام حتى 5.0x. بقية الخطوات تظل على السرعة التي اخترتها."))
+            addView(disableTouchBarrierForStep)
+            addView(note("عند تفعيلها يُرفع الحاجز خلال تنفيذ هذه الخطوة فقط، ثم يعود تلقائيًا قبل الخطوة التالية. باقي خطوات المسار تظل محمية."))
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
             addView(word)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها"))
