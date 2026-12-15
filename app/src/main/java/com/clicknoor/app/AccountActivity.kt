@@ -48,7 +48,20 @@ class AccountActivity : Activity() {
   }
   if(raw.isNotBlank())try{
    val u=JSONObject(raw)
-   box.addView(label("مرحبًا "+u.optString("display_name")+" • رقم المستخدم "+u.optString("id"),15f,cyan))
+   val profileCard=LinearLayout(this).apply{
+    orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(14),dp(16),dp(14))
+    background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(49,65,130),Color.rgb(18,105,125))).apply{cornerRadius=dp(18).toFloat()}
+   }
+   val profileHead=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+   val profileText=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f)}
+   profileText.addView(label("حسابك الشخصي",12f,Color.rgb(195,220,255)))
+   profileText.addView(label(u.optString("display_name"),20f,white))
+   profileText.addView(label("معرّف العميل: "+u.optString("id"),13f,Color.rgb(220,235,255)))
+   profileHead.addView(profileText)
+   profileHead.addView(btn("تعديل الاسم",Color.rgb(30,145,160)){editDisplayName(u.optString("display_name"))},LinearLayout.LayoutParams(dp(112),dp(44)))
+   profileCard.addView(profileHead)
+   profileCard.addView(label(u.optString("email"),12f,Color.rgb(205,220,240)))
+   box.addView(profileCard)
    val active=prefs.getString("subscription","").orEmpty()
    if(active.isNotBlank())try{val sub=JSONObject(active);val expiry=sub.optString("expires_at");if(expiry.isNotBlank()){
     val statusCard=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));setBackgroundColor(Color.rgb(18,67,62))}
@@ -87,6 +100,20 @@ class AccountActivity : Activity() {
    }
    AlertDialog.Builder(this).setTitle("طلبات اشتراكي").setItems(lines.toTypedArray(),null).setPositiveButton("تحديث"){_,_->myRequests()}.setNegativeButton("إغلاق",null).show()
   }
+ }
+ private fun editDisplayName(current:String){
+  val field=input("الاسم الظاهر").apply{setText(current);filters=arrayOf(android.text.InputFilter.LengthFilter(80))}
+  val wrap=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(12),dp(16),0);setBackgroundColor(panel);addView(label("اكتب الاسم الذي تريد ظهوره في بطاقة حسابك.",13f,muted));addView(field)}
+  val dialog=AlertDialog.Builder(this).setTitle("تعديل الاسم").setView(wrap).setPositiveButton("حفظ",null).setNegativeButton("إلغاء",null).create()
+  dialog.setOnShowListener{dialog.getButton(-1).setOnClickListener{
+   val name=field.text.toString().trim()
+   if(name.length !in 2..80){toast("الاسم يجب أن يكون من حرفين إلى 80 حرفًا");return@setOnClickListener}
+   apiCall("/v1/profile","PUT",JSONObject().put("display_name",name)){r->if(r!=null){
+    val updated=r.optJSONObject("user")
+    if(updated!=null)prefs.edit().putString("user",updated.toString()).apply()
+    dialog.dismiss();render();toast("تم تحديث اسم الحساب")
+   }}
+  }};dialog.show()
  }
  private fun profile(){apiCall("/v1/me","GET",null){r->if(r!=null){prefs.edit().putString("user",r.optJSONObject("user")?.toString()).putString("subscription",r.optJSONObject("subscription")?.toString() ?: "").apply();render()}}}
  private fun monthlyCardState(monthly:Button,yearly:Button,isMonthly:Boolean){monthly.setBackgroundColor(if(isMonthly)accent else panel);yearly.setBackgroundColor(if(isMonthly)panel else accent)}
