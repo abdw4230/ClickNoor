@@ -3821,7 +3821,10 @@ notifyMovedRepeatedPathButton(step,index)
   if(aiPlanRunning){
    // Track real interaction boundaries even if an automated gesture callback is
    // still pending; otherwise a user's finger-down can be missed during that window.
-   when(event.eventType){
+   // dispatchGesture() can itself produce touch-interaction accessibility events.
+   // Never classify an in-flight ClickNoor gesture as a human touch: doing so can
+   // leave aiManualTouchActive set and every later step waits forever for a finger-up.
+   if(!aiGestureDispatchInProgress) when(event.eventType){
     AccessibilityEvent.TYPE_TOUCH_INTERACTION_START->{
      aiManualTouchActive=true
      statusLabel?.text="تم لمس الشاشة يدويًا — إيقاف النقر مؤقتًا حتى رفع الإصبع"
