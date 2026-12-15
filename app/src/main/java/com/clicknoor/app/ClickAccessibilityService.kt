@@ -1632,18 +1632,12 @@ class ClickAccessibilityService: AccessibilityService() {
   releaseInternetWaitScreen()
   statusLabel?.text="المسار متوقف مؤقتًا — حاجز اللمس مرفوع"
  }
- private fun temporarilyReleaseAiTouchBarrierForGesture():Boolean{
-  val shouldRestore=aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested &&
-   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("routeTouchBarrierEnabled",true) &&
-   aiStepTouchGuard!=null
-  if(shouldRestore)stopAiStepTouchGuard()
-  return shouldRestore
- }
+ // The route barrier must never be detached for an automated gesture.
+ // Automated gestures use the currently configured passage while the blocker
+ // remains attached; the blocker is removed only when the route pauses/stops.
+ private fun temporarilyReleaseAiTouchBarrierForGesture():Boolean = false
  private fun restoreAiTouchBarrierAfterGesture(shouldRestore:Boolean,path:Path?=null,point:Pair<Float,Float>?=null){
-  if(shouldRestore && aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested &&
-   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("routeTouchBarrierEnabled",true)){
-   ensureAiStepTouchGuard(path=path,point=point)
-  }
+  // Intentionally no-op: the barrier stayed attached for the entire gesture.
  }
  private fun dispatchAutomatedGesture(gesture:GestureDescription,point:Pair<Float,Float>?=null,path:Path?=null){
   if(aiPlanRunning)ensureAiStepTouchGuard(path=path,point=point)
