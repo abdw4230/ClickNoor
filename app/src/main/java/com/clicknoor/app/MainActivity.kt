@@ -771,8 +771,17 @@ class MainActivity : Activity() {
             .setView(scroll)
             .setPositiveButton("إغلاق", null)
             .setNeutralButton("مسح السجل") { _, _ ->
-                prefs.edit().putString("issues", "[]").apply()
-                Toast.makeText(this, if (movedOnly) "تم مسح سجل أخطاء الزر المنقول" else "تم مسح سجل الأخطاء", Toast.LENGTH_SHORT).show()
+                if (movedOnly) {
+                    val remaining = JSONArray()
+                    for (i in 0 until issues.length()) {
+                        val item = try { issues.getJSONObject(i) } catch (_: Exception) { null }
+                        if (item != null && item.optString("status") != "moved") remaining.put(item)
+                    }
+                    prefs.edit().putString("issues", remaining.toString()).apply()
+                } else {
+                    prefs.edit().putString("issues", "[]").apply()
+                }
+                Toast.makeText(this, if (movedOnly) "تم مسح سجل أخطاء الزر المنقول فقط" else "تم مسح سجل الأخطاء", Toast.LENGTH_SHORT).show()
                 render()
             }
             .create()
