@@ -32,6 +32,18 @@ import java.net.URL
 class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE"; const val AI_SELECT_TAP="com.clicknoor.AI_SELECT_TAP"; const val AI_TAP_RESULT="com.clicknoor.AI_TAP_RESULT"; const val AI_LEARNING_START="com.clicknoor.AI_LEARNING_START"; const val AI_PAUSE="com.clicknoor.AI_PAUSE"; const val AI_RESUME="com.clicknoor.AI_RESUME" }
  private val h=Handler(Looper.getMainLooper());
+ private var floatingOverlayRequested=false
+ private val floatingOverlayWatch=object:Runnable{
+  override fun run(){
+   if(!floatingOverlayRequested)return
+   if(Settings.canDrawOverlays(this@ClickAccessibilityService) &&
+      temporarilyRemovedFloatingOverlay==null && !aiGestureDispatchInProgress &&
+      bubble?.isAttachedToWindow!=true){
+    showControlPanel()
+   }
+   h.postDelayed(this,1500L)
+  }
+ }
  private var globalStopPollBusy=false
  private val globalStopPoll=object:Runnable{ override fun run(){
   if(!active && !aiPlanRunning){h.postDelayed(this,3000L);return}
@@ -82,7 +94,16 @@ class ClickAccessibilityService: AccessibilityService() {
   finishCycle()
  } }
  private fun finishCycle(){cycles++;waitingForImage=false;if(maxCycles>0&&cycles>=maxCycles){stop()}else if(active){h.removeCallbacks(task);h.postDelayed(task,delay)}}
- override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f);h.removeCallbacks(globalStopPoll);h.postDelayed(globalStopPoll,900L) }
+ override fun onTaskRemoved(rootIntent:Intent?){
+  super.onTaskRemoved(rootIntent)
+  if(floatingOverlayRequested || getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)){
+   floatingOverlayRequested=true
+   h.postDelayed({if(Settings.canDrawOverlays(this) && temporarilyRemovedFloatingOverlay==null && bubble?.isAttachedToWindow!=true)showControlPanel()},450L)
+   h.removeCallbacks(floatingOverlayWatch)
+   h.postDelayed(floatingOverlayWatch,900L)
+  }
+ }
+ override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f);h.removeCallbacks(globalStopPoll);h.postDelayed(globalStopPoll,900L);h.removeCallbacks(floatingOverlayWatch);h.postDelayed(floatingOverlayWatch,1200L);if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)){floatingOverlayRequested=true;h.postDelayed({if(floatingOverlayRequested && bubble?.isAttachedToWindow!=true)showControlPanel()},500L)} }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
  private fun stop(){ stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
  private fun hideFloatingMenuAfterRun(){
@@ -135,6 +156,8 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun showControlPanel(){
   if(!Settings.canDrawOverlays(this)) return
+  floatingOverlayRequested=true
+  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("floatingOverlayEnabled",true).apply()
   val wm=getSystemService(WINDOW_SERVICE) as WindowManager
   try { bubble?.let{overlayManager?.removeView(it)} } catch(_:Exception){}
   val root=LinearLayout(this).apply{
@@ -1312,7 +1335,7 @@ class ClickAccessibilityService: AccessibilityService() {
    else params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
   try{wm.updateViewLayout(root,params)}catch(_:Exception){}
  }
- private fun hideControlPanel(){try{bubble?.let{overlayManager?.removeView(it)}}catch(_:Exception){};bubble=null;statusLabel=null;setRelayOverlayTouchEnabled(true)}
+ private fun hideControlPanel(){floatingOverlayRequested=false;h.removeCallbacks(floatingOverlayWatch);try{bubble?.let{overlayManager?.removeView(it)}}catch(_:Exception){};bubble=null;statusLabel=null;setRelayOverlayTouchEnabled(true)}
  private fun startFromSavedSettings(){
   val p=getSharedPreferences("clicknoor_runtime",MODE_PRIVATE)
   targetImageUri=p.getString("targetImageUri",null)
@@ -1476,18 +1499,41 @@ class ClickAccessibilityService: AccessibilityService() {
    path.computeBounds(bounds,true)
    if(bounds.width()<1f && bounds.height()<1f){
     val p=point ?: (bounds.centerX() to bounds.centerY())
-    corridor.addCircle(p.first,p.second,24f*density,Path.Direction.CW)
+    corridor.addCircle(p.first,p.second,36f*density,Path.Direction.CW)
    }else{
-    val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{
-     style=Paint.Style.STROKE
-     strokeWidth=48f*density
-     strokeCap=Paint.Cap.ROUND
-     strokeJoin=Paint.Join.ROUND
+    val vertical=bounds.height()>=bounds.width()*1.15f
+    val horizontal=bounds.width()>=bounds.height()*1.15f
+    if(vertical){
+     // A long top-to-bottom / bottom-to-top passage, wide enough for a natural swipe.
+     val halfWidth=52f*density
+     val endPadding=34f*density
+     corridor.addRoundRect(
+      android.graphics.RectF(bounds.centerX()-halfWidth,bounds.top-endPadding,
+       bounds.centerX()+halfWidth,bounds.bottom+endPadding),
+      halfWidth,halfWidth,Path.Direction.CW
+     )
+    }else if(horizontal){
+     // A long left-to-right / right-to-left passage.
+     val halfHeight=52f*density
+     val endPadding=34f*density
+     corridor.addRoundRect(
+      android.graphics.RectF(bounds.left-endPadding,bounds.centerY()-halfHeight,
+       bounds.right+endPadding,bounds.centerY()+halfHeight),
+      halfHeight,halfHeight,Path.Direction.CW
+     )
+    }else{
+     val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+      style=Paint.Style.STROKE
+      strokeWidth=96f*density
+      strokeCap=Paint.Cap.ROUND
+      strokeJoin=Paint.Join.ROUND
+     }
+     paint.getFillPath(path,corridor)
     }
-    paint.getFillPath(path,corridor)
    }
   }else{
-   corridor.addCircle(point!!.first,point.second,24f*density,Path.Direction.CW)
+   // Give taps a small forgiving target while keeping the rest of the display blocked.
+   corridor.addCircle(point!!.first,point.second,36f*density,Path.Direction.CW)
   }
   val clip=Region(0,0,width.coerceAtLeast(1),height.coerceAtLeast(1))
   val allowed=Region()
@@ -3610,5 +3656,5 @@ notifyMovedRepeatedPathButton(step,index)
    if(p.size>=7 && (p[0]=="CLICK" || p[0]=="LONG_CLICK") && p[6]==eventId) p.toMutableList().also{it[5]=path}.joinToString("|") else if(p.size>=6 && p[0]=="TOUCH" && p[3]==eventId) p.toMutableList().also{it[4]=path}.joinToString("|") else line
   }.toList()
   prefs.edit().putString("events",lines.filter{it.isNotBlank()}.joinToString("\n",postfix="\n")).apply()
- }; override fun onInterrupt(){stop()}; override fun onDestroy(){h.removeCallbacks(globalStopPoll);stopAiStepTouchGuard();releaseInternetWaitScreen();flushPendingScroll();stopAiTapSelection();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
+ }; override fun onInterrupt(){stop()}; override fun onDestroy(){h.removeCallbacks(globalStopPoll);h.removeCallbacks(floatingOverlayWatch);stopAiStepTouchGuard();releaseInternetWaitScreen();flushPendingScroll();stopAiTapSelection();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
 }
