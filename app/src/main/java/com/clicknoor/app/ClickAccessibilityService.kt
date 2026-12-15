@@ -1528,11 +1528,33 @@ class ClickAccessibilityService: AccessibilityService() {
   }
  }
  private fun ensureAiStepTouchGuard(path:Path?=null,point:Pair<Float,Float>?=null){
-  // Compatibility mode: do not place a full-screen touch-consuming overlay
-  // between recorded route steps. Older saved paths rely on the original
-  // AccessibilityService gesture flow and must remain replayable normally.
-  // Emergency stop still cancels execution and calls stopAiStepTouchGuard().
-  stopAiStepTouchGuard()
+  if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested || aiGestureDispatchInProgress)return
+  if(aiStepTouchGuard!=null)return
+  try{
+   val wm=aiStepTouchGuardManager ?: (getSystemService(WINDOW_SERVICE) as WindowManager).also{aiStepTouchGuardManager=it}
+   val blocker=FrameLayout(this).apply{
+    isClickable=true
+    isFocusable=false
+    setBackgroundColor(Color.TRANSPARENT)
+    setOnTouchListener{_,_->true}
+   }
+   val lp=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+    PixelFormat.TRANSLUCENT)
+   wm.addView(blocker,lp)
+   aiStepTouchGuard=blocker
+   aiStepTouchGuardParams=lp
+   // Keep the floating controls above the blocker so Pause/Stop remain usable.
+   val floating=bubble
+   val floatingParams=overlayParams
+   if(floating!=null && floatingParams!=null && floating.isAttachedToWindow){
+    try{wm.removeView(floating);wm.addView(floating,floatingParams)}catch(_:Exception){}
+   }
+  }catch(_:Exception){
+   aiStepTouchGuard=null
+   aiStepTouchGuardParams=null
+   statusLabel?.text="تعذر تفعيل حماية اللمس لهذه الخطوة"
+  }
  }
  private fun stopAiStepTouchGuard(){
   try{aiStepTouchGuard?.let{aiStepTouchGuardManager?.removeView(it)}}catch(_:Exception){}
@@ -2596,7 +2618,6 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   }
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
-  stopAiStepTouchGuard()
   if(!aiPlanRunning)return
   if(aiManualTouchActive){
    aiPausedAtIndex=index
@@ -2615,6 +2636,9 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   // Set the active step before any delayed overlay/cover checks so every
   // step after the first remains eligible for the automatic cover watcher.
   aiCurrentStepIndex=index
+  // Protect the screen throughout this step's waits and checks; automated
+  // gestures temporarily remove the blocker immediately before dispatch.
+  ensureAiStepTouchGuard()
   // Adapt pacing to measured UI response time; no user-configured speed is used.
   val now=android.os.SystemClock.uptimeMillis()
   val speedFactor=getStepSpeedFactor(steps.optJSONObject(index))
