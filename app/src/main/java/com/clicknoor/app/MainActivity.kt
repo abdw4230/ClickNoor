@@ -302,6 +302,11 @@ class MainActivity : Activity() {
             Triple((if (overlayGuardEnabled) "◉" else "○") to (if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف"), Color.rgb(22, 125, 116), {
                 learning.edit().putBoolean("overlayGuardEnabled", !learning.getBoolean("overlayGuardEnabled", true)).apply(); render()
             }),
+            Triple((if (learning.getBoolean("routeTouchBarrierEnabled", true)) "🛡" else "🔓") to (if (learning.getBoolean("routeTouchBarrierEnabled", true)) "حاجز اللمس أثناء المسار: يعمل" else "حاجز اللمس أثناء المسار: متوقف"), Color.rgb(155, 72, 95), {
+                learning.edit().putBoolean("routeTouchBarrierEnabled", !learning.getBoolean("routeTouchBarrierEnabled", true)).apply()
+                Toast.makeText(this, if (learning.getBoolean("routeTouchBarrierEnabled", true)) "سيُفعّل حاجز اللمس أثناء تشغيل المسار فقط" else "تم تعطيل حاجز اللمس للمسارات", Toast.LENGTH_SHORT).show()
+                render()
+            }),
             Triple("⚙" to "إعدادات إضافية", panel2, { showCompactAdvancedSettings() }),
             Triple("■" to "إيقاف التنفيذ", Color.rgb(178, 55, 77), {
                 sendBroadcast(Intent(ClickAccessibilityService.STOP).setPackage(packageName))
