@@ -2633,6 +2633,18 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
     var restoreBarrier=false
     var pointForRestore:Pair<Float,Float>?=null
     try{
+     // For a labelled Android Overview control (for example "Clear all"),
+     // prefer the accessibility node action. It is a semantic system action,
+     // so it does not need an input hole in the human-touch barrier.
+     if(recentsTarget && holdMs==0L && count==1 && !coordinateOnly && labels.isNotEmpty()){
+      val clickedByNode=labels.any{label->clickText(label)}
+      if(clickedByNode){
+       aiRecentsStepPending=false
+       finished=true
+       onComplete(true)
+       return
+      }
+     }
      // A named target may disappear temporarily while a page animates or loads.
      // Keep the same step pending until its current accessible bounds return.
      val liveCenter=if(!coordinateOnly && labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it)}.firstOrNull() else null
@@ -2653,13 +2665,9 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      val path=Path().apply{moveTo(targetX,targetY)}
      val gesture=GestureDescription.Builder()
       .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
-     // Android Overview is a SystemUI/launcher surface. On some Android 12
-     // builds the accessibility overlay intercepts its Clear all button even
-     // when the coordinate passage is open. Remove only the blocker for this
-     // single system-UI gesture, then immediately restore it.
-     ensureAiStepTouchGuard(point=targetX to targetY)
-     // Release the blocker for the actual injected tap on every screen,
-     // including Android SystemUI/Overview; restore it in every exit path.
+     // Keep the full-screen blocker attached. Only the narrow passage for this
+     // coordinate gesture is opened; labelled Overview controls were handled
+     // above through ACTION_CLICK without opening a passage.
      val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(targetX,targetY)
      restoreBarrier=temporarilyReleaseAiTouchBarrierForGesture()
      aiGestureDispatchInProgress=true
