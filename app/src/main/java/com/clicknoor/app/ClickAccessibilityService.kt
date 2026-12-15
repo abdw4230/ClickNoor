@@ -2679,7 +2679,9 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
     }catch(_:Exception){
      aiGestureDispatchInProgress=false
      if(!finished){
-      if(recentsTarget)ensureAiStepTouchGuard(point=targetX to targetY)
+      // targetX/targetY are scoped to the try block; restore the full guard
+      // safely if preparing or dispatching the Recents gesture throws.
+      if(recentsTarget)ensureAiStepTouchGuard()
       if(attempts<8)h.postDelayed(tap,900L) else{finished=true;onComplete(false)}
      }
     }
