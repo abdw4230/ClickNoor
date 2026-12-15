@@ -207,16 +207,22 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({requests:rows.results||[]});
   }
   if (path==="/v1/subscription-requests" && method==="POST") {
-    const b=await request.json() as any, amount=Number(b.amount), sender=String(b.senderWallet||"").trim(), senderName=String(b.senderName||"").trim(), proof=String(b.proofKey||"");
-    if (!Number.isFinite(amount) || amount<=0 || amount>10000000 || !/^01[0125][0-9]{8}$/.test(sender) || !senderName || !proof.startsWith(user.id+"/")) return fail("أدخل قيمة دفع صحيحة ورقم محفظة مصري واسم صاحب التحويل وارفع إثبات الدفع");
+    const b=await request.json() as any, amount=Number(b.amount), plan=String(b.plan||"monthly"), sender=String(b.senderWallet||"").trim(), senderName=String(b.senderName||"").trim(), proof=String(b.proofKey||"");
+    if (!Number.isFinite(amount) || amount<=0 || amount>10000000 || !["monthly","yearly"].includes(plan) || !/^01[0125][0-9]{8}$/.test(sender) || !senderName || !proof.startsWith(user.id+"/")) return fail("أدخل نوع اشتراك وقيمة دفع صحيحة ورقم محفظة مصري واسم صاحب التحويل وارفع إثبات الدفع");
+    const currentSettings=await settings(env);
+    const requiredPrice=Number(currentSettings[plan==="monthly"?"monthlyPrice":"yearlyPrice"]||0);
+    if (!Number.isFinite(requiredPrice) || requiredPrice<=0) return fail("سعر هذا الاشتراك غير محدد حاليًا؛ تواصل مع الإدارة");
+    const amountMinor=Math.round(amount*100), requiredMinor=Math.round(requiredPrice*100);
+    if (amountMinor<requiredMinor) return fail("تعذر قبول المبلغ؛ المبلغ قليل. قيمة الاشتراك المطلوب "+requiredPrice.toFixed(2)+" جنيه");
+    const packageCount=Math.floor(amountMinor/requiredMinor);
+    const equivalentMonths=plan==="yearly"?packageCount*12:packageCount;
     const proofObject=await env.PAYMENT_PROOFS.get(proof,{type:"stream"});
     if (!proofObject) return fail("صورة إثبات الدفع غير موجودة");
     const id=randomId();
-    // Keep the legacy plan value for compatibility with the existing D1 CHECK constraint.
-    // Subscription duration is assigned exclusively by the owner during approval.
-    await env.DB.prepare("INSERT INTO subscriptions(id,user_id,plan,amount_minor,sender_wallet,sender_name,proof_key) VALUES(?,?,'monthly',?,?,?,?)")
-      .bind(id,user.id,Math.round(amount*100),sender,senderName,proof).run();
-    return json({submitted:true,id,status:"pending",message:"طلبك قيد المراجعة وسيظل معلقًا حتى قرار الإدارة"});
+    // The owner still chooses the final entitlement duration when approving the request.
+    await env.DB.prepare("INSERT INTO subscriptions(id,user_id,plan,amount_minor,sender_wallet,sender_name,proof_key) VALUES(?,?,?,?,?,?,?)")
+      .bind(id,user.id,plan,amountMinor,sender,senderName,proof).run();
+    return json({submitted:true,id,status:"pending",equivalentMonths,message:"طلبك قيد المراجعة وسيظل معلقًا حتى قرار الإدارة"});
   }
   if (user.role==="owner" && path==="/v1/admin/kill-switch" && method==="POST") {
     const b=await request.json() as any;
