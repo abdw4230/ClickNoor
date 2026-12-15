@@ -1632,18 +1632,41 @@ class ClickAccessibilityService: AccessibilityService() {
   releaseInternetWaitScreen()
   statusLabel?.text="المسار متوقف مؤقتًا — حاجز اللمس مرفوع"
  }
+ private fun temporarilyReleaseAiTouchBarrierForGesture():Boolean{
+  val shouldRestore=aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested &&
+   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("routeTouchBarrierEnabled",true) &&
+   aiStepTouchGuard!=null
+  if(shouldRestore)stopAiStepTouchGuard()
+  return shouldRestore
+ }
+ private fun restoreAiTouchBarrierAfterGesture(shouldRestore:Boolean,path:Path?=null,point:Pair<Float,Float>?=null){
+  if(shouldRestore && aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested &&
+   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("routeTouchBarrierEnabled",true)){
+   ensureAiStepTouchGuard(path=path,point=point)
+  }
+ }
  private fun dispatchAutomatedGesture(gesture:GestureDescription,point:Pair<Float,Float>?=null,path:Path?=null){
   if(aiPlanRunning)ensureAiStepTouchGuard(path=path,point=point)
   val hidden=temporarilyHideFloatingOverlayForTarget(-1f,-1f)
-  if(aiPlanRunning && hidden)ensureAiStepTouchGuard(path=path,point=point)
-  // Keep the full-screen blocker attached. Its touchable region has a narrow
-  // temporary passage only along this automated gesture.
+  val restoreBarrier=temporarilyReleaseAiTouchBarrierForGesture()
   aiGestureDispatchInProgress=true
   val accepted=try{dispatchGesture(gesture,object:GestureResultCallback(){
-   override fun onCompleted(gestureDescription:GestureDescription?){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget()}
-   override fun onCancelled(gestureDescription:GestureDescription?){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget()}
+   override fun onCompleted(gestureDescription:GestureDescription?){
+    aiGestureDispatchInProgress=false
+    if(hidden)restoreFloatingOverlayAfterTarget()
+    restoreAiTouchBarrierAfterGesture(restoreBarrier,path,point)
+   }
+   override fun onCancelled(gestureDescription:GestureDescription?){
+    aiGestureDispatchInProgress=false
+    if(hidden)restoreFloatingOverlayAfterTarget()
+    restoreAiTouchBarrierAfterGesture(restoreBarrier,path,point)
+   }
   },h)}catch(_:Exception){false}
-  if(!accepted){aiGestureDispatchInProgress=false;if(hidden)restoreFloatingOverlayAfterTarget()}
+  if(!accepted){
+   aiGestureDispatchInProgress=false
+   if(hidden)restoreFloatingOverlayAfterTarget()
+   restoreAiTouchBarrierAfterGesture(restoreBarrier,path,point)
+  }
  }
  private fun tap(x:Float,y:Float){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,tapDuration)).build();dispatchAutomatedGesture(g,x to y)}
  private fun longTap(x:Float,y:Float,durationMs:Long=850L){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,durationMs.coerceIn(80L,60000L))).build();dispatchAutomatedGesture(g,x to y)}
@@ -2613,6 +2636,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      return
     }
     val recentsTarget=aiRecentsStepPending
+    var restoreBarrier=false
+    var pointForRestore:Pair<Float,Float>?=null
     try{
      // A named target may disappear temporarily while a page animates or loads.
      // Keep the same step pending until its current accessible bounds return.
@@ -2630,6 +2655,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      }
      val targetX=liveCenter?.first?:x
      val targetY=liveCenter?.second?:y
+     pointForRestore=targetX to targetY
      val path=Path().apply{moveTo(targetX,targetY)}
      val gesture=GestureDescription.Builder()
       .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
@@ -2637,11 +2663,11 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      // builds the accessibility overlay intercepts its Clear all button even
      // when the coordinate passage is open. Remove only the blocker for this
      // single system-UI gesture, then immediately restore it.
-     if(recentsTarget)stopAiStepTouchGuard() else ensureAiStepTouchGuard(point=targetX to targetY)
-     // Hide the entire floating panel for every automated tap/long-press,
-     // regardless of where the target is. Restore it as soon as the gesture ends.
+     ensureAiStepTouchGuard(point=targetX to targetY)
+     // Release the blocker for the actual injected tap on every screen,
+     // including Android SystemUI/Overview; restore it in every exit path.
      val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(targetX,targetY)
-     if(hiddenOverlay && !recentsTarget)ensureAiStepTouchGuard(point=targetX to targetY)
+     restoreBarrier=temporarilyReleaseAiTouchBarrierForGesture()
      aiGestureDispatchInProgress=true
      attempts++
      val retryDelay=(450L*(1L shl (attempts-1).coerceAtMost(3))).coerceAtMost(3600L)
@@ -2649,10 +2675,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       override fun onCompleted(gesture:GestureDescription?){
        aiGestureDispatchInProgress=false
        if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-       if(recentsTarget){
-        aiRecentsStepPending=false
-        ensureAiStepTouchGuard(point=targetX to targetY)
-       }
+       if(recentsTarget)aiRecentsStepPending=false
+       restoreAiTouchBarrierAfterGesture(restoreBarrier,point=targetX to targetY)
        completed++
        if(completed>=count){finished=true;onComplete(true)}
        else h.postDelayed(tap,intervalMs)
@@ -2660,7 +2684,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       override fun onCancelled(gesture:GestureDescription?){
        aiGestureDispatchInProgress=false
        if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-       if(recentsTarget)ensureAiStepTouchGuard(point=targetX to targetY)
+       restoreAiTouchBarrierAfterGesture(restoreBarrier,point=targetX to targetY)
        if(!finished){
         if(attempts<8){
          statusLabel?.text="تعذر إرسال اللمسة مؤقتًا — إعادة المحاولة على نفس الخطوة"
@@ -2672,7 +2696,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      if(!accepted && !finished){
       aiGestureDispatchInProgress=false
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-      if(recentsTarget)ensureAiStepTouchGuard(point=targetX to targetY)
+      restoreAiTouchBarrierAfterGesture(restoreBarrier,point=pointForRestore)
       if(attempts<8)h.postDelayed(tap,retryDelay)
       else{finished=true;onComplete(false)}
      }
@@ -2681,7 +2705,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      if(!finished){
       // targetX/targetY are scoped to the try block; restore the full guard
       // safely if preparing or dispatching the Recents gesture throws.
-      if(recentsTarget)ensureAiStepTouchGuard()
+      restoreAiTouchBarrierAfterGesture(restoreBarrier,point=pointForRestore)
       if(attempts<8)h.postDelayed(tap,900L) else{finished=true;onComplete(false)}
      }
     }
@@ -3102,22 +3126,26 @@ notifyMovedRepeatedPathButton(step,index)
      skipFailedAiStep(steps,index,text,"تعذر إنشاء حركة السحب")
      return
     }
-    // Hide the floating menu throughout every recorded swipe/touch path.
+    // Keep the barrier between steps, but release it while Android injects
+    // this swipe so SystemUI and app surfaces receive the real gesture.
     val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(points.first().first,points.first().second)
-    if(hiddenOverlay)ensureAiStepTouchGuard(path=path)
+    val restoreBarrier=temporarilyReleaseAiTouchBarrierForGesture()
     if(!dispatchGesture(gesture,object:GestureResultCallback(){
      override fun onCompleted(g:GestureDescription?){
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
+      restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
       if(aiPlanRunning)waitForUiSettled(signatureBefore,true,null,250L,{
        pauseAiStepForConfirmation(steps,index,text,"اكتملت حركة اللمس لكن لم يصل حدث يؤكد أثرها")
       }){if(aiPlanRunning)runAiStep(steps,index+1)}
      }
      override fun onCancelled(g:GestureDescription?){
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
+      restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
       skipFailedAiStep(steps,index,text,"تم إلغاء تنفيذ حركة السحب")
      }
     },h)){
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
+     restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
      skipFailedAiStep(steps,index,text,"تعذر بدء حركة السحب")
     }
     return
@@ -3252,17 +3280,19 @@ notifyMovedRepeatedPathButton(step,index)
        .addStroke(GestureDescription.StrokeDescription(path,0L,70L)).build()
       val closePoint=bounds.exactCenterX() to bounds.exactCenterY()
       if(aiPlanRunning)ensureAiStepTouchGuard(point=closePoint)
+      val restoreBarrier=temporarilyReleaseAiTouchBarrierForGesture()
       aiGestureDispatchInProgress=aiPlanRunning
       dismissed=dispatchGesture(gesture,object:GestureResultCallback(){
        override fun onCompleted(gestureDescription:GestureDescription?){
         aiGestureDispatchInProgress=false
-        if(aiPlanRunning)ensureAiStepTouchGuard()
+        restoreAiTouchBarrierAfterGesture(restoreBarrier,point=closePoint)
        }
        override fun onCancelled(gestureDescription:GestureDescription?){
         aiGestureDispatchInProgress=false
-        if(aiPlanRunning)ensureAiStepTouchGuard()
+        restoreAiTouchBarrierAfterGesture(restoreBarrier,point=closePoint)
        }
       },h)
+      if(!dismissed)restoreAiTouchBarrierAfterGesture(restoreBarrier,point=closePoint)
      }
     }
    }
@@ -3534,26 +3564,28 @@ notifyMovedRepeatedPathButton(step,index)
    val path=Path().apply{moveTo(start.first,start.second);lineTo(end.first,end.second)}
    ensureAiStepTouchGuard(path=path)
    val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,speedMs.toLong())).build()}catch(_:Exception){finished=true;onComplete();return@Runnable}
-   // Hide the floating menu for every swipe, even when the swipe is far away.
    val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(start.first,start.second)
-   if(hiddenOverlay)ensureAiStepTouchGuard(path=path)
+   val restoreBarrier=temporarilyReleaseAiTouchBarrierForGesture()
    aiGestureDispatchInProgress=true
    val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
     override fun onCompleted(gestureDescription:GestureDescription?){
      aiGestureDispatchInProgress=false
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
+     restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
      completed++
      h.postDelayed(next,220L)
     }
     override fun onCancelled(gestureDescription:GestureDescription?){
      aiGestureDispatchInProgress=false
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
+     restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
      if(!finished){finished=true;onComplete()}
     }
    },h)
    if(!accepted && !finished){
     aiGestureDispatchInProgress=false
     if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
+    restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
     finished=true;onComplete()
    }
   }
