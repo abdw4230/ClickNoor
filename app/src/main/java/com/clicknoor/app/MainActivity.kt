@@ -278,16 +278,19 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "تم طلب إظهار القائمة العائمة", Toast.LENGTH_SHORT).show()
             }
         }
+        val screenWidthDp = resources.configuration.screenWidthDp
+        val screenHeightDp = resources.configuration.screenHeightDp
+        val compactUi = screenHeightDp < 680 || screenWidthDp < 370
         primary.addView(TextView(this).apply {
-            text = "✦"; textSize = 30f; gravity = Gravity.CENTER
+            text = "✦"; textSize = if (compactUi) 23f else 26f; gravity = Gravity.CENTER
             setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(-1, dp(43)))
+        }, LinearLayout.LayoutParams(-1, dp(if (compactUi) 31 else 36)))
         primary.addView(TextView(this).apply {
-            text = "إظهار القائمة العائمة"; textSize = 12f; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; maxLines = 2
+            text = "إظهار القائمة العائمة"; textSize = if (compactUi) 10f else 11f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; maxLines = 1
         }, LinearLayout.LayoutParams(-1, -2))
-        parent.addView(primary, LinearLayout.LayoutParams(dp(126), dp(104)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(5)
+        parent.addView(primary, LinearLayout.LayoutParams(dp(if (compactUi) 112 else 120), dp(if (compactUi) 76 else 86)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(3)
         })
         val cards = listOf(
             Triple("AI" to "مساعد ClickNoor الذكي", cyan, { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }),
@@ -319,11 +322,28 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "تم إرسال أمر الإيقاف", Toast.LENGTH_SHORT).show()
             })
         )
-        val screenWidthDp = resources.configuration.screenWidthDp
         val columns = when {
-            screenWidthDp >= 600 -> 4
-            screenWidthDp >= 380 -> 3
+            screenWidthDp >= 600 -> 5
+            screenWidthDp >= 390 -> 4
+            screenWidthDp >= 330 -> 3
             else -> 2
+        }
+        val tileHeightDp = when {
+            screenHeightDp < 600 -> 56
+            screenHeightDp < 680 -> 62
+            screenHeightDp < 760 -> 68
+            else -> 76
+        }
+        val iconTextSize = when {
+            screenWidthDp < 350 -> 16f
+            screenWidthDp < 410 -> 18f
+            screenWidthDp < 600 -> 20f
+            else -> 22f
+        }
+        val labelTextSize = when {
+            screenWidthDp < 350 || screenHeightDp < 600 -> 8f
+            screenWidthDp < 410 -> 9f
+            else -> 10f
         }
         val grid = GridLayout(this).apply {
             columnCount = columns
@@ -341,16 +361,16 @@ class MainActivity : Activity() {
             }
             tile.addView(TextView(this).apply {
                 text = item.first.first
-                textSize = if (index == 6) 17f else 23f
+                textSize = if (index == 6) (iconTextSize - 2f).coerceAtLeast(14f) else iconTextSize
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
                 typeface = Typeface.DEFAULT_BOLD
                 maxLines = 1
                 includeFontPadding = true
-            }, LinearLayout.LayoutParams(-1, dp(38)))
+            }, LinearLayout.LayoutParams(-1, dp((tileHeightDp * 0.40f).toInt())))
             tile.addView(TextView(this).apply {
                 text = item.first.second
-                textSize = if (screenWidthDp < 360) 10f else 11f
+                textSize = labelTextSize
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
@@ -364,8 +384,8 @@ class MainActivity : Activity() {
                 GridLayout.spec(index % columns, 1f)
             ).apply {
                 width = 0
-                height = dp(if (screenWidthDp < 360) 94 else 90)
-                setMargins(dp(3), dp(3), dp(3), dp(3))
+                height = dp(tileHeightDp)
+                setMargins(dp(2), dp(2), dp(2), dp(2))
             }
             grid.addView(tile, lp)
         }
