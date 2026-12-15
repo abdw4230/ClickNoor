@@ -1618,15 +1618,19 @@ class ClickAccessibilityService: AccessibilityService() {
     try{wm.removeView(floating);wm.addView(floating,floatingParams)}catch(_:Exception){}
    }
   }catch(_:Exception){
+   // If setup fails after addView(), never leave an untracked full-screen
+   // accessibility overlay behind; it can block touches in every app.
+   try{if(blocker.isAttachedToWindow)wm.removeView(blocker)}catch(_:Exception){}
    aiStepTouchGuard=null
    aiStepTouchGuardParams=null
    aiStepTouchGuardAllowedRegion=null
-   statusLabel?.text="تعذر تفعيل حماية اللمس لهذه الخطوة"
+   statusLabel?.text="تعذر تفعيل حماية اللمس لهذه الخطوة — تمت إزالة الحاجز الاحتياطي"
   }
  }
  private fun stopAiStepTouchGuard(){
-  try{aiStepTouchGuard?.let{aiStepTouchGuardManager?.removeView(it)}}catch(_:Exception){}
+  val blocker=aiStepTouchGuard
   aiStepTouchGuard=null;aiStepTouchGuardParams=null;aiStepTouchGuardAllowedRegion=null
+  try{if(blocker!=null && blocker.isAttachedToWindow)aiStepTouchGuardManager?.removeView(blocker)}catch(_:Exception){}
  }
  // Pause immediately and release the per-step touch blocker.
  // Delayed step callbacks check aiPlanPaused before executing.
