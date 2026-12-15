@@ -3216,7 +3216,19 @@ notifyMovedRepeatedPathButton(step,index)
       val path=Path().apply{moveTo(bounds.exactCenterX(),bounds.exactCenterY())}
       val gesture=GestureDescription.Builder()
        .addStroke(GestureDescription.StrokeDescription(path,0L,70L)).build()
-      dismissed=dispatchGesture(gesture,null,h)
+      val closePoint=bounds.exactCenterX() to bounds.exactCenterY()
+      if(aiPlanRunning)ensureAiStepTouchGuard(point=closePoint)
+      aiGestureDispatchInProgress=aiPlanRunning
+      dismissed=dispatchGesture(gesture,object:GestureResultCallback(){
+       override fun onCompleted(gestureDescription:GestureDescription?){
+        aiGestureDispatchInProgress=false
+        if(aiPlanRunning)ensureAiStepTouchGuard()
+       }
+       override fun onCancelled(gestureDescription:GestureDescription?){
+        aiGestureDispatchInProgress=false
+        if(aiPlanRunning)ensureAiStepTouchGuard()
+       }
+      },h)
      }
     }
    }
@@ -3516,6 +3528,137 @@ notifyMovedRepeatedPathButton(step,index)
   h.post(next)
  }
  private fun swipeScreen(up:Boolean){
+  val metrics=resources.displayMetrics
+  val x=metrics.widthPixels/2f
+  val startY=if(up)metrics.heightPixels*0.72f else metrics.heightPixels*0.32f
+  val endY=if(up)metrics.heightPixels*0.30f else metrics.heightPixels*0.74f
+  val path=Path().apply{moveTo(x,startY);lineTo(x,endY)}
+  val gesture=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,450)).build()
+  dispatchAutomatedGesture(gesture,path=path)
+ }
+
+ override fun onAccessibilityEvent(event:AccessibilityEvent?){
+  if(event==null)return
+  if(aiPlanRunning){
+   // Track real interaction boundaries even if an automated gesture callback is
+   // still pending; otherwise a user's finger-down can be missed during that window.
+   when(event.eventType){
+    AccessibilityEvent.TYPE_TOUCH_INTERACTION_START->{
+     aiManualTouchActive=true
+     statusLabel?.text="تم لمس الشاشة يدويًا — إيقاف النقر مؤقتًا حتى رفع الإصبع"
+    }
+    AccessibilityEvent.TYPE_TOUCH_INTERACTION_END->{
+     if(aiManualTouchActive){
+      aiManualTouchActive=false
+      statusLabel?.text="انتهى اللمس اليدوي — استكمال نفس الخطوة"
+      if(aiManualTouchResumeRequired){
+       aiManualTouchResumeRequired=false
+       val resumeIndex=aiPausedAtIndex
+       h.post{if(aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested)runAiStep(aiActiveSteps?:return@post,resumeIndex)}
+      }
+     }
+    }
+   }
+  }
+  if(aiPlanRunning && event.packageName?.toString()!=packageName){
+   aiStepUiEventCount++
+   aiStepLastEventType=when(event.eventType){
+    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED->"window_state_changed"
+    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED->"window_content_changed"
+    AccessibilityEvent.TYPE_VIEW_CLICKED->"view_clicked"
+    AccessibilityEvent.TYPE_VIEW_LONG_CLICKED->"view_long_clicked"
+    AccessibilityEvent.TYPE_VIEW_SCROLLED->"view_scrolled"
+    AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED->"view_text_changed"
+    else->"event_${event.eventType}"
+   }
+   aiStepLastEventText=(event.text?.joinToString(" ") ?: event.contentDescription?.toString().orEmpty()).trim().take(180)
+  }
+  if(!recording)return
+  if(relayRecordingActive) return
+  if(event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED){
+   recordScrollEvent(event)
+   return
+  }
+  val isLongClick = event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
+  if(event.eventType!=AccessibilityEvent.TYPE_VIEW_CLICKED && !isLongClick) return
+  val source=event.source
+  var x=0
+  var y=0
+  val boundsForEvent=android.graphics.Rect()
+  var label=(event.text?.joinToString(" ") ?: "").trim()
+  try {
+   if(source!=null){
+    if(label.isBlank()) label=source.text?.toString()?.trim().orEmpty()
+    if(label.isBlank()) label=source.contentDescription?.toString()?.trim().orEmpty()
+    if(label.isBlank()) label=source.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
+    source.getBoundsInScreen(boundsForEvent)
+    if(!boundsForEvent.isEmpty){x=boundsForEvent.centerX();y=boundsForEvent.centerY()}
+   }
+  } finally { source?.recycle() }
+  label=label.replace("|"," ").replace("\n"," ").take(160)
+  val cls=event.className?.toString()?.substringAfterLast(".") ?: "View"
+  // Save the click before its screenshot is ready; attach the image by event ID.
+  val eventId=java.util.UUID.randomUUID().toString()
+  val eventTime = if (event.eventTime > 0L) event.eventTime else android.os.SystemClock.uptimeMillis()
+  appendRecordedEvent("${if (isLongClick) "LONG_CLICK" else "CLICK"}|$cls|$label|$x|$y||$eventId|$eventTime")
+  if (ScreenCaptureService.running && x > 0 && y > 0) {
+   try {
+    startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_CAPTURE_EVENT)
+     .putExtra("eventId",eventId).putExtra("x", x).putExtra("y", y)
+     .putExtra("left", if (source == null) 0 else boundsForEvent.left)
+     .putExtra("top", if (source == null) 0 else boundsForEvent.top)
+     .putExtra("right", if (source == null) 0 else boundsForEvent.right)
+     .putExtra("bottom", if (source == null) 0 else boundsForEvent.bottom)
+     .putExtra("label", label).putExtra("className", cls))
+   } catch (_: Exception) { }
+  }
+ }
+ private fun recordScrollEvent(event:AccessibilityEvent){
+  val source=event.source
+  var label=""
+  var key=event.className?.toString().orEmpty()
+  try{
+   if(source!=null){
+    label=(source.contentDescription?.toString() ?: source.text?.toString()).orEmpty()
+    val b=android.graphics.Rect(); source.getBoundsInScreen(b)
+    key += "|"+(source.viewIdResourceName ?: "")+"|"+b.flattenToString()
+   }
+  }finally{source?.recycle()}
+  var dx=0; var dy=0
+  if(android.os.Build.VERSION.SDK_INT>=28){ dx=event.scrollDeltaX; dy=event.scrollDeltaY }
+  if(dx==0 && dy==0){
+   val now=event.scrollX to event.scrollY
+   val prev=scrollPositions.put(key,now)
+   if(prev!=null){ dx=now.first-prev.first; dy=now.second-prev.second }
+  }else scrollPositions[key]=event.scrollX to event.scrollY
+  // Ignore scroll notifications that do not report actual movement.
+  if(dx==0 && dy==0) return
+  val direction=if(kotlin.math.abs(dy)>=kotlin.math.abs(dx)){
+   if(dy>0) "FORWARD" else "BACKWARD"
+  }else{
+   if(dx>0) "FORWARD" else "BACKWARD"
+  }
+  val safeLabel=label.replace("|"," ").replace("\n"," ").take(100)
+  pendingScrollLine="SCROLL|$direction|$safeLabel|$dx|$dy|${event.eventTime}"
+  h.removeCallbacks(scrollCommit)
+  h.postDelayed(scrollCommit,500L)
+ }
+ private fun scrollBackward():Boolean {
+  val root=rootInActiveWindow?:return false
+  var targetNode:AccessibilityNodeInfo?=null
+  return try { targetNode=findScrollable(root); targetNode?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)==true } finally { targetNode?.recycle(); root.recycle() }
+ }
+ private fun flushPendingScroll(){ h.removeCallbacks(scrollCommit); pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }
+ private fun appendRecordedEvent(line:String){ val prefs=getSharedPreferences("clicknoor_recording",MODE_PRIVATE); val old=prefs.getString("events","").orEmpty(); prefs.edit().putString("events",old+line+"\n").apply() }
+ private fun updateRecordedImage(eventId:String,path:String){
+  val prefs=getSharedPreferences("clicknoor_recording",MODE_PRIVATE)
+  val lines=prefs.getString("events","").orEmpty().lineSequence().map { line ->
+   val p=line.split("|")
+   if(p.size>=7 && (p[0]=="CLICK" || p[0]=="LONG_CLICK") && p[6]==eventId) p.toMutableList().also{it[5]=path}.joinToString("|") else if(p.size>=6 && p[0]=="TOUCH" && p[3]==eventId) p.toMutableList().also{it[4]=path}.joinToString("|") else line
+  }.toList()
+  prefs.edit().putString("events",lines.filter{it.isNotBlank()}.joinToString("\n",postfix="\n")).apply()
+ }; override fun onInterrupt(){stop()}; override fun onDestroy(){h.removeCallbacks(globalStopPoll);setManualTouchBarrier(false,persist=false);stopAiStepTouchGuard();releaseInternetWaitScreen();flushPendingScroll();stopAiTapSelection();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
+}private fun swipeScreen(up:Boolean){
   val metrics=resources.displayMetrics
   val x=metrics.widthPixels/2f
   val startY=if(up)metrics.heightPixels*0.72f else metrics.heightPixels*0.32f
