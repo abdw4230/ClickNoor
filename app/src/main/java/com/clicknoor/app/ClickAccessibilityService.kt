@@ -3034,7 +3034,6 @@ notifyMovedRepeatedPathButton(step,index)
      }
      override fun onCancelled(g:GestureDescription?){
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
-      if(aiPlanRunning)ensureAiStepTouchGuard()
       skipFailedAiStep(steps,index,text,"تم إلغاء تنفيذ حركة السحب")
      }
     },h)){
