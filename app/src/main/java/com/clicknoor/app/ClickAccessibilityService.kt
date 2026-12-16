@@ -2778,13 +2778,13 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      // Keep the same step pending until its current accessible bounds return.
      val liveCenter=if(!coordinateOnly && labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it)}.firstOrNull() else null
      if(!coordinateOnly && labels.isNotEmpty() && liveCenter==null){
-      if(android.os.SystemClock.elapsedRealtime()-targetWaitStartedAt>=targetWaitTimeout){
+      if(!step.optBoolean("waitForTarget",false) && android.os.SystemClock.elapsedRealtime()-targetWaitStartedAt>=targetWaitTimeout){
        finished=true
        val targetName=labels.firstOrNull().orEmpty()
        skipMissingTargetCycle(steps,index,targetName.ifBlank{"هدف غير معروف"},targetName)
        return
       }
-      statusLabel?.text="الهدف غير ظاهر الآن — أراقب الشاشة وأنتظر ظهوره دون تخطي الخطوة (حتى 7 ثوانٍ)"
+      statusLabel?.text=if(step.optBoolean("waitForTarget",false)) "الهدف غير ظاهر الآن — انتظار مستمر لهذه الخطوة دون تخطيها" else "الهدف غير ظاهر الآن — أراقب الشاشة وأنتظر ظهوره (حتى 7 ثوانٍ)"
       // Target re-detection is AI work, so do not accelerate it.
       h.postDelayed(this,(aiAdaptiveDelayMs.coerceIn(300L,1000L)/getAiSpeedFactor()).toLong().coerceAtLeast(70L))
       return
@@ -3003,7 +3003,9 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   // Adapt pacing to measured UI response time; no user-configured speed is used.
   val now=android.os.SystemClock.uptimeMillis()
   // Keep the AI adaptive step cadence unchanged by the action-speed setting.
-  val autoGap=(aiAdaptiveDelayMs.coerceIn(180L,1800L)/getAiSpeedFactor()).toLong().coerceAtLeast(70L)
+  val pacingStep=steps.optJSONObject(index)
+  // The route-speed slider changes execution pacing only; AI recognition keeps its own cadence.
+  val autoGap=(aiAdaptiveDelayMs.coerceIn(180L,1800L)/getStepSpeedFactor(pacingStep)).toLong().coerceAtLeast(70L)
   val elapsed=now-aiLastStepStartedAt
   if(aiLastStepStartedAt>0L && autoGap>elapsed){
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},autoGap-elapsed)
@@ -3035,13 +3037,9 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
        releaseInternetWaitScreen()
        statusLabel?.text=if(hasValidatedInternet()) "عاد الاتصال — استكمال المسار من الخطوة "+(index+1) else "إعدادات الشبكة/وضع الطيران — متابعة الخطوة "+(index+1)
        runAiStep(steps,index)
-      }else if(android.os.SystemClock.elapsedRealtime()-internetWaitStartedAt>=7_000L){
-       aiInternetWaitRunnable=null
-       releaseInternetWaitScreen()
-       advanceAiPastFailedCycle(steps,index,"انقطاع الإنترنت","انتهت مهلة انتظار الإنترنت بعد 60 ثانية دون اتصال صالح")
       }else{
-       val remaining=(7_000L-(android.os.SystemClock.elapsedRealtime()-internetWaitStartedAt)).coerceAtLeast(0L)/1000L
-       statusLabel?.text="انتظار عودة الإنترنت — متبقي "+remaining+" ثانية قبل تسجيل الخطأ"
+       val waited=(android.os.SystemClock.elapsedRealtime()-internetWaitStartedAt).coerceAtLeast(0L)/1000L
+       statusLabel?.text="انتظار عودة الإنترنت — "+waited+" ثانية؛ لن يتم تخطي المسار"
        h.postDelayed(this,1200L)
       }
      }
