@@ -1334,6 +1334,10 @@ class ClickAccessibilityService: AccessibilityService() {
    startActivity(request)
   }catch(_:Exception){
    visualPermissionPromptPending=false
+   // Android may block an activity launch from a background accessibility callback.
+   // Remember the unavailable state and continue using the route's stored coordinates.
+   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+    .putBoolean("visualCaptureDeclined",true).apply()
    val fallback=Intent(resumeIntent).putExtra("visualCapturePermissionGranted",true).setPackage(packageName)
    sendBroadcast(fallback)
   }
