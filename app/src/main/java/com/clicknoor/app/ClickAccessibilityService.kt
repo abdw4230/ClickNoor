@@ -70,6 +70,7 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; private var aiPlanRunning=false; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiLearningMode=false; private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiEstimateAdaptiveMs=380L; private var aiEstimateUiMs=380L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiGenericTargetWaitKey=""; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
+ private var aiFloatingMenuHiddenForRun=false
  private var temporarilyRemovedFloatingOverlay:View?=null
  private var aiStepTouchGuard:View?=null; private var aiStepTouchGuardManager:WindowManager?=null; private var aiStepTouchGuardParams:WindowManager.LayoutParams?=null; private var aiStepTouchGuardAllowedRegion:Region?=null
  private var freePlanCard:View?=null
@@ -112,9 +113,17 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
  private fun stop(){ stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
  private fun hideFloatingMenuAfterRun(){
-  // Keep the full floating controls visible while a route is running.
-  // Hiding the menu here makes ClickNoor look as if it stopped after the first step.
-  return
+  aiFloatingMenuHiddenForRun=true
+  try{bubble?.let{overlayManager?.removeView(it)}}catch(_:Exception){}
+  bubble=null
+  activeFloatingMenu=null
+  activeFloatingBubble=null
+ }
+ private fun restoreFloatingMenuAfterRun(){
+  if(!aiFloatingMenuHiddenForRun)return
+  aiFloatingMenuHiddenForRun=false
+  val shouldShow=floatingOverlayRequested || getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)
+  if(shouldShow && Settings.canDrawOverlays(this))showControlPanel()
  }
  private inner class ThemedFloatingAlertBuilder(context:android.content.Context):android.app.AlertDialog.Builder(context){
   override fun create():android.app.AlertDialog{
@@ -160,7 +169,7 @@ class ClickAccessibilityService: AccessibilityService() {
   return GradientDrawable(GradientDrawable.Orientation.TL_BR,colors[preset]).apply{cornerRadius=dp(10).toFloat();setStroke(dp(1),Color.rgb(52,91,116))}
  }
  private fun showControlPanel(){
-  if(!Settings.canDrawOverlays(this)) return
+  if(aiFloatingMenuHiddenForRun || !Settings.canDrawOverlays(this)) return
   floatingOverlayRequested=true
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("floatingOverlayEnabled",true).apply()
   val wm=getSystemService(WINDOW_SERVICE) as WindowManager
@@ -2498,6 +2507,7 @@ class ClickAccessibilityService: AccessibilityService() {
   }
  }
  private fun finishAiRunTracking(){
+  restoreFloatingMenuAfterRun()
   val prefs=getSharedPreferences("clicknoor_run_history",MODE_PRIVATE)
   val start=prefs.getLong("activeStartTime",0L)
   if(start<=0L)return
