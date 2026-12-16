@@ -51,6 +51,7 @@ class ScreenCaptureService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var reader: ImageReader? = null
     private var template: Bitmap? = null
+    @Volatile private var templateFilePath: String = ""
     private var worker: Handler? = null
     private var thread: HandlerThread? = null
     private var lastScan = 0L
@@ -215,6 +216,7 @@ class ScreenCaptureService : Service() {
                         .setPackage(packageName)
                         .putExtra("x", match.x)
                         .putExtra("y", match.y)
+                        .putExtra("templateFile", templateFilePath)
                 )
             }
         } catch (_: Exception) {
@@ -234,9 +236,10 @@ class ScreenCaptureService : Service() {
                 (decoded.height * scale).toInt().coerceAtLeast(1), true).also { decoded.recycle() } else decoded
             val old = template
             template = prepared
+            templateFilePath = path
             if (old != null && old !== prepared) old.recycle()
             lastScan = 0L
-        } catch (_: Exception) { template = null }
+        } catch (_: Exception) { template = null; templateFilePath = "" }
     }
 
     private fun saveIssueScreenshot(screen: Bitmap, issueId: String) {
@@ -390,6 +393,7 @@ class ScreenCaptureService : Service() {
         try { oldProjection?.stop() } catch (_: Exception) {}
         try { template?.recycle() } catch (_: Exception) {}
         template = null
+        templateFilePath = ""
         try { thread?.quitSafely() } catch (_: Exception) {}
         thread = null
         worker = null
