@@ -1760,6 +1760,18 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   return success
  }
+ private fun buildNumberedFileStep(original:org.json.JSONObject,cycleNumber:Int):org.json.JSONObject{
+  val copy=org.json.JSONObject(original.toString())
+  val source=copy.optString("targetLabel").ifBlank{copy.optString("text")}
+  val match=Regex("(?<![0-9])([0-9]+)(?![0-9])").findAll(source).lastOrNull()
+  if(match==null){
+   statusLabel?.text="تعذر تحديد رقم الملف في اسم الهدف — الخطوة "+(aiCurrentStepIndex+1)
+   return copy
+  }
+  val updated=source.substring(0,match.range.first)+cycleNumber.toString()+source.substring(match.range.last+1)
+  copy.put("targetLabel",updated).put("text",updated)
+  return copy
+ }
  private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
    val monitor=step.optBoolean("monitor",true)
    val waitForTarget=step.optBoolean("waitForTarget",false)
@@ -3435,11 +3447,12 @@ notifyMovedRepeatedPathButton(step,index)
     return
    }
    "tap"->{
-    val monitor=step.optBoolean("monitor",true)
-    val tapCount=step.optInt("tapCount",1).coerceIn(1,20)
-    if(step.optBoolean("coordinateOnly",false) || !monitor || tapCount>1 || step.optLong("longPressMs",0L)>0L){
+    val numberedStep=if(step.optBoolean("numberedFileByCycle",false)) buildNumberedFileStep(step,aiPlanCyclesDone+1) else step
+    val monitor=numberedStep.optBoolean("monitor",true)
+    val tapCount=numberedStep.optInt("tapCount",1).coerceIn(1,20)
+    if(numberedStep.optBoolean("coordinateOnly",false) || !monitor || tapCount>1 || numberedStep.optLong("longPressMs",0L)>0L){
      statusLabel?.text=if(!monitor)"تنفيذ نقرات محفوظة بدون رصد" else "تنفيذ "+tapCount+" نقرات متتالية"
-     dispatchCoordinateTapSequence(steps,index,step){success->
+     dispatchCoordinateTapSequence(steps,index,numberedStep){success->
       if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
       else if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
        pauseAiStepForConfirmation(steps,index,text,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة")
@@ -3449,7 +3462,8 @@ notifyMovedRepeatedPathButton(step,index)
      }
      return
     }
-    waitForAiTapTarget(steps,index,step,text)
+    val numberedDescription=numberedStep.optString("targetLabel").ifBlank{numberedStep.optString("text",text)}
+    waitForAiTapTarget(steps,index,numberedStep,numberedDescription)
     return
    }
    "scroll"->{
