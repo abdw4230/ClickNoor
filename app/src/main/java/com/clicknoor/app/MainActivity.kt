@@ -1262,6 +1262,11 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = !step.optBoolean("monitor", true) || step.optBoolean("coordinateOnly", false)
         }
+        val numberedFileByCycle = CheckBox(this).apply {
+            text = "تغيير رقم الملف تلقائيًا حسب رقم التكرار"
+            setTextColor(white)
+            isChecked = step.optBoolean("numberedFileByCycle", false)
+        }
         val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         skipWord.hint = "مثال: تسجيل الدخول"
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
@@ -1289,6 +1294,7 @@ class MainActivity : Activity() {
                     .put("targetLabel", learnedLabel)
                     .put("monitor", !coordinateOnly.isChecked)
                     .put("coordinateOnly", coordinateOnly.isChecked || learnedLabel.isBlank())
+                    .put("numberedFileByCycle", numberedFileByCycle.isChecked)
                     .put("waitForCoverToPass", waitForCover.isChecked && !coordinateOnly.isChecked)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
@@ -1350,6 +1356,8 @@ class MainActivity : Activity() {
             addView(excludeFromExtraSpeed)
             addView(note("عند وضع علامة الصح، تُنفّذ هذه الخطوة بسرعة 1.0x ثابتة ولا تتأثر بمنزلق السرعة العام حتى 5.0x. بقية الخطوات تظل على السرعة التي اخترتها."))
             addView(waitForTarget)
+            addView(numberedFileByCycle)
+            addView(note("يستبدل آخر رقم في اسم الهدف برقم التكرار؛ مثال: file-0.zip ثم file-1.zip. يلزم أن يكون اسم الملف محفوظًا في حقل الهدف."))
             addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه النقرة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
             addView(note("يتعرّف ClickNoor تلقائيًا على الهدف إذا كان له اسم أو وصف واضح. إذا لم توجد هوية قابلة للتعرّف، يحفظ النقرة بالإحداثيات كما هي دون اختراع اسم."))
             addView(fieldLabel("الاسم الذي تم التقاطه تلقائيًا (للعرض فقط)")); targetLabel.isEnabled = false; addView(targetLabel)
