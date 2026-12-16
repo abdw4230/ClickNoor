@@ -1221,6 +1221,14 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("enabled", true)
         }
+        val pasteSource = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+            val saved = android.widget.RadioButton(this@MainActivity).apply { id = android.view.View.generateViewId(); text = "اللصق من النص المحفوظ داخل المسار"; setTextColor(white) }
+            val phone = android.widget.RadioButton(this@MainActivity).apply { id = android.view.View.generateViewId(); text = "اللصق من حافظة الهاتف وقت تنفيذ الخطوة"; setTextColor(white) }
+            addView(saved); addView(phone)
+            check(if(step.optString("pasteMode")=="phone_clipboard") phone.id else saved.id)
+            tag = Pair(saved.id, phone.id)
+        }
         val excludeFromExtraSpeed = CheckBox(this).apply {
             text = "✓ استثناء هذه الخطوة من التسريع العام (تظل 1.0x حتى لو كانت السرعة 5.0x)"
             setTextColor(white)
@@ -1500,6 +1508,7 @@ class MainActivity : Activity() {
         val saveCondition: () -> Unit = {
             step.put("enabled", stepEnabled.isChecked)
                 .put("excludeFromExtraSpeed", excludeFromExtraSpeed.isChecked)
+                .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("disableTouchBarrier", disableTouchBarrierForStep.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
@@ -1556,6 +1565,11 @@ class MainActivity : Activity() {
                 }
             })
             addView(stepEnabled)
+            if (step.optString("type") == "paste") {
+                addView(fieldLabel("مصدر النص الذي سيتم لصقه"))
+                addView(pasteSource)
+                addView(note("حافظة الهاتف تُقرأ وقت تنفيذ الخطوة داخل المسار، وليس وقت تسجيلها. انسخ النص قبل بدء المسار."))
+            }
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا دون حذفها من المسار."))
             addView(excludeFromExtraSpeed)
             addView(note("عند وضع علامة الصح، تُنفّذ هذه الخطوة بسرعة 1.0x ثابتة ولا تتأثر بمنزلق السرعة العام حتى 5.0x. بقية الخطوات تظل على السرعة التي اخترتها."))
