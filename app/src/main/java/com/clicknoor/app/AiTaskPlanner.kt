@@ -38,7 +38,7 @@ object AiTaskPlanner {
         val steps = mutableListOf<AiStep>()
         for (raw in parts) {
             val part = raw.trim().trimEnd('.', '!')
-            val condition = Regex("^(?:وشوف\\s+)?لو\\s+(?:لقيت|وجدت|ظهر|ظهرت)\\s+(.+?)\\s+(?:فـ|ف|اعمل|نفذ|اضغط|انقر|افتحه|افتحها|افتح|اكتب)\\s+(.+)$")
+            val condition = Regex("^(?:وشوف\\s+)?لو\\s+(?:لقيت|وجدت|ظهر|ظهرت)\\s+(.+?)\\s+(?:فـ|ف|اعمل|نفذ|اضغط على|انقر على|اضغط|انقر|افتحه|افتحها|افتح|اكتب)\\s+(.+)$")
                 .find(part)
             if (condition != null) {
                 val keyword = condition.groupValues[1].trim()
