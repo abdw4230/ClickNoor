@@ -1006,8 +1006,32 @@ class MainActivity : Activity() {
                 .setPositiveButton("حسنًا", null).show()
             return
         }
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("اختر مسارًا")
-            .setItems(names) { _, index -> showPathActions(names[index]) }
+        val checked = BooleanArray(names.size)
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("المسارات المحفوظة — حدد المسارات التي تريد حذفها")
+            .setMultiChoiceItems(names, checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setNeutralButton("فتح مسار") { _, _ ->
+                val chosen = names.indices.firstOrNull { checked[it] }
+                if (chosen != null) showPathActions(names[chosen])
+                else ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                    .setItems(names) { _, index -> showPathActions(names[index]) }.show()
+            }
+            .setPositiveButton("حذف المحدد") { _, _ ->
+                val selected = names.indices.filter { checked[it] }.map { names[it] }
+                if (selected.isEmpty()) {
+                    Toast.makeText(this, "حدد مسارًا واحدًا على الأقل للحذف", Toast.LENGTH_SHORT).show()
+                } else {
+                    val updated = readLibrary()
+                    val repeats = readPathRepeatCounts()
+                    selected.forEach { updated.remove(it); repeats.remove(it) }
+                    library.edit().putString("paths", updated.toString())
+                        .putString("pathRepeatCounts", repeats.toString()).apply()
+                    if (selected.contains(learning.getString("activeSavedPath", "").orEmpty())) {
+                        learning.edit().remove("activeSavedPath").apply()
+                    }
+                    Toast.makeText(this, "تم حذف ${selected.size} مسار", Toast.LENGTH_LONG).show()
+                }
+            }
             .setNegativeButton("إغلاق", null).show()
     }
 
@@ -1305,6 +1329,16 @@ class MainActivity : Activity() {
                     }
                 })
             })
+            addView(android.widget.Button(this@MainActivity).apply {
+                animateButtonColors(this, cyan)
+                text = "نقل هذه الخطوة إلى رقم آخر"; isAllCaps = false
+                setOnClickListener {
+                    if (saveTapEdits()) {
+                        editDialogRef?.dismiss()
+                        showMoveStepDialog(steps, index, savedName)
+                    }
+                }
+            })
             addView(fieldLabel("موضع X")); addView(x)
             addView(fieldLabel("موضع Y")); addView(y)
             addView(fieldLabel("عدد الضغطات")); addView(count)
@@ -1412,6 +1446,39 @@ class MainActivity : Activity() {
                 learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
             }
         }
+    }
+
+    private fun showMoveStepDialog(steps: JSONArray, index: Int, savedName: String?) {
+        if (index !in 0 until steps.length()) return
+        val destination = editField((index + 1).toString(), InputType.TYPE_CLASS_NUMBER).apply {
+            hint = "رقم المكان الجديد من 1 إلى ${steps.length()}"
+            selectAll()
+        }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("نقل الخطوة رقم ${index + 1}")
+            .setMessage("اكتب رقم الموضع الجديد الذي تريد نقل هذه الخطوة إليه.")
+            .setView(destination)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("نقل", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val target = destination.text.toString().toIntOrNull()
+                if (target == null || target !in 1..steps.length()) {
+                    Toast.makeText(this, "اكتب رقمًا بين 1 و${steps.length()}", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val items = (0 until steps.length()).map { steps.get(it) }.toMutableList()
+                val moved = items.removeAt(index)
+                items.add((target - 1).coerceIn(0, items.size), moved)
+                val reordered = JSONArray()
+                items.forEach { reordered.put(it) }
+                saveEditedSteps(reordered, savedName)
+                dialog.dismiss()
+                Toast.makeText(this, "تم نقل الخطوة إلى الرقم $target", Toast.LENGTH_SHORT).show()
+                openStepEditorAt(reordered, target - 1, savedName)
+            }
+        }
+        dialog.show()
     }
 
     private fun showInsertionGesturePicker(steps: JSONArray, index: Int, savedName: String?) {
@@ -1546,6 +1613,15 @@ class MainActivity : Activity() {
                         openStepEditorAt(steps, index + 1, savedName)
                     }
                 })
+            })
+            addView(android.widget.Button(this@MainActivity).apply {
+                animateButtonColors(this, cyan)
+                text = "نقل هذه الخطوة إلى رقم آخر"; isAllCaps = false
+                setOnClickListener {
+                    saveCondition()
+                    conditionDialogRef?.dismiss()
+                    showMoveStepDialog(steps, index, savedName)
+                }
             })
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this, Color.rgb(190, 48, 76))
