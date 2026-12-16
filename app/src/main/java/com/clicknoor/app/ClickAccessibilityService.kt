@@ -3167,7 +3167,14 @@ notifyMovedRepeatedPathButton(step,index)
     return
    }
    "paste"->{
-      val value=if(step.optString("pasteMode")=="random"){
+      val value=if(step.optString("pasteMode")=="phone_clipboard"){
+       try{
+        val manager=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        if(manager.hasPrimaryClip() && manager.primaryClipDescription?.hasMimeType("text/plain")==true)
+         manager.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        else manager.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+       }catch(_:Exception){""}
+      }else if(step.optString("pasteMode")=="random"){
        val alphabet=step.optString("alphabet","ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
        val unique=alphabet.toList().distinct()
        createRandomPasteValue(alphabet,step.optInt("length",12).coerceIn(1,unique.size))
@@ -3181,6 +3188,10 @@ notifyMovedRepeatedPathButton(step,index)
         val latest=(0 until saved.length()).map{saved.optString(it)}.lastOrNull{it.isNotBlank()}
         latest ?: text.takeIf{it.isNotBlank() && !it.startsWith("لصق كلمة محفوظة") && !it.startsWith("لصق نص عشوائي")}.orEmpty()
        }
+      }
+      if(value.isBlank()){
+       skipFailedAiStep(steps,index,text,if(step.optString("pasteMode")=="phone_clipboard")"حافظة الهاتف فارغة أو تعذر قراءتها وقت تنفيذ المسار" else "نص اللصق فارغ")
+       return
       }
       h.postDelayed({
        val root=rootInActiveWindow
