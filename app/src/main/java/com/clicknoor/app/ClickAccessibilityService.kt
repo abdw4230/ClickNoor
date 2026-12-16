@@ -1614,26 +1614,8 @@ class ClickAccessibilityService: AccessibilityService() {
   }
  }
  private fun ensureAiStepTouchGuard(path:Path?=null,point:Pair<Float,Float>?=null){
-  val activeStep=aiActiveSteps?.optJSONObject(aiCurrentStepIndex)
-  if(activeStep?.optBoolean("disableTouchBarrier",false)==true){stopAiStepTouchGuard();return}
-  if(!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("routeTouchBarrierEnabled",true)){stopAiStepTouchGuard();return}
-  if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested)return
-  try{
-   if(aiStepTouchGuardManager==null)aiStepTouchGuardManager=getSystemService(WINDOW_SERVICE) as WindowManager
-   val previousPanels=aiStepTouchGuardPanels.toList()
-   updateAiStepTouchPassage(path,point)
-   // Reorder only when the blocker windows are first created or structurally changed.
-   val panelsChanged=previousPanels!=aiStepTouchGuardPanels
-   val floating=bubble
-   val floatingParams=overlayParams
-   val wm=aiStepTouchGuardManager
-   if(panelsChanged && floating!=null && floatingParams!=null && wm!=null && floating.isAttachedToWindow && aiStepTouchGuardPanels.isNotEmpty()){
-    try{wm.removeView(floating);wm.addView(floating,floatingParams)}catch(_:Exception){}
-   }
-  }catch(_:Exception){
-   stopAiStepTouchGuard()
-   statusLabel?.text="تعذر تفعيل حاجز اللمس — تمت إزالته بأمان"
-  }
+  // Touch barrier permanently disabled: remove any legacy blocker windows.
+  stopAiStepTouchGuard()
  }
  private fun stopAiStepTouchGuard(){
   val wm=aiStepTouchGuardManager
@@ -1761,7 +1743,8 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
    val monitor=step.optBoolean("monitor",true)
-   if(!monitor){
+   val waitForTarget=step.optBoolean("waitForTarget",false)
+   if(!monitor && !waitForTarget){
     statusLabel?.text="الخطوة "+(index+1)+": الرصد متوقف — محاولة فورية دون انتظار الاسم"
     if(performAiTapWithHiddenMenu(step)){
      h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
@@ -1787,7 +1770,7 @@ class ClickAccessibilityService: AccessibilityService() {
      statusLabel?.text="متوقف عند انتظار ظهور الهدف — الخطوة "+(index+1)
      return
     }
-    if(android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
+    if(!waitForTarget && android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
      skipMissingTargetCycle(steps,index,description,coverLabel.ifBlank{description})
      return
     }
@@ -1823,7 +1806,7 @@ class ClickAccessibilityService: AccessibilityService() {
     }
    }
   }
-  statusLabel?.text="انتظار ظهور الهدف قبل النقر: "+description
+  statusLabel?.text=if(waitForTarget) "انتظار الهدف المحدد لهذه الخطوة دون مهلة: "+description else "انتظار ظهور الهدف قبل النقر: "+description
   h.post(poll)
  }
  private var pendingPlaybackEvent: String? = null
