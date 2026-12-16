@@ -385,6 +385,19 @@ class ClickAccessibilityService: AccessibilityService() {
   }
 
   addTileRow(listOf(
+   Triple("✦","إضافة خطوة بالأمر",{
+    try{
+     val intent=Intent(this,ClickNoorChatActivity::class.java)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      .putExtra("openCommandButtons",false)
+      .putExtra("addPlanToCurrentPath",true)
+     startActivity(intent)
+    }catch(e:Exception){
+     android.widget.Toast.makeText(this,"تعذر فتح مساعد الأوامر: "+(e.message?: "خطأ غير معروف"),android.widget.Toast.LENGTH_LONG).show()
+    }
+   })
+  ))
+  addTileRow(listOf(
    Triple("⇄","استبدال خطوة برقم",{
     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
     val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
