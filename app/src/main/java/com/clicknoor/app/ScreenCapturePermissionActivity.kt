@@ -1,0 +1,66 @@
+package com.clicknoor.app
+
+import android.app.Activity
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Bundle
+
+/**
+ * Requests Android's one-session screen-capture consent, then resumes the
+ * exact AI action that was waiting for visual capture. Denial never blocks
+ * route recording or playback; those continue with their saved coordinates.
+ */
+class ScreenCapturePermissionActivity : Activity() {
+    companion object {
+        private const val REQUEST_CAPTURE = 8417
+    }
+
+    private var resumed = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        try {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
+        } catch (_: Exception) {
+            resumePendingAction()
+        }
+    }
+
+    @Deprecated("Deprecated by Android; retained for API 24+ compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_CAPTURE) return
+
+        if (resultCode == RESULT_OK && data != null) {
+            try {
+                val serviceIntent = Intent(this, ScreenCaptureService::class.java)
+                    .setAction(ScreenCaptureService.ACTION_START)
+                    .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                    .putExtra(ScreenCaptureService.EXTRA_DATA, data)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(serviceIntent)
+                } else {
+                    startService(serviceIntent)
+                }
+            } catch (_: Exception) {
+                // The route still resumes and safely uses its saved coordinates.
+            }
+        }
+        resumePendingAction()
+    }
+
+    private fun resumePendingAction() {
+        if (resumed) return
+        resumed = true
+        val action = intent.getStringExtra("resumeAction").orEmpty()
+        if (action.isNotBlank()) {
+            val resumedIntent = Intent(action).setPackage(packageName)
+            intent.extras?.let { resumedIntent.putExtras(it) }
+            resumedIntent.putExtra("visualCapturePermissionGranted", true)
+            sendBroadcast(resumedIntent)
+        }
+        finish()
+    }
+}
