@@ -1755,6 +1755,41 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun longTap(x:Float,y:Float,durationMs:Long=850L){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,durationMs.coerceIn(80L,60000L))).build();dispatchAutomatedGesture(g,x to y)}
  private fun longClickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; val ok=node?.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)==true; found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
  private fun clickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; var n=node?.let{AccessibilityNodeInfo.obtain(it)}; while(n!=null&&!n.isClickable){val p=n.parent;n.recycle();n=p}; val ok=n?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true; n?.recycle(); found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
+ private fun findAiVisualTargetCenter(label:String):Pair<Float,Float>?{
+  if(label.isBlank())return null
+  val root=rootInActiveWindow?:return null
+  return try{
+   val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
+   queue.add(AccessibilityNodeInfo.obtain(root))
+   var answer:Pair<Float,Float>?=null
+   while(queue.isNotEmpty() && answer==null){
+    val node=queue.removeFirst()
+    val textValue=node.text?.toString().orEmpty()
+    val desc=node.contentDescription?.toString().orEmpty()
+    val matches=node.isVisibleToUser && node.isEnabled &&
+     (textValue.contains(label,true) || desc.contains(label,true) ||
+      (textValue.isNotBlank() && label.contains(textValue,true)) ||
+      (desc.isNotBlank() && label.contains(desc,true)))
+    if(matches){
+     var target:AccessibilityNodeInfo?=AccessibilityNodeInfo.obtain(node)
+     while(target!=null && !target.isClickable){
+      val parent=target.parent
+      target.recycle()
+      target=parent
+     }
+     val bounds=android.graphics.Rect()
+     (target?:node).getBoundsInScreen(bounds)
+     if(!bounds.isEmpty && bounds.centerX()>=0 && bounds.centerY()>=0)
+      answer=bounds.centerX().toFloat() to bounds.centerY().toFloat()
+     target?.recycle()
+    }
+    if(answer==null)for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
+    node.recycle()
+   }
+   while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
+   answer
+  }catch(_:Exception){null}finally{try{root.recycle()}catch(_:Exception){}}
+ }
  private fun clickTextAcrossInteractiveWindows(t:String):Boolean{
   if(t.isBlank())return false
   fun clickInRoot(root:AccessibilityNodeInfo?):Boolean{
@@ -1803,11 +1838,11 @@ class ClickAccessibilityService: AccessibilityService() {
   for(i in 0 until steps.length()){
    val step=steps.optJSONObject(i)?:continue
    val type=step.optString("type")
-   if(type !in setOf("tap","touch","swipe","drag"))continue
+   if(type !in setOf("tap","touch","swipe","drag","tap_text"))continue
    if(!step.optBoolean("monitor",true) || step.optBoolean("coordinateOnly",false))continue
    if(step.optString("visualReferencePath").isNotBlank())continue
-   val anchor=visualStepAnchor(step)
-   if(anchor.first>=0f && anchor.second>=0f)return true
+   val anchor=if(type=="tap_text")findAiVisualTargetCenter(step.optString("targetLabel").ifBlank{step.optString("text")}) else visualStepAnchor(step)
+   if(anchor!=null && anchor.first>=0f && anchor.second>=0f)return true
   }
   return false
  }
@@ -3581,6 +3616,24 @@ notifyMovedRepeatedPathButton(step,index)
     val target=org.json.JSONObject(step.toString())
      .put("targetLabel",step.optString("targetLabel",text))
      .put("monitor",step.optBoolean("monitor",true))
+    val visualPath=step.optString("visualReferencePath").takeIf{it.isNotBlank()}
+    if(target.optBoolean("visualReferenceEnabled",true) && target.optBoolean("monitor",true) &&
+       !target.optBoolean("coordinateOnly",false) && visualPath!=null && ScreenCaptureService.running){
+     val anchor=visualStepAnchor(target)
+     if(anchor.first>=0f && anchor.second>=0f){
+      beginAiVisualTapMatch(steps,index,target,text,visualPath)
+      return
+     }
+    }
+    if(target.optBoolean("visualReferenceEnabled",true) && target.optBoolean("monitor",true) &&
+       !target.optBoolean("coordinateOnly",false) && visualPath==null &&
+       !target.optBoolean("visualCaptureAttempted",false) && ScreenCaptureService.running){
+     val center=findAiVisualTargetCenter(text)
+     if(center!=null){
+      target.put("x",center.first.toDouble()).put("y",center.second.toDouble())
+      if(beginLegacyAiVisualCapture(steps,index,target,text))return
+     }
+    }
     waitForAiTapTarget(steps,index,target,text)
     return
    }
