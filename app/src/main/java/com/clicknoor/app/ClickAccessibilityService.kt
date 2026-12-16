@@ -1843,7 +1843,9 @@ class ClickAccessibilityService: AccessibilityService() {
     legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1;legacyVisualCaptureTimeout=null
     step.put("visualCaptureAttempted",true).remove("visualCaptureId")
     statusLabel?.text="تعذر إنشاء المرجع الآن — تنفيذ الخطوة القديمة بإحداثياتها"
+    step.remove("visualCaptureAttempted")
     persistAiLearningSteps(steps)
+    step.put("visualCaptureAttempted",true)
     if(aiPlanRunning && aiCurrentStepIndex==index)runAiStep(steps,index)
    }
   }
@@ -1860,7 +1862,7 @@ class ClickAccessibilityService: AccessibilityService() {
   legacyVisualCaptureTimeout=null;legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1
   if(!aiPlanRunning || steps==null || step==null)return
   step.put("visualReferencePath",path).put("visualReferenceVersion",1)
-   .put("visualCaptureAttempted",true).remove("visualCaptureId")
+   .remove("visualCaptureAttempted").remove("visualCaptureId")
   persistAiLearningSteps(steps)
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
    .putString("interruptedRunSteps",steps.toString()).apply()
