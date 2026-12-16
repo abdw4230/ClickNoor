@@ -68,10 +68,16 @@ class ClickNoorChatActivity : Activity() {
   addMessage(q,true);save(q,true)
   // Keep existing route-management commands on their original path. Natural
   // task requests are converted into a reviewable plan before any action runs.
-  val legacyCommand=norm(q).let{it.contains("المسار")||it.contains("التسجيل")||it.contains("التكرار")||it.contains("الرصد")||it.contains("الخطوة")||it=="اوقف"||it=="أوقف"}
+  val commandStepMode=intent.getBooleanExtra("addPlanToCurrentPath",false)
+  val legacyCommand=!commandStepMode && norm(q).let{it.contains("المسار")||it.contains("التسجيل")||it.contains("التكرار")||it.contains("الرصد")||it.contains("الخطوة")||it=="اوقف"||it=="أوقف"}
   val planned=if(legacyCommand) emptyList() else AiTaskPlanner.planLocal(q)
   if(planned.isNotEmpty()){
    showPlanPreview(q,planned)
+   return
+  }
+  if(commandStepMode){
+   val answer="لم أستطع تحويل الأمر إلى خطوات مدعومة. جرّب صياغة مثل: افتح تطبيق AttaPoll ثم اضغط على الاستبيانات، أو اكتب نصًا، أو مرر لأسفل."
+   addMessage(answer,false);save(answer,false)
    return
   }
   val answer=command(q);addMessage(answer,false);save(answer,false)
