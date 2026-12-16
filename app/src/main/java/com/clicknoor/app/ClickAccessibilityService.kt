@@ -114,10 +114,17 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun stop(){ stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
  private fun hideFloatingMenuAfterRun(){
   aiFloatingMenuHiddenForRun=true
-  try{bubble?.let{overlayManager?.removeView(it)}}catch(_:Exception){}
-  bubble=null
-  activeFloatingMenu=null
-  activeFloatingBubble=null
+  // Keep the small launcher visible and tappable during route execution.
+  // Only collapse the full menu so the user can reopen it when needed.
+  activeFloatingMenu?.visibility=View.GONE
+  activeFloatingBubble?.apply{
+   visibility=View.VISIBLE
+   text="✦"
+   textSize=13f
+   layoutParams=LinearLayout.LayoutParams(dp(22),dp(22))
+   contentDescription="فتح قائمة ClickNoor AI أثناء التشغيل"
+  }
+  try{bubble?.let{overlayManager?.updateViewLayout(it,overlayParams)}}catch(_:Exception){}
  }
  private fun restoreFloatingMenuAfterRun(){
   if(!aiFloatingMenuHiddenForRun)return
