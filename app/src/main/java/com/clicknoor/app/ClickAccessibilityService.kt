@@ -2007,6 +2007,9 @@ class ClickAccessibilityService: AccessibilityService() {
   }
  }
  private fun dispatchAiVisualTapAt(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
+  aiStepEventBaseline=aiStepUiEventCount
+  aiStepLastEventType=""
+  aiStepLastEventText=""
   val before=aiWindowSignature()
   dispatchCoordinateTapSequence(steps,index,step){success->
    if(!aiPlanRunning)return@dispatchCoordinateTapSequence
