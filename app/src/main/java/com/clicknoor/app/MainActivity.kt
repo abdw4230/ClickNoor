@@ -809,10 +809,13 @@ class MainActivity : Activity() {
                         "moved" -> "تم اكتشاف زر منقول — سيتم النقر على موضعه الحالي"
                         else -> issue.optString("status")
                     }
-                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
-                        .setTitle("تفاصيل المشكلة")
-                        .setMessage(
-                            "الحالة: $statusText\n" +
+                    val detailContent = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(18), dp(10), dp(18), dp(8))
+                    }
+                    detailContent.addView(TextView(this@MainActivity).apply {
+                        text = "الحالة: $statusText\n" +
+                            "المسار: ${issue.optString("pathName","غير محدد")}\n" +
                             "التكرار رقم: ${issue.optInt("cycle")}\n" +
                             "الخطوة رقم: ${issue.optInt("step")}\n" +
                             "نوع الخطوة: ${issue.optString("stepType","غير معروف")}\n" +
@@ -820,12 +823,43 @@ class MainActivity : Activity() {
                             "وصف الخطوة: ${issue.optString("description", "غير متاح")}\n" +
                             "سبب المشكلة: ${issue.optString("reason", "غير محدد")}\n" +
                             "التطبيق الظاهر: ${issue.optString("packageName","غير معروف")}\n" +
-                            "آخر حدث من الشاشة: ${issue.optString("lastUiEvent","لا يوجد")}\n" +
-                            "تفاصيل الحدث: ${issue.optString("lastUiEventText","")}\n" +
+                            "آخر حدث: ${issue.optString("lastUiEvent","لا يوجد")} — ${issue.optString("lastUiEventText","")}\n" +
                             "وقت التسجيل: $time\n\n" +
                             "محتوى عناصر الشاشة وقت المشكلة:\n" +
                             issue.optString("screenSnapshot","غير متاح").take(1100)
-                        )
+                        textSize = 13f
+                        setTextColor(Color.WHITE)
+                    })
+                    val screenshotPath = issue.optString("screenshotPath","")
+                    val screenshot = if (screenshotPath.isNotBlank()) BitmapFactory.decodeFile(screenshotPath) else null
+                    if (screenshot != null) {
+                        detailContent.addView(TextView(this@MainActivity).apply {
+                            text = "لقطة الشاشة وقت المشكلة"
+                            textSize = 14f
+                            typeface = Typeface.DEFAULT_BOLD
+                            setTextColor(cyan)
+                            setPadding(0, dp(12), 0, dp(6))
+                        })
+                        detailContent.addView(ImageView(this@MainActivity).apply {
+                            setImageBitmap(screenshot)
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            adjustViewBounds = true
+                            background = shape(Color.BLACK, 10)
+                            contentDescription = "لقطة شاشة للمشكلة"
+                        }, LinearLayout.LayoutParams(-1, dp(300)))
+                    } else {
+                        detailContent.addView(TextView(this@MainActivity).apply {
+                            text = if (issue.optString("screenshotStatus") == "pending") "لقطة الشاشة قيد الحفظ، افتح تفاصيل المشكلة مرة أخرى بعد لحظات."
+                                else "لم تتوفر لقطة شاشة وقت المشكلة. فعّل ميزة التقاط الشاشة أثناء التشغيل لتسجيل الصور تلقائيًا."
+                            textSize = 12f
+                            setTextColor(Color.rgb(255, 190, 110))
+                            setPadding(0, dp(12), 0, 0)
+                        })
+                    }
+                    val detailScroll = ScrollView(this@MainActivity).apply { addView(detailContent) }
+                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("تفاصيل المشكلة")
+                        .setView(detailScroll)
                         .setPositiveButton("رجوع") { _, _ -> showPathIssuesDialog(movedOnly) }
                         .show()
                 }
