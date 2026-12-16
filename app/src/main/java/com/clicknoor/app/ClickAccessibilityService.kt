@@ -85,7 +85,7 @@ class ClickAccessibilityService: AccessibilityService() {
    .putBoolean("pendingLongPress",i.getBooleanExtra("longPress",false))
    .putBoolean("pendingReplacement",i.getBooleanExtra("replacement",false)).apply()
   startAiTapSelection(i.getStringExtra("prompt").orEmpty())
- }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()) updateRecordedImage(eventId,path) }; if(i?.action==AI_ISSUE_IMAGE_SAVED){updateAiIssueScreenshot(i.getStringExtra("issueId").orEmpty(),i.getStringExtra("path").orEmpty())}; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply(); stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;val matchedEvent=pendingPlaybackEvent;val eventType=matchedEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ matchedEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()){if(eventId.startsWith("ai_"))updateAiStepVisualReference(eventId,path) else updateRecordedImage(eventId,path)} }; if(i?.action==AI_ISSUE_IMAGE_SAVED){updateAiIssueScreenshot(i.getStringExtra("issueId").orEmpty(),i.getStringExtra("path").orEmpty())}; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply(); stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH && active && waitingForImage){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); if(x>=0 && y>=0){waitingForImage=false;val matchedEvent=pendingPlaybackEvent;val eventType=matchedEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ matchedEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
   if(maxCycles>0 && cycles>=maxCycles){stop();return}
@@ -1309,6 +1309,55 @@ class ClickAccessibilityService: AccessibilityService() {
    .putBoolean("pendingManualSwipe",false).apply()
   return finalIndex+1
  }
+ private fun persistAiLearningSteps(steps:org.json.JSONArray){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+  val savedPath=prefs.getString("activeSavedPath","").orEmpty()
+  if(savedPath.isNotBlank()){
+   val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+   val all=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+   all.put(savedPath,steps)
+   library.edit().putString("paths",all.toString()).apply()
+  }
+ }
+ private fun attachAiVisualCaptureToStep(stepIndex:Int,eventId:String){
+  if(stepIndex<0 || eventId.isBlank())return
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  val step=steps.optJSONObject(stepIndex)?:return
+  step.put("visualCaptureId",eventId)
+  val pending=try{org.json.JSONObject(prefs.getString("pendingAiVisualPaths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val readyPath=pending.optString(eventId,"")
+  if(readyPath.isNotBlank()){
+   step.put("visualReferencePath",readyPath).put("visualReferenceVersion",1)
+   pending.remove(eventId)
+   prefs.edit().putString("pendingAiVisualPaths",pending.toString()).apply()
+  }
+  persistAiLearningSteps(steps)
+ }
+ private fun updateAiStepVisualReference(eventId:String,path:String){
+  if(eventId.isBlank() || path.isBlank())return
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  var found=false
+  for(index in 0 until steps.length()){
+   val step=steps.optJSONObject(index)?:continue
+   if(step.optString("visualCaptureId")==eventId){
+    step.put("visualReferencePath",path).put("visualReferenceVersion",1)
+    step.remove("visualCaptureId")
+    found=true
+    break
+   }
+  }
+  if(found){
+   persistAiLearningSteps(steps)
+  }else{
+   // Capture can finish before the gesture callback commits the route step.
+   val pending=try{org.json.JSONObject(prefs.getString("pendingAiVisualPaths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+   pending.put(eventId,path)
+   prefs.edit().putString("pendingAiVisualPaths",pending.toString()).apply()
+  }
+ }
  private fun consumeNextStepMonitor():Boolean{
   // Monitoring remains in the selected state until the user toggles it again.
   return getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -2005,6 +2054,17 @@ class ClickAccessibilityService: AccessibilityService() {
       val targetLabel=labelAtScreenPoint(x,y)
       val isSwipe=(replacement || manualSwipe) && gestureType=="swipe" && capturedPoints.size>2
       val duration=if(isSwipe)heldMs.coerceIn(80L,60000L) else if(longPress)heldMs else 90L
+      // Capture the visual reference before dispatching the recorded gesture, while the target is still on screen.
+      val visualEventId=if(ScreenCaptureService.running) "ai_"+java.util.UUID.randomUUID().toString() else ""
+      val visualAnchorX=if(isSwipe)capturedPoints.map{it.first}.average().toFloat() else x
+      val visualAnchorY=if(isSwipe)capturedPoints.map{it.second}.average().toFloat() else y
+      if(visualEventId.isNotBlank())try{
+       startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java)
+        .setAction(ScreenCaptureService.ACTION_CAPTURE_EVENT)
+        .putExtra("eventId",visualEventId).putExtra("x",visualAnchorX.toInt()).putExtra("y",visualAnchorY.toInt())
+        .putExtra("left",0).putExtra("top",0).putExtra("right",0).putExtra("bottom",0)
+        .putExtra("label",targetLabel).putExtra("className",if(isSwipe)"Touch" else "View"))
+      }catch(_:Exception){}
       val path=Path().apply{
        val pts=if(isSwipe)capturedPoints else listOf(x to y)
        moveTo(pts.first().first,pts.first().second)
@@ -2034,6 +2094,7 @@ class ClickAccessibilityService: AccessibilityService() {
         val stepCount=if(replacement || longPress || isSwipe){
          commitPathStep(newStep,steps)
         }else appendAiLearnedStep(x,y,targetLabel,requestedCount,requestedInterval)
+        if(visualEventId.isNotBlank())attachAiVisualCaptureToStep(stepCount-1,visualEventId)
         prefs.edit().putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L)
          .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",false).putBoolean("pendingManualSwipe",false).putString("pendingReplacementGesture","tap").apply()
         val message=if(inserting) "تمت إضافة خطوة جديدة بعد الخطوة المحددة في نفس ترتيب المسار"
