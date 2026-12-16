@@ -1280,8 +1280,8 @@ class MainActivity : Activity() {
                 false
             } else {
                 val learnedLabel = targetLabel.text.toString().trim()
-                if (waitForCover.isChecked && learnedLabel.isBlank()) {
-                    Toast.makeText(this, "لا توجد هوية نصية محفوظة لهذا الهدف؛ لا يمكن تفعيل انتظار ظهوره بالاسم", Toast.LENGTH_LONG).show()
+                if ((waitForCover.isChecked || numberedFileByCycle.isChecked) && learnedLabel.isBlank()) {
+                    Toast.makeText(this, "احفظ اسم الملف كاملًا في حقل الهدف أولًا حتى يستطيع التطبيق تغييره مع التكرار", Toast.LENGTH_LONG).show()
                     false
                 } else {
                     step.put("x", nx).put("y", ny)
