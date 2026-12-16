@@ -397,8 +397,7 @@ class MainActivity : Activity() {
     }
 
     private fun showFeaturesDialog(firstLaunch: Boolean) {
-        val content = LinearLayout(this).apply {            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+        val content = LinearLayout(this).apply {            orientation = LinearLayout.VERTICAL            setPadding(dp(16), dp(12), dp(16), dp(12))
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         content.addView(title(if (firstLaunch) "أهلاً بك في ClickNoor AI" else "دليل مميزات ClickNoor"))
@@ -796,9 +795,9 @@ class MainActivity : Activity() {
                 })
                 card.addView(TextView(this).apply {
                     text = issue.optString("reason", "خطأ غير محدد")
-                    textSize = 14f                    setTextColor(Color.WHITE)
-                    setPadding(0, dp(6), 0, dp(5))
-                    maxLines = 4
+                    textSize = 14f
+                    setTextColor(Color.WHITE)
+                    setPadding(0, dp(6), 0, dp(5))                    maxLines = 4
                 })
                 card.addView(TextView(this).apply {
                     text = time + "   •   اضغط لعرض التفاصيل"
@@ -1197,8 +1196,7 @@ class MainActivity : Activity() {
             .setTitle("تعديل خطوات المسار")
             .setView(dialogContent)            .setNegativeButton("إغلاق", null)
             .create()
-        refreshCategory()
-        editorDialog.show()
+        refreshCategory()        editorDialog.show()
         editorDialog.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs"))
         editorDialog.window?.setLayout(
             (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)),
@@ -1597,8 +1595,7 @@ class MainActivity : Activity() {
     }
     private fun parseNumber(value: String, fallback: Int): Int {
         val normalized = value.trim()
-            .replace('٠','0').replace('١','1').replace('٢','2').replace('٣','3')
-            .replace('٤','4').replace('٥','5').replace('٦','6').replace('٧','7')
+            .replace('٠','0').replace('١','1').replace('٢','2').replace('٣','3')            .replace('٤','4').replace('٥','5').replace('٦','6').replace('٧','7')
             .replace('٨','8').replace('٩','9')
             .replace('۰','0').replace('۱','1').replace('۲','2').replace('۳','3')
             .replace('۴','4').replace('۵','5').replace('۶','6').replace('۷','7')
