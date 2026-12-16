@@ -272,13 +272,29 @@ class ScreenCaptureService : Service() {
             val top = (baseTop - padY).coerceIn(0, screen.height - 1)
             val right = (baseRight + padX).coerceIn(left + 1, screen.width)
             val bottom = (baseBottom + padY).coerceIn(top + 1, screen.height)
+            // Keep only a tiny per-step reference crop. Never persist full-screen
+            // frames or a screen-recording video for route recognition.
             val crop = Bitmap.createBitmap(screen, left, top, right - left, bottom - top)
+            val scale = minOf(1f, 144f / max(crop.width, crop.height))
+            val compact = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    crop,
+                    (crop.width * scale).toInt().coerceAtLeast(1),
+                    (crop.height * scale).toInt().coerceAtLeast(1),
+                    true
+                ).also { crop.recycle() }
+            } else crop
             val dir = java.io.File(filesDir, "recorded_targets").apply { mkdirs() }
-            val file = java.io.File(dir, "target_${System.currentTimeMillis()}.jpg")
-            file.outputStream().use { crop.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-            crop.recycle()
+            val eventId = request.getStringExtra("eventId").orEmpty()
+            val safeId = eventId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { System.currentTimeMillis().toString() }
+            val file = java.io.File(dir, "target_${safeId}.jpg")
+            try {
+                file.outputStream().use { compact.compress(Bitmap.CompressFormat.JPEG, 52, it) }
+            } finally {
+                compact.recycle()
+            }
             sendBroadcast(Intent(ACTION_EVENT_IMAGE_SAVED).setPackage(packageName)
-                .putExtra("eventId", request.getStringExtra("eventId").orEmpty())
+                .putExtra("eventId", eventId)
                 .putExtra("path", file.absolutePath)
                 .putExtra("label", request.getStringExtra("label").orEmpty())
                 .putExtra("className", request.getStringExtra("className").orEmpty())
