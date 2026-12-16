@@ -15,7 +15,8 @@ data class AiStep(
     val value: Long = 0L,
     val conditionText: String = "",
     val skipFollowingCount: Int = 0,
-    val conditionMustBeAbsent: Boolean = false
+    val conditionMustBeAbsent: Boolean = false,
+    val conditionWord: String = ""
 ) {
     fun toJson(): JSONObject {
         val out = JSONObject().put("type", type).put("text", text)
@@ -25,9 +26,9 @@ data class AiStep(
             out.put("skipIfWordMissing", conditionText)
                 .put("skipFollowingCount", skipFollowingCount.coerceIn(0, 20))
         }
-        if (conditionMustBeAbsent && text.isNotBlank()) {
+        if (conditionMustBeAbsent && conditionWord.isNotBlank()) {
             // A negative condition: run this action only when the word is absent.
-            out.put("skipIfWordPresent", text)
+            out.put("skipIfWordPresent", conditionWord)
                 .put("skipFollowingCount", skipFollowingCount.coerceIn(0, 20))
         }
         return out
@@ -53,7 +54,7 @@ object AiTaskPlanner {
                 if (guarded.isNotEmpty()) {
                     val last = guarded.lastIndex
                     guarded.forEachIndexed { index, step ->
-                        steps.add(if (index == 0) step.copy(text = keyword, skipFollowingCount = last, conditionMustBeAbsent = true) else step)
+                        steps.add(if (index == 0) step.copy(skipFollowingCount = last, conditionMustBeAbsent = true, conditionWord = keyword) else step)
                     }
                 }
                 continue
