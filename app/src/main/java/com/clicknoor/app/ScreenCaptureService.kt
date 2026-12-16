@@ -37,7 +37,9 @@ class ScreenCaptureService : Service() {
         const val ACTION_UPDATE_TEMPLATE = "com.clicknoor.UPDATE_TEMPLATE"
         const val ACTION_UPDATE_TEMPLATE_FILE = "com.clicknoor.UPDATE_TEMPLATE_FILE"
         const val ACTION_CAPTURE_EVENT = "com.clicknoor.CAPTURE_EVENT"
+        const val ACTION_CAPTURE_ISSUE = "com.clicknoor.CAPTURE_ISSUE"
         const val ACTION_EVENT_IMAGE_SAVED = "com.clicknoor.REC_IMAGE_SAVED"
+        const val ACTION_ISSUE_IMAGE_SAVED = "com.clicknoor.ISSUE_IMAGE_SAVED"
         const val EXTRA_IMAGE_FILE = "imageFile"
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_DATA = "projectionData"
@@ -55,6 +57,7 @@ class ScreenCaptureService : Service() {
     private var lastBroadcast = 0L
     private var stopping = false
     private val pendingEvents = java.util.concurrent.ConcurrentLinkedQueue<Intent>()
+    private val pendingIssues = java.util.concurrent.ConcurrentLinkedQueue<String>()
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             if (!stopping) stopCapture()
@@ -70,6 +73,7 @@ class ScreenCaptureService : Service() {
             ACTION_UPDATE_TEMPLATE -> loadTemplate(intent.getStringExtra(EXTRA_IMAGE_URI))
             ACTION_UPDATE_TEMPLATE_FILE -> loadTemplateFile(intent.getStringExtra(EXTRA_IMAGE_FILE))
             ACTION_CAPTURE_EVENT -> pendingEvents.offer(Intent(intent))
+            ACTION_CAPTURE_ISSUE -> intent.getStringExtra("issueId")?.takeIf { it.isNotBlank() }?.let { pendingIssues.offer(it) }
             ACTION_START -> {
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
                 val data = if (Build.VERSION.SDK_INT >= 33) {
@@ -179,7 +183,7 @@ class ScreenCaptureService : Service() {
         try {
             val now = SystemClock.elapsedRealtime()
             // Capture every queued click even when visual target scanning is throttled.
-            if (pendingEvents.isEmpty() && now - lastScan < 650L) return
+            if (pendingEvents.isEmpty() && pendingIssues.isEmpty() && now - lastScan < 650L) return
             val plane = image.planes[0]
             val pixelStride = plane.pixelStride
             val rowStride = plane.rowStride
@@ -192,6 +196,10 @@ class ScreenCaptureService : Service() {
             while (true) {
                 val request = pendingEvents.poll() ?: break
                 saveEventCrop(screen, request)
+            }
+            while (true) {
+                val issueId = pendingIssues.poll() ?: break
+                saveIssueScreenshot(screen, issueId)
             }
             val shouldScan = now - lastScan >= 650L
             val match = if (shouldScan) {
@@ -229,6 +237,20 @@ class ScreenCaptureService : Service() {
             if (old != null && old !== prepared) old.recycle()
             lastScan = 0L
         } catch (_: Exception) { template = null }
+    }
+
+    private fun saveIssueScreenshot(screen: Bitmap, issueId: String) {
+        try {
+            val dir = java.io.File(filesDir, "issue_screenshots").apply { mkdirs() }
+            val safeId = issueId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            val file = java.io.File(dir, "issue_${safeId}.jpg")
+            file.outputStream().use { screen.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            sendBroadcast(Intent(ACTION_ISSUE_IMAGE_SAVED).setPackage(packageName)
+                .putExtra("issueId", issueId).putExtra("path", file.absolutePath))
+        } catch (_: Exception) {
+            sendBroadcast(Intent(ACTION_ISSUE_IMAGE_SAVED).setPackage(packageName)
+                .putExtra("issueId", issueId).putExtra("path", ""))
+        }
     }
 
     private fun saveEventCrop(screen: Bitmap, request: Intent) {
