@@ -69,28 +69,37 @@ class ScreenCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> stopCapture()
-            ACTION_UPDATE_TEMPLATE -> loadTemplate(intent.getStringExtra(EXTRA_IMAGE_URI))
-            ACTION_UPDATE_TEMPLATE_FILE -> loadTemplateFile(intent.getStringExtra(EXTRA_IMAGE_FILE))
-            ACTION_CAPTURE_EVENT -> pendingEvents.offer(Intent(intent))
-            ACTION_CAPTURE_ISSUE -> intent.getStringExtra("issueId")?.takeIf { it.isNotBlank() }?.let { pendingIssues.offer(it) }
-            ACTION_START -> {
-                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
-                val data = if (Build.VERSION.SDK_INT >= 33) {
-                    intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intent.getParcelableExtra(EXTRA_DATA)
+        try {
+            when (intent?.action) {
+                ACTION_STOP -> stopCapture()
+                ACTION_UPDATE_TEMPLATE -> loadTemplate(intent.getStringExtra(EXTRA_IMAGE_URI))
+                ACTION_UPDATE_TEMPLATE_FILE -> loadTemplateFile(intent.getStringExtra(EXTRA_IMAGE_FILE))
+                ACTION_CAPTURE_EVENT -> pendingEvents.offer(Intent(intent))
+                ACTION_CAPTURE_ISSUE -> intent.getStringExtra("issueId")?.takeIf { it.isNotBlank() }?.let { pendingIssues.offer(it) }
+                ACTION_START -> {
+                    val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+                    val data = if (Build.VERSION.SDK_INT >= 33) {
+                        intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(EXTRA_DATA)
+                    }
+                    val uri = intent.getStringExtra(EXTRA_IMAGE_URI)
+                    if (data != null) startCapture(resultCode, data, uri) else stopCapture()
                 }
-                val uri = intent.getStringExtra(EXTRA_IMAGE_URI)
-                if (data != null) startCapture(resultCode, data, uri)
             }
+        } catch (_: Exception) {
+            // Permission tokens may expire or Android may reject foreground-service
+            // startup. A capture failure must never terminate the automation service.
+            stopCaptureResources()
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+            stopSelfResult(startId)
         }
         return START_NOT_STICKY
     }
 
     private fun startCapture(resultCode: Int, data: Intent, imageUri: String?) {
+        stopping = false
         stopCaptureResources()
         createNotificationChannel()
         val notification = if (Build.VERSION.SDK_INT >= 26) {
