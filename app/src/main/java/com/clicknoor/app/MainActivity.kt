@@ -1132,7 +1132,17 @@ class MainActivity : Activity() {
                 systemAction -> step.optString("text", type)
                 else -> step.optString("text", type)
             }
-            Triple(index, category, (index + 1).toString() + " ـ " + detail)
+            val hasVisualReference = step.optString("visualReferencePath").isNotBlank() ||
+                step.optBoolean("imageRecognized", false) || step.optBoolean("visualMatch", false)
+            val hasTextReference = listOf("targetLabel", "contentDescription", "recognizedImageName", "imageLabel", "visualLabel")
+                .map { step.optString(it).trim() }.any { it.isNotBlank() }
+            val referenceStatus = when {
+                step.optBoolean("coordinateOnly", false) -> "بدون مرجع"
+                hasVisualReference -> "مرجع بصري"
+                hasTextReference -> "مرجع نصي"
+                else -> "بدون مرجع"
+            }
+            Triple(index, category, (index + 1).toString() + " ـ " + detail + "  •  " + referenceStatus)
         }
 
         val categories = listOf("الجميع", "النقرات", "السحب", "أزرار النظام", "اللصق")
