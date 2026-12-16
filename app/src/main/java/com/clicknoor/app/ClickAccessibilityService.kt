@@ -2256,6 +2256,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val resumeAt=prefs.getInt("interruptedRunStepIndex",aiPlanStartIndex).coerceIn(0,steps.length()-1)
   aiPlanFailedCycles.clear()
   aiPlanRunning=true
+  hideFloatingMenuAfterRun()
   startAiRouteForeground()
   beginAiRunTracking(true)
   aiPlanPaused=false
