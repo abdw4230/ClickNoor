@@ -1769,7 +1769,7 @@ class ClickAccessibilityService: AccessibilityService() {
    return copy
   }
   val updated=source.substring(0,match.range.first)+cycleNumber.toString()+source.substring(match.range.last+1)
-  copy.put("targetLabel",updated).put("text",updated)
+  copy.put("targetLabel",updated).put("text",updated).put("monitor",true).put("coordinateOnly",false)
   return copy
  }
  private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
@@ -3447,7 +3447,7 @@ notifyMovedRepeatedPathButton(step,index)
     return
    }
    "tap"->{
-    val numberedStep=if(step.optBoolean("numberedFileByCycle",false)) buildNumberedFileStep(step,aiPlanCyclesDone+1) else step
+    val numberedStep=if(step.optBoolean("numberedFileByCycle",false)) buildNumberedFileStep(step,aiPlanCyclesDone) else step
     val monitor=numberedStep.optBoolean("monitor",true)
     val tapCount=numberedStep.optInt("tapCount",1).coerceIn(1,20)
     if(numberedStep.optBoolean("coordinateOnly",false) || !monitor || tapCount>1 || numberedStep.optLong("longPressMs",0L)>0L){
