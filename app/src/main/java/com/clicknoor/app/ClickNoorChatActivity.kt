@@ -91,10 +91,23 @@ class ClickNoorChatActivity : Activity() {
     "wait"->"انتظار "+step.value+" مللي ثانية"
     else->step.type
    }
-   (index+1).toString()+". "+(if(step.conditionText.isNotBlank())"إذا ظهرت «"+step.conditionText+"»: " else "")+action
+   val guard=when{
+    step.conditionText.isNotBlank()->"إذا ظهرت «"+step.conditionText+"»: "
+    step.conditionMustBeAbsent && step.conditionWord.isNotBlank()->"إذا لم تظهر «"+step.conditionWord+"»: "
+    else->""
+   }
+   (index+1).toString()+". "+guard+action
+  }
+  val hasPositive=planned.any{it.conditionText.isNotBlank()}
+  val hasNegative=planned.any{it.conditionMustBeAbsent && it.conditionWord.isNotBlank()}
+  val conditionNote=when{
+   hasPositive && hasNegative->"الشروط تعتمد على النص الظاهر في الشاشة: الإجراءات الإيجابية تعمل عند ظهور النص، والسلبية تعمل عند غيابه."
+   hasPositive->"الإجراءات المشروطة تعمل فقط عند ظهور النص المحدد؛ إذا لم يظهر يتم تخطيها."
+   hasNegative->"الإجراءات المشروطة تعمل فقط عند غياب النص المحدد؛ إذا ظهر يتم تخطيها."
+   else->""
   }
   val preview="الأمر: "+commandText+"\n\nالخطة المقترحة ("+planned.size+" خطوة):\n"+descriptions.joinToString("\n")+
-   "\n\nلن يتم تنفيذ أي خطوة قبل موافقتك. الشروط تعتمد على النص الظاهر في شاشة التطبيق؛ إذا لم يظهر الشرط سيتم تخطي الإجراء المرتبط به."
+   "\n\nلن يتم تنفيذ أي خطوة قبل موافقتك. "+conditionNote+"\n\nهذه خطة أولية مبنية على الأوامر المدعومة؛ راجع أسماء الأزرار والخطوات قبل التشغيل."
   AlertDialog.Builder(this)
    .setTitle("مراجعة مهمة ClickNoor AI")
    .setMessage(preview)
