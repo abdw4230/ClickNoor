@@ -2746,13 +2746,16 @@ class ClickAccessibilityService: AccessibilityService() {
   aiRouteForegroundActive=false
  }
  private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
-  val global=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,8.0f)
-  return if(step?.optBoolean("excludeFromExtraSpeed",false)==true)1.0f else global
+  // Automatically accelerate only the gaps between actions, using measured UI response.
+  val observedMs=aiAdaptiveDelayMs.coerceIn(220L,2200L)
+  var factor=(1100f/observedMs.toFloat()).coerceIn(1.0f,8.0f)
+  if(isDeviceUnderPressure())factor=factor.coerceAtMost(1.4f)
+  if(aiWaitingForInternet || aiManualTouchActive)factor=1.0f
+  return factor
  }
  private fun getAiSpeedFactor():Float{
-  return getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getFloat("aiSpeedFactor",1.0f).coerceIn(1.0f,3.0f)
+  // Recognition, target detection and screen verification are never speed-scaled.
+  return 1.0f
  }
  private fun estimateAiStepDurationMs(step:org.json.JSONObject):Long{
   val taps=step.optInt("tapCount",1).coerceIn(1,20)
@@ -3329,7 +3332,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   val now=android.os.SystemClock.uptimeMillis()
   // Keep the AI adaptive step cadence unchanged by the action-speed setting.
   val pacingStep=steps.optJSONObject(index)
-  // The route-speed slider changes execution pacing only; AI recognition keeps its own cadence.
+  // Execution pacing is selected automatically from measured screen response; AI recognition keeps its own cadence.
   val autoGap=(aiAdaptiveDelayMs.coerceIn(180L,1800L)/getStepSpeedFactor(pacingStep)).toLong().coerceAtLeast(35L)
   val elapsed=now-aiLastStepStartedAt
   if(aiLastStepStartedAt>0L && autoGap>elapsed){
