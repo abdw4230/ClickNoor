@@ -61,7 +61,60 @@ class ClickNoorChatActivity : Activity() {
  private fun save(s:String,user:Boolean){val a=try{JSONArray(chat.getString("history","[]"))}catch(_:Exception){JSONArray()};a.put(JSONObject().put("text",s).put("user",user));while(a.length()>40)a.remove(0);chat.edit().putString("history",a.toString()).apply();history.put(JSONObject().put("text",s).put("user",user));while(history.length()>40)history.remove(0)}
  private fun restoreHistory(){try{val a=JSONArray(chat.getString("history","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);addMessage(o.optString("text"),o.optBoolean("user"));history.put(o)}}catch(_:Exception){chat.edit().remove("history").apply()}}
  private fun norm(v:String):String{val a="٠١٢٣٤٥٦٧٨٩";val p="۰۱۲۳۴۵۶۷۸۹";var s=v.trim().lowercase();for(i in 0..9)s=s.replace(a[i],('0'.code+i).toChar()).replace(p[i],('0'.code+i).toChar());return s}
- private fun sendMessage(){val q=input.text.toString().trim();if(q.isEmpty())return;input.setText("");addMessage(q,true);save(q,true);val a=command(q);addMessage(a,false);save(a,false)}
+ private fun sendMessage(){
+  val q=input.text.toString().trim()
+  if(q.isEmpty())return
+  input.setText("")
+  addMessage(q,true);save(q,true)
+  // Keep existing route-management commands on their original path. Natural
+  // task requests are converted into a reviewable plan before any action runs.
+  val legacyCommand=norm(q).let{it.contains("المسار")||it.contains("التسجيل")||it.contains("التكرار")||it.contains("الرصد")||it.contains("الخطوة")||it=="اوقف"||it=="أوقف"}
+  val planned=if(legacyCommand) emptyList() else AiTaskPlanner.planLocal(q)
+  if(planned.isNotEmpty()){
+   showPlanPreview(q,planned)
+   return
+  }
+  val answer=command(q);addMessage(answer,false);save(answer,false)
+ }
+
+ private fun showPlanPreview(commandText:String, planned:List<AiStep>){
+  val json=JSONArray()
+  planned.forEach{json.put(it.toJson())}
+  val descriptions=planned.mapIndexed{index,step->
+   val action=when(step.type){
+    "launch_app"->"فتح التطبيق: "+step.text
+    "tap_text"->"العثور على «"+step.text+"» والضغط عليه"
+    "type"->"كتابة النص: "+step.text
+    "press_enter"->"تنفيذ بحث / إدخال"
+    "scroll"->"تمرير الشاشة "+if(step.text=="up")"لأعلى" else "لأسفل"
+    "back"->"رجوع"
+    "wait"->"انتظار "+step.value+" مللي ثانية"
+    else->step.type
+   }
+   (index+1).toString()+". "+(if(step.conditionText.isNotBlank())"إذا ظهرت «"+step.conditionText+"»: " else "")+action
+  }
+  val preview="الأمر: "+commandText+"\n\nالخطة المقترحة ("+planned.size+" خطوة):\n"+descriptions.joinToString("\n")+
+   "\n\nلن يتم تنفيذ أي خطوة قبل موافقتك. الشروط تعتمد على النص الظاهر في شاشة التطبيق؛ إذا لم يظهر الشرط سيتم تخطي الإجراء المرتبط به."
+  AlertDialog.Builder(this)
+   .setTitle("مراجعة مهمة ClickNoor AI")
+   .setMessage(preview)
+   .setNegativeButton("إلغاء",null)
+   .setNeutralButton("إضافة للمسار الحالي"){_,_->
+    val merged=steps()
+    planned.forEach{merged.put(it.toJson())}
+    saveSteps(merged)
+    val answer="تمت إضافة "+planned.size+" خطوة إلى المسار الحالي دون تشغيلها."
+    addMessage(answer,false);save(answer,false)
+   }
+   .setPositiveButton("تنفيذ الآن"){_,_->
+    sendAction(ClickAccessibilityService.SHOW_CONTROLS)
+    sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
+     .putExtra("steps",json.toString()).putExtra("cycles",1).putExtra("startIndex",0))
+    val answer="تم إرسال المهمة للتنفيذ بعد موافقتك. راقب حالة الخطوات من القائمة العائمة."
+    addMessage(answer,false);save(answer,false)
+   }
+   .show()
+ }
  private fun steps()=try{JSONArray(learning.getString("steps","[]"))}catch(_:Exception){JSONArray()}
  private fun paths()=try{JSONObject(library.getString("paths","{}"))}catch(_:Exception){JSONObject()}
  private fun names(o:JSONObject=paths()):List<String>{val a=ArrayList<String>();val it=o.keys();while(it.hasNext())a.add(it.next());return a.sorted()}
