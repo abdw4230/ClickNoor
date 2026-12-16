@@ -1801,7 +1801,9 @@ class ClickAccessibilityService: AccessibilityService() {
      statusLabel?.text="متوقف عند انتظار ظهور الهدف — الخطوة "+(index+1)
      return
     }
-    if(!waitForTarget && android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
+    // Every missing target gets the same bounded 7-second wait, including
+    // steps explicitly marked to wait. On timeout, record the issue and request its screenshot.
+    if(android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
      skipMissingTargetCycle(steps,index,description,coverLabel.ifBlank{description})
      return
     }
@@ -2778,13 +2780,15 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      // Keep the same step pending until its current accessible bounds return.
      val liveCenter=if(!coordinateOnly && labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it)}.firstOrNull() else null
      if(!coordinateOnly && labels.isNotEmpty() && liveCenter==null){
-      if(!step.optBoolean("waitForTarget",false) && android.os.SystemClock.elapsedRealtime()-targetWaitStartedAt>=targetWaitTimeout){
+      // The optional wait flag does not make this wait infinite: all missing
+      // named targets time out after 7 seconds and are recorded as a failed cycle.
+      if(android.os.SystemClock.elapsedRealtime()-targetWaitStartedAt>=targetWaitTimeout){
        finished=true
        val targetName=labels.firstOrNull().orEmpty()
        skipMissingTargetCycle(steps,index,targetName.ifBlank{"هدف غير معروف"},targetName)
        return
       }
-      statusLabel?.text=if(step.optBoolean("waitForTarget",false)) "الهدف غير ظاهر الآن — انتظار مستمر لهذه الخطوة دون تخطيها" else "الهدف غير ظاهر الآن — أراقب الشاشة وأنتظر ظهوره (حتى 7 ثوانٍ)"
+      statusLabel?.text="الهدف غير ظاهر الآن — أراقب الشاشة وأنتظر ظهوره (حتى 7 ثوانٍ)"
       // Target re-detection is AI work, so do not accelerate it.
       h.postDelayed(this,(aiAdaptiveDelayMs.coerceIn(300L,1000L)/getAiSpeedFactor()).toLong().coerceAtLeast(70L))
       return
