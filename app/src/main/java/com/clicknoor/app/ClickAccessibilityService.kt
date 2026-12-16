@@ -3631,6 +3631,9 @@ notifyMovedRepeatedPathButton(step,index)
        !target.optBoolean("visualCaptureAttempted",false) && ScreenCaptureService.running){
      val center=findAiVisualTargetCenter(text)
      if(center!=null){
+      // Store the live target anchor on the active task step so the async
+      // capture callback can match the saved crop against the correct step.
+      step.put("x",center.first.toDouble()).put("y",center.second.toDouble())
       target.put("x",center.first.toDouble()).put("y",center.second.toDouble())
       if(beginLegacyAiVisualCapture(steps,index,target,text))return
      }
