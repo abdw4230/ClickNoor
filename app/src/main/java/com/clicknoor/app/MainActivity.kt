@@ -1221,14 +1221,6 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("enabled", true)
         }
-        val pasteSource = android.widget.RadioGroup(this).apply {
-            orientation = android.widget.RadioGroup.VERTICAL
-            val saved = android.widget.RadioButton(this@MainActivity).apply { id = android.view.View.generateViewId(); text = "اللصق من النص المحفوظ داخل المسار"; setTextColor(white) }
-            val phone = android.widget.RadioButton(this@MainActivity).apply { id = android.view.View.generateViewId(); text = "اللصق من حافظة الهاتف وقت تنفيذ الخطوة"; setTextColor(white) }
-            addView(saved); addView(phone)
-            check(if(step.optString("pasteMode")=="phone_clipboard") phone.id else saved.id)
-            tag = Pair(saved.id, phone.id)
-        }
         val excludeFromExtraSpeed = CheckBox(this).apply {
             text = "✓ استثناء هذه الخطوة من التسريع العام (تظل 1.0x حتى لو كانت السرعة 5.0x)"
             setTextColor(white)
@@ -1238,23 +1230,6 @@ class MainActivity : Activity() {
             text = "✓ إلغاء حاجز اللمس أثناء هذه الخطوة فقط"
             setTextColor(white)
             isChecked = step.optBoolean("disableTouchBarrier", false)
-        }
-        val pasteSource = RadioGroup(this).apply {
-            orientation = RadioGroup.VERTICAL
-            val savedId = View.generateViewId()
-            val clipboardId = View.generateViewId()
-            tag = Pair(savedId, clipboardId)
-            addView(RadioButton(this@MainActivity).apply {
-                id = savedId
-                text = "النص المحفوظ داخل المسار"
-                setTextColor(white)
-            })
-            addView(RadioButton(this@MainActivity).apply {
-                id = clipboardId
-                text = "حافظة الهاتف وقت التنفيذ"
-                setTextColor(white)
-            })
-            check(if (step.optString("pasteMode", "saved") == "phone_clipboard") clipboardId else savedId)
         }
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
@@ -1520,6 +1495,23 @@ class MainActivity : Activity() {
             text = "✓ إلغاء حاجز اللمس أثناء هذه الخطوة فقط"
             setTextColor(white)
             isChecked = step.optBoolean("disableTouchBarrier", false)
+        val pasteSource = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            val savedId = View.generateViewId()
+            val clipboardId = View.generateViewId()
+            tag = Pair(savedId, clipboardId)
+            addView(RadioButton(this@MainActivity).apply {
+                id = savedId
+                text = "النص المحفوظ داخل المسار"
+                setTextColor(white)
+            })
+            addView(RadioButton(this@MainActivity).apply {
+                id = clipboardId
+                text = "حافظة الهاتف وقت التنفيذ"
+                setTextColor(white)
+            })
+            check(if (step.optString("pasteMode", "saved") == "phone_clipboard") clipboardId else savedId)
+        }
         }
         var conditionDialogRef: AlertDialog? = null
         val saveCondition: () -> Unit = {
