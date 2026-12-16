@@ -5,6 +5,8 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 
 /**
  * Requests Android's one-session screen-capture consent, then resumes the
@@ -17,6 +19,7 @@ class ScreenCapturePermissionActivity : Activity() {
     }
 
     private var resumed = false
+    private var captureStartRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,6 +37,7 @@ class ScreenCapturePermissionActivity : Activity() {
         if (requestCode != REQUEST_CAPTURE) return
 
         if (resultCode == RESULT_OK && data != null) {
+            captureStartRequested = true
             try {
                 val serviceIntent = Intent(this, ScreenCaptureService::class.java)
                     .setAction(ScreenCaptureService.ACTION_START)
@@ -59,7 +63,8 @@ class ScreenCapturePermissionActivity : Activity() {
             val resumedIntent = Intent(action).setPackage(packageName)
             intent.extras?.let { resumedIntent.putExtras(it) }
             resumedIntent.putExtra("visualCapturePermissionGranted", true)
-            sendBroadcast(resumedIntent)
+            val delay = if (captureStartRequested) 500L else 0L
+            Handler(Looper.getMainLooper()).postDelayed({ sendBroadcast(resumedIntent) }, delay)
         }
         finish()
     }
