@@ -2240,10 +2240,13 @@ class ClickAccessibilityService: AccessibilityService() {
           .put("screenHeight",resources.displayMetrics.heightPixels)
           .put("text","سحب مسجل").put("monitor",prefs.getBoolean("monitorNextStep",true))
           .put("recordedAt",System.currentTimeMillis())
-        }else org.json.JSONObject().put("type","tap").put("monitor",consumeNextStepMonitor()).put("coordinateOnly",targetLabel.isBlank())
+        }else {
+         val monitor=consumeNextStepMonitor()
+         org.json.JSONObject().put("type","tap").put("monitor",monitor).put("coordinateOnly",!monitor)
           .put("x",x.toDouble()).put("y",y.toDouble()).put("text",targetLabel).put("targetLabel",targetLabel)
           .put("tapCount",if(replacement)1 else requestedCount).put("tapIntervalMs",requestedInterval)
           .put("longPressMs",if(longPress)heldMs else 0L).put("recordedAt",System.currentTimeMillis())
+        }
         val inserting=prefs.getInt("insertStepIndex",-1)>=0
         val stepCount=if(replacement || longPress || isSwipe){
          commitPathStep(newStep,steps)
