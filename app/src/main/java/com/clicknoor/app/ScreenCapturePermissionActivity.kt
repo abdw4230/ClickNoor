@@ -27,6 +27,7 @@ class ScreenCapturePermissionActivity : Activity() {
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
         } catch (_: Exception) {
+            markVisualCaptureUnavailable()
             resumePendingAction()
         }
     }
@@ -38,7 +39,6 @@ class ScreenCapturePermissionActivity : Activity() {
 
         if (resultCode == RESULT_OK && data != null) {
             getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("visualCaptureDeclined", false).apply()
-            captureStartRequested = true
             try {
                 val serviceIntent = Intent(this, ScreenCaptureService::class.java)
                     .setAction(ScreenCaptureService.ACTION_START)
@@ -49,13 +49,21 @@ class ScreenCapturePermissionActivity : Activity() {
                 } else {
                     startService(serviceIntent)
                 }
+                captureStartRequested = true
             } catch (_: Exception) {
-                // The route still resumes and safely uses its saved coordinates.
+                // Projection startup can be rejected by Android; keep ClickNoor alive
+                // and let the route continue with its stored coordinates.
+                markVisualCaptureUnavailable()
             }
         } else {
-            getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("visualCaptureDeclined", true).apply()
+            markVisualCaptureUnavailable()
         }
         resumePendingAction()
+    }
+
+    private fun markVisualCaptureUnavailable() {
+        getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE)
+            .edit().putBoolean("visualCaptureDeclined", true).apply()
     }
 
     private fun resumePendingAction() {
@@ -65,7 +73,9 @@ class ScreenCapturePermissionActivity : Activity() {
         if (action.isNotBlank()) {
             val resumedIntent = Intent(action).setPackage(packageName)
             intent.extras?.let { resumedIntent.putExtras(it) }
-            resumedIntent.putExtra("visualCapturePermissionGranted", true)
+            if (captureStartRequested) {
+                resumedIntent.putExtra("visualCapturePermissionGranted", true)
+            }
             val delay = if (captureStartRequested) 500L else 0L
             Handler(Looper.getMainLooper()).postDelayed({ sendBroadcast(resumedIntent) }, delay)
         }
