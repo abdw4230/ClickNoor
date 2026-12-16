@@ -397,8 +397,7 @@ class MainActivity : Activity() {
     }
 
     private fun showFeaturesDialog(firstLaunch: Boolean) {
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val content = LinearLayout(this).apply {            orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
@@ -797,8 +796,7 @@ class MainActivity : Activity() {
                 })
                 card.addView(TextView(this).apply {
                     text = issue.optString("reason", "خطأ غير محدد")
-                    textSize = 14f
-                    setTextColor(Color.WHITE)
+                    textSize = 14f                    setTextColor(Color.WHITE)
                     setPadding(0, dp(6), 0, dp(5))
                     maxLines = 4
                 })
@@ -1197,8 +1195,7 @@ class MainActivity : Activity() {
         }
         editorDialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("تعديل خطوات المسار")
-            .setView(dialogContent)
-            .setNegativeButton("إغلاق", null)
+            .setView(dialogContent)            .setNegativeButton("إغلاق", null)
             .create()
         refreshCategory()
         editorDialog.show()
@@ -1495,6 +1492,7 @@ class MainActivity : Activity() {
             text = "✓ إلغاء حاجز اللمس أثناء هذه الخطوة فقط"
             setTextColor(white)
             isChecked = step.optBoolean("disableTouchBarrier", false)
+        }
         val pasteSource = RadioGroup(this).apply {
             orientation = RadioGroup.VERTICAL
             val savedId = View.generateViewId()
@@ -1511,7 +1509,6 @@ class MainActivity : Activity() {
                 setTextColor(white)
             })
             check(if (step.optString("pasteMode", "saved") == "phone_clipboard") clipboardId else savedId)
-        }
         }
         var conditionDialogRef: AlertDialog? = null
         val saveCondition: () -> Unit = {
@@ -1598,7 +1595,6 @@ class MainActivity : Activity() {
                 render()
             }.create().also { it.show(); it.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs")) }
     }
-
     private fun parseNumber(value: String, fallback: Int): Int {
         val normalized = value.trim()
             .replace('٠','0').replace('١','1').replace('٢','2').replace('٣','3')
