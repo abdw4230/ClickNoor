@@ -1835,6 +1835,7 @@ class ClickAccessibilityService: AccessibilityService() {
    val resolved=org.json.JSONObject(original.toString())
     .put("x",px.toDouble()).put("y",py.toDouble())
     .put("coordinateOnly",true).put("monitor",false)
+   if(matched)resolved.put("screenWidth",resources.displayMetrics.widthPixels).put("screenHeight",resources.displayMetrics.heightPixels)
    resolved.remove("visualReferencePath")
    dispatchAiVisualTapAt(steps,index,resolved,description)
   }
@@ -1889,6 +1890,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val dy=if(matched)matchedCenter.second-centerY else 0f
   val moved=points.map{(it.first+dx) to (it.second+dy)}
   val path=Path().apply{moveTo(moved.first().first,moved.first().second);moved.drop(1).forEach{lineTo(it.first,it.second)}}
+  val beforeGesture=aiWindowSignature()
   val duration=step.optLong("durationMs",step.optLong("duration",500L)).coerceIn(80L,60000L)
   ensureAiStepTouchGuard(path=path)
   val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,duration)).build()}catch(_:Exception){null}
@@ -1899,7 +1901,7 @@ class ClickAccessibilityService: AccessibilityService() {
    override fun onCompleted(g:GestureDescription?){
     if(hidden)restoreFloatingOverlayAfterTarget()
     restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
-    if(aiPlanRunning)waitForUiSettled(aiWindowSignature(),true,null,250L,{
+    if(aiPlanRunning)waitForUiSettled(beforeGesture,true,null,250L,{
      pauseAiStepForConfirmation(steps,index,description,"اكتمل السحب بعد المطابقة البصرية لكن لم يصل حدث يؤكد أثره")
     }){if(aiPlanRunning)runAiStep(steps,index+1)}
    }
