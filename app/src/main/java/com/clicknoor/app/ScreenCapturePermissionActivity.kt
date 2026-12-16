@@ -37,6 +37,7 @@ class ScreenCapturePermissionActivity : Activity() {
         if (requestCode != REQUEST_CAPTURE) return
 
         if (resultCode == RESULT_OK && data != null) {
+            getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("visualCaptureDeclined", false).apply()
             captureStartRequested = true
             try {
                 val serviceIntent = Intent(this, ScreenCaptureService::class.java)
@@ -51,6 +52,8 @@ class ScreenCapturePermissionActivity : Activity() {
             } catch (_: Exception) {
                 // The route still resumes and safely uses its saved coordinates.
             }
+        } else {
+            getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("visualCaptureDeclined", true).apply()
         }
         resumePendingAction()
     }
