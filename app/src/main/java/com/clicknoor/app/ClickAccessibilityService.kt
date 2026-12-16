@@ -3193,98 +3193,106 @@ notifyMovedRepeatedPathButton(step,index)
        skipFailedAiStep(steps,index,text,if(step.optString("pasteMode")=="phone_clipboard")"حافظة الهاتف فارغة أو تعذر قراءتها وقت تنفيذ المسار" else "نص اللصق فارغ")
        return
       }
-      h.postDelayed({
-       val root=rootInActiveWindow
-       var target:AccessibilityNodeInfo?=null
-       var pasted=false
-       var replaceNotFound=false
-       try{
-        target=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        if(target!=null && (!target.isEditable || !target.isEnabled || !target.isVisibleToUser)){
-         target.recycle()
-         target=null
-        }
-        if(target==null && root!=null)target=findEditableNode(root)
-        if(target!=null && target.isEditable && target.isEnabled){
-         val replacing=step.optBoolean("replaceExistingWord",false)
-         if(replacing){
-          // Do not click the field before pasting: that can collapse MT Manager's
-          // preselected basename and cause the extension to be overwritten.
-          val beforeText=target.text?.toString().orEmpty()
-          val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-          clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
-          target.refresh()
-          var selectionStart=target.textSelectionStart
-          var selectionEnd=target.textSelectionEnd
-          if(selectionStart<0 || selectionEnd<0 || selectionStart==selectionEnd){
-           if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-           target.refresh()
-           val currentLength=target.text?.length ?: 0
-           if(currentLength>0){
-            val selectAll=android.os.Bundle().apply{
-             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,0)
-             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,currentLength)
-            }
-            target.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,selectAll)
-           }
-          }
-          pasted=target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-          target.refresh()
-          pasted=pasted || target.text?.toString()!=beforeText
-          if(!pasted){
-           val freshRoot=rootInActiveWindow
-           try{
-            val pasteButton=freshRoot?.let{findTextActionNode(it,setOf("لصق","paste"))}
-            if(pasteButton!=null){
-             pasteButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-             pasteButton.recycle()
-             target.refresh()
-             pasted=target.text?.toString()!=beforeText
-            }
-           }finally{freshRoot?.recycle()}
-          }
-         }else{
-          // Ordinary paste: focus the editable field, set clipboard, then try
-          // both Android paste actions and the app's own visible Paste command.
-          if(!target.isFocused)target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-          val beforeText=target.text?.toString().orEmpty()
-          val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-          clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
-          pasted=target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-          target.refresh()
-          pasted=pasted || target.text?.toString()!=beforeText
-          if(!pasted){
-           val args=android.os.Bundle().apply{putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)}
-           target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
-           target.refresh()
-           pasted=target.text?.toString()!=beforeText
-          }
-          if(!pasted){
-           val freshRoot=rootInActiveWindow
-           try{
-            val pasteButton=freshRoot?.let{findTextActionNode(it,setOf("لصق","paste"))}
-            if(pasteButton!=null){
-             pasteButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-             pasteButton.recycle()
-             target.refresh()
-             pasted=target.text?.toString()!=beforeText
-            }
-           }finally{freshRoot?.recycle()}
-          }
+      var pasteAttempts=0
+      val pasteAttempt=object:Runnable{
+       override fun run(){
+        if(!aiPlanRunning)return
+        pasteAttempts++
+        val root=rootInActiveWindow
+        var target:AccessibilityNodeInfo?=null
+        var pasted=false
+        var fieldFound=false
+        var retry=false
+        try{
+         // Strategy 1: reacquire the currently focused input on every attempt.
+         target=root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+         if(target!=null && (!target.isEditable || !target.isEnabled || !target.isVisibleToUser)){
+          target.recycle()
+          target=null
          }
-        }else{
-         replaceNotFound=true
+         // Strategy 2: search the active window for another visible editable field.
+         if(target==null && root!=null)target=findEditableNode(root)
+         fieldFound=target!=null && target.isEditable && target.isEnabled && target.isVisibleToUser
+         if(fieldFound){
+          val replacing=step.optBoolean("replaceExistingWord",false)
+          val beforeText=target?.text?.toString().orEmpty()
+          val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+          // Strategy 3: refresh the phone clipboard immediately before every attempt.
+          clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor",value))
+          if(replacing){
+           // Preserve an existing selection (for example a selected filename).
+           target?.refresh()
+           val selectionStart=target?.textSelectionStart ?: -1
+           val selectionEnd=target?.textSelectionEnd ?: -1
+           if(selectionStart<0 || selectionEnd<0 || selectionStart==selectionEnd){
+            if(target?.isFocused!=true)target?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            target?.refresh()
+            val currentLength=target?.text?.length ?: 0
+            if(currentLength>0){
+             val selectAll=android.os.Bundle().apply{
+              putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,0)
+              putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,currentLength)
+             }
+             target?.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,selectAll)
+            }
+           }
+          }else if(target?.isFocused!=true){
+           target?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+          }
+          // Strategy 4: native Android paste action.
+          pasted=target?.performAction(AccessibilityNodeInfo.ACTION_PASTE)==true
+          target?.refresh()
+          var currentText=target?.text?.toString().orEmpty()
+          pasted=pasted || currentText==value || currentText!=beforeText
+          // Strategy 5: set-text fallback for ordinary paste fields that reject ACTION_PASTE.
+          if(!pasted && !replacing){
+           val args=android.os.Bundle().apply{
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value)
+           }
+           pasted=target?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)==true
+           target?.refresh()
+           currentText=target?.text?.toString().orEmpty()
+           pasted=pasted || currentText==value || currentText!=beforeText
+          }
+          // Strategy 6: use the app/site's visible Paste menu item when exposed.
+          if(!pasted){
+           val freshRoot=rootInActiveWindow
+           try{
+            val pasteButton=freshRoot?.let{findTextActionNode(it,setOf("لصق","paste"))}
+            if(pasteButton!=null){
+             pasteButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+             pasteButton.recycle()
+             target?.refresh()
+             currentText=target?.text?.toString().orEmpty()
+             pasted=currentText==value || currentText!=beforeText
+            }
+           }finally{freshRoot?.recycle()}
+          }
+          // Some WebViews expose the editor only after focus settles; retry safely.
+          if(!pasted && pasteAttempts<5)retry=true
+         }else if(pasteAttempts<9){
+          retry=true
+         }
+        }catch(_:Exception){
+         pasted=false
+         if(pasteAttempts<5)retry=true
+        }finally{
+         target?.recycle()
+         root?.recycle()
         }
-       }catch(_:Exception){pasted=false}
-       finally{target?.recycle();root?.recycle()}
-       if(!pasted){
-        val reason=if(replaceNotFound)"لم يتم العثور على خانة كتابة مناسبة" else "تعذر تنفيذ اللصق أو الاستبدال داخل خانة الكتابة"
-        skipFailedAiStep(steps,index,text,reason)
-       }else{
-        statusLabel?.text=if(step.optBoolean("replaceExistingWord",false))"تم استبدال الكلمة داخل الخانة" else "تم تنفيذ خطوة اللصق"
-        if(aiPlanRunning)runAiStep(steps,index+1)
+        if(pasted){
+         statusLabel?.text=if(step.optBoolean("replaceExistingWord",false))"تم استبدال الكلمة داخل الخانة" else "تم تنفيذ خطوة اللصق"
+         if(aiPlanRunning)h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},180L)
+        }else if(retry && aiPlanRunning){
+         statusLabel?.text=if(fieldFound)"إعادة محاولة اللصق ("+pasteAttempts+"/5)" else "في انتظار ظهور خانة الكتابة ("+pasteAttempts+"/9)"
+         h.postDelayed(this,if(fieldFound)350L else 400L)
+        }else{
+         val reason=if(!fieldFound)"لم تظهر خانة كتابة قابلة للتعديل بعد عدة محاولات" else "جُرّبت طرق اللصق المتاحة ولم يقبل الموقع النص"
+         skipFailedAiStep(steps,index,text,reason)
+        }
        }
-      },250L)
+      }
+      h.postDelayed(pasteAttempt,250L)
       return
      }
    "type"->{
