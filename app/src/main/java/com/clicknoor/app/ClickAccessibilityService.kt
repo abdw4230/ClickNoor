@@ -38,7 +38,7 @@ class ClickAccessibilityService: AccessibilityService() {
    if(!floatingOverlayRequested)return
    if(hasActivePaidSubscription())removeFreePlanSubscriptionCard()
    if(Settings.canDrawOverlays(this@ClickAccessibilityService) &&
-      temporarilyRemovedFloatingOverlay==null && !aiGestureDispatchInProgress &&
+      temporarilyRemovedFloatingOverlay==null && !aiFloatingMenuHiddenForRun && !aiGestureDispatchInProgress &&
       bubble?.isAttachedToWindow!=true){
     showControlPanel()
    }
@@ -103,7 +103,7 @@ class ClickAccessibilityService: AccessibilityService() {
   super.onTaskRemoved(rootIntent)
   if(floatingOverlayRequested || getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)){
    floatingOverlayRequested=true
-   h.postDelayed({if(Settings.canDrawOverlays(this) && temporarilyRemovedFloatingOverlay==null && bubble?.isAttachedToWindow!=true)showControlPanel()},450L)
+   h.postDelayed({if(Settings.canDrawOverlays(this) && !aiFloatingMenuHiddenForRun && temporarilyRemovedFloatingOverlay==null && bubble?.isAttachedToWindow!=true)showControlPanel()},450L)
    h.removeCallbacks(floatingOverlayWatch)
    h.postDelayed(floatingOverlayWatch,900L)
   }
