@@ -12,48 +12,98 @@ data class AiStep(
     val text: String = "",
     val x: Float = 0f,
     val y: Float = 0f,
-    val value: Long = 0L
+    val value: Long = 0L,
+    val conditionText: String = "",
+    val skipFollowingCount: Int = 0
 ) {
-    fun toJson(): JSONObject = JSONObject().put("type", type).put("text", text)
-        .put("x", x.toDouble()).put("y", y.toDouble()).put("value", value)
+    fun toJson(): JSONObject {
+        val out = JSONObject().put("type", type).put("text", text)
+            .put("x", x.toDouble()).put("y", y.toDouble()).put("value", value)
+        if (conditionText.isNotBlank()) {
+            // The executor already supports this guarded-step format. If the
+            // screen does not contain the condition, skip this action and its
+            // dependent following actions instead of guessing.
+            out.put("skipIfWordMissing", conditionText)
+                .put("skipFollowingCount", skipFollowingCount.coerceIn(0, 20))
+        }
+        return out
+    }
 }
 
 object AiTaskPlanner {
+    private val connectors = Regex("(?i)\\s*(?:ثم|وبعدها|بعد ذلك|،|;)\\s*")
+
     fun planLocal(command: String): List<AiStep> {
-        val parts = command.trim().split(Regex("(?i)\\s*(?:ثم|وبعدها|بعد ذلك|،|;)\\s*"))
-            .filter { it.isNotBlank() }
+        val parts = command.trim().split(connectors).filter { it.isNotBlank() }
         val steps = mutableListOf<AiStep>()
-        for (partRaw in parts) {
-            val part = partRaw.trim().trimEnd('.', '!')
-            when {
-                Regex("^(ارجع|عودة|رجوع|اضغط رجوع)$").containsMatchIn(part) ->
-                    steps.add(AiStep("back"))
-                Regex("^(مرر|اسحب|انزل|انزل لأسفل|مرر لأسفل)").containsMatchIn(part) ->
-                    steps.add(AiStep("scroll", text = "down"))
-                Regex("^(اصعد|مرر لأعلى|اسحب لأعلى)").containsMatchIn(part) ->
-                    steps.add(AiStep("scroll", text = "up"))
-                part.startsWith("انتظر") || part.startsWith("استنى") -> {
-                    val ms = Regex("(\\d+)").find(part)?.groupValues?.get(1)?.toLongOrNull() ?: 1000L
-                    steps.add(AiStep("wait", value = ms.coerceIn(250, 10000)))
-                }
-                part.startsWith("اكتب ") || part.startsWith("اكتب:") || part.startsWith("أدخل ") ->
-                    steps.add(AiStep("type", text = part.replaceFirst(Regex("^(اكتب:?|أدخل)\\s*"), "").trim()))
-                part.startsWith("ابحث عن ") || part.startsWith("ابحث ") -> {
-                    val query = part.removePrefix("ابحث عن ").removePrefix("ابحث ").trim()
-                    if (query.isNotBlank()) {
-                        steps.add(AiStep("type", text = query))
-                        steps.add(AiStep("press_enter"))
+        for (raw in parts) {
+            val part = raw.trim().trimEnd('.', '!')
+            val condition = Regex("^(?:وشوف\\s+)?لو\\s+(?:لقيت|وجدت|ظهر|ظهرت)\\s+(.+?)\\s+(?:فـ|ف|اعمل|نفذ|اضغط|انقر|افتح|اكتب)\\s+(.+)$")
+                .find(part)
+            if (condition != null) {
+                val keyword = condition.groupValues[1].trim()
+                    .removePrefix("كلمة ").removePrefix("نص ").trim()
+                val actionText = condition.groupValues[2].trim()
+                if (keyword.isBlank()) continue
+                val guarded = parseAction(actionText, keyword)
+                if (guarded.isNotEmpty()) {
+                    val last = guarded.lastIndex
+                    guarded.forEachIndexed { index, step ->
+                        steps.add(if (index == 0) step.copy(skipFollowingCount = last) else step)
                     }
                 }
-                part.startsWith("افتح تطبيق ") || part.startsWith("افتح ") ->
-                    steps.add(AiStep("launch_app", text = part.removePrefix("افتح تطبيق ").removePrefix("افتح ").trim()))
-                part.startsWith("اضغط على ") || part.startsWith("انقر على ") || part.startsWith("اختار ") || part.startsWith("اختر ") -> {
-                    val label = part.replaceFirst(Regex("^(اضغط على|انقر على|اختار|اختر)\\s*"), "").trim()
-                    if (label.isNotBlank()) steps.add(AiStep("tap_text", text = label))
-                }
+                continue
             }
+            steps.addAll(parseAction(part))
         }
         return steps.take(20)
+    }
+
+    private fun parseAction(partRaw: String, conditionText: String = ""): List<AiStep> {
+        val part = partRaw.trim().trimEnd('.', '!')
+        val result = mutableListOf<AiStep>()
+        when {
+            Regex("^(ارجع|عودة|رجوع|اضغط رجوع)$").containsMatchIn(part) ->
+                result.add(AiStep("back"))
+            Regex("^(مرر|اسحب|انزل|انزل لأسفل|مرر لأسفل)").containsMatchIn(part) ->
+                result.add(AiStep("scroll", text = "down"))
+            Regex("^(اصعد|مرر لأعلى|اسحب لأعلى)").containsMatchIn(part) ->
+                result.add(AiStep("scroll", text = "up"))
+            part.startsWith("انتظر") || part.startsWith("استنى") -> {
+                val seconds = Regex("(\\d+)\\s*(?:ثانية|ثواني|ثانيه)").find(part)?.groupValues?.get(1)?.toLongOrNull()
+                val raw = Regex("(\\d+)").find(part)?.groupValues?.get(1)?.toLongOrNull() ?: 1L
+                val ms = (seconds?.times(1000L) ?: raw).coerceIn(250L, 60000L)
+                result.add(AiStep("wait", value = ms))
+            }
+            part.startsWith("اكتب ") || part.startsWith("اكتب:") || part.startsWith("أدخل ") ->
+                result.add(AiStep("type", text = part.replaceFirst(Regex("^(اكتب:?|أدخل)\\s*"), "").trim()))
+            part.startsWith("ابحث عن ") || part.startsWith("ابحث ") -> {
+                val query = part.removePrefix("ابحث عن ").removePrefix("ابحث ").trim()
+                if (query.isNotBlank()) {
+                    result.add(AiStep("type", text = query))
+                    result.add(AiStep("press_enter"))
+                }
+            }
+            part.startsWith("افتح تطبيق ") || part.startsWith("شغّل تطبيق ") || part.startsWith("شغل تطبيق ") ->
+                result.add(AiStep("launch_app", text = part.removePrefix("افتح تطبيق ").removePrefix("شغّل تطبيق ").removePrefix("شغل تطبيق ").trim()))
+            part.startsWith("افتح ") && conditionText.isBlank() ->
+                result.add(AiStep("launch_app", text = part.removePrefix("افتح ").trim()))
+            part.startsWith("افتحه") || part.startsWith("افتحها") -> {
+                if (conditionText.isNotBlank()) result.add(AiStep("tap_text", text = conditionText, conditionText = conditionText))
+            }
+            part.startsWith("اضغط على ") || part.startsWith("انقر على ") || part.startsWith("اختار ") || part.startsWith("اختر ") || part.startsWith("اضغط ") -> {
+                val label = part.replaceFirst(Regex("^(اضغط على|انقر على|اختار|اختر|اضغط)\\s*"), "").trim()
+                if (label.isNotBlank()) result.add(AiStep("tap_text", text = label, conditionText = conditionText))
+            }
+            part.startsWith("ابدأ") || part.startsWith("تابع") -> {
+                val label = part.removePrefix("ابدأ").removePrefix("تابع").trim()
+                if (label.isNotBlank()) result.add(AiStep("tap_text", text = label, conditionText = conditionText))
+            }
+        }
+        if (conditionText.isNotBlank() && result.isNotEmpty() && result.first().conditionText.isBlank()) {
+            result[0] = result[0].copy(conditionText = conditionText)
+        }
+        return result
     }
 
     fun planRemote(
@@ -75,7 +125,7 @@ object AiTaskPlanner {
                     setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
                 }
                 val systemPrompt = """You are the task planner for an Android accessibility automation app. Return ONLY JSON: {"steps":[...]}.
-Allowed actions: tap_text{text}, type{text}, tap{x,y}, scroll{text:"up"|"down"}, back{}, wait{value milliseconds 250..10000}, press_enter{}, launch_app{text}.
+Allowed actions: tap_text{text}, type{text}, tap{x,y}, scroll{text:"up"|"down"}, back{}, wait{value milliseconds 250..60000}, press_enter{}, launch_app{text}.
 Use the current visible UI context to choose exact labels. Never invent coordinates. Limit to 20 steps. If the request is unclear or impossible, return {"steps":[]}."""
                 val body = JSONObject()
                     .put("model", "gpt-4o-mini")
@@ -103,7 +153,7 @@ Use the current visible UI context to choose exact labels. Never invent coordina
                     steps.add(AiStep(type, item.optString("text").take(300),
                         item.optDouble("x", 0.0).toFloat().coerceIn(0f, 10000f),
                         item.optDouble("y", 0.0).toFloat().coerceIn(0f, 20000f),
-                        item.optLong("value", 1000L).coerceIn(250L, 10000L)))
+                        item.optLong("value", 1000L).coerceIn(250L, 60000L)))
                 }
                 Handler(Looper.getMainLooper()).post { callback(Result.success(steps)) }
             } catch (e: Exception) {
