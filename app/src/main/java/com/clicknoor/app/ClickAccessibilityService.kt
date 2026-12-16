@@ -3543,6 +3543,14 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    }
    statusLabel?.text="الكلمة موجودة — متابعة المسار"
   }
+  val presentWord=step.optString("skipIfWordPresent").trim()
+  if(presentWord.isNotBlank() && screenContainsWord(presentWord)){
+   val following=step.optInt("skipFollowingCount",0).coerceIn(0,100)
+   aiSkipThroughIndex=maxOf(aiSkipThroughIndex,index+following)
+   statusLabel?.text="الكلمة موجودة — تخطي الإجراء المشروط و"+following+" خطوة بعدها"
+   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},180L)
+   return
+  }
   val requiredWord=step.optString("skipIfWordMissing").trim()
   if(requiredWord.isNotBlank() && !screenContainsWord(requiredWord)){
    val following=step.optInt("skipFollowingCount",0).coerceIn(0,100)
