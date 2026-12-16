@@ -78,7 +78,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private var freePlanCardManager:WindowManager?=null
  private var freePlanCardPricesLoaded=false
 
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){val rawSteps=i.getStringExtra("steps").orEmpty();val hasVisualReferences=try{val route=org.json.JSONArray(rawSteps);(0 until route.length()).any{route.optJSONObject(it)?.optString("visualReferencePath").orEmpty().isNotBlank()}}catch(_:Exception){false};if(hasVisualReferences && !ScreenCaptureService.running && !i.getBooleanExtra("visualCapturePermissionGranted",false) && !getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("visualCaptureDeclined",false)){requestVisualCapturePermission(i)}else{visualPermissionPromptPending=false;executeAiPlan(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=aiActiveSteps?:getSharedStepsForPlayback();if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){val rawSteps=i.getStringExtra("steps").orEmpty();val needsVisualCapture=try{routeNeedsVisualCapture(org.json.JSONArray(rawSteps))}catch(_:Exception){false};if(needsVisualCapture && !ScreenCaptureService.running && !i.getBooleanExtra("visualCapturePermissionGranted",false) && !getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("visualCaptureDeclined",false)){requestVisualCapturePermission(i)}else{visualPermissionPromptPending=false;executeAiPlan(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=aiActiveSteps?:getSharedStepsForPlayback();if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=aiAdaptiveDelayMs.coerceIn(220L,1600L)
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
@@ -86,7 +86,7 @@ class ClickAccessibilityService: AccessibilityService() {
    .putBoolean("pendingLongPress",i.getBooleanExtra("longPress",false))
    .putBoolean("pendingReplacement",i.getBooleanExtra("replacement",false)).apply()
   if(!ScreenCaptureService.running && !i.getBooleanExtra("visualCapturePermissionGranted",false) && !getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("visualCaptureDeclined",false)){requestVisualCapturePermission(i)}else{visualPermissionPromptPending=false;startAiTapSelection(i.getStringExtra("prompt").orEmpty())}
- }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()){if(eventId.startsWith("ai_"))updateAiStepVisualReference(eventId,path) else updateRecordedImage(eventId,path)} }; if(i?.action==AI_ISSUE_IMAGE_SAVED){updateAiIssueScreenshot(i.getStringExtra("issueId").orEmpty(),i.getStringExtra("path").orEmpty())}; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply(); stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); val matchedFile=i.getStringExtra("templateFile").orEmpty(); if(aiPlanRunning && aiVisualPendingIndex>=0 && matchedFile==aiVisualPendingPath && x>=0f && y>=0f){completeAiVisualTapMatch(x,y,true)} else if(active && waitingForImage && x>=0f && y>=0f){waitingForImage=false;val matchedEvent=pendingPlaybackEvent;val eventType=matchedEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ matchedEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()){if(eventId.startsWith("legacy_ai_"))updateLegacyAiVisualReference(eventId,path) else if(eventId.startsWith("ai_"))updateAiStepVisualReference(eventId,path) else updateRecordedImage(eventId,path)} }; if(i?.action==AI_ISSUE_IMAGE_SAVED){updateAiIssueScreenshot(i.getStringExtra("issueId").orEmpty(),i.getStringExtra("path").orEmpty())}; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply(); stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); val matchedFile=i.getStringExtra("templateFile").orEmpty(); if(aiPlanRunning && aiVisualPendingIndex>=0 && matchedFile==aiVisualPendingPath && x>=0f && y>=0f){completeAiVisualTapMatch(x,y,true)} else if(active && waitingForImage && x>=0f && y>=0f){waitingForImage=false;val matchedEvent=pendingPlaybackEvent;val eventType=matchedEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ matchedEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
   if(maxCycles>0 && cycles>=maxCycles){stop();return}
@@ -112,7 +112,7 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START);addAction(AI_ISSUE_IMAGE_SAVED)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f);h.removeCallbacks(globalStopPoll);h.postDelayed(globalStopPoll,900L);h.removeCallbacks(floatingOverlayWatch);h.postDelayed(floatingOverlayWatch,1200L);if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)){floatingOverlayRequested=true;h.postDelayed({if(floatingOverlayRequested && bubble?.isAttachedToWindow!=true)showControlPanel()},500L)} }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
- private fun stop(){ stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
+ private fun stop(){ legacyVisualCaptureTimeout?.let{h.removeCallbacks(it)};legacyVisualCaptureTimeout=null;legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1;stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
  private fun hideFloatingMenuAfterRun(){
   aiFloatingMenuHiddenForRun=true
   // Keep the small launcher visible and tappable during route execution.
@@ -1799,6 +1799,74 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  // Re-resolve the intended control from the current accessibility tree on every attempt.
  // A labelled icon can therefore be clicked at its new bounds instead of stale coordinates.
+ private fun routeNeedsVisualCapture(steps:org.json.JSONArray):Boolean{
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   val type=step.optString("type")
+   if(type !in setOf("tap","touch","swipe","drag"))continue
+   if(!step.optBoolean("monitor",true) || step.optBoolean("coordinateOnly",false))continue
+   if(step.optString("visualReferencePath").isNotBlank())continue
+   val anchor=visualStepAnchor(step)
+   if(anchor.first>=0f && anchor.second>=0f)return true
+  }
+  return false
+ }
+ private var legacyVisualCaptureEventId=""
+ private var legacyVisualCaptureTimeout:Runnable?=null
+ private var legacyVisualCaptureIndex=-1
+ private fun beginLegacyAiVisualCapture(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String):Boolean{
+  if(!aiPlanRunning || !ScreenCaptureService.running || index !in 0 until steps.length())return false
+  if(!step.optBoolean("monitor",true) || step.optBoolean("coordinateOnly",false) ||
+     step.optBoolean("visualCaptureAttempted",false) || step.optString("visualReferencePath").isNotBlank())return false
+  val anchor=visualStepAnchor(step)
+  if(anchor.first<0f || anchor.second<0f)return false
+  legacyVisualCaptureTimeout?.let{h.removeCallbacks(it)}
+  val eventId="legacy_ai_"+java.util.UUID.randomUUID().toString()
+  legacyVisualCaptureEventId=eventId
+  legacyVisualCaptureIndex=index
+  step.put("visualCaptureId",eventId)
+  statusLabel?.text="تجهيز مرجع بصري تلقائي للخطوة القديمة "+(index+1)
+  try{
+   startService(Intent(this,ScreenCaptureService::class.java)
+    .setAction(ScreenCaptureService.ACTION_CAPTURE_EVENT)
+    .putExtra("eventId",eventId).putExtra("x",anchor.first.toInt()).putExtra("y",anchor.second.toInt())
+    .putExtra("left",0).putExtra("top",0).putExtra("right",0).putExtra("bottom",0)
+    .putExtra("label",step.optString("targetLabel").ifBlank{description})
+    .putExtra("className",if(step.optString("type") in setOf("touch","swipe","drag"))"Touch" else "View"))
+  }catch(_:Exception){
+   step.put("visualCaptureAttempted",true).remove("visualCaptureId")
+   legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1
+   return false
+  }
+  val timeout=Runnable{
+   if(legacyVisualCaptureEventId==eventId && legacyVisualCaptureIndex==index){
+    legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1;legacyVisualCaptureTimeout=null
+    step.put("visualCaptureAttempted",true).remove("visualCaptureId")
+    statusLabel?.text="تعذر إنشاء المرجع الآن — تنفيذ الخطوة القديمة بإحداثياتها"
+    persistAiLearningSteps(steps)
+    if(aiPlanRunning && aiCurrentStepIndex==index)runAiStep(steps,index)
+   }
+  }
+  legacyVisualCaptureTimeout=timeout
+  h.postDelayed(timeout,1800L)
+  return true
+ }
+ private fun updateLegacyAiVisualReference(eventId:String,path:String){
+  if(eventId.isBlank() || path.isBlank() || eventId!=legacyVisualCaptureEventId)return
+  val index=legacyVisualCaptureIndex
+  val steps=aiActiveSteps
+  val step=steps?.optJSONObject(index)
+  legacyVisualCaptureTimeout?.let{h.removeCallbacks(it)}
+  legacyVisualCaptureTimeout=null;legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1
+  if(!aiPlanRunning || steps==null || step==null)return
+  step.put("visualReferencePath",path).put("visualReferenceVersion",1)
+   .put("visualCaptureAttempted",true).remove("visualCaptureId")
+  persistAiLearningSteps(steps)
+  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+   .putString("interruptedRunSteps",steps.toString()).apply()
+  statusLabel?.text="تمت إضافة المرجع البصري تلقائيًا للخطوة القديمة "+(index+1)
+  beginAiVisualTapMatch(steps,index,step,step.optString("text"),path)
+ }
  private fun beginAiVisualTapMatch(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String,path:String){
   if(index !in 0 until steps.length() || !java.io.File(path).isFile){
    statusLabel?.text="المرجع البصري غير متاح — استخدام موضع الخطوة المسجل"
@@ -3602,6 +3670,7 @@ notifyMovedRepeatedPathButton(step,index)
     wait=350L
    }
    "touch","swipe","drag"->{
+    if(step.optBoolean("monitor",true) && !step.optBoolean("coordinateOnly",false) && step.optString("visualReferencePath").isBlank() && !step.optBoolean("visualCaptureAttempted",false) && beginLegacyAiVisualCapture(steps,index,step,text))return
     val visualPath=step.optString("visualReferencePath").takeIf{it.isNotBlank()}
     if(step.optBoolean("monitor",true) && visualPath!=null && ScreenCaptureService.running){
      beginAiVisualTapMatch(steps,index,step,text,visualPath)
@@ -3694,6 +3763,7 @@ notifyMovedRepeatedPathButton(step,index)
     val numberedStep=if(step.optBoolean("numberedFileByCycle",false)) buildNumberedFileStep(step,aiPlanCyclesDone) else step
     val monitor=numberedStep.optBoolean("monitor",true)
     val visualPath=numberedStep.optString("visualReferencePath").takeIf{it.isNotBlank()}
+    if(monitor && !numberedStep.optBoolean("coordinateOnly",false) && visualPath==null && !numberedStep.optBoolean("visualCaptureAttempted",false) && beginLegacyAiVisualCapture(steps,index,numberedStep,text))return
     if(monitor && !numberedStep.optBoolean("coordinateOnly",false) && visualPath!=null && ScreenCaptureService.running){
      beginAiVisualTapMatch(steps,index,numberedStep,text,visualPath)
      return
