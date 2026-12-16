@@ -1603,3 +1603,333 @@ class MainActivity : Activity() {
             .replace('٠','0').replace('١','1').replace('٢','2').replace('٣','3')            .replace('٤','4').replace('٥','5').replace('٦','6').replace('٧','7')
             .replace('٨','8').replace('٩','9')
             .replace('۰','0').replace('۱','1').replace('۲','2').replace('۳','3')
+            .replace('۴','4').replace('۵','5').replace('۶','6').replace('۷','7')
+            .replace('۸','8').replace('۹','9')
+        return normalized.toIntOrNull() ?: fallback
+    }
+
+    private fun editField(value: String, type: Int) = EditText(this).apply {
+        setText(value); inputType = type; textSize = 16f
+        setTextColor(white); setHintTextColor(muted)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        background = shape(panel2, 10)
+        isFocusable = true
+        isFocusableInTouchMode = true
+        isCursorVisible = true
+        if ((type and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_NUMBER) {
+            setSelectAllOnFocus(true)
+            setSingleLine(true)
+            keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹")
+        }
+    }
+
+    private fun fieldLabel(value: String) = TextView(this).apply {
+        text = value; textSize = 12f; setTextColor(muted); setPadding(0, dp(8), 0, dp(4))
+    }
+
+    private fun choosePathToExport() {
+        val names = pathNames()
+        if (names.isEmpty()) {
+            Toast.makeText(this, "لا توجد مسارات محفوظة للتصدير", Toast.LENGTH_SHORT).show()
+            return
+        }
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("اختر مسارًا للتصدير")
+            .setItems(names) { _, which -> exportPath(names[which]) }
+            .setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun exportPath(name: String) {
+        val steps = readLibrary().optJSONArray(name) ?: JSONArray()
+        if (steps.length() == 0) {
+            Toast.makeText(this, "المسار لا يحتوي على خطوات", Toast.LENGTH_SHORT).show()
+            return
+        }
+        exportJson = JSONObject().put("format", "clicknoor-path-v1").put("name", name).put("steps", steps).toString(2)
+        exportName = name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
+        showExportFileNameDialog()
+    }
+
+    private fun showExportFileNameDialog() {
+        val input = editField(exportName.removeSuffix(".json"), InputType.TYPE_CLASS_TEXT)
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("اسم ملف التصدير")
+            .setView(input)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("اختيار مجلد الحفظ") { _, _ ->
+                val base = input.text.toString().trim().ifBlank { "ClickNoor-path" }
+                exportName = if (base.endsWith(".json", true)) base else "$base.json"
+                if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+                    showPhoneFileBrowser()
+                    return@setPositiveButton
+                }
+                if (Build.VERSION.SDK_INT in 23..29 &&
+                    checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 7103)
+                    return@setPositiveButton
+                }
+                browseExportDirectory(Environment.getExternalStorageDirectory())
+            }.show()
+    }
+
+    private fun browseExportDirectory(directory: File) {
+        if (!directory.isDirectory || !directory.canWrite()) {
+            Toast.makeText(this, "لا يمكن الحفظ داخل هذا المجلد", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dirs = directory.listFiles()?.filter { it.isDirectory && it.canWrite() }
+            ?.sortedBy { it.name.lowercase() } ?: emptyList()
+        val labels = mutableListOf<String>()
+        if (directory.parentFile != null) labels.add("⬆ .. (المجلد السابق)")
+        dirs.forEach { labels.add("📁 " + it.name) }
+        labels.add("✓ حفظ الملف هنا")
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("اختر مجلد الحفظ\n" + directory.absolutePath)
+            .setItems(labels.toTypedArray()) { _, which ->
+                val offset = if (directory.parentFile != null) 1 else 0
+                when {
+                    directory.parentFile != null && which == 0 -> browseExportDirectory(directory.parentFile!!)
+                    which == labels.lastIndex -> {
+                        val target = File(directory, exportName)
+                        if (target.exists()) {
+                            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                                .setTitle("الملف موجود بالفعل")
+                                .setMessage("هل تريد استبدال " + target.name + "؟")
+                                .setNegativeButton("إلغاء", null)
+                                .setPositiveButton("استبدال") { _, _ -> writeExportFile(target) }.show()
+                        } else writeExportFile(target)
+                    }
+                    else -> dirs.getOrNull(which - offset)?.let { browseExportDirectory(it) }
+                }
+            }
+            .setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun writeExportFile(target: File) {
+        try {
+            target.writeText(exportJson ?: return, Charsets.UTF_8)
+            exportJson = null
+            Toast.makeText(this, "تم تصدير المسار إلى: " + target.absolutePath, Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "فشل التصدير: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun hasAllFilesAccess(): Boolean =
+        Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+
+    private fun showPhoneFileBrowser() {
+        if (Build.VERSION.SDK_INT in 23..29 &&
+            checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), 7104)
+            return
+        }
+        if (!hasAllFilesAccess()) {
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("السماح بالوصول إلى ملفات الهاتف")
+                .setMessage("يحتاج ClickNoor إلى إذن إدارة كل الملفات ليعرض المجلدات والملفات داخل التطبيق بدل فتح تطبيق مدير الملفات. يمكنك منح الإذن أو إلغاء العملية.")
+                .setNegativeButton("لاحقًا", null)
+                .setPositiveButton("منح الإذن") { _, _ ->
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        try { startActivity(Intent(SystemSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + packageName))) }
+                        catch (_: Exception) { startActivity(Intent(SystemSettings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                    }
+                }.show()
+            return
+        }
+        browsePhoneDirectory(Environment.getExternalStorageDirectory())
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            when (requestCode) {
+                7103 -> browseExportDirectory(Environment.getExternalStorageDirectory())
+                7104 -> browsePhoneDirectory(Environment.getExternalStorageDirectory())
+            }
+        } else Toast.makeText(this, "لم يتم منح إذن التخزين", Toast.LENGTH_LONG).show()
+    }
+
+    private fun browsePhoneDirectory(directory: File) {
+        if (!directory.exists() || !directory.isDirectory || !directory.canRead()) {
+            Toast.makeText(this, "لا يمكن فتح هذا المجلد", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val entries = directory.listFiles()?.sortedWith(
+            compareBy<File>({ !it.isDirectory }, { it.name.lowercase() })
+        ) ?: emptyList()
+        val visible = entries
+        val labels = mutableListOf<String>()
+        if (directory.parentFile != null) labels.add("⬆ .. (المجلد السابق)")
+        visible.forEach { labels.add((if (it.isDirectory) "📁 " else "📄 ") + it.name) }
+        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("ملفات الهاتف\n" + directory.absolutePath)
+            .setAdapter(adapter) { _, which ->
+                if (directory.parentFile != null && which == 0) {
+                    browsePhoneDirectory(directory.parentFile!!)
+                    return@setAdapter
+                }
+                val offset = if (directory.parentFile != null) 1 else 0
+                val selected = visible.getOrNull(which - offset) ?: return@setAdapter
+                if (selected.isDirectory) browsePhoneDirectory(selected)
+                else if (selected.extension.equals("json", true)) confirmImportPhoneFile(selected)
+                else Toast.makeText(this, "هذا الملف ليس ملف مسار JSON", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("إغلاق", null)
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(cyan)
+    }
+
+    private fun confirmImportPhoneFile(file: File) {
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("استيراد المسار")
+            .setMessage("هل تريد استيراد الملف؟\n" + file.name)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("استيراد") { _, _ ->
+                try {
+                    val raw = file.readText(Charsets.UTF_8)
+                    importPathContent(raw)
+                } catch (_: Exception) {
+                    Toast.makeText(this, "تعذر قراءة الملف أو أنه غير صالح", Toast.LENGTH_LONG).show()
+                }
+            }.show()
+    }
+
+    private fun importPathContent(raw: String) {
+        val rootValue = org.json.JSONTokener(raw).nextValue()
+        val parsed = rootValue as? JSONObject
+        val steps = if (rootValue is JSONArray) rootValue else parsed?.optJSONArray("steps") ?: JSONArray()
+        val name = parsed?.optString("name").orEmpty().ifBlank { "مسار مستورد " + System.currentTimeMillis().toString().takeLast(5) }
+        if (steps.length() == 0) throw IllegalArgumentException("الملف لا يحتوي على خطوات")
+        val all = readLibrary()
+        all.put(name, steps)
+        library.edit().putString("paths", all.toString()).apply()
+        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+        Toast.makeText(this, "تم استيراد " + name + " (" + steps.length() + " خطوة)", Toast.LENGTH_LONG).show()
+        render()
+    }
+
+    private fun importPathFile() {
+        // Use ClickNoor's in-app phone browser so importing follows the same
+        // file-navigation experience as exporting, rather than opening a
+        // separate document-picker application.
+        showPhoneFileBrowser()
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            REQUEST_BACKGROUND_IMAGE -> {
+                try {
+                    contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    learning.edit().putString("bg_${pendingBackgroundCategory}_uri",uri.toString()).apply()
+                    cachedThemeBitmap=null
+                    Toast.makeText(this,"تم حفظ صورة الخلفية للقسم المحدد فقط",Toast.LENGTH_LONG).show()
+                    render()
+                } catch(e:Exception) {
+                    Toast.makeText(this,"تعذر حفظ صورة الخلفية: "+(e.message?: ""),Toast.LENGTH_LONG).show()
+                }
+            }
+            REQUEST_EXPORT_PATH -> {
+                val json = exportJson ?: return
+                try {
+                    contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    Toast.makeText(this, "تم تصدير المسار إلى تخزين الهاتف", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "تعذر تصدير المسار: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+                }
+            }
+            REQUEST_IMPORT_PATH -> {
+                try {
+                    val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                    importPathContent(raw)
+                } catch (e: Exception) {
+                    Toast.makeText(this, "ملف المسار غير صالح أو لا يمكن قراءته", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        background = backgroundDrawable("cards")
+        elevation = dp(3).toFloat()
+    }
+
+    private fun title(value: String) = TextView(this).apply {
+        text = value; textSize = 18f; typeface = Typeface.DEFAULT_BOLD
+        setTextColor(white); setPadding(0, 0, 0, dp(8))
+    }
+
+    private fun note(value: String) = TextView(this).apply {
+        text = value; textSize = 13f; setTextColor(muted)
+        setPadding(0, 0, 0, dp(12))
+    }
+
+    private var nextAnimatedButtonPalette = 0
+
+    private fun animateButtonColors(button: android.widget.Button, base: Int? = null) {
+        val hue = (nextAnimatedButtonPalette++ * 47f) % 360f
+        val startColor = base ?: Color.HSVToColor(floatArrayOf(hue, 0.74f, 0.88f))
+        val endColor = if (base == null) Color.HSVToColor(floatArrayOf((hue + 24f) % 360f, 0.68f, 0.96f))
+            else Color.rgb((Color.red(base) * 0.62f).toInt(), (Color.green(base) * 0.62f).toInt(), (Color.blue(base) * 0.62f).toInt())
+        button.setTextColor(Color.WHITE)
+        val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(startColor, endColor)).apply {
+            cornerRadius = dp(14).toFloat()
+            setStroke(dp(1), Color.argb(65, 255, 255, 255))
+        }
+        button.background = gradient
+        val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 2800L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
+            addUpdateListener { value ->
+                val next = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, startColor, endColor) as Int
+                gradient.setColors(intArrayOf(next, Color.rgb((Color.red(next) * .68f).toInt(), (Color.green(next) * .68f).toInt(), (Color.blue(next) * .68f).toInt())))
+            }
+        }
+        button.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { animator.start() }
+            override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
+        })
+    }
+
+    private var nextActionButtonColor = 0
+    private fun action(value: String, color: Int, run: () -> Unit) = Button(this).apply {
+        text = value; isAllCaps = false; textSize = 13f
+        typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        hsv[0] = (hsv[0] + nextActionButtonColor++ * 41f) % 360f
+        val uniqueColor = Color.HSVToColor(hsv)
+        val gradient = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(uniqueColor, Color.rgb((Color.red(uniqueColor) * .72f).toInt(), (Color.green(uniqueColor) * .72f).toInt(), (Color.blue(uniqueColor) * .72f).toInt()))).apply {
+            cornerRadius = dp(14).toFloat()
+            setStroke(dp(1), Color.argb(65, 255, 255, 255))
+        }
+        background = gradient
+        val animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 3000L; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
+            addUpdateListener { value ->
+                val c = android.animation.ArgbEvaluator().evaluate(value.animatedValue as Float, uniqueColor, Color.rgb((Color.red(uniqueColor) * .55f + 110).toInt().coerceAtMost(255), (Color.green(uniqueColor) * .55f + 90).toInt().coerceAtMost(255), (Color.blue(uniqueColor) * .55f + 90).toInt().coerceAtMost(255))) as Int
+                gradient.setColors(intArrayOf(c, Color.rgb((Color.red(c) * .70f).toInt(), (Color.green(c) * .70f).toInt(), (Color.blue(c) * .70f).toInt())))
+            }
+        }
+        addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { animator.start() }
+            override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
+        })
+        minHeight = dp(48); stateListAnimator = null
+        setOnClickListener { run() }
+    }
+
+    private fun space(height: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
+    private fun spaceWidth(width: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(width), 1) }
+    private fun full() = LinearLayout.LayoutParams(-1, -2)
+    private fun weighted() = LinearLayout.LayoutParams(0, -2, 1f)
+}
