@@ -613,41 +613,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             background = shape(panel2, 10)
         }
-        val speed = learning.getFloat("userSpeedFactor", 1f).coerceIn(1f, 8f)
-        val aiSpeed = learning.getFloat("aiSpeedFactor", 1f).coerceIn(1f, 3f)
-        val speedLabel = TextView(this).apply {
-            text = "سرعة تنفيذ الخطوات: %.1fx".format(speed)
-            setTextColor(white); gravity = Gravity.CENTER
-        }
-        val slider = SeekBar(this).apply {
-            max = 70
-            progress = ((speed - 1f) * 10f).toInt().coerceIn(0, 70)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val factor = 1f + progress * .1f
-                    speedLabel.text = "سرعة تنفيذ الخطوات: %.1fx".format(factor)
-                    learning.edit().putFloat("userSpeedFactor", factor).apply()
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-            })
-        }
-        val aiSpeedLabel = TextView(this).apply {
-            text = "سرعة الذكاء الاصطناعي: %.1fx".format(aiSpeed)
+        val autoSpeedInfo = TextView(this).apply {
+            text = "السرعة التلقائية الذكية: يضبط ClickNoor الفواصل بنفسه حسب استجابة التطبيق والهاتف."
             setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
-        }
-        val aiSlider = SeekBar(this).apply {
-            max = 20
-            progress = ((aiSpeed - 1f) * 10f).toInt()
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val factor = 1f + progress * .1f
-                    aiSpeedLabel.text = "سرعة الذكاء الاصطناعي: %.1fx".format(factor)
-                    learning.edit().putFloat("aiSpeedFactor", factor).apply()
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-            })
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -655,13 +623,8 @@ class MainActivity : Activity() {
             addView(note("عدد مرات تكرار المسار الحالي"))
             addView(count, LinearLayout.LayoutParams(-1, dp(46)))
             addView(space(8))
-            addView(speedLabel, full())
-            addView(note("حتى 8x لتقليل الفواصل بين الخطوات فقط؛ لا يغيّر مدة اللمس أو السحب ولا يسرّع تحليل الذكاء."))
-            addView(slider, full())
-            addView(space(8))
-            addView(aiSpeedLabel, full())
-            addView(note("يقلل زمن البحث عن الأهداف وتحليل الشاشة والتحقق من الاستجابة، ولا يغيّر مدة النقر أو السحب."))
-            addView(aiSlider, full())
+            addView(autoSpeedInfo, full())
+            addView(note("يتسارع تلقائيًا عندما تستجيب الشاشة بسرعة، ويهدأ عند بطء الهاتف أو التطبيق. لا يغيّر مدة الضغط أو السحب، ولا يسرّع تحليل الذكاء أو التحقق من الهدف."))
         }
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("السرعة والتكرار").setView(box)
@@ -1275,11 +1238,6 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("enabled", true)
         }
-        val excludeFromExtraSpeed = CheckBox(this).apply {
-            text = "✓ استثناء هذه الخطوة من التسريع العام (تظل 1.0x حتى لو كانت السرعة 5.0x)"
-            setTextColor(white)
-            isChecked = step.optBoolean("excludeFromExtraSpeed", false)
-        }
         val waitForTarget = CheckBox(this).apply {
             text = "انتظر ظهور الهدف لهذه الخطوة إذا لم يظهر"
             setTextColor(white)
@@ -1324,7 +1282,6 @@ class MainActivity : Activity() {
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 5000L))
                     .put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
                     .put("enabled", stepEnabled.isChecked)
-                    .put("excludeFromExtraSpeed", excludeFromExtraSpeed.isChecked)
                     .put("waitForTarget", waitForTarget.isChecked)
                     .put("targetLabel", learnedLabel)
                     .put("monitor", !coordinateOnly.isChecked)
@@ -1388,8 +1345,6 @@ class MainActivity : Activity() {
             addView(note("هذا الانتظار خاص بهذه الخطوة فقط ويُنفذ قبلها كل مرة، ولا يعتمد على المساعد أو الفاصل العام."))
             addView(stepEnabled)
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
-            addView(excludeFromExtraSpeed)
-            addView(note("عند وضع علامة الصح، تُنفّذ هذه الخطوة بسرعة 1.0x ثابتة ولا تتأثر بمنزلق السرعة العام حتى 5.0x. بقية الخطوات تظل على السرعة التي اخترتها."))
             addView(waitForTarget)
             addView(numberedFileByCycle)
             addView(note("يستبدل آخر رقم في اسم الهدف برقم التكرار؛ مثال: file-0.zip ثم file-1.zip. يلزم أن يكون اسم الملف محفوظًا في حقل الهدف."))
@@ -1591,11 +1546,6 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("enabled", true)
         }
-        val excludeFromExtraSpeed = CheckBox(this).apply {
-            text = "✓ استثناء هذه الخطوة من التسريع العام (تظل 1.0x حتى لو كانت السرعة 5.0x)"
-            setTextColor(white)
-            isChecked = step.optBoolean("excludeFromExtraSpeed", false)
-        }
         val waitForTarget = CheckBox(this).apply {
             text = "انتظر ظهور الهدف لهذه الخطوة إذا لم يظهر"
             setTextColor(white)
@@ -1621,7 +1571,6 @@ class MainActivity : Activity() {
         var conditionDialogRef: AlertDialog? = null
         val saveCondition: () -> Unit = {
             step.put("enabled", stepEnabled.isChecked)
-                .put("excludeFromExtraSpeed", excludeFromExtraSpeed.isChecked)
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("waitForTarget", waitForTarget.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
@@ -1694,8 +1643,6 @@ class MainActivity : Activity() {
                 addView(note("حافظة الهاتف تُقرأ وقت تنفيذ الخطوة داخل المسار، وليس وقت تسجيلها. انسخ النص قبل بدء المسار."))
             }
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا دون حذفها من المسار."))
-            addView(excludeFromExtraSpeed)
-            addView(note("عند وضع علامة الصح، تُنفّذ هذه الخطوة بسرعة 1.0x ثابتة ولا تتأثر بمنزلق السرعة العام حتى 5.0x. بقية الخطوات تظل على السرعة التي اخترتها."))
             addView(waitForTarget)
             addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه الخطوة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
