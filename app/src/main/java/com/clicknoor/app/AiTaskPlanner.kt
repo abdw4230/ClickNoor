@@ -14,16 +14,20 @@ data class AiStep(
     val y: Float = 0f,
     val value: Long = 0L,
     val conditionText: String = "",
-    val skipFollowingCount: Int = 0
+    val skipFollowingCount: Int = 0,
+    val conditionMustBeAbsent: Boolean = false
 ) {
     fun toJson(): JSONObject {
         val out = JSONObject().put("type", type).put("text", text)
             .put("x", x.toDouble()).put("y", y.toDouble()).put("value", value)
         if (conditionText.isNotBlank()) {
-            // The executor already supports this guarded-step format. If the
-            // screen does not contain the condition, skip this action and its
-            // dependent following actions instead of guessing.
+            // A positive condition: run this action only when the word is visible.
             out.put("skipIfWordMissing", conditionText)
+                .put("skipFollowingCount", skipFollowingCount.coerceIn(0, 20))
+        }
+        if (conditionMustBeAbsent && text.isNotBlank()) {
+            // A negative condition: run this action only when the word is absent.
+            out.put("skipIfWordPresent", text)
                 .put("skipFollowingCount", skipFollowingCount.coerceIn(0, 20))
         }
         return out
@@ -38,7 +42,23 @@ object AiTaskPlanner {
         val steps = mutableListOf<AiStep>()
         for (raw in parts) {
             val part = raw.trim().trimEnd('.', '!')
-            val condition = Regex("^(?:وشوف\\s+)?لو\\s+(?:لقيت|وجدت|ظهر|ظهرت)\\s+(.+?)\\s+(?:فـ|ف|اعمل|نفذ|اضغط على|انقر على|اضغط|انقر|افتحه|افتحها|افتح|اكتب)\\s+(.+)$")
+            val missingCondition = Regex("^(?:وشوف\\s+)?لو\\s+(?:مش|ما)\\s+(?:لقيت|وجدت|ظهر|ظهرت)\\s+(.+?)\\s+(?:فـ|ف|اعمل|نفذ|اضغط على|انقر على|اضغط|انقر|افتحه|افتحها|افتح|اكتب|استنى|انتظر)\\s+(.+)$")
+                .find(part)
+            if (missingCondition != null) {
+                val keyword = missingCondition.groupValues[1].trim()
+                    .removePrefix("كلمة ").removePrefix("نص ").trim()
+                val actionText = missingCondition.groupValues[2].trim()
+                if (keyword.isBlank()) continue
+                val guarded = parseAction(actionText)
+                if (guarded.isNotEmpty()) {
+                    val last = guarded.lastIndex
+                    guarded.forEachIndexed { index, step ->
+                        steps.add(if (index == 0) step.copy(text = keyword, skipFollowingCount = last, conditionMustBeAbsent = true) else step)
+                    }
+                }
+                continue
+            }
+            val condition = Regex("^(?:وشوف\\s+)?لو\\s+(?:لقيت|وجدت|ظهر|ظهرت)\\s+(.+?)\\s+(?:فـ|ف|اعمل|نفذ|اضغط على|انقر على|اضغط|انقر|افتحه|افتحها|افتح|اكتب|استنى|انتظر)\\s+(.+)$")
                 .find(part)
             if (condition != null) {
                 val keyword = condition.groupValues[1].trim()
@@ -84,8 +104,8 @@ object AiTaskPlanner {
                     result.add(AiStep("press_enter"))
                 }
             }
-            part.startsWith("افتح تطبيق ") || part.startsWith("شغّل تطبيق ") || part.startsWith("شغل تطبيق ") ->
-                result.add(AiStep("launch_app", text = part.removePrefix("افتح تطبيق ").removePrefix("شغّل تطبيق ").removePrefix("شغل تطبيق ").trim()))
+            part.startsWith("افتح تطبيق ") || part.startsWith("شغّل تطبيق ") || part.startsWith("شغل تطبيق ") || part.startsWith("افتح التطبيق ") ->
+                result.add(AiStep("launch_app", text = part.removePrefix("افتح تطبيق ").removePrefix("افتح التطبيق ").removePrefix("شغّل تطبيق ").removePrefix("شغل تطبيق ").trim()))
             part.startsWith("افتح ") && conditionText.isBlank() ->
                 result.add(AiStep("launch_app", text = part.removePrefix("افتح ").trim()))
             part.startsWith("افتحه") || part.startsWith("افتحها") -> {
