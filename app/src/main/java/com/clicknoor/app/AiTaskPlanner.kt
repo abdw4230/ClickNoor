@@ -38,7 +38,7 @@ object AiTaskPlanner {
         val steps = mutableListOf<AiStep>()
         for (raw in parts) {
             val part = raw.trim().trimEnd('.', '!')
-            val condition = Regex("^(?:وشوف\\s+)?لو\\s+(?:لقيت|وجدت|ظهر|ظهرت)\\s+(.+?)\\s+(?:فـ|ف|اعمل|نفذ|اضغط|انقر|افتح|اكتب)\\s+(.+)$")
+            val condition = Regex("^(?:وشوف\\s+)?لو\\s+(?:لقيت|وجدت|ظهر|ظهرت)\\s+(.+?)\\s+(?:فـ|ف|اعمل|نفذ|اضغط|انقر|افتحه|افتحها|افتح|اكتب)\\s+(.+)$")
                 .find(part)
             if (condition != null) {
                 val keyword = condition.groupValues[1].trim()
@@ -89,7 +89,12 @@ object AiTaskPlanner {
             part.startsWith("افتح ") && conditionText.isBlank() ->
                 result.add(AiStep("launch_app", text = part.removePrefix("افتح ").trim()))
             part.startsWith("افتحه") || part.startsWith("افتحها") -> {
-                if (conditionText.isNotBlank()) result.add(AiStep("tap_text", text = conditionText, conditionText = conditionText))
+                if (conditionText.isNotBlank()) {
+                    result.add(AiStep("tap_text", text = conditionText, conditionText = conditionText))
+                    if (part.contains("ابدأ") || part.contains("ابدا")) {
+                        result.add(AiStep("tap_text", text = "ابدأ الإجابة"))
+                    }
+                }
             }
             part.startsWith("اضغط على ") || part.startsWith("انقر على ") || part.startsWith("اختار ") || part.startsWith("اختر ") || part.startsWith("اضغط ") -> {
                 val label = part.replaceFirst(Regex("^(اضغط على|انقر على|اختار|اختر|اضغط)\\s*"), "").trim()
