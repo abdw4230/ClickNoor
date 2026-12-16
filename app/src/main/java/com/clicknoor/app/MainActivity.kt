@@ -613,15 +613,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             background = shape(panel2, 10)
         }
-        val speed = learning.getFloat("userSpeedFactor", 1f).coerceIn(1f, 5f)
+        val speed = learning.getFloat("userSpeedFactor", 1f).coerceIn(1f, 8f)
         val aiSpeed = learning.getFloat("aiSpeedFactor", 1f).coerceIn(1f, 3f)
         val speedLabel = TextView(this).apply {
             text = "سرعة تنفيذ الخطوات: %.1fx".format(speed)
             setTextColor(white); gravity = Gravity.CENTER
         }
         val slider = SeekBar(this).apply {
-            max = 40
-            progress = ((speed - 1f) * 10f).toInt()
+            max = 70
+            progress = ((speed - 1f) * 10f).toInt().coerceIn(0, 70)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     val factor = 1f + progress * .1f
@@ -656,6 +656,7 @@ class MainActivity : Activity() {
             addView(count, LinearLayout.LayoutParams(-1, dp(46)))
             addView(space(8))
             addView(speedLabel, full())
+            addView(note("حتى 8x لتقليل الفواصل بين الخطوات فقط؛ لا يغيّر مدة اللمس أو السحب ولا يسرّع تحليل الذكاء."))
             addView(slider, full())
             addView(space(8))
             addView(aiSpeedLabel, full())
