@@ -1239,6 +1239,23 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("disableTouchBarrier", false)
         }
+        val pasteSource = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            val savedId = View.generateViewId()
+            val clipboardId = View.generateViewId()
+            tag = Pair(savedId, clipboardId)
+            addView(RadioButton(this@MainActivity).apply {
+                id = savedId
+                text = "النص المحفوظ داخل المسار"
+                setTextColor(white)
+            })
+            addView(RadioButton(this@MainActivity).apply {
+                id = clipboardId
+                text = "حافظة الهاتف وقت التنفيذ"
+                setTextColor(white)
+            })
+            check(if (step.optString("pasteMode", "saved") == "phone_clipboard") clipboardId else savedId)
+        }
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
         val waitForCover = CheckBox(this).apply {
