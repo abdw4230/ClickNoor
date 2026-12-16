@@ -2681,6 +2681,19 @@ class ClickAccessibilityService: AccessibilityService() {
   try{
    val steps=org.json.JSONArray(raw)
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
+   val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   if(learningPrefs.getString("activeSavedPath","").orEmpty().isBlank()){
+    val libraryPrefs=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+    val savedPaths=try{org.json.JSONObject(libraryPrefs.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    val keys=savedPaths.keys()
+    while(keys.hasNext()){
+     val name=keys.next()
+     if(savedPaths.optJSONArray(name)?.toString()==steps.toString()){
+      learningPrefs.edit().putString("activeSavedPath",name).apply()
+      break
+     }
+    }
+   }
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
    hideFloatingMenuAfterRun()
    aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=if(hasActivePaidSubscription())repeatCount.coerceIn(1,100000) else 1;aiPlanCyclesDone=if(hasActivePaidSubscription())(startCycle.coerceIn(1,aiPlanCycles)-1) else 0;aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();aiRecentsStepPending=false;releaseInternetWaitScreen();aiPlanRunning=true;startAiRouteForeground();beginAiRunTracking();aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
