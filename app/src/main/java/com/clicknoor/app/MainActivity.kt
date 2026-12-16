@@ -311,11 +311,6 @@ class MainActivity : Activity() {
             Triple((if (overlayGuardEnabled) "◉" else "○") to (if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف"), Color.rgb(22, 125, 116), {
                 learning.edit().putBoolean("overlayGuardEnabled", !learning.getBoolean("overlayGuardEnabled", true)).apply(); render()
             }),
-            Triple((if (learning.getBoolean("routeTouchBarrierEnabled", true)) "🛡" else "🔓") to (if (learning.getBoolean("routeTouchBarrierEnabled", true)) "حاجز اللمس أثناء المسار: يعمل" else "حاجز اللمس أثناء المسار: متوقف"), Color.rgb(155, 72, 95), {
-                learning.edit().putBoolean("routeTouchBarrierEnabled", !learning.getBoolean("routeTouchBarrierEnabled", true)).apply()
-                Toast.makeText(this, if (learning.getBoolean("routeTouchBarrierEnabled", true)) "سيُفعّل حاجز اللمس أثناء تشغيل المسار فقط" else "تم تعطيل حاجز اللمس للمسارات", Toast.LENGTH_SHORT).show()
-                render()
-            }),
             Triple("⚙" to "إعدادات إضافية", panel2, { showCompactAdvancedSettings() }),
             Triple("■" to "إيقاف التنفيذ", Color.rgb(178, 55, 77), {
                 sendBroadcast(Intent(ClickAccessibilityService.STOP).setPackage(packageName))
@@ -1226,10 +1221,10 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("excludeFromExtraSpeed", false)
         }
-        val disableTouchBarrierForStep = CheckBox(this).apply {
-            text = "✓ إلغاء حاجز اللمس أثناء هذه الخطوة فقط"
+        val waitForTarget = CheckBox(this).apply {
+            text = "انتظر ظهور الهدف لهذه الخطوة إذا لم يظهر"
             setTextColor(white)
-            isChecked = step.optBoolean("disableTouchBarrier", false)
+            isChecked = step.optBoolean("waitForTarget", false)
         }
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
@@ -1266,7 +1261,7 @@ class MainActivity : Activity() {
                     .put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
                     .put("enabled", stepEnabled.isChecked)
                     .put("excludeFromExtraSpeed", excludeFromExtraSpeed.isChecked)
-                    .put("disableTouchBarrier", disableTouchBarrierForStep.isChecked)
+                    .put("waitForTarget", waitForTarget.isChecked)
                     .put("targetLabel", learnedLabel)
                     .put("monitor", !coordinateOnly.isChecked)
                     .put("coordinateOnly", coordinateOnly.isChecked || learnedLabel.isBlank())
@@ -1320,8 +1315,8 @@ class MainActivity : Activity() {
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(excludeFromExtraSpeed)
             addView(note("عند وضع علامة الصح، تُنفّذ هذه الخطوة بسرعة 1.0x ثابتة ولا تتأثر بمنزلق السرعة العام حتى 5.0x. بقية الخطوات تظل على السرعة التي اخترتها."))
-            addView(disableTouchBarrierForStep)
-            addView(note("عند تفعيلها يُرفع حاجز اللمس طوال تنفيذ هذه النقرة أو الضغطة المطوّلة فقط، ثم يعود تلقائيًا قبل الخطوة التالية."))
+            addView(waitForTarget)
+            addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه النقرة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
             addView(note("يتعرّف ClickNoor تلقائيًا على الهدف إذا كان له اسم أو وصف واضح. إذا لم توجد هوية قابلة للتعرّف، يحفظ النقرة بالإحداثيات كما هي دون اختراع اسم."))
             addView(fieldLabel("الاسم الذي تم التقاطه تلقائيًا (للعرض فقط)")); targetLabel.isEnabled = false; addView(targetLabel)
             addView(waitForCover)
@@ -1491,10 +1486,10 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("excludeFromExtraSpeed", false)
         }
-        val disableTouchBarrierForStep = CheckBox(this).apply {
-            text = "✓ إلغاء حاجز اللمس أثناء هذه الخطوة فقط"
+        val waitForTarget = CheckBox(this).apply {
+            text = "انتظر ظهور الهدف لهذه الخطوة إذا لم يظهر"
             setTextColor(white)
-            isChecked = step.optBoolean("disableTouchBarrier", false)
+            isChecked = step.optBoolean("waitForTarget", false)
         }
         val pasteSource = RadioGroup(this).apply {
             orientation = RadioGroup.VERTICAL
@@ -1518,7 +1513,7 @@ class MainActivity : Activity() {
             step.put("enabled", stepEnabled.isChecked)
                 .put("excludeFromExtraSpeed", excludeFromExtraSpeed.isChecked)
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
-                .put("disableTouchBarrier", disableTouchBarrierForStep.isChecked)
+                .put("waitForTarget", waitForTarget.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
             steps.put(index, step)
@@ -1582,8 +1577,8 @@ class MainActivity : Activity() {
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا دون حذفها من المسار."))
             addView(excludeFromExtraSpeed)
             addView(note("عند وضع علامة الصح، تُنفّذ هذه الخطوة بسرعة 1.0x ثابتة ولا تتأثر بمنزلق السرعة العام حتى 5.0x. بقية الخطوات تظل على السرعة التي اخترتها."))
-            addView(disableTouchBarrierForStep)
-            addView(note("عند تفعيلها يُرفع الحاجز خلال تنفيذ هذه الخطوة فقط، ثم يعود تلقائيًا قبل الخطوة التالية. باقي خطوات المسار تظل محمية."))
+            addView(waitForTarget)
+            addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه الخطوة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
             addView(word)
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها"))
