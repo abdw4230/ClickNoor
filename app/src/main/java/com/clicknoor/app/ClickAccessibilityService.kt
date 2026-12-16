@@ -2011,7 +2011,7 @@ class ClickAccessibilityService: AccessibilityService() {
   dispatchCoordinateTapSequence(steps,index,step){success->
    if(!aiPlanRunning)return@dispatchCoordinateTapSequence
    if(!success){skipFailedAiStep(steps,index,description,"تعذر تنفيذ النقرة بعد تحديد موضع الهدف");return@dispatchCoordinateTapSequence}
-   waitForUiSettled(before,false,null,250L,{
+   waitForUiSettled(before,true,null,250L,{
     pauseAiStepForConfirmation(steps,index,description,"تم إرسال الحركة بعد التعرف البصري لكن لم يصل حدث يؤكد النتيجة")
    }){
     if(aiPlanRunning)runAiStep(steps,index+1)
@@ -2111,7 +2111,7 @@ class ClickAccessibilityService: AccessibilityService() {
      if(!monitor){
       h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
      }else{
-      waitForUiSettled(beforeTap,false,null,350L,{
+      waitForUiSettled(beforeTap,true,null,350L,{
        pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة")
       }){
        if(aiPlanRunning)runAiStep(steps,index+1)
@@ -2745,11 +2745,42 @@ class ClickAccessibilityService: AccessibilityService() {
   }catch(_:Exception){}
   aiRouteForegroundActive=false
  }
+ private fun currentForegroundPackageName():String{
+  val root=rootInActiveWindow?:return ""
+  return try{root.packageName?.toString().orEmpty()}finally{root.recycle()}
+ }
+ private fun appAdaptiveDelay(packageName:String):Long{
+  if(packageName.isBlank() || packageName==this.packageName)return aiAdaptiveDelayMs.coerceIn(220L,2200L)
+  return try{
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val learned=org.json.JSONObject(prefs.getString("adaptiveDelayByApp","{}").orEmpty())
+   learned.optLong(packageName,aiAdaptiveDelayMs).coerceIn(220L,2200L)
+  }catch(_:Exception){aiAdaptiveDelayMs.coerceIn(220L,2200L)}
+ }
+ private fun saveAppAdaptiveDelay(packageName:String,elapsedMs:Long){
+  if(packageName.isBlank() || packageName==this.packageName)return
+  try{
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val learned=org.json.JSONObject(prefs.getString("adaptiveDelayByApp","{}").orEmpty())
+   val old=learned.optLong(packageName,elapsedMs).coerceIn(220L,2200L)
+   val updated=(old*0.65+elapsedMs.coerceIn(180L,5000L)*0.35).toLong().coerceIn(220L,2200L)
+   learned.put(packageName,updated)
+   val keys=learned.keys()
+   val names=ArrayList<String>()
+   while(keys.hasNext())names.add(keys.next())
+   while(names.size>80)learned.remove(names.removeAt(0))
+   prefs.edit().putString("adaptiveDelayByApp",learned.toString()).apply()
+  }catch(_:Exception){}
+ }
+ private fun adaptiveExecutionGapMs():Long{
+  val learned=appAdaptiveDelay(currentForegroundPackageName()).coerceIn(180L,1800L)
+  return if(isDeviceUnderPressure())learned.coerceAtLeast(650L) else learned
+ }
  private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
   // Automatically accelerate only the gaps between actions, using measured UI response.
-  val observedMs=aiAdaptiveDelayMs.coerceIn(220L,2200L)
+  val observedMs=appAdaptiveDelay(currentForegroundPackageName()).coerceIn(220L,2200L)
   var factor=(1100f/observedMs.toFloat()).coerceIn(1.0f,8.0f)
-  if(isDeviceUnderPressure())factor=factor.coerceAtMost(1.4f)
+  if(isDeviceUnderPressure())factor=1.0f
   if(aiWaitingForInternet || aiManualTouchActive)factor=1.0f
   return factor
  }
@@ -3333,7 +3364,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   // Keep the AI adaptive step cadence unchanged by the action-speed setting.
   val pacingStep=steps.optJSONObject(index)
   // Execution pacing is selected automatically from measured screen response; AI recognition keeps its own cadence.
-  val autoGap=(aiAdaptiveDelayMs.coerceIn(180L,1800L)/getStepSpeedFactor(pacingStep)).toLong().coerceAtLeast(35L)
+  val autoGap=(adaptiveExecutionGapMs().coerceIn(180L,2200L)/getStepSpeedFactor(pacingStep)).toLong().coerceAtLeast(35L)
   val elapsed=now-aiLastStepStartedAt
   if(aiLastStepStartedAt>0L && autoGap>elapsed){
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},autoGap-elapsed)
@@ -4010,6 +4041,7 @@ notifyMovedRepeatedPathButton(step,index)
    }
   }
   val startedAt=android.os.SystemClock.elapsedRealtime()
+  val packageAtVerificationStart=currentForegroundPackageName()
   val baseline=aiStepEventBaseline
   var previousSignature=signatureBefore
   var stablePolls=0
@@ -4046,6 +4078,7 @@ notifyMovedRepeatedPathButton(step,index)
     if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen)){
      aiLastUiLatencyMs=elapsed
      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.55+elapsed*0.45).toLong().coerceIn(220L,2200L)
+     saveAppAdaptiveDelay(packageAtVerificationStart,elapsed)
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putLong("adaptiveDelayMs",aiAdaptiveDelayMs).apply()
      statusLabel?.text="استقرت الشاشة بعد "+elapsed+" مللي ثانية — متابعة المسار"
      onReady()
@@ -4057,6 +4090,7 @@ notifyMovedRepeatedPathButton(step,index)
      if(eventSeen){
       aiLastUiLatencyMs=elapsed
       aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.7+elapsed*0.3).toLong().coerceIn(220L,1800L)
+      saveAppAdaptiveDelay(packageAtVerificationStart,elapsed)
       getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putLong("adaptiveDelayMs",aiAdaptiveDelayMs).apply()
      }
      statusLabel?.text="اكتملت مهلة التحقق التلقائي للنقرة — متابعة الخطوة التالية"
@@ -4085,7 +4119,13 @@ notifyMovedRepeatedPathButton(step,index)
    val manager=getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
    val memory=android.app.ActivityManager.MemoryInfo()
    manager.getMemoryInfo(memory)
-   memory.lowMemory || memory.availMem < memory.threshold
+   val memoryPressure=memory.lowMemory || memory.availMem < memory.threshold
+   val power=getSystemService(Context.POWER_SERVICE) as PowerManager
+   val powerSave=power.isPowerSaveMode
+   val thermalPressure=if(android.os.Build.VERSION.SDK_INT>=29){
+    power.currentThermalStatus>=PowerManager.THERMAL_STATUS_MODERATE
+   }else false
+   memoryPressure || powerSave || thermalPressure
   }catch(_:Exception){false}
  }
  private fun acquireInternetWaitScreen(){
