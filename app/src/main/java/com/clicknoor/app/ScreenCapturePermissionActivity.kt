@@ -71,13 +71,19 @@ class ScreenCapturePermissionActivity : Activity() {
         resumed = true
         val action = intent.getStringExtra("resumeAction").orEmpty()
         if (action.isNotBlank()) {
+            if (!captureStartRequested) {
+                android.widget.Toast.makeText(
+                    this,
+                    "لم يتم تشغيل بث الشاشة. لم ننفذ الخطوات المعتمدة على المرجع حتى لا نضغط في مكان قديم. امنح الإذن ثم أعد تشغيل المسار.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                finish()
+                return
+            }
             val resumedIntent = Intent(action).setPackage(packageName)
             intent.extras?.let { resumedIntent.putExtras(it) }
-            if (captureStartRequested) {
-                resumedIntent.putExtra("visualCapturePermissionGranted", true)
-            }
-            val delay = if (captureStartRequested) 500L else 0L
-            Handler(Looper.getMainLooper()).postDelayed({ sendBroadcast(resumedIntent) }, delay)
+            resumedIntent.putExtra("visualCapturePermissionGranted", true)
+            Handler(Looper.getMainLooper()).postDelayed({ sendBroadcast(resumedIntent) }, 500L)
         }
         finish()
     }
