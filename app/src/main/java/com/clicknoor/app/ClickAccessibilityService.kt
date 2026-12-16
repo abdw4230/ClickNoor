@@ -1716,17 +1716,20 @@ class ClickAccessibilityService: AccessibilityService() {
  // Re-resolve the intended control from the current accessibility tree on every attempt.
  // A labelled icon can therefore be clicked at its new bounds instead of stale coordinates.
  private fun performAiTap(step:org.json.JSONObject):Boolean {
-   val labels=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
-    .map{it.trim()}.filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
+   val waitForTarget=step.optBoolean("waitForTarget",false)
+   val labels=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+    .map{step.optString(it).trim()}.filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
    val x=step.optDouble("x",-1.0).toFloat()
    val y=step.optDouble("y",-1.0).toFloat()
-   if(!step.optBoolean("monitor",true)){
+   if(!step.optBoolean("monitor",true) && !waitForTarget){
     if(x>=0f && y>=0f){tap(x,y);return true}
     for(label in labels)if(clickText(label))return true
     return false
    }
    for(label in labels)if(clickText(label))return true
-   if(labels.isEmpty() && x>=0f && y>=0f){tap(x,y);return true}
+   // With wait enabled, never fall back to stale coordinates when the target
+   // has no currently visible semantic identity. Keep polling instead.
+   if(labels.isEmpty() && x>=0f && y>=0f && !waitForTarget){tap(x,y);return true}
    return false
   }
 
@@ -1756,7 +1759,7 @@ class ClickAccessibilityService: AccessibilityService() {
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
    val targetWaitTimeout=7000L
-   val coverLabel=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription")).map{it.trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
+   val coverLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel").map{step.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
    val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
