@@ -2746,7 +2746,7 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
   val global=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,5.0f)
+   .getFloat("userSpeedFactor",1.0f).coerceIn(1.0f,8.0f)
   return if(step?.optBoolean("excludeFromExtraSpeed",false)==true)1.0f else global
  }
  private fun getAiSpeedFactor():Float{
@@ -3057,7 +3057,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   if(x<0f || y<0f){onComplete(false);return}
   val count=step.optInt("tapCount",1).coerceIn(1,20)
   val speedFactor=getStepSpeedFactor(step)
-  val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(70L)
+  val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(35L)
   val targetWaitStartedAt=android.os.SystemClock.elapsedRealtime()
   val targetWaitTimeout=7000L
   var completed=0
@@ -3329,7 +3329,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   // Keep the AI adaptive step cadence unchanged by the action-speed setting.
   val pacingStep=steps.optJSONObject(index)
   // The route-speed slider changes execution pacing only; AI recognition keeps its own cadence.
-  val autoGap=(aiAdaptiveDelayMs.coerceIn(180L,1800L)/getStepSpeedFactor(pacingStep)).toLong().coerceAtLeast(70L)
+  val autoGap=(aiAdaptiveDelayMs.coerceIn(180L,1800L)/getStepSpeedFactor(pacingStep)).toLong().coerceAtLeast(35L)
   val elapsed=now-aiLastStepStartedAt
   if(aiLastStepStartedAt>0L && autoGap>elapsed){
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},autoGap-elapsed)
