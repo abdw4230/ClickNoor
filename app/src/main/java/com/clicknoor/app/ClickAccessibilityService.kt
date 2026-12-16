@@ -1783,8 +1783,8 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun beginAiVisualTapMatch(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String,path:String){
   if(index !in 0 until steps.length() || !java.io.File(path).isFile){
    statusLabel?.text="المرجع البصري غير متاح — استخدام موضع الخطوة المسجل"
-   val fallback=org.json.JSONObject(step.toString()).put("coordinateOnly",true).put("monitor",false)
-   dispatchAiVisualTapAt(steps,index,fallback,description)
+   if(step.optString("type") in setOf("touch","swipe","drag"))dispatchAiVisualSwipeAt(steps,index,step,visualStepAnchor(step),false,description)
+   else {val fallback=org.json.JSONObject(step.toString()).put("coordinateOnly",true).put("monitor",false);dispatchAiVisualTapAt(steps,index,fallback,description)}
    return
   }
   aiVisualPendingTimeout?.let{h.removeCallbacks(it)}
@@ -1801,8 +1801,9 @@ class ClickAccessibilityService: AccessibilityService() {
   }catch(_:Exception){}
   val timeout=Runnable{
    if(aiVisualPendingIndex==index && aiVisualPendingPath==path){
-    statusLabel?.text="تعذر تأكيد التطابق البصري — استخدام إحداثيات الخطوة الأصلية"
-    completeAiVisualTapMatch(step.optDouble("x",-1.0).toFloat(),step.optDouble("y",-1.0).toFloat(),false)
+    statusLabel?.text="تعذر تأكيد التطابق البصري — استخدام موضع الخطوة الأصلي"
+    val anchor=visualStepAnchor(step)
+    completeAiVisualTapMatch(anchor.first,anchor.second,false)
    }
   }
   aiVisualPendingTimeout=timeout
@@ -1821,18 +1822,97 @@ class ClickAccessibilityService: AccessibilityService() {
   aiVisualPendingStep=null
   aiVisualPendingText=""
   if(!aiPlanRunning || steps==null || original==null || index<0)return
-  val px=if(matched)x else original.optDouble("x",-1.0).toFloat()
-  val py=if(matched)y else original.optDouble("y",-1.0).toFloat()
+  val anchor=visualStepAnchor(original)
+  val px=if(matched)x else anchor.first
+  val py=if(matched)y else anchor.second
   if(px<0f || py<0f){
    skipFailedAiStep(steps,index,description,"تعذر تحديد موضع الهدف بصريًا ولا توجد إحداثيات احتياطية")
    return
   }
-  val resolved=org.json.JSONObject(original.toString())
-   .put("x",px.toDouble()).put("y",py.toDouble())
-   .put("coordinateOnly",true).put("monitor",false)
-  resolved.remove("visualReferencePath")
   statusLabel?.text=if(matched)"تم تحديد موضع الهدف بصريًا — تنفيذ الحركة المسجلة" else "التعرف البصري غير متاح — تنفيذ الإحداثيات الاحتياطية"
-  dispatchAiVisualTapAt(steps,index,resolved,description)
+  if(original.optString("type") in setOf("touch","swipe","drag"))dispatchAiVisualSwipeAt(steps,index,original,px to py,matched,description)
+  else {
+   val resolved=org.json.JSONObject(original.toString())
+    .put("x",px.toDouble()).put("y",py.toDouble())
+    .put("coordinateOnly",true).put("monitor",false)
+   resolved.remove("visualReferencePath")
+   dispatchAiVisualTapAt(steps,index,resolved,description)
+  }
+ }
+ private fun visualStepAnchor(step:org.json.JSONObject):Pair<Float,Float>{
+  val raw=ArrayList<Pair<Float,Float>>()
+  val array=step.optJSONArray("points")
+  if(array!=null){
+   for(i in 0 until array.length()){
+    val item=array.optJSONObject(i)
+    if(item!=null){
+     val x=item.optDouble("x",Double.NaN).toFloat();val y=item.optDouble("y",Double.NaN).toFloat()
+     if(x.isFinite()&&y.isFinite())raw.add(x to y)
+    }else{
+     val xy=array.optString(i).split(",")
+     if(xy.size>=2){val x=xy[0].toFloatOrNull();val y=xy[1].toFloatOrNull();if(x!=null&&y!=null)raw.add(x to y)}
+    }
+   }
+  }else step.optString("points").split(";").forEach{pair->
+   val xy=pair.split(",")
+   if(xy.size>=2){val x=xy[0].toFloatOrNull();val y=xy[1].toFloatOrNull();if(x!=null&&y!=null)raw.add(x to y)}
+  }
+  if(raw.isEmpty())return step.optDouble("x",-1.0).toFloat() to step.optDouble("y",-1.0).toFloat()
+  return raw.map{it.first}.average().toFloat() to raw.map{it.second}.average().toFloat()
+ }
+ private fun dispatchAiVisualSwipeAt(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,matchedCenter:Pair<Float,Float>,matched:Boolean,description:String){
+  val raw=ArrayList<Pair<Float,Float>>()
+  val array=step.optJSONArray("points")
+  if(array!=null){
+   for(i in 0 until array.length()){
+    val item=array.optJSONObject(i)
+    if(item!=null){
+     val x=item.optDouble("x",Double.NaN).toFloat();val y=item.optDouble("y",Double.NaN).toFloat()
+     if(x.isFinite()&&y.isFinite())raw.add(x to y)
+    }else{
+     val xy=array.optString(i).split(",")
+     if(xy.size>=2){val x=xy[0].toFloatOrNull();val y=xy[1].toFloatOrNull();if(x!=null&&y!=null)raw.add(x to y)}
+    }
+   }
+  }else step.optString("points").split(";").forEach{pair->
+   val xy=pair.split(",")
+   if(xy.size>=2){val x=xy[0].toFloatOrNull();val y=xy[1].toFloatOrNull();if(x!=null&&y!=null)raw.add(x to y)}
+  }
+  if(raw.isEmpty()){skipFailedAiStep(steps,index,description,"خطوة السحب لا تحتوي على مسار صالح");return}
+  val width=step.optInt("screenWidth",0);val height=step.optInt("screenHeight",0)
+  val sx=if(width>0)resources.displayMetrics.widthPixels.toFloat()/width else 1f
+  val sy=if(height>0)resources.displayMetrics.heightPixels.toFloat()/height else 1f
+  val points=raw.map{it.first*sx to it.second*sy}
+  val centerX=points.map{it.first}.average().toFloat()
+  val centerY=points.map{it.second}.average().toFloat()
+  val dx=if(matched)matchedCenter.first-centerX else 0f
+  val dy=if(matched)matchedCenter.second-centerY else 0f
+  val moved=points.map{(it.first+dx) to (it.second+dy)}
+  val path=Path().apply{moveTo(moved.first().first,moved.first().second);moved.drop(1).forEach{lineTo(it.first,it.second)}}
+  val duration=step.optLong("durationMs",step.optLong("duration",500L)).coerceIn(80L,60000L)
+  ensureAiStepTouchGuard(path=path)
+  val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,duration)).build()}catch(_:Exception){null}
+  if(gesture==null){skipFailedAiStep(steps,index,description,"تعذر إنشاء حركة السحب بعد المطابقة البصرية");return}
+  val hidden=temporarilyHideFloatingOverlayForTarget(moved.first().first,moved.first().second)
+  val restoreBarrier=temporarilyReleaseAiTouchBarrierForGesture()
+  if(!dispatchGesture(gesture,object:GestureResultCallback(){
+   override fun onCompleted(g:GestureDescription?){
+    if(hidden)restoreFloatingOverlayAfterTarget()
+    restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
+    if(aiPlanRunning)waitForUiSettled(aiWindowSignature(),true,null,250L,{
+     pauseAiStepForConfirmation(steps,index,description,"اكتمل السحب بعد المطابقة البصرية لكن لم يصل حدث يؤكد أثره")
+    }){if(aiPlanRunning)runAiStep(steps,index+1)}
+   }
+   override fun onCancelled(g:GestureDescription?){
+    if(hidden)restoreFloatingOverlayAfterTarget()
+    restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
+    skipFailedAiStep(steps,index,description,"تم إلغاء السحب بعد المطابقة البصرية")
+   }
+  },h)){
+   if(hidden)restoreFloatingOverlayAfterTarget()
+   restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
+   skipFailedAiStep(steps,index,description,"تعذر بدء السحب بعد المطابقة البصرية")
+  }
  }
  private fun dispatchAiVisualTapAt(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
   val before=aiWindowSignature()
@@ -3498,6 +3578,11 @@ notifyMovedRepeatedPathButton(step,index)
     wait=350L
    }
    "touch","swipe","drag"->{
+    val visualPath=step.optString("visualReferencePath").takeIf{it.isNotBlank()}
+    if(step.optBoolean("monitor",true) && visualPath!=null && ScreenCaptureService.running){
+     beginAiVisualTapMatch(steps,index,step,text,visualPath)
+     return
+    }
     // Backward compatibility: older saved routes may identify the same recorded
     // gesture as swipe/drag, or store points as a JSON array / endpoint pair.
     val duration=step.optLong("durationMs",step.optLong("duration",step.optLong("holdMs",500L))).coerceIn(80L,60000L)
