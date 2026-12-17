@@ -1411,6 +1411,48 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("waitForTarget", false)
         }
+        val fallbackSteps = step.optJSONArray("fallbackSteps") ?: JSONArray()
+        val fallbackPicker = android.widget.Button(this).apply {
+            animateButtonColors(this, cyan)
+            isAllCaps = false
+            text = "اختيار خطوات إضافية عند عدم العثور (" + fallbackSteps.length() + ")"
+            setOnClickListener {
+                if (!saveTapEdits()) return@setOnClickListener
+                val candidateIndexes = (0 until steps.length()).filter { it != index }
+                val labels = candidateIndexes.map { candidateIndex ->
+                    val candidate = steps.optJSONObject(candidateIndex) ?: JSONObject()
+                    val label = listOf("targetLabel", "text", "contentDescription", "recognizedImageName")
+                        .map { candidate.optString(it).trim() }.firstOrNull { it.isNotBlank() }
+                        ?: candidate.optString("type", "خطوة")
+                    "الخطوة " + (candidateIndex + 1) + ": " + label
+                }
+                val selected = BooleanArray(candidateIndexes.size) { pos ->
+                    (0 until fallbackSteps.length()).any { fallbackSteps.optJSONObject(it)?.optInt("_sourceStepIndex", -1) == candidateIndexes[pos] }
+                }
+                ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                    .setTitle("خطوات بديلة عند غياب الهدف")
+                    .setMultiChoiceItems(labels.toTypedArray(), selected) { _, which, checked -> selected[which] = checked }
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("حفظ الخطوات") { _, _ ->
+                        val chosen = JSONArray()
+                        candidateIndexes.forEachIndexed { pos, sourceIndex ->
+                            if (selected[pos]) {
+                                val original = steps.optJSONObject(sourceIndex) ?: JSONObject()
+                                val copy = JSONObject(original.toString())
+                                copy.put("_sourceStepIndex", sourceIndex)
+                                chosen.put(copy)
+                            }
+                        }
+                        step.put("fallbackSteps", chosen).put("fallbackEnabled", chosen.length() > 0)
+                        steps.put(index, step)
+                        saveEditedSteps(steps, savedName)
+                        fallbackPicker.text = "اختيار خطوات إضافية عند عدم العثور (" + chosen.length() + ")"
+                        Toast.makeText(this@MainActivity,
+                            if (chosen.length() > 0) "تم حفظ " + chosen.length() + " خطوة بديلة بالترتيب" else "تم إلغاء الخطوات البديلة",
+                            Toast.LENGTH_LONG).show()
+                    }.show()
+            }
+        }
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
         val waitForCover = CheckBox(this).apply {
@@ -1466,6 +1508,8 @@ class MainActivity : Activity() {
                     .put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
                     .put("enabled", stepEnabled.isChecked)
                     .put("waitForTarget", waitForTarget.isChecked)
+                    .put("fallbackEnabled", fallbackSteps.length() > 0)
+                    .put("fallbackSteps", fallbackSteps)
                     .put("targetLabel", learnedLabel)
                     .put("monitor", !coordinateOnly.isChecked)
                     .put("coordinateOnly", coordinateOnly.isChecked || learnedLabel.isBlank())
@@ -1546,6 +1590,8 @@ class MainActivity : Activity() {
             addView(stepEnabled)
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(waitForTarget)
+            addView(fallbackPicker)
+            addView(note("اختر من خطوات المسار الموجودة خطوات بديلة. لن تعمل إلا إذا لم يظهر هدف هذه النقرة بعد انتهاء البحث؛ وبعدها يكمل ClickNoor من الخطوة التالية في المسار الأساسي."))
             addView(numberedFileByCycle)
             addView(fieldLabel("اسم ملف البداية بالرقم الكامل")); addView(numberedFirstName)
             addView(fieldLabel("اسم ملف النهاية بالرقم الكامل")); addView(numberedLastName)
