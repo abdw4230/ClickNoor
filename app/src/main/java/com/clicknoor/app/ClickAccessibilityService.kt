@@ -86,7 +86,7 @@ class ClickAccessibilityService: AccessibilityService() {
    .putBoolean("pendingLongPress",i.getBooleanExtra("longPress",false))
    .putBoolean("pendingReplacement",i.getBooleanExtra("replacement",false)).apply()
   if(!ScreenCaptureService.running && !i.getBooleanExtra("visualCapturePermissionGranted",false)){requestVisualCapturePermission(i)}else{visualPermissionPromptPending=false;startAiTapSelection(i.getStringExtra("prompt").orEmpty())}
- }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()){if(eventId.startsWith("legacy_ai_"))updateLegacyAiVisualReference(eventId,path) else if(eventId.startsWith("ai_"))updateAiStepVisualReference(eventId,path) else updateRecordedImage(eventId,path)} }; if(i?.action==AI_ISSUE_IMAGE_SAVED){updateAiIssueScreenshot(i.getStringExtra("issueId").orEmpty(),i.getStringExtra("path").orEmpty())}; if(i?.action==ScreenCaptureService.ACTION_CAPTURE_STOPPED){handleCaptureSessionLost()}; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply(); stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); val matchedFile=i.getStringExtra("templateFile").orEmpty(); if(aiPlanRunning && aiVisualPendingIndex>=0 && matchedFile==aiVisualPendingPath && x>=0f && y>=0f){completeAiVisualTapMatch(x,y,true)} else if(active && waitingForImage && x>=0f && y>=0f){waitingForImage=false;val matchedEvent=pendingPlaybackEvent;val eventType=matchedEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ matchedEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()){if(eventId.startsWith("legacy_ai_"))updateLegacyAiVisualReference(eventId,path) else if(eventId.startsWith("ai_"))updateAiStepVisualReference(eventId,path) else updateRecordedImage(eventId,path)} }; if(i?.action==AI_ISSUE_IMAGE_SAVED){updateAiIssueScreenshot(i.getStringExtra("issueId").orEmpty(),i.getStringExtra("path").orEmpty(),i.getStringExtra("status").orEmpty())}; if(i?.action==ScreenCaptureService.ACTION_CAPTURE_STOPPED){handleCaptureSessionLost()}; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply(); stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); val matchedFile=i.getStringExtra("templateFile").orEmpty(); if(aiPlanRunning && aiVisualPendingIndex>=0 && matchedFile==aiVisualPendingPath && x>=0f && y>=0f){completeAiVisualTapMatch(x,y,true)} else if(active && waitingForImage && x>=0f && y>=0f){waitingForImage=false;val matchedEvent=pendingPlaybackEvent;val eventType=matchedEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ matchedEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
   if(maxCycles>0 && cycles>=maxCycles){stop();return}
@@ -4459,16 +4459,22 @@ notifyMovedRepeatedPathButton(step,index)
         bitmap=android.graphics.Bitmap.wrapHardwareBuffer(hardware,result.colorSpace)
          ?.copy(android.graphics.Bitmap.Config.ARGB_8888,false)
        }finally{hardware.close()}
-       // The issue record keeps textual screen context; the bitmap is transient.
-       updateAiIssueScreenshot(issueId,"")
-      }catch(_:Exception){updateAiIssueScreenshot(issueId,"")}
+       val directory=java.io.File(cacheDir,"issue_screenshots")
+       if(!directory.exists())directory.mkdirs()
+       val file=java.io.File(directory,"$issueId.jpg")
+       java.io.FileOutputStream(file).use{output->
+        if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,58,output))throw java.io.IOException("JPEG compression failed")
+        output.flush()
+       }
+       updateAiIssueScreenshot(issueId,file.absolutePath,"captured_temporary")
+      }catch(_:Exception){updateAiIssueScreenshot(issueId,"","capture_failed")}
       finally{bitmap?.recycle()}
      }
-     override fun onFailure(errorCode:Int){updateAiIssueScreenshot(issueId,"")}
+     override fun onFailure(errorCode:Int){updateAiIssueScreenshot(issueId,"","capture_failed")}
     })
-  }catch(_:Exception){updateAiIssueScreenshot(issueId,"")}
+  }catch(_:Exception){updateAiIssueScreenshot(issueId,"","capture_failed")}
  }
- private fun updateAiIssueScreenshot(issueId:String,path:String){
+ private fun updateAiIssueScreenshot(issueId:String,path:String,status:String="captured_temporary"){
   if(issueId.isBlank())return
   try{
    val prefs=getSharedPreferences("clicknoor_ai_issues",MODE_PRIVATE)
@@ -4476,8 +4482,8 @@ notifyMovedRepeatedPathButton(step,index)
    for(i in 0 until issues.length()){
     val item=issues.optJSONObject(i)?:continue
     if(item.optString("issueId")==issueId){
-     item.put("screenshotPath","")
-     item.put("screenshotStatus",if(android.os.Build.VERSION.SDK_INT>=30) "captured_ephemeral" else "unsupported_without_media_projection")
+     item.put("screenshotPath",path)
+     item.put("screenshotStatus",status.ifBlank{"capture_failed"})
      break
     }
    }
