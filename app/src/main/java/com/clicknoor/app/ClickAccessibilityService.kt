@@ -4203,7 +4203,7 @@ notifyMovedRepeatedPathButton(step,index)
     val numberedStep=if(step.optBoolean("numberedFileByCycle",false)) buildNumberedFileStep(step,aiPlanCyclesDone+1) else step
     if(numberedStep.optBoolean("numberedRangeFinished",false)){
      statusLabel?.text="اكتمل نطاق الملفات المحدد — إيقاف تكرار المسار"
-     stopAiPlan()
+     stop()
      return
     }
     val monitor=numberedStep.optBoolean("monitor",true)
