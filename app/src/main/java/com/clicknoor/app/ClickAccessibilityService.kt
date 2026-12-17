@@ -3079,6 +3079,7 @@ class ClickAccessibilityService: AccessibilityService() {
   }
  }
  private fun finishAiRunTracking(){
+  clearAiRouteScreenshot()
   restoreFloatingMenuAfterRun()
   val prefs=getSharedPreferences("clicknoor_run_history",MODE_PRIVATE)
   val start=prefs.getLong("activeStartTime",0L)
@@ -4446,6 +4447,10 @@ notifyMovedRepeatedPathButton(step,index)
     val activePackage=try{root?.packageName?.toString().orEmpty()}finally{root?.recycle()}
     val snapshot=aiWindowSignature()
     val issueId=java.util.UUID.randomUUID().toString()
+    val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    val routeScreenshotPath=learningPrefs.getString("lastRouteScreenshotPath","").orEmpty()
+    val routeScreenshotFile=if(routeScreenshotPath.isNotBlank())java.io.File(routeScreenshotPath) else null
+    val hasRouteScreenshot=routeScreenshotFile?.isFile==true
     val issue=org.json.JSONObject()
      .put("issueId",issueId)
      .put("cycle",cycle).put("step",stepIndex+1)
@@ -4458,15 +4463,18 @@ notifyMovedRepeatedPathButton(step,index)
      .put("lastUiEvent",aiStepLastEventType)
      .put("lastUiEventText",aiStepLastEventText.take(180))
      .put("uiEventsAfterStart",(aiStepUiEventCount-aiStepEventBaseline).coerceAtLeast(0))
-     .put("screenshotPath","")
-     .put("screenshotStatus",if(ScreenCaptureService.running) "pending" else "screen_capture_not_active")
+     .put("screenshotPath",if(hasRouteScreenshot)routeScreenshotPath else "")
+     .put("screenshotStatus",if(hasRouteScreenshot)"captured_temporary" else if(ScreenCaptureService.running) "pending" else "screen_capture_not_active")
+     .put("screenshotAnalysis",if(hasRouteScreenshot)learningPrefs.getString("lastRouteScreenshotText","").orEmpty().take(2400) else "")
      .put("time",System.currentTimeMillis())
     issues.put(issue)
     val trimmed=org.json.JSONArray()
     // Keep the newest 1000 entries; preserve chronological order for the history screen.
     for(i in (issues.length()-1000).coerceAtLeast(0) until issues.length()) trimmed.put(issues.getJSONObject(i))
     prefs.edit().putString("issues",trimmed.toString()).apply()
-    if(ScreenCaptureService.running){
+    if(hasRouteScreenshot){
+     learningPrefs.edit().remove("lastRouteScreenshotPath").remove("lastRouteScreenshotText").remove("lastRouteScreenshotAt").apply()
+    }else if(ScreenCaptureService.running){
      try{startService(Intent(this,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_CAPTURE_ISSUE).putExtra("issueId",issueId))}catch(_:Exception){
       requestIssueScreenshotFallback(issueId)
      }
