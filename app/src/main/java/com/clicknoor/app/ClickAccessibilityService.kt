@@ -112,7 +112,7 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START);addAction(AI_ISSUE_IMAGE_SAVED)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f);h.removeCallbacks(globalStopPoll);h.postDelayed(globalStopPoll,900L);h.removeCallbacks(floatingOverlayWatch);h.postDelayed(floatingOverlayWatch,1200L);if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)){floatingOverlayRequested=true;h.postDelayed({if(floatingOverlayRequested && bubble?.isAttachedToWindow!=true)showControlPanel()},500L)} }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
- private fun stop(){ legacyVisualCaptureTimeout?.let{h.removeCallbacks(it)};legacyVisualCaptureTimeout=null;legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1;stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
+ private fun stop(){ legacyVisualCaptureTimeout?.let{h.removeCallbacks(it)};legacyVisualCaptureTimeout=null;legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1;stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); /* Keep an already-authorized screen-capture session alive between routes. Android will revoke it when the user/system stops projection or the process is terminated. */ updateStatus() }
  private fun hideFloatingMenuAfterRun(){
   val keepVisible=!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getBoolean("floatingAutoHideAfterRun",true)
@@ -1878,7 +1878,10 @@ class ClickAccessibilityService: AccessibilityService() {
    val anchor=visualStepAnchor(step)
    if(anchor.first>=0f && anchor.second>=0f)return true
   }
-  return false
+  // Android 10 (API 29) has no AccessibilityService.takeScreenshot fallback.
+  // Keep MediaProjection available so even coordinate-only routes can attach an
+  // error screenshot without asking for consent again on every later route.
+  return android.os.Build.VERSION.SDK_INT < 30
  }
  private var legacyVisualCaptureEventId=""
  private var legacyVisualCaptureTimeout:Runnable?=null
