@@ -38,6 +38,7 @@ class ScreenCaptureService : Service() {
         const val ACTION_UPDATE_TEMPLATE_FILE = "com.clicknoor.UPDATE_TEMPLATE_FILE"
         const val ACTION_CAPTURE_EVENT = "com.clicknoor.CAPTURE_EVENT"
         const val ACTION_CAPTURE_ISSUE = "com.clicknoor.CAPTURE_ISSUE"
+        const val ACTION_CAPTURE_STOPPED = "com.clicknoor.CAPTURE_STOPPED"
         const val ACTION_EVENT_IMAGE_SAVED = "com.clicknoor.REC_IMAGE_SAVED"
         const val ACTION_ISSUE_IMAGE_SAVED = "com.clicknoor.ISSUE_IMAGE_SAVED"
         const val EXTRA_IMAGE_FILE = "imageFile"
@@ -61,7 +62,7 @@ class ScreenCaptureService : Service() {
     private val pendingIssues = java.util.concurrent.ConcurrentLinkedQueue<String>()
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
-            if (!stopping) stopCapture()
+            if (!stopping) stopCapture(notifyLoss = true)
         }
     }
     private val channelId = "clicknoor_screen_capture"
@@ -91,8 +92,7 @@ class ScreenCaptureService : Service() {
         } catch (_: Exception) {
             // Permission tokens may expire or Android may reject foreground-service
             // startup. A capture failure must never terminate the automation service.
-            stopCaptureResources()
-            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+            stopCapture(notifyLoss = true)
             stopSelfResult(startId)
         }
         return START_NOT_STICKY
@@ -415,11 +415,12 @@ class ScreenCaptureService : Service() {
         worker = null
     }
 
-    private fun stopCapture() {
+    private fun stopCapture(notifyLoss: Boolean = false) {
         if (stopping) return
         stopping = true
         stopCaptureResources()
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+        if (notifyLoss) sendBroadcast(Intent(ACTION_CAPTURE_STOPPED).setPackage(packageName))
         stopSelf()
     }
 
