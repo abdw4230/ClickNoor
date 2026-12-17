@@ -283,19 +283,19 @@ class MainActivity : Activity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                sendBroadcast(Intent(ClickAccessibilityService.SHOW_CONTROLS).setPackage(packageName))
-                Toast.makeText(this@MainActivity, "تم طلب إظهار القائمة العائمة", Toast.LENGTH_SHORT).show()
+                sendBroadcast(Intent(ClickAccessibilityService.AI_LEARNING_START).setPackage(packageName))
+                Toast.makeText(this@MainActivity, "بدأ مسار جديد — القائمة العائمة جاهزة لتسجيل الخطوات", Toast.LENGTH_SHORT).show()
             }
         }
         val screenWidthDp = resources.configuration.screenWidthDp
         val screenHeightDp = resources.configuration.screenHeightDp
         val compactUi = screenHeightDp < 680 || screenWidthDp < 370
         primary.addView(TextView(this).apply {
-            text = "✦"; textSize = if (compactUi) 23f else 26f; gravity = Gravity.CENTER
+            text = "＋"; textSize = if (compactUi) 23f else 26f; gravity = Gravity.CENTER
             setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(-1, dp(if (compactUi) 31 else 36)))
         primary.addView(TextView(this).apply {
-            text = "إظهار القائمة العائمة"; textSize = if (compactUi) 10f else 11f; gravity = Gravity.CENTER
+            text = "بدء مسار جديد"; textSize = if (compactUi) 10f else 11f; gravity = Gravity.CENTER
             setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; maxLines = 1
         }, LinearLayout.LayoutParams(-1, -2))
         parent.addView(primary, LinearLayout.LayoutParams(dp(if (compactUi) 112 else 120), dp(if (compactUi) 76 else 86)).apply {
