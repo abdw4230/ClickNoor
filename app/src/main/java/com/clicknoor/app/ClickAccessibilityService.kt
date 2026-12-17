@@ -2069,6 +2069,42 @@ class ClickAccessibilityService: AccessibilityService() {
    }
   }
  }
+ private fun dispatchAiResolvedTargetTap(label:String):Boolean {
+  // Resolve the element's CURRENT bounds on every attempt. This is a safe
+  // coordinate fallback only after the named element has actually been found.
+  val center=findAiVisualTargetCenter(label) ?: return false
+  if(center.first<0f || center.second<0f)return false
+  val hidden=temporarilyHideFloatingOverlayForTarget(center.first,center.second)
+  val path=Path().apply{moveTo(center.first,center.second)}
+  val gesture=try{
+   GestureDescription.Builder()
+    .addStroke(GestureDescription.StrokeDescription(path,0L,tapDuration.coerceIn(40L,1000L)))
+    .build()
+  }catch(_:Exception){
+   if(hidden)restoreFloatingOverlayAfterTarget()
+   return false
+  }
+  aiGestureDispatchInProgress=true
+  val accepted=try{
+   dispatchGesture(gesture,object:GestureResultCallback(){
+    override fun onCompleted(gestureDescription:GestureDescription?){
+     aiGestureDispatchInProgress=false
+     if(hidden)restoreFloatingOverlayAfterTarget()
+     statusLabel?.text="تم النقر بإحداثيات العنصر بعد العثور عليه بالاسم: $label"
+    }
+    override fun onCancelled(gestureDescription:GestureDescription?){
+     aiGestureDispatchInProgress=false
+     if(hidden)restoreFloatingOverlayAfterTarget()
+     statusLabel?.text="تم العثور على $label لكن أندرويد ألغى نقرة موضع العنصر"
+    }
+   },h)
+  }catch(_:Exception){false}
+  if(!accepted){
+   aiGestureDispatchInProgress=false
+   if(hidden)restoreFloatingOverlayAfterTarget()
+  }
+  return accepted
+ }
  private fun performAiTap(step:org.json.JSONObject):Boolean {
    val waitForTarget=step.optBoolean("waitForTarget",false)
    val labels=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
@@ -2077,12 +2113,20 @@ class ClickAccessibilityService: AccessibilityService() {
    val y=step.optDouble("y",-1.0).toFloat()
    if(!step.optBoolean("monitor",true) && !waitForTarget){
     if(x>=0f && y>=0f){tap(x,y);return true}
-    for(label in labels)if(clickText(label))return true
+    for(label in labels){
+     if(clickText(label))return true
+     if(dispatchAiResolvedTargetTap(label))return true
+    }
     return false
    }
-   for(label in labels)if(clickText(label))return true
-   // With wait enabled, never fall back to stale coordinates when the target
-   // has no currently visible semantic identity. Keep polling instead.
+   for(label in labels){
+    // First ask Android to perform the real semantic click. If that is rejected,
+    // tap the freshly resolved center of the same visible node (never old coords).
+    if(clickText(label))return true
+    if(dispatchAiResolvedTargetTap(label))return true
+   }
+   // No label found: do not use the saved coordinate as a blind fallback.
+   // A genuinely coordinate-only step remains supported when monitoring is off.
    if(labels.isEmpty() && x>=0f && y>=0f && !waitForTarget){tap(x,y);return true}
    return false
   }
