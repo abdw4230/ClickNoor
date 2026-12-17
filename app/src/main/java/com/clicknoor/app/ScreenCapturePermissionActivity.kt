@@ -27,6 +27,8 @@ class ScreenCapturePermissionActivity : Activity() {
         // Android consent is per session, not per automation step.
         if (ScreenCaptureService.running) {
             captureStartRequested = true
+            getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
+                .putBoolean("screen_capture_first_prompt_done", true).apply()
             resumePendingAction()
             return
         }
@@ -72,6 +74,8 @@ class ScreenCapturePermissionActivity : Activity() {
 
     private fun waitForCaptureReady(attempt: Int) {
         if (ScreenCaptureService.running) {
+            getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
+                .putBoolean("screen_capture_first_prompt_done", true).apply()
             resumePendingAction()
             return
         }
