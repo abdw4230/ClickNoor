@@ -1871,6 +1871,16 @@ class ClickAccessibilityService: AccessibilityService() {
    if(!aiPlanRunning)return
    val steps=aiActiveSteps?:return
    if(!routeNeedsVisualCapture(steps))return
+   // Android 11+ can continue visual checks through the accessibility screenshot API.
+   // Keep the route alive; each image-target step will request a fresh still frame.
+   if(android.os.Build.VERSION.SDK_INT>=30){
+    statusLabel?.text="توقف بث التسجيل — التحويل تلقائيًا إلى الالتقاط العادي"
+    countdownLabel?.text="وضع الالتقاط الاحتياطي يعمل؛ لن نطلب الإذن مجددًا الآن"
+    val pendingPath=aiVisualPendingPath
+    val pendingIndex=aiVisualPendingIndex
+    if(pendingPath.isNotBlank() && pendingIndex>=0) captureAndMatchAccessibilityFrame(pendingPath,pendingIndex)
+    return
+   }
    val index=aiCurrentStepIndex.coerceIn(0,(steps.length()-1).coerceAtLeast(0))
    aiPlanPaused=true
    aiPlanPauseRequested=false
@@ -1882,8 +1892,8 @@ class ClickAccessibilityService: AccessibilityService() {
    aiVisualPendingSteps=null
    aiVisualPendingStep=null
    stopAiStepTouchGuard()
-   statusLabel?.text="انقطع بث الشاشة — توقف آمن عند الخطوة "+(index+1)+"؛ نطلب الإذن لاستكمالها"
-   countdownLabel?.text="انتظار إعادة إذن بث الشاشة — لن تُنفذ نقرات بإحداثيات قديمة"
+   statusLabel?.text="انقطع بث الشاشة — توقف آمن عند الخطوة "+(index+1)+"؛ Android 10 يحتاج إعادة الإذن"
+   countdownLabel?.text="لا يتوفر الالتقاط العادي الاحتياطي على هذا الإصدار"
    requestVisualCapturePermission(Intent(AI_RESUME))
   }
  private fun routeNeedsVisualCapture(steps:org.json.JSONArray):Boolean{
@@ -1976,6 +1986,10 @@ class ClickAccessibilityService: AccessibilityService() {
   aiVisualPendingStep=step
   aiVisualPendingText=description
   statusLabel?.text="مطابقة مرجع الخطوة بصريًا..."
+  if(!ScreenCaptureService.running && android.os.Build.VERSION.SDK_INT>=30){
+   captureAndMatchAccessibilityFrame(path,index)
+   return
+  }
   try{
    startService(Intent(this,ScreenCaptureService::class.java)
     .setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE)
@@ -1990,6 +2004,63 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   aiVisualPendingTimeout=timeout
   h.postDelayed(timeout,2400L)
+ }
+ private fun captureAndMatchAccessibilityFrame(path:String,index:Int){
+  if(android.os.Build.VERSION.SDK_INT<30 || !aiPlanRunning ||
+     aiVisualPendingIndex!=index || aiVisualPendingPath!=path)return
+  try{
+   takeScreenshot(android.view.Display.DEFAULT_DISPLAY,mainExecutor,
+    object:AccessibilityService.TakeScreenshotCallback{
+     override fun onSuccess(result:AccessibilityService.ScreenshotResult){
+      var frame:android.graphics.Bitmap?=null
+      try{
+       val buffer=result.hardwareBuffer
+       try{
+        frame=android.graphics.Bitmap.wrapHardwareBuffer(buffer,result.colorSpace)
+         ?.copy(android.graphics.Bitmap.Config.ARGB_8888,false)
+       }finally{buffer.close()}
+       val captured=frame ?: throw IllegalStateException("empty accessibility screenshot")
+       Thread{
+        var target:android.graphics.Bitmap?=null
+        val match=try{
+         target=android.graphics.BitmapFactory.decodeFile(path)
+         if(target!=null)VisualMatcher.locate(captured,target!!) else null
+        }catch(_:Throwable){null}
+        finally{try{target?.recycle()}catch(_:Exception){};try{captured.recycle()}catch(_:Exception){}}
+        h.post{
+         if(!aiPlanRunning || aiVisualPendingIndex!=index || aiVisualPendingPath!=path)return@post
+         if(match!=null){
+          statusLabel?.text="تم العثور على الهدف بالالتقاط العادي — استكمال المسار"
+          completeAiVisualTapMatch(match.x,match.y,true)
+         }else{
+          val steps=aiVisualPendingSteps
+          val description=aiVisualPendingText
+          aiVisualPendingTimeout?.let{h.removeCallbacks(it)}
+          aiVisualPendingTimeout=null;aiVisualPendingIndex=-1;aiVisualPendingPath=""
+          aiVisualPendingSteps=null;aiVisualPendingStep=null;aiVisualPendingText=""
+          if(steps!=null)skipFailedAiStep(steps,index,description,"فشل التحقق بالالتقاط العادي بعد توقف إذن التسجيل")
+         }
+        }
+       }.start()
+      }catch(_:Throwable){
+       try{frame?.recycle()}catch(_:Exception){}
+       failAccessibilityVisualFallback(index,path)
+      }
+     }
+     override fun onFailure(errorCode:Int){failAccessibilityVisualFallback(index,path)}
+    })
+  }catch(_:Throwable){failAccessibilityVisualFallback(index,path)}
+ }
+ private fun failAccessibilityVisualFallback(index:Int,path:String){
+  h.post{
+   if(!aiPlanRunning || aiVisualPendingIndex!=index || aiVisualPendingPath!=path)return@post
+   val steps=aiVisualPendingSteps
+   val description=aiVisualPendingText
+   aiVisualPendingTimeout?.let{h.removeCallbacks(it)}
+   aiVisualPendingTimeout=null;aiVisualPendingIndex=-1;aiVisualPendingPath=""
+   aiVisualPendingSteps=null;aiVisualPendingStep=null;aiVisualPendingText=""
+   if(steps!=null)skipFailedAiStep(steps,index,description,"تعذر التقاط الشاشة بالطريقة العادية — تخطي آمن دون نقر بإحداثيات قديمة")
+  }
  }
  private fun completeAiVisualTapMatch(x:Float,y:Float,matched:Boolean){
   val index=aiVisualPendingIndex
@@ -3417,7 +3488,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
    // Recheck projection before each step; never use stale visual coordinates.
-   if(!ScreenCaptureService.running && routeNeedsVisualCapture(steps)){
+   if(!ScreenCaptureService.running && routeNeedsVisualCapture(steps) && android.os.Build.VERSION.SDK_INT<30){
     aiPlanPaused=true
     aiPlanPauseRequested=false
     aiPausedAtIndex=index.coerceIn(0,(steps.length()-1).coerceAtLeast(0))
