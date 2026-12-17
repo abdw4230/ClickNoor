@@ -4473,8 +4473,11 @@ notifyMovedRepeatedPathButton(step,index)
       .firstOrNull{it.isNotBlank() && it.lowercase() !in genericGestureLabels}.orEmpty()
      val matchedGestureCenter=if(step.optBoolean("monitor",true) && !step.optBoolean("coordinateOnly",false) && gestureLabel.isNotBlank())
       findAiVisualTargetCenter(gestureLabel) else null
-     val offsetX=matchedGestureCenter?.first?.minus(points.map{it.first}.average().toFloat())?:0f
-     val offsetY=matchedGestureCenter?.second?.minus(points.map{it.second}.average().toFloat())?:0f
+     // The semantic target is the gesture's recorded start anchor.
+     // Move the complete swipe/drag path by the same delta so direction,
+     // length, curvature and duration remain unchanged when the target moves.
+     val offsetX=matchedGestureCenter?.first?.minus(points.first().first)?:0f
+     val offsetY=matchedGestureCenter?.second?.minus(points.first().second)?:0f
      val resolvedPoints=points.map{(px,py)->(px+offsetX) to (py+offsetY)}
      val path=Path().apply{
       moveTo(resolvedPoints.first().first,resolvedPoints.first().second)
