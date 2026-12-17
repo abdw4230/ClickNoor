@@ -2236,7 +2236,8 @@ class ClickAccessibilityService: AccessibilityService() {
   var sawAppScreen=false
   var appScreenSince=0L
   var attemptStarted=android.os.SystemClock.elapsedRealtime()
-  val poll=object:Runnable{
+  lateinit var poll:Runnable
+  poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
     if(aiPlanPaused || aiPlanPauseRequested || aiManualTouchActive){
@@ -2444,7 +2445,7 @@ class ClickAccessibilityService: AccessibilityService() {
      statusLabel?.text="تم العثور على الهدف وتنفيذ النقرة — فحص استجابة الشاشة"
      val appIconLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
       .map{step.optString(it).trim()}.firstOrNull{it.isNotBlank() && it.lowercase() !in genericLabels}.orEmpty()
-     val continueAfterTap={
+     val continueAfterTap:()->Unit={
       if(!monitor){
        h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
       }else{
@@ -2454,6 +2455,7 @@ class ClickAccessibilityService: AccessibilityService() {
         if(aiPlanRunning)runAiStep(steps,index+1)
        }
       }
+      Unit
      }
      if(!retryAppIconUntilStable(steps,index,step,appIconLabel,continueAfterTap))continueAfterTap()
     }else{
