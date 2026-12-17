@@ -4,6 +4,6 @@
     android:accessibilityFlags="flagIncludeNotImportantViews|flagReportViewIds|flagRequestFilterKeyEvents|flagRetrieveInteractiveWindows"
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
-    android:canTakeScreenshot="true"
+    android:canTakeScreenshot="false"
     android:description="@string/accessibility_description"
     android:notificationTimeout="0" />
