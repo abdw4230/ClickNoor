@@ -4462,8 +4462,9 @@ notifyMovedRepeatedPathButton(step,index)
        val directory=java.io.File(cacheDir,"issue_screenshots")
        if(!directory.exists())directory.mkdirs()
        val file=java.io.File(directory,"$issueId.jpg")
+       val capturedBitmap=bitmap ?: throw java.io.IOException("Screenshot bitmap unavailable")
        java.io.FileOutputStream(file).use{output->
-        if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,58,output))throw java.io.IOException("JPEG compression failed")
+        if(!capturedBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,58,output))throw java.io.IOException("JPEG compression failed")
         output.flush()
        }
        updateAiIssueScreenshot(issueId,file.absolutePath,"captured_temporary")
