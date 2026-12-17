@@ -258,18 +258,11 @@ class ScreenCaptureService : Service() {
     }
 
     private fun saveIssueScreenshot(screen: Bitmap, issueId: String) {
-        try {
-            val dir = java.io.File(filesDir, "issue_screenshots").apply { mkdirs() }
-            val safeId = issueId.replace(Regex("[^A-Za-z0-9_-]"), "_")
-            val file = java.io.File(dir, "issue_${safeId}.jpg")
-            file.outputStream().use { screen.compress(Bitmap.CompressFormat.JPEG, 82, it) }
-            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(100)?.forEach { it.delete() }
-            sendBroadcast(Intent(ACTION_ISSUE_IMAGE_SAVED).setPackage(packageName)
-                .putExtra("issueId", issueId).putExtra("path", file.absolutePath))
-        } catch (_: Exception) {
-            sendBroadcast(Intent(ACTION_ISSUE_IMAGE_SAVED).setPackage(packageName)
-                .putExtra("issueId", issueId).putExtra("path", ""))
-        }
+        // Error frames are inspected only in memory. Never write full-screen
+        // screenshots to internal or shared storage.
+        sendBroadcast(Intent(ACTION_ISSUE_IMAGE_SAVED).setPackage(packageName)
+            .putExtra("issueId", issueId).putExtra("path", "")
+            .putExtra("status", "captured_ephemeral"))
     }
 
     private fun saveEventCrop(screen: Bitmap, request: Intent) {
