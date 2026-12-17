@@ -1803,44 +1803,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }catch(_:Exception){false}
   finally{roots.forEach{try{it.recycle()}catch(_:Exception){}}}
  }
- private fun findAiVisualTargetCenter(label:String):Pair<Float,Float>?{
-  if(label.isBlank())return null
-  val root=rootInActiveWindow?:return null
-  return try{
-   val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
-   queue.add(AccessibilityNodeInfo.obtain(root))
-   var answer:Pair<Float,Float>?=null
-   while(queue.isNotEmpty() && answer==null){
-    val node=queue.removeFirst()
-    val textValue=node.text?.toString().orEmpty()
-    val desc=node.contentDescription?.toString().orEmpty()
-    val viewId=node.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
-    val matches=node.isVisibleToUser && node.isEnabled &&
-     (textValue.equals(label,true) || desc.equals(label,true) || viewId.equals(label,true) ||
-      textValue.contains(label,true) || desc.contains(label,true) || viewId.contains(label,true) ||
-      (textValue.isNotBlank() && label.contains(textValue,true)) ||
-      (desc.isNotBlank() && label.contains(desc,true)) ||
-      (viewId.isNotBlank() && label.contains(viewId,true)))
-    if(matches){
-     var target:AccessibilityNodeInfo?=AccessibilityNodeInfo.obtain(node)
-     while(target!=null && !target.isClickable){
-      val parent=target.parent
-      target.recycle()
-      target=parent
-     }
-     val bounds=android.graphics.Rect()
-     (target?:node).getBoundsInScreen(bounds)
-     if(!bounds.isEmpty && bounds.centerX()>=0 && bounds.centerY()>=0)
-      answer=bounds.centerX().toFloat() to bounds.centerY().toFloat()
-     target?.recycle()
-    }
-    if(answer==null)for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
-    node.recycle()
-   }
-   while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
-   answer
-  }catch(_:Exception){null}finally{try{root.recycle()}catch(_:Exception){}}
- }
+ private fun findAiVisualTargetCenter(label:String):Pair<Float,Float>? =
+  currentBoundsCenter(label)
+
  private fun clickTextAcrossInteractiveWindows(t:String):Boolean{
   if(t.isBlank())return false
   fun clickInRoot(root:AccessibilityNodeInfo?):Boolean{
@@ -3622,18 +3587,66 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
  }
 private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   if(label.isBlank())return null
-  val root=rootInActiveWindow?:return null
-  return try{
-   val matches=root.findAccessibilityNodeInfosByText(label)
-   try{
-    val node=matches?.firstOrNull{it.isVisibleToUser&&it.isEnabled}
-    if(node==null)null else{
-     val bounds=android.graphics.Rect()
-     node.getBoundsInScreen(bounds)
-     if(bounds.width()>0&&bounds.height()>0) bounds.exactCenterX() to bounds.exactCenterY() else null
+  val roots=ArrayList<AccessibilityNodeInfo>()
+  try{
+   rootInActiveWindow?.let{roots.add(it)}
+   for(window in windows){
+    val candidate=try{window.root}catch(_:Exception){null}
+    if(candidate!=null && roots.none{it.windowId==candidate.windowId})roots.add(candidate)
+    else candidate?.recycle()
+   }
+   var best:Pair<Float,Float>?=null
+   var bestScore=-1
+   var visited=0
+   for(root in roots){
+    val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
+    queue.add(AccessibilityNodeInfo.obtain(root))
+    while(queue.isNotEmpty() && visited<1800){
+     val node=queue.removeFirst();visited++
+     if(node.isVisibleToUser && node.isEnabled){
+      val textValue=node.text?.toString()?.trim().orEmpty()
+      val desc=node.contentDescription?.toString()?.trim().orEmpty()
+      val id=node.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
+      val exact=textValue.equals(label,true)||desc.equals(label,true)||id.equals(label,true)
+      val partial=textValue.contains(label,true)||desc.contains(label,true)||id.contains(label,true)||
+       (textValue.isNotBlank()&&label.contains(textValue,true))||
+       (desc.isNotBlank()&&label.contains(desc,true))
+      val score=when{
+       exact&&node.isClickable->120
+       exact->100
+       partial&&node.isClickable->80
+       partial->60
+       else->-1
+      }
+      if(score>bestScore){
+       val target=if(node.isClickable)AccessibilityNodeInfo.obtain(node) else {
+        var parent=node.parent
+        var depth=0
+        while(parent!=null && !parent.isClickable && depth++<5){
+         val next=parent.parent
+         parent.recycle()
+         parent=next
+        }
+        parent
+       }
+       val bounds=android.graphics.Rect()
+       (target?:node).getBoundsInScreen(bounds)
+       target?.recycle()
+       if(!bounds.isEmpty){
+        best=bounds.exactCenterX() to bounds.exactCenterY()
+        bestScore=score
+       }
+      }
+     }
+     for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
+     node.recycle()
     }
-   }finally{matches?.forEach{it.recycle()}}
-  }finally{root.recycle()}
+    while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
+    if(bestScore>=120)break
+   }
+   best
+  }catch(_:Exception){null}
+  finally{roots.forEach{try{it.recycle()}catch(_:Exception){}}}
  }
  private fun notifyMovedRepeatedPathButton(step:org.json.JSONObject,stepIndex:Int){
   val movedPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
