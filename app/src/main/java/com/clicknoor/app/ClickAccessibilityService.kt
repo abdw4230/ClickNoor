@@ -1892,7 +1892,8 @@ class ClickAccessibilityService: AccessibilityService() {
    val type=step.optString("type")
    if(type !in setOf("tap","touch","swipe","drag","tap_text"))continue
    if(!step.optBoolean("monitor",true) || step.optBoolean("coordinateOnly",false))continue
-   if(step.optString("visualReferencePath").isNotBlank())continue
+   // Saved image references require a live projection for matching.
+   if(step.optString("visualReferencePath").isNotBlank())return true
    if(type=="tap_text" && step.optString("targetLabel").ifBlank{step.optString("text")}.isNotBlank())return true
    val anchor=visualStepAnchor(step)
    if(anchor.first>=0f && anchor.second>=0f)return true
