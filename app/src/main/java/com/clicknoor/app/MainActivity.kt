@@ -797,59 +797,17 @@ class MainActivity : Activity() {
                             "التطبيق الظاهر: ${issue.optString("packageName","غير معروف")}\n" +
                             "آخر حدث: ${issue.optString("lastUiEvent","لا يوجد")} — ${issue.optString("lastUiEventText","")}\n" +
                             "وقت التسجيل: $time\n\n" +
-                            "محتوى عناصر الشاشة وقت المشكلة:\n" +
-                            issue.optString("screenSnapshot","غير متاح").take(1100) +
-                            (if (issue.optString("screenshotAnalysis").isNotBlank()) "\n\nتحليل النص من خطوة لقطة الشاشة:\n" + issue.optString("screenshotAnalysis").take(1000) else "")
+                            "تقرير التشخيص بدون صور:\n" +
+                            issue.optString("diagnosticReport", issue.optString("screenSnapshot","غير متاح")).take(6500)
                         textSize = 13f
                         setTextColor(Color.WHITE)
                     })
-                    val screenshotPath = issue.optString("screenshotPath","")
-                    val screenshotFile = if (screenshotPath.isNotBlank()) java.io.File(screenshotPath) else null
-                    val screenshot = try { screenshotFile?.takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath) } } catch (_: Exception) { null }
-                    // The decoded bitmap stays only in memory while this dialog is shown.
-                    // Delete the temporary cache file immediately to prevent storage buildup.
-                    try { screenshotFile?.delete() } catch (_: Exception) {}
-                    if (screenshot != null) {
-                        issue.put("screenshotPath", "")
-                        issue.put("screenshotStatus", "displayed_and_deleted")
-                        try {
-                            val current = JSONArray(prefs.getString("issues", "[]").orEmpty())
-                            for (i in 0 until current.length()) {
-                                val saved = current.optJSONObject(i) ?: continue
-                                if (saved.optString("issueId") == issue.optString("issueId")) {
-                                    saved.put("screenshotPath", "")
-                                    saved.put("screenshotStatus", "displayed_and_deleted")
-                                    break
-                                }
-                            }
-                            prefs.edit().putString("issues", current.toString()).apply()
-                        } catch (_: Exception) {}
-                        detailContent.addView(TextView(this@MainActivity).apply {
-                            text = "لقطة شاشة كاملة للهاتف وقت المشكلة"
-                            textSize = 14f
-                            typeface = Typeface.DEFAULT_BOLD
-                            setTextColor(cyan)
-                            setPadding(0, dp(12), 0, dp(6))
-                        })
-                        detailContent.addView(ImageView(this@MainActivity).apply {
-                            setImageBitmap(screenshot)
-                            scaleType = ImageView.ScaleType.FIT_CENTER
-                            adjustViewBounds = true
-                            background = shape(Color.BLACK, 10)
-                            contentDescription = "لقطة شاشة للمشكلة"
-                        }, LinearLayout.LayoutParams(-1, dp(300)))
-                    } else {
-                        detailContent.addView(TextView(this@MainActivity).apply {
-                            text = when (issue.optString("screenshotStatus")) {
-                                "pending" -> "لقطة الشاشة قيد الالتقاط، افتح تفاصيل المشكلة مرة أخرى بعد لحظات."
-                                "displayed_and_deleted" -> "تم عرض لقطة الشاشة ثم حذف النسخة المؤقتة لتوفير مساحة الهاتف."
-                                else -> "لم تتوفر لقطة شاشة كاملة وقت المشكلة؛ قد تكون جلسة التقاط الشاشة متوقفة أو غير مفعّلة."
-                            }
-                            textSize = 12f
-                            setTextColor(Color.rgb(255, 190, 110))
-                            setPadding(0, dp(12), 0, 0)
-                        })
-                    }
+                    detailContent.addView(TextView(this@MainActivity).apply {
+                        text = "لم يتم التقاط أو حفظ أي صورة. التقرير مبني على عناصر الواجهة وأحداث أندرويد فقط."
+                        textSize = 12f
+                        setTextColor(Color.rgb(120, 220, 180))
+                        setPadding(0, dp(10), 0, dp(4))
+                    })
                     val detailScroll = ScrollView(this@MainActivity).apply { addView(detailContent) }
                     ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
                         .setTitle("تفاصيل المشكلة")
