@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private var editingSavedPath: String? = null
     private var cachedThemeBitmap: android.graphics.Bitmap? = null
     private var pendingBackgroundCategory = "main"
+    private var screenCapturePromptLaunched = false
 
     companion object {
         private const val REQUEST_IMPORT_PATH = 7101
@@ -85,8 +86,11 @@ class MainActivity : Activity() {
         }
         // Ask for screen-capture consent once on the first authenticated app entry,
         // then keep the granted MediaProjection session alive independently of routes.
-        if (!learning.getBoolean("screen_capture_first_prompt_done", false)) {
-            learning.edit().putBoolean("screen_capture_first_prompt_done", true).apply()
+        if (!learning.getBoolean("screen_capture_first_prompt_done", false) && !screenCapturePromptLaunched) {
+            // Do not mark setup complete before the user grants consent and the
+            // foreground projection service actually becomes active. A denial or
+            // startup failure can be retried on the next app entry, not in a loop.
+            screenCapturePromptLaunched = true
             window.decorView.postDelayed({
                 if (!isFinishing && !isDestroyed && !ScreenCaptureService.running) {
                     startActivity(Intent(this, ScreenCapturePermissionActivity::class.java)
