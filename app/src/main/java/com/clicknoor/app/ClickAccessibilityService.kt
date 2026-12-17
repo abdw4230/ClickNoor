@@ -1911,9 +1911,8 @@ class ClickAccessibilityService: AccessibilityService() {
     return
    }
    val fallback=org.json.JSONObject(step.toString())
-    .remove("visualReferencePath")
-    .put("monitor",true)
-    .put("coordinateOnly",false)
+   fallback.remove("visualReferencePath")
+   fallback.put("monitor",true).put("coordinateOnly",false)
    statusLabel?.text="انقطع بث الشاشة — البحث عن الهدف باسمه ووصفه"
    countdownLabel?.text="لن ينقر إلا بعد العثور على نفس العنصر الحالي"
    if(step.optString("type") in setOf("swipe","drag","touch")){
