@@ -1682,9 +1682,28 @@ class MainActivity : Activity() {
     }
 
     private fun showInsertionGesturePicker(steps: JSONArray, index: Int, savedName: String?) {
-        val options = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير", "لقطة شاشة كاملة وتحليلها")
+        val options = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير", "لقطة شاشة كاملة وتحليلها", "بحث عن كلمة")
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إضافة خطوة بعد الخطوة رقم " + (index + 1))
             .setItems(options) { _, choice ->
+                if (choice == 4) {
+                    val searchStep = JSONObject()
+                        .put("type", "word_search")
+                        .put("text", "البحث عن كلمة")
+                        .put("searchWord", "")
+                        .put("stopWhenFound", true)
+                        .put("autoScrollSearch", true)
+                        .put("enabled", true)
+                    val updated = JSONArray()
+                    for (i in 0 until steps.length()) {
+                        if (i == index + 1) updated.put(searchStep)
+                        updated.put(steps.get(i))
+                    }
+                    if (index + 1 >= steps.length()) updated.put(searchStep)
+                    saveEditedSteps(updated, savedName)
+                    Toast.makeText(this, "تمت إضافة خطوة البحث عن كلمة بعد الخطوة رقم " + (index + 1), Toast.LENGTH_LONG).show()
+                    openStepEditorAt(updated, index + 1, savedName)
+                    return@setItems
+                }
                 if (choice == 3) {
                     val updated = JSONArray()
                     for (i in 0 until steps.length()) {
@@ -1760,6 +1779,14 @@ class MainActivity : Activity() {
     private fun editStepCondition(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
         val word = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         word.hint = "مثال: متابعة"
+        val searchWord = editField(step.optString("searchWord"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "اكتب الكلمة أو العبارة التي سيبحث عنها"
+        }
+        val stopWhenFound = CheckBox(this).apply {
+            text = "إذا ظهرت الكلمة: أوقف باقي الخطوات وارجع للرئيسية"
+            setTextColor(white)
+            isChecked = step.optBoolean("stopWhenFound", true)
+        }
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
         val stepEnabled = CheckBox(this).apply {
@@ -1795,6 +1822,9 @@ class MainActivity : Activity() {
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("waitForTarget", waitForTarget.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
+                .put("searchWord", searchWord.text.toString().trim())
+                .put("stopWhenFound", stopWhenFound.isChecked)
+                .put("autoScrollSearch", true)
                 .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
             steps.put(index, step)
             saveEditedSteps(steps, savedName)
@@ -1864,13 +1894,22 @@ class MainActivity : Activity() {
                 addView(note("حافظة الهاتف تُقرأ وقت تنفيذ الخطوة داخل المسار، وليس وقت تسجيلها. انسخ النص قبل بدء المسار."))
             }
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا دون حذفها من المسار."))
+            if (step.optString("type") == "word_search") {
+                addView(fieldLabel("الكلمة التي سيبحث عنها التطبيق"))
+                addView(searchWord)
+                addView(stopWhenFound)
+                addView(note("إذا كانت العلامة مفعلة، يتوقف المسار عند العثور على الكلمة. إذا أزلت العلامة، يتوقف المسار فقط بعد التأكد من عدم وجودها. إذا لم يتحقق شرط التوقف، يكمل الخطوات التالية."))
+                addView(note("يبدأ البحث من أعلى القائمة بالتمرير للخلف، ثم يفحصها حتى نهايتها بالتمرير التلقائي. لا يعتمد على ظهور الكلمة في الجزء الحالي فقط."))
+            }
             addView(waitForTarget)
             addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه الخطوة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
-            addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
-            addView(word)
-            addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها"))
-            addView(skipFollowing)
-            addView(note("إذا كانت الكلمة موجودة ينفذ ClickNoor الخطوة، وإذا لم يجدها يتخطى هذه الخطوة والعدد التالي الذي تحدده. اترك الكلمة فارغة لإلغاء الشرط."))
+            if (step.optString("type") != "word_search") {
+                addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
+                addView(word)
+                addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها"))
+                addView(skipFollowing)
+                addView(note("إذا كانت الكلمة موجودة ينفذ ClickNoor الخطوة، وإذا لم يجدها يتخطى هذه الخطوة والعدد التالي الذي تحدده. اترك الكلمة فارغة لإلغاء الشرط."))
+            }
         }
         conditionDialogRef = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("تعديل الخطوة " + (index + 1))
             .setView(form).setNegativeButton("إلغاء", null)
