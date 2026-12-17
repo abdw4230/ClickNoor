@@ -1845,6 +1845,7 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("waitForTarget", false)
         }
+        var fallbackSteps = step.optJSONArray("fallbackSteps") ?: JSONArray()
         val pasteSource = RadioGroup(this).apply {
             orientation = RadioGroup.VERTICAL
             val savedId = View.generateViewId()
@@ -1867,6 +1868,8 @@ class MainActivity : Activity() {
             step.put("enabled", stepEnabled.isChecked)
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("waitForTarget", waitForTarget.isChecked)
+                .put("fallbackEnabled", fallbackSteps.length() > 0)
+                .put("fallbackSteps", fallbackSteps)
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("searchWord", searchWord.text.toString().trim())
                 .put("stopWhenFound", stopWhenFound.isChecked)
@@ -1949,6 +1952,45 @@ class MainActivity : Activity() {
             }
             addView(waitForTarget)
             addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه الخطوة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
+            addView(android.widget.Button(this@MainActivity).apply {
+                animateButtonColors(this, cyan)
+                isAllCaps = false
+                text = "اختيار خطوات إضافية عند عدم العثور (" + fallbackSteps.length() + ")"
+                setOnClickListener {
+                    saveCondition()
+                    val candidates = (0 until steps.length()).filter { it != index }
+                    val labels = candidates.map { sourceIndex ->
+                        val candidate = steps.optJSONObject(sourceIndex) ?: JSONObject()
+                        val label = listOf("targetLabel", "text", "contentDescription", "recognizedImageName")
+                            .map { candidate.optString(it).trim() }.firstOrNull { it.isNotBlank() }
+                            ?: candidate.optString("type", "خطوة")
+                        "الخطوة " + (sourceIndex + 1) + ": " + label
+                    }
+                    val selected = BooleanArray(candidates.size) { pos ->
+                        (0 until fallbackSteps.length()).any { fallbackSteps.optJSONObject(it)?.optInt("_sourceStepIndex", -1) == candidates[pos] }
+                    }
+                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("خطوات بديلة عند غياب الهدف")
+                        .setMultiChoiceItems(labels.toTypedArray(), selected) { _, which, checked -> selected[which] = checked }
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("حفظ الخطوات") { _, _ ->
+                            val chosen = JSONArray()
+                            candidates.forEachIndexed { pos, sourceIndex ->
+                                if (selected[pos]) {
+                                    val copy = JSONObject((steps.optJSONObject(sourceIndex) ?: JSONObject()).toString())
+                                    copy.put("_sourceStepIndex", sourceIndex)
+                                    chosen.put(copy)
+                                }
+                            }
+                            fallbackSteps = chosen
+                            step.put("fallbackSteps", chosen).put("fallbackEnabled", chosen.length() > 0)
+                            steps.put(index, step)
+                            saveEditedSteps(steps, savedName)
+                            Toast.makeText(this@MainActivity, "تم حفظ " + chosen.length() + " خطوة بديلة", Toast.LENGTH_LONG).show()
+                        }.show()
+                }
+            })
+            addView(note("الخطوات المختارة لن تعمل إلا إذا لم يظهر هدف هذه الخطوة؛ وبعد تنفيذها يكمل المسار من الخطوة التالية."))
             if (step.optString("type") != "word_search") {
                 addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
                 addView(word)
