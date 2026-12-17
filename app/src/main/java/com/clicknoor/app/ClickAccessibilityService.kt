@@ -70,7 +70,7 @@ class ClickAccessibilityService: AccessibilityService() {
   statusLabel?.text="تم إيقاف ClickNoor مركزيًا بواسطة المدير — حاجز اللمس مرفوع"
   android.widget.Toast.makeText(this,"تم إيقاف ClickNoor عن بُعد بواسطة المدير",android.widget.Toast.LENGTH_LONG).show()
  }
- private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; private var aiPlanRunning=false; private var aiRouteScreenshotPendingId=""; private var aiRouteScreenshotPendingIndex=-1; private var aiRouteScreenshotTimeout:Runnable?=null; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiFallbackExecutionSteps:org.json.JSONArray?=null; private var aiFallbackParentSteps:org.json.JSONArray?=null; private var aiFallbackResumeIndex=-1; private val aiFallbackFailedIndexes=HashSet<Int>(); private var aiFallbackLastStartedIndex=-1; private var aiLearningMode=false; private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiEstimateAdaptiveMs=380L; private var aiEstimateUiMs=380L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiGenericTargetWaitKey=""; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; private var aiPlanRunning=false; private var aiRouteScreenshotPendingId=""; private var aiRouteScreenshotPendingIndex=-1; private var aiRouteScreenshotTimeout:Runnable?=null; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiFallbackExecutionSteps:org.json.JSONArray?=null; private var aiFallbackParentSteps:org.json.JSONArray?=null; private var aiFallbackResumeIndex=-1; private val aiFallbackFailedIndexes=HashSet<Int>(); private var aiFallbackLastStartedIndex=-1; private val aiCycleRetryAttempts=HashMap<Int,Int>(); private val aiFallbackRestartedCycles=HashSet<Int>(); private var aiLearningMode=false; private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiEstimateAdaptiveMs=380L; private var aiEstimateUiMs=380L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiGenericTargetWaitKey=""; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
  private var aiFloatingMenuHiddenForRun=false
  private var temporarilyRemovedFloatingOverlay:View?=null
@@ -3147,7 +3147,11 @@ class ClickAccessibilityService: AccessibilityService() {
    branch.put(copy)
   }
   if(branch.length()==0)return false
-  branch.put(org.json.JSONObject().put("type","fallback_resume").put("text","العودة إلى المسار الأساسي"))
+  branch.put(org.json.JSONObject()
+   .put("type","fallback_resume").put("text","العودة إلى المسار الأساسي")
+   .put("parentStepIndex",stepIndex)
+   .put("parentStepLabel",description.ifBlank{"الخطوة "+(stepIndex+1)})
+   .put("restartCycleOnSuccess",step.optBoolean("fallbackRestartCycleOnSuccess",false)))
   aiFallbackParentSteps=steps
   aiFallbackExecutionSteps=branch
   aiFallbackResumeIndex=stepIndex+1
@@ -3177,6 +3181,10 @@ class ClickAccessibilityService: AccessibilityService() {
   val resume=aiFallbackResumeIndex
   val failed=aiFallbackFailedIndexes.size
   val total=(steps.length()-1).coerceAtLeast(0)
+  val cycle=aiPlanCyclesDone+1
+  val parentStepIndex=current.optInt("parentStepIndex",-1).coerceAtLeast(0)
+  val parentStepLabel=current.optString("parentStepLabel").ifBlank{"الخطوة "+(parentStepIndex+1)}
+  val restartOnSuccess=current.optBoolean("restartCycleOnSuccess",false)
   aiFallbackExecutionSteps=null
   aiFallbackParentSteps=null
   aiFallbackResumeIndex=-1
@@ -3184,9 +3192,30 @@ class ClickAccessibilityService: AccessibilityService() {
   aiFallbackLastStartedIndex=-1
   aiActiveSteps=parent
   aiLastStepStartedAt=0L
-  statusLabel?.text="انتهت الخطوات الإضافية: نجح "+(total-failed)+" وفشل "+failed+" — استكمال المسار الأساسي"
+  if(parent==null)return true
+  if(failed>0){
+   statusLabel?.text="فشلت "+failed+" من الخطوات الإضافية — معالجة فشل التكرار"
+   advanceAiPastFailedCycle(parent,parentStepIndex,parentStepLabel,
+    "فشلت "+failed+" من أصل "+total+" خطوة إضافية بعد غياب الهدف الأصلي")
+   return true
+  }
+  if(restartOnSuccess && aiFallbackRestartedCycles.add(cycle)){
+   recordAiCycleIssue(cycle,parentStepIndex,parentStepLabel,
+    "نجحت جميع الخطوات الإضافية؛ إعادة نفس التكرار من أوله مع الاحتفاظ برقم الملف الحالي",
+    parent.optJSONObject(parentStepIndex),"fallback_restart")
+   statusLabel?.text="نجحت الخطوات الإضافية — إعادة التكرار رقم "+cycle+" من أوله بنفس رقم الملف"
+   countdownLabel?.text="إعادة نفس التكرار دون زيادة رقم الملف"
+   aiStepTimingKey=""
+   aiPreDelayAppliedKey=""
+   aiGenericTargetWaitKey=""
+   aiSkipThroughIndex=-1
+   performGlobalAction(GLOBAL_ACTION_HOME)
+   h.postDelayed({if(aiPlanRunning)runAiStep(parent,aiPlanStartIndex)},950L)
+   return true
+  }
+  statusLabel?.text="نجحت الخطوات الإضافية: "+total+" — استكمال المسار الأساسي"
   countdownLabel?.text="متابعة الخطوة "+(resume+1)
-  if(parent!=null)h.postDelayed({if(aiPlanRunning)runAiStep(parent,resume)},250L)
+  h.postDelayed({if(aiPlanRunning)runAiStep(parent,resume)},250L)
   return true
  }
 private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
@@ -3198,15 +3227,47 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   private fun advanceAiPastFailedCycle(steps:org.json.JSONArray,stepIndex:Int,labelInput:String,reason:String){
    if(!aiPlanRunning)return
    val cycleNumber=aiPlanCyclesDone+1
-   val failureKey=cycleNumber.toString()+":"+stepIndex
+   val label=labelInput.ifBlank{"الخطوة "+(stepIndex+1)}.take(180)
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val retryCount=aiCycleRetryAttempts[cycleNumber]?:0
+   if(prefs.getBoolean("retryWholeCycleOnFailure",false) && retryCount<1){
+    aiCycleRetryAttempts[cycleNumber]=retryCount+1
+    val retryReason="فشل التكرار المكرر رقم "+cycleNumber+" عند الخطوة «"+label+"»: "+reason+"؛ إعادة نفس التكرار من أوله للمحاولة الثانية مع الحفاظ على رقم الملف الحالي"
+    recordAiCycleIssue(cycleNumber,stepIndex,label,retryReason,steps.optJSONObject(stepIndex),"retrying")
+    aiCycleFailureKey=""
+    aiFallbackExecutionSteps=null
+    aiFallbackParentSteps=null
+    aiFallbackResumeIndex=-1
+    aiFallbackFailedIndexes.clear()
+    aiFallbackLastStartedIndex=-1
+    aiActiveSteps=steps
+    aiPlanPauseRequested=false;aiPlanPaused=false;aiWaitingForInternet=false
+    aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L
+    aiPreDelayAppliedKey="";aiGenericTargetWaitKey="";aiSkipThroughIndex=-1
+    aiConditionalSkipWord="";aiConditionalSkipCount=0;aiConditionalSkipStartStep=1
+    statusLabel?.text="فشلت الخطوة «"+label+"» في التكرار "+cycleNumber+" — إعادة التكرار نفسه مرة ثانية"
+    countdownLabel?.text="المحاولة الثانية للتكرار "+cycleNumber+"/"+aiPlanCycles+" بنفس رقم الملف"
+    prefs.edit().remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason")
+     .putInt("interruptedRunCyclesDone",aiPlanCyclesDone)
+     .putInt("interruptedRunStepIndex",aiPlanStartIndex)
+     .putInt("interruptedRunStartIndex",aiPlanStartIndex)
+     .putInt("interruptedRunCycles",aiPlanCycles)
+     .putString("interruptedRunSteps",steps.toString())
+     .putBoolean("interruptedRunPending",true).apply()
+    performGlobalAction(GLOBAL_ACTION_HOME)
+    h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1000L)
+    return
+   }
+   val failureKey=cycleNumber.toString()+":"+stepIndex+":"+retryCount
    if(aiCycleFailureKey==failureKey)return
    aiCycleFailureKey=failureKey
-   val label=labelInput.ifBlank{"الخطوة "+(stepIndex+1)}.take(180)
-   recordAiCycleIssue(cycleNumber,stepIndex,label,reason,steps.optJSONObject(stepIndex),"failed")
+   recordAiCycleIssue(cycleNumber,stepIndex,label,
+    if(retryCount>0)reason+"؛ فشلت المحاولة الثانية أيضًا، تم الخروج للرئيسية وتجاوز هذا التكرار" else reason,
+    steps.optJSONObject(stepIndex),"failed")
    aiPlanFailedCycles.add(cycleNumber);aiPlanCyclesDone++;aiCurrentStepIndex=aiPlanStartIndex
    aiPlanPauseRequested=false;aiPlanPaused=false;aiWaitingForInternet=false;aiLastStepStartedAt=0L
    statusLabel?.text="المشكلة «"+label+"» — تخطي التكرار رقم "+cycleNumber+" والانتقال للتالي"
-   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+   prefs.edit()
     .remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason")
     .putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunStepIndex",aiPlanStartIndex)
     .putInt("interruptedRunStartIndex",aiPlanStartIndex).putInt("interruptedRunCycles",aiPlanCycles)
@@ -3222,7 +3283,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    statusLabel?.text="العودة للرئيسية — بدء التكرار "+(aiPlanCyclesDone+1)
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
   }
-  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
+private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
   try{
    val steps=org.json.JSONArray(raw)
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
@@ -3241,7 +3302,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    }
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
    hideFloatingMenuAfterRun()
-   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=if(hasActivePaidSubscription())repeatCount.coerceIn(1,100000) else 1;aiPlanCyclesDone=if(hasActivePaidSubscription())(startCycle.coerceIn(1,aiPlanCycles)-1) else 0;aiPlanFailedCycles.clear();aiCycleFailureKey="";getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();aiRecentsStepPending=false;releaseInternetWaitScreen();aiPlanRunning=true;startAiRouteForeground();beginAiRunTracking();aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
+   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=if(hasActivePaidSubscription())repeatCount.coerceIn(1,100000) else 1;aiPlanCyclesDone=if(hasActivePaidSubscription())(startCycle.coerceIn(1,aiPlanCycles)-1) else 0;aiPlanFailedCycles.clear();aiCycleFailureKey="";aiCycleRetryAttempts.clear();aiFallbackRestartedCycles.clear();getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();aiRecentsStepPending=false;releaseInternetWaitScreen();aiPlanRunning=true;startAiRouteForeground();beginAiRunTracking();aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiActiveSteps=steps
    aiCurrentStepIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
    aiEstimateAdaptiveMs=aiAdaptiveDelayMs.coerceIn(220L,2200L)
    aiEstimateUiMs=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else aiEstimateAdaptiveMs
@@ -3989,6 +4050,9 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    .putInt("interruptedRunStartIndex",aiPlanStartIndex)
    .putBoolean("interruptedRunPending",true).apply()
   if(index>=steps.length()){
+   val completedCycle=aiPlanCyclesDone+1
+   aiCycleRetryAttempts.remove(completedCycle)
+   aiFallbackRestartedCycles.remove(completedCycle)
    aiPlanCyclesDone++
    aiCurrentStepIndex=aiPlanStartIndex
    if(aiPlanCyclesDone>=aiPlanCycles){
@@ -4605,16 +4669,9 @@ notifyMovedRepeatedPathButton(step,index)
   }
  }
  private fun pauseAiStepForConfirmation(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
-    if(aiFallbackExecutionSteps===steps){
-     aiFallbackFailedIndexes.add(stepIndex)
-     recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,description.ifBlank{"الخطوة البديلة "+(stepIndex+1)},reason,null,"fallback_failed")
-     statusLabel?.text="تعذر تأكيد الخطوة الإضافية — تجربة البديل التالي"
-     runAiStep(steps,stepIndex+1)
-     return
-    }
-    advanceAiPastFailedCycle(steps,stepIndex,description.ifBlank{"الخطوة "+(stepIndex+1)},reason+"؛ لم يتم تأكيد نتيجة الخطوة، تم تسجيلها كمشكلة وتخطي هذا التكرار")
-   }
-  private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
+   skipFailedAiStep(steps,stepIndex,description,reason)
+  }
+private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
     if(aiFallbackExecutionSteps===steps){
      aiFallbackFailedIndexes.add(stepIndex)
      recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,description.ifBlank{"الخطوة البديلة "+(stepIndex+1)},reason,null,"fallback_failed")
