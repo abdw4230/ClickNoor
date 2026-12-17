@@ -83,6 +83,17 @@ class MainActivity : Activity() {
             learning.edit().putBoolean("features_intro_seen", true).apply()
             window.decorView.post { showFeaturesDialog(firstLaunch = true) }
         }
+        // Ask for screen-capture consent once on the first authenticated app entry,
+        // then keep the granted MediaProjection session alive independently of routes.
+        if (!learning.getBoolean("screen_capture_first_prompt_done", false)) {
+            learning.edit().putBoolean("screen_capture_first_prompt_done", true).apply()
+            window.decorView.postDelayed({
+                if (!isFinishing && !isDestroyed && !ScreenCaptureService.running) {
+                    startActivity(Intent(this, ScreenCapturePermissionActivity::class.java)
+                        .putExtra("firstLaunchCaptureSetup", true))
+                }
+            }, 1400L)
+        }
     }
 
     override fun onResume() {
