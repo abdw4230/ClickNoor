@@ -3165,7 +3165,7 @@ class ClickAccessibilityService: AccessibilityService() {
   if(previous>=0 && index>previous && !aiFallbackFailedIndexes.contains(previous)){
    val completed=steps.optJSONObject(previous)
    val label=completed?.optString("targetLabel").orEmpty().ifBlank{completed?.optString("text").orEmpty()}.ifBlank{"الخطوة البديلة "+(previous+1)}
-   recordAiCycleIssue(aiPlanCyclesDone+1,previous,label,"تم تنفيذ الخطوة الإضافية بنجاح","", "fallback_succeeded")
+   recordAiCycleIssue(aiPlanCyclesDone+1,previous,label,"تم تنفيذ الخطوة الإضافية بنجاح",null,"fallback_succeeded")
   }
   val current=steps.optJSONObject(index)
   if(current?.optString("type")!="fallback_resume"){
