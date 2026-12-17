@@ -2718,8 +2718,19 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun stopAiTapSelection(){try{aiSelectionOverlay?.let{(getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it)}}catch(_:Exception){};aiSelectionOverlay=null}
 
  private fun labelAtScreenPoint(x:Float,y:Float):String {
+  // The full-screen relay overlay can itself be the active window. Search all
+  // accessibility windows so the underlying app's label can still be recovered.
+  try{
+   val visibleWindows=windows
+   for(window in visibleWindows.asReversed()){
+    val root=try{window.root}catch(_:Exception){null}?:continue
+    val found=try{findLabelAtPoint(root,x.toInt(),y.toInt())}finally{root.recycle()}
+    if(!found.isNullOrBlank())return found.replace("|"," ").replace("\n"," ").take(160)
+   }
+  }catch(_:Exception){}
   val root=rootInActiveWindow?:return ""
-  return try { findLabelAtPoint(root,x.toInt(),y.toInt()).orEmpty().replace("|"," ").replace("\n"," ").take(160) } finally { root.recycle() }
+  return try{findLabelAtPoint(root,x.toInt(),y.toInt()).orEmpty().replace("|"," ").replace("\n"," ").take(160)}
+   finally{root.recycle()}
  }
  private fun findLabelAtPoint(node:AccessibilityNodeInfo,x:Int,y:Int):String? {
   val bounds=android.graphics.Rect()
