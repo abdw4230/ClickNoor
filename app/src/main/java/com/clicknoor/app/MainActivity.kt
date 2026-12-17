@@ -1529,6 +1529,25 @@ class MainActivity : Activity() {
         val options = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير")
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إضافة خطوة بعد الخطوة رقم " + (index + 1))
             .setItems(options) { _, choice ->
+                if (choice == 3) {
+                    val updated = JSONArray()
+                    for (i in 0 until steps.length()) {
+                        if (i == index + 1) updated.put(JSONObject()
+                            .put("type", "screenshot")
+                            .put("text", "التقاط لقطة شاشة كاملة وتحليلها")
+                            .put("monitor", true)
+                            .put("recordForFailure", true))
+                        updated.put(steps.get(i))
+                    }
+                    if (index + 1 >= steps.length()) updated.put(JSONObject()
+                        .put("type", "screenshot")
+                        .put("text", "التقاط لقطة شاشة كاملة وتحليلها")
+                        .put("monitor", true)
+                        .put("recordForFailure", true))
+                    saveEditedSteps(updated, savedName)
+                    Toast.makeText(this, "تمت إضافة خطوة لقطة الشاشة بعد الخطوة رقم " + (index + 1), Toast.LENGTH_LONG).show()
+                    return@setItems
+                }
                 learning.edit()
                     .putString("steps", steps.toString())
                     .putInt("stepCount", steps.length())
