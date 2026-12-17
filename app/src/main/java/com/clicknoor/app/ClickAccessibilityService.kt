@@ -2634,7 +2634,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
           .put("points",capturedPoints.joinToString(";"){"${it.first},${it.second}"})
           .put("screenWidth",resources.displayMetrics.widthPixels)
           .put("screenHeight",resources.displayMetrics.heightPixels)
-          .put("text","سحب مسجل").put("monitor",prefs.getBoolean("monitorNextStep",true))
+          .put("text",if(targetLabel.isNotBlank())targetLabel else "سحب مسجل")
+          .put("targetLabel",targetLabel)
+          .put("monitor",prefs.getBoolean("monitorNextStep",true))
+          .put("coordinateOnly",!prefs.getBoolean("monitorNextStep",true))
           .put("recordedAt",System.currentTimeMillis())
         }else {
          val monitor=consumeNextStepMonitor()
@@ -2647,7 +2650,6 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         val stepCount=if(replacement || longPress || isSwipe){
          commitPathStep(newStep,steps)
         }else appendAiLearnedStep(x,y,targetLabel,requestedCount,requestedInterval)
-        if(visualEventId.isNotBlank())attachAiVisualCaptureToStep(stepCount-1,visualEventId)
         prefs.edit().putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L)
          .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",false).putBoolean("pendingManualSwipe",false).putString("pendingReplacementGesture","tap").apply()
         val message=if(inserting) "تمت إضافة خطوة جديدة بعد الخطوة المحددة في نفس ترتيب المسار"
@@ -4436,11 +4438,20 @@ notifyMovedRepeatedPathButton(step,index)
     val scaleX=if(recordedWidth>0)currentWidth.toFloat()/recordedWidth else 1f
     val scaleY=if(recordedHeight>0)currentHeight.toFloat()/recordedHeight else 1f
     val points=rawPoints.map{(px,py)->(px*scaleX) to (py*scaleY)}
-    val path=Path().apply{
-     moveTo(points.first().first,points.first().second)
-     points.drop(1).forEach{lineTo(it.first,it.second)}
-    }
-    ensureAiStepTouchGuard(path=path)
+     val genericGestureLabels=setOf("سحب مسجل","touch","swipe","drag","unknown","بدون نص")
+     val gestureLabel=listOf("targetLabel","contentDescription","text")
+      .map{step.optString(it).trim()}
+      .firstOrNull{it.isNotBlank() && it.lowercase() !in genericGestureLabels}.orEmpty()
+     val matchedGestureCenter=if(step.optBoolean("monitor",true) && !step.optBoolean("coordinateOnly",false) && gestureLabel.isNotBlank())
+      findAiVisualTargetCenter(gestureLabel) else null
+     val offsetX=matchedGestureCenter?.first?.minus(points.map{it.first}.average().toFloat())?:0f
+     val offsetY=matchedGestureCenter?.second?.minus(points.map{it.second}.average().toFloat())?:0f
+     val resolvedPoints=points.map{(px,py)->(px+offsetX) to (py+offsetY)}
+     val path=Path().apply{
+      moveTo(resolvedPoints.first().first,resolvedPoints.first().second)
+      resolvedPoints.drop(1).forEach{lineTo(it.first,it.second)}
+     }
+     ensureAiStepTouchGuard(path=path)
     val gesture=try{GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0L,duration)).build()}catch(_:Exception){null}
     if(gesture==null){
      skipFailedAiStep(steps,index,text,"تعذر إنشاء حركة السحب")
@@ -4448,7 +4459,7 @@ notifyMovedRepeatedPathButton(step,index)
     }
     // Keep the barrier between steps, but release it while Android injects
     // this swipe so SystemUI and app surfaces receive the real gesture.
-    val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(points.first().first,points.first().second)
+    val hiddenOverlay=temporarilyHideFloatingOverlayForTarget(resolvedPoints.first().first,resolvedPoints.first().second)
     val restoreBarrier=temporarilyReleaseAiTouchBarrierForGesture()
     if(!dispatchGesture(gesture,object:GestureResultCallback(){
      override fun onCompleted(g:GestureDescription?){
