@@ -4067,6 +4067,9 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    .putBoolean("interruptedRunPending",true).apply()
   if(index>=steps.length()){
    val completedCycle=aiPlanCyclesDone+1
+   recordAiCycleIssue(completedCycle,steps.length()-1,"اكتمال التكرار",
+    "اكتملت جميع خطوات التكرار بنجاح"+if((aiCycleRetryAttempts[completedCycle]?:0)>0)" بعد إعادة المحاولة من أول المسار" else "",
+    null,"cycle_succeeded")
    aiCycleRetryAttempts.remove(completedCycle)
    aiCycleFirstFailureDetails.remove(completedCycle)
    aiFallbackRestartedCycles.remove(completedCycle)
@@ -4932,6 +4935,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      .put("pathName",getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty())
      .put("description",stepText.take(180)).put("reason",reason)
      .put("status",status).put("stepType",type).put("target",target.take(180))
+     .put("totalCycles",aiPlanCycles).put("retryAttempts",aiCycleRetryAttempts[cycle]?:0)
      .put("packageName",activePackage).put("screenSnapshot",snapshot.take(5000))
      .put("lastUiEvent",aiStepLastEventType).put("lastUiEventText",aiStepLastEventText.take(240))
      .put("uiEventsAfterStart",(aiStepUiEventCount-aiStepEventBaseline).coerceAtLeast(0))
