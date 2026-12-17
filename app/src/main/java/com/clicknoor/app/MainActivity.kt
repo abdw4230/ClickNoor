@@ -1198,14 +1198,29 @@ class MainActivity : Activity() {
                     .put("prefix", pa.first).put("suffix", pa.second)
                     .put("start", pa.third).put("end", pb.third)
                     .put("width", Regex("[0-9]+(?!.*[0-9])").find(a)?.value?.length ?: 1))
+                val allPaths = readLibrary()
+                val routeSteps = allPaths.optJSONArray(name) ?: JSONArray()
+                var numberedSteps = 0
+                for (i in 0 until routeSteps.length()) {
+                    val routeStep = routeSteps.optJSONObject(i) ?: continue
+                    if (routeStep.optString("type", "tap") != "tap") continue
+                    val label = routeStep.optString("targetLabel").ifBlank { routeStep.optString("text") }
+                    val labelParts = fileNumberParts(label)
+                    if (labelParts != null && labelParts.first == pa.first && labelParts.second == pa.second) {
+                        routeStep.put("numberedFileByCycle", true)
+                        numberedSteps++
+                    }
+                }
+                allPaths.put(name, routeSteps)
                 val count = pb.third - pa.third + 1
                 val counts = readPathRepeatCounts().put(name, count)
-                library.edit().putString("pathNumbering", config.toString())
+                library.edit().putString("paths", allPaths.toString())
+                    .putString("pathNumbering", config.toString())
                     .putString("pathRepeatCounts", counts.toString()).apply()
                 if (learning.getString("activeSavedPath", "").orEmpty() == name) {
                     learning.edit().putInt("repeatCount", count).apply()
                 }
-                Toast.makeText(this, "تم ضبط ترقيم $name من $a إلى $b — عدد التشغيلات: $count", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "تم ضبط ترقيم $name من $a إلى $b — $count تشغيلات، وتم تفعيل الترقيم في $numberedSteps خطوة مطابقة", Toast.LENGTH_LONG).show()
                 dialog.dismiss()
             }
         }
