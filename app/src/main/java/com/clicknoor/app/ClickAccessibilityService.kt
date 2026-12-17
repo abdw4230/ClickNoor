@@ -2110,8 +2110,14 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun performAiTap(step:org.json.JSONObject):Boolean {
    val waitForTarget=step.optBoolean("waitForTarget",false)
+   val genericLabels=setOf(
+    "متعرف عليها","click without text","recognized by image","نقرة بدون نص","ضغط بدون نص",
+    "بدون نص","بدون اسم","tap","click","unknown","image"
+   )
    val labels=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
-    .map{step.optString(it).trim()}.filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
+    .map{step.optString(it).trim()}
+    .filter{it.isNotBlank() && it.lowercase() !in genericLabels}
+    .distinct()
    val x=step.optDouble("x",-1.0).toFloat()
    val y=step.optDouble("y",-1.0).toFloat()
    if(!step.optBoolean("monitor",true) && !waitForTarget){
@@ -2128,9 +2134,9 @@ class ClickAccessibilityService: AccessibilityService() {
     if(clickText(label))return true
     if(dispatchAiResolvedTargetTap(label))return true
    }
-   // No label found: do not use the saved coordinate as a blind fallback.
-   // A genuinely coordinate-only step remains supported when monitoring is off.
-   if(labels.isEmpty() && x>=0f && y>=0f && !waitForTarget){tap(x,y);return true}
+   // Unknown / image-only / unnamed controls use their recorded coordinates.
+   // The caller waits for the page to settle before reaching this fallback.
+   if(labels.isEmpty() && x>=0f && y>=0f){tap(x,y);return true}
    return false
   }
 
@@ -2172,7 +2178,13 @@ class ClickAccessibilityService: AccessibilityService() {
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
    val targetWaitTimeout=7000L
-   val coverLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel").map{step.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
+   val genericLabels=setOf("متعرف عليها","click without text","recognized by image","نقرة بدون نص","ضغط بدون نص","بدون نص","بدون اسم","tap","click","unknown","image")
+   val hasSemanticLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+    .map{step.optString(it).trim()}.any{it.isNotBlank() && it.lowercase() !in genericLabels}
+   val coordinateFallback=!hasSemanticLabel && step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
+   var previousPageSignature=beforeTap
+   var stablePagePolls=0
+   val coverLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel").map{step.optString(it).trim()}.firstOrNull{it.isNotBlank() && it.lowercase() !in genericLabels}.orEmpty()
    val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
@@ -2200,6 +2212,18 @@ class ClickAccessibilityService: AccessibilityService() {
      statusLabel?.text="غطاء ظهر من جديد — إعادة الفحص السريع"
      h.postDelayed(this,25L)
      return
+    }
+    val currentPageSignature=aiWindowSignature()
+    if(coordinateFallback){
+     if(currentPageSignature.isNotBlank() && currentPageSignature==previousPageSignature) stablePagePolls++
+     else {stablePagePolls=0;previousPageSignature=currentPageSignature}
+     val elapsed=android.os.SystemClock.elapsedRealtime()-started
+     val minimumPageWait=maxOf(900L,(aiAdaptiveDelayMs.coerceIn(500L,1800L)))
+     if(stablePagePolls<3 || elapsed<minimumPageWait){
+      statusLabel?.text="العنصر غير معروف — انتظار اكتمال تحميل الصفحة قبل النقر بإحداثياته"
+      h.postDelayed(this,250L)
+      return
+     }
     }
     aiStepEventBaseline=aiStepUiEventCount
     aiStepLastEventType=""
