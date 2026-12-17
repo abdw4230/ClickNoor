@@ -7,6 +7,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import android.net.Uri
 
 /**
  * Requests Android's one-session screen-capture consent, then resumes the
@@ -32,6 +34,7 @@ class ScreenCapturePermissionActivity : Activity() {
                 .putBoolean("screen_capture_granted_once", true)
                 .putBoolean("visualCaptureDeclined", false)
                 .apply()
+            requestBatteryExemptionOnce()
             resumePendingAction()
             return
         }
@@ -82,9 +85,10 @@ class ScreenCapturePermissionActivity : Activity() {
         if (ScreenCaptureService.running) {
             getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
                 .putBoolean("screen_capture_first_prompt_done", true)
-                .putBoolean("screen_capture_granted_once", true)
+            .putBoolean("screen_capture_granted_once", true)
                 .putBoolean("visualCaptureDeclined", false)
                 .apply()
+            requestBatteryExemptionOnce()
             resumePendingAction()
             return
         }
@@ -100,6 +104,35 @@ class ScreenCapturePermissionActivity : Activity() {
             return
         }
         Handler(Looper.getMainLooper()).postDelayed({ waitForCaptureReady(attempt + 1) }, 250L)
+    }
+
+    /**
+     * Ask once whether Android may exempt ClickNoor from Doze battery limits.
+     * This is optional and user-controlled; foreground services and projection
+     * still remain subject to Android/OEM process and MediaProjection limits.
+     */
+    private fun requestBatteryExemptionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val prefs = getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE)
+        if (prefs.getBoolean("battery_exemption_prompt_attempted", false)) return
+        val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        if (power.isIgnoringBatteryOptimizations(packageName)) {
+            prefs.edit().putBoolean("battery_exemption_prompt_attempted", true).apply()
+            return
+        }
+        prefs.edit().putBoolean("battery_exemption_prompt_attempted", true).apply()
+        try {
+            startActivity(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Exception) {
+                // The app continues with normal Android background limits.
+            }
+        }
     }
 
     private fun markVisualCaptureUnavailable() {
