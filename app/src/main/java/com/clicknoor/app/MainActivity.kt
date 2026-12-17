@@ -1411,13 +1411,12 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("waitForTarget", false)
         }
-        val fallbackSteps = step.optJSONArray("fallbackSteps") ?: JSONArray()
+        var fallbackSteps = step.optJSONArray("fallbackSteps") ?: JSONArray()
         val fallbackPicker = android.widget.Button(this).apply {
             animateButtonColors(this, cyan)
             isAllCaps = false
             text = "اختيار خطوات إضافية عند عدم العثور (" + fallbackSteps.length() + ")"
             setOnClickListener {
-                if (!saveTapEdits()) return@setOnClickListener
                 val candidateIndexes = (0 until steps.length()).filter { it != index }
                 val labels = candidateIndexes.map { candidateIndex ->
                     val candidate = steps.optJSONObject(candidateIndex) ?: JSONObject()
@@ -1443,6 +1442,7 @@ class MainActivity : Activity() {
                                 chosen.put(copy)
                             }
                         }
+                        fallbackSteps = chosen
                         step.put("fallbackSteps", chosen).put("fallbackEnabled", chosen.length() > 0)
                         steps.put(index, step)
                         saveEditedSteps(steps, savedName)
