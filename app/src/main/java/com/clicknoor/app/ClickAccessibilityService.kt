@@ -4297,10 +4297,47 @@ notifyMovedRepeatedPathButton(step,index)
     for(i in (issues.length()-1000).coerceAtLeast(0) until issues.length()) trimmed.put(issues.getJSONObject(i))
     prefs.edit().putString("issues",trimmed.toString()).apply()
     if(ScreenCaptureService.running){
-     try{startService(Intent(this,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_CAPTURE_ISSUE).putExtra("issueId",issueId))}catch(_:Exception){}
+     try{startService(Intent(this,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_CAPTURE_ISSUE).putExtra("issueId",issueId))}catch(_:Exception){
+      requestIssueScreenshotFallback(issueId)
+     }
+    } else {
+     requestIssueScreenshotFallback(issueId)
     }
    }catch(_:Exception){}
   }
+ private fun requestIssueScreenshotFallback(issueId:String){
+  if(issueId.isBlank())return
+  if(android.os.Build.VERSION.SDK_INT<30){
+   updateAiIssueScreenshot(issueId,"")
+   return
+  }
+  try{
+   takeScreenshot(android.view.Display.DEFAULT_DISPLAY,mainExecutor,
+    object:AccessibilityService.TakeScreenshotCallback{
+     override fun onSuccess(result:AccessibilityService.ScreenshotResult){
+      var bitmap:android.graphics.Bitmap?=null
+      try{
+       val hardware=result.hardwareBuffer
+       try{
+        bitmap=android.graphics.Bitmap.wrapHardwareBuffer(hardware,result.colorSpace)
+         ?.copy(android.graphics.Bitmap.Config.ARGB_8888,false)
+       }finally{hardware.close()}
+       val image=bitmap
+       if(image==null){updateAiIssueScreenshot(issueId,"");return}
+       val dir=java.io.File(filesDir,"issue_screenshots").apply{mkdirs()}
+       val safeId=issueId.replace(Regex("[^A-Za-z0-9_-]"),"_")
+       val file=java.io.File(dir,"issue_${safeId}.jpg")
+       file.outputStream().use{image.compress(android.graphics.Bitmap.CompressFormat.JPEG,82,it)}
+       updateAiIssueScreenshot(issueId,file.absolutePath)
+      }catch(_:Exception){updateAiIssueScreenshot(issueId,"")}
+      finally{bitmap?.recycle()}
+     }
+     override fun onFailure(errorCode:Int){
+      updateAiIssueScreenshot(issueId,"")
+     }
+    })
+  }catch(_:Exception){updateAiIssueScreenshot(issueId,"")}
+ }
  private fun updateAiIssueScreenshot(issueId:String,path:String){
   if(issueId.isBlank())return
   try{
