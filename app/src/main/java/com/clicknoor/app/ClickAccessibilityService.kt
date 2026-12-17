@@ -4208,8 +4208,8 @@ notifyMovedRepeatedPathButton(step,index)
     }
     val monitor=numberedStep.optBoolean("monitor",true)
     val visualPath=numberedStep.optString("visualReferencePath").takeIf{it.isNotBlank()}
-    if(monitor && !numberedStep.optBoolean("coordinateOnly",false) && visualPath==null && !numberedStep.optBoolean("visualCaptureAttempted",false) && beginLegacyAiVisualCapture(steps,index,numberedStep,text))return
-    if(monitor && !numberedStep.optBoolean("coordinateOnly",false) && visualPath!=null && ScreenCaptureService.running){
+    if(monitor && !numberedStep.optBoolean("coordinateOnly",false) && !numberedStep.optBoolean("numberedFileByCycle",false) && visualPath==null && !numberedStep.optBoolean("visualCaptureAttempted",false) && beginLegacyAiVisualCapture(steps,index,numberedStep,text))return
+    if(monitor && !numberedStep.optBoolean("coordinateOnly",false) && !numberedStep.optBoolean("numberedFileByCycle",false) && visualPath!=null && ScreenCaptureService.running){
      beginAiVisualTapMatch(steps,index,numberedStep,text,visualPath)
      return
     }
