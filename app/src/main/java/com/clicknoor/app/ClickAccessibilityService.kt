@@ -2184,6 +2184,7 @@ class ClickAccessibilityService: AccessibilityService() {
    val coordinateFallback=!hasSemanticLabel && step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
    var previousPageSignature=beforeTap
    var stablePagePolls=0
+   var pageTextSeen=false
    val coverLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel").map{step.optString(it).trim()}.firstOrNull{it.isNotBlank() && it.lowercase() !in genericLabels}.orEmpty()
    val poll=object:Runnable{
    override fun run(){
@@ -2215,13 +2216,18 @@ class ClickAccessibilityService: AccessibilityService() {
     }
     val currentPageSignature=aiWindowSignature()
     if(coordinateFallback){
-     if(currentPageSignature.isNotBlank() && currentPageSignature==previousPageSignature) stablePagePolls++
+     // Unknown controls are stored and replayed by their recorded coordinates,
+     // but only after actual page text is visible and the accessibility tree
+     // has stopped changing. Never tap a loading skeleton or an empty window.
+     val hasPageText=hasLoadedPageText()
+     if(hasPageText)pageTextSeen=true
+     if(pageTextSeen && currentPageSignature.isNotBlank() && currentPageSignature==previousPageSignature) stablePagePolls++
      else {stablePagePolls=0;previousPageSignature=currentPageSignature}
-     val elapsed=android.os.SystemClock.elapsedRealtime()-started
-     val minimumPageWait=maxOf(900L,(aiAdaptiveDelayMs.coerceIn(500L,1800L)))
-     if(stablePagePolls<3 || elapsed<minimumPageWait){
-      statusLabel?.text="العنصر غير معروف — انتظار اكتمال تحميل الصفحة قبل النقر بإحداثياته"
-      h.postDelayed(this,250L)
+     if(!pageTextSeen || stablePagePolls<2){
+      statusLabel?.text=if(!pageTextSeen)
+       "العنصر غير معروف — انتظار ظهور كتابة الصفحة بعد التحميل"
+       else "ظهرت كتابة الصفحة — انتظار استقرارها لحظيًا ثم النقر بالإحداثيات"
+      h.postDelayed(this,90L)
       return
      }
     }
@@ -2243,7 +2249,7 @@ class ClickAccessibilityService: AccessibilityService() {
      statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
      // AI target recognition keeps its normal cadence; speed applies to actions only.
      val aiFactor=getAiSpeedFactor()
-      val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else (aiAdaptiveDelayMs.coerceIn(250L,900L)/aiFactor).toLong().coerceAtLeast(70L)
+      val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else (aiAdaptiveDelayMs.coerceIn(120L,500L)/aiFactor).toLong().coerceAtLeast(45L)
      h.postDelayed(this,retryDelay)
     }
    }
@@ -2589,6 +2595,25 @@ class ClickAccessibilityService: AccessibilityService() {
   return try{
    containsInEditable(root,0)
   }finally{root.recycle()}
+ }
+ private fun hasLoadedPageText():Boolean{
+  val root=rootInActiveWindow?:return false
+  val loadingWords=listOf("loading","please wait","جار التحميل","جاري التحميل","يرجى الانتظار","تحميل...")
+  fun scan(node:AccessibilityNodeInfo,depth:Int):Boolean{
+   if(depth>20)return false
+   if(node.isVisibleToUser){
+    val value=listOf(node.text?.toString(),node.contentDescription?.toString())
+     .filterNotNull().joinToString(" ").trim()
+    if(value.length>=2 && loadingWords.none{value.contains(it,true)})return true
+   }
+   for(i in 0 until node.childCount){
+    val child=node.getChild(i)?:continue
+    val found=try{scan(child,depth+1)}finally{child.recycle()}
+    if(found)return true
+   }
+   return false
+  }
+  return try{scan(root,0)}finally{root.recycle()}
  }
  private fun screenContainsWord(word:String):Boolean{
   val wanted=word.trim()
