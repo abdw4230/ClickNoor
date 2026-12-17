@@ -4905,6 +4905,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     val viewId=step?.optString("viewIdResourceName").orEmpty().ifBlank{step?.optString("viewId").orEmpty()}
     val className=step?.optString("className").orEmpty()
     val code=when{
+     status=="cycle_succeeded"->"CYCLE_SUCCEEDED"
      reason.contains("إنترنت")||reason.contains("اتصال")||reason.contains("network",true)->"NETWORK_OR_CONNECTION"
      reason.contains("ظهر الهدف")||reason.contains("الهدف غير ظاهر")||reason.contains("لم يظهر")->"TARGET_NOT_FOUND"
      reason.contains("تأكيد")||reason.contains("استجابة")->"UI_RESPONSE_NOT_CONFIRMED"
@@ -4921,7 +4922,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      appendLine("معرّف العنصر: "+viewId.ifBlank{"غير متاح"})
      appendLine("نوع العنصر: "+className.ifBlank{"غير متاح"})
      appendLine("الإحداثيات المسجلة: "+if(x.isNotBlank()&&y.isNotBlank())"$x, $y" else "غير متاحة")
-     appendLine("سبب الفشل: $reason")
+     appendLine(if(status=="cycle_succeeded")"نتيجة التنفيذ: $reason" else "سبب الفشل: $reason")
      appendLine("آخر حدث واجهة: "+aiStepLastEventType.ifBlank{"لم يصل حدث"})
      appendLine("نص آخر حدث: "+aiStepLastEventText.ifBlank{"لا يوجد"})
      appendLine("عدد أحداث الواجهة بعد بدء الخطوة: "+(aiStepUiEventCount-aiStepEventBaseline).coerceAtLeast(0))
@@ -4947,7 +4948,11 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     for(i in (issues.length()-1000).coerceAtLeast(0) until issues.length())trimmed.put(issues.getJSONObject(i))
     prefs.edit().putString("issues",trimmed.toString()).apply()
     val shortReason=reason.take(150)
-    h.post{android.widget.Toast.makeText(this,"مشكلة في التكرار $cycle، الخطوة "+(stepIndex+1)+": $shortReason",android.widget.Toast.LENGTH_LONG).show()}
+    h.post{
+     val message=if(status=="cycle_succeeded")"نجح التكرار رقم $cycle من أصل $aiPlanCycles"
+      else "مشكلة في التكرار $cycle، الخطوة "+(stepIndex+1)+": $shortReason"
+     android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show()
+    }
    }catch(_:Exception){}
   }
  private fun isSystemSettingsForeground():Boolean {
