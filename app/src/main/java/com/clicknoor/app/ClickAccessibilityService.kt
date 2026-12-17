@@ -2186,7 +2186,7 @@ class ClickAccessibilityService: AccessibilityService() {
    pkg.startsWith("com.sec.android.app.launcher") ||
    pkg.startsWith("com.miui.home") || pkg.startsWith("com.oppo.launcher") ||
    pkg.startsWith("com.vivo.launcher") || pkg.startsWith("com.huawei.android.launcher") ||
-   pkg.startsWith("com OnePlus.launcher")
+   pkg.startsWith("com.oneplus.launcher")
  // When an app icon briefly opens and immediately returns to the launcher,
  // retry that same semantic icon instead of advancing the route prematurely.
  private fun retryAppIconUntilStable(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,label:String,onDone:()->Unit):Boolean{
