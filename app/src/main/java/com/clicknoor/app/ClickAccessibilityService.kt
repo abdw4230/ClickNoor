@@ -2548,7 +2548,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val currentTime=current?.split("|")?.lastOrNull()?.toLongOrNull()
   val nextTime=next?.split("|")?.lastOrNull()?.toLongOrNull()
   if(currentTime==null || nextTime==null) return delay
-  return (nextTime-currentTime).coerceIn(80L,60000L)
+  return ((nextTime-currentTime)/userPlaybackSpeedFactor()).toLong().coerceIn(80L,60000L)
  }
  private fun startPlayback(interval:Long){
   val raw=getSharedPreferences("clicknoor_recording",MODE_PRIVATE).getString("events","").orEmpty()
@@ -3375,13 +3375,18 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   val learned=appAdaptiveDelay(currentForegroundPackageName()).coerceIn(180L,1800L)
   return if(isDeviceUnderPressure())learned.coerceAtLeast(650L) else learned
  }
+ private fun userPlaybackSpeedFactor():Float{
+  val percent=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   .getInt("playbackSpeedPercent",100).coerceIn(50,200)
+  return percent/100f
+ }
  private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
-  // Automatically accelerate only the gaps between actions, using measured UI response.
+  // Automatically adapt to measured UI response, then apply the user's global interval multiplier.
   val observedMs=appAdaptiveDelay(currentForegroundPackageName()).coerceIn(220L,2200L)
   var factor=(1100f/observedMs.toFloat()).coerceIn(1.0f,8.0f)
   if(isDeviceUnderPressure())factor=1.0f
   if(aiWaitingForInternet || aiManualTouchActive)factor=1.0f
-  return factor
+  return (factor*userPlaybackSpeedFactor()).coerceIn(0.5f,12.0f)
  }
  private fun getAiSpeedFactor():Float{
   // Recognition, target detection and screen verification are never speed-scaled.
