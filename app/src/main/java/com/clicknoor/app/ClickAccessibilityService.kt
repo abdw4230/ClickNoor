@@ -1775,7 +1775,50 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun tap(x:Float,y:Float){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,tapDuration)).build();dispatchAutomatedGesture(g,x to y)}
  private fun longTap(x:Float,y:Float,durationMs:Long=850L){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,durationMs.coerceIn(80L,60000L))).build();dispatchAutomatedGesture(g,x to y)}
  private fun longClickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; val ok=node?.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)==true; found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
- private fun clickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; var n=node?.let{AccessibilityNodeInfo.obtain(it)}; while(n!=null&&!n.isClickable){val p=n.parent;n.recycle();n=p}; val ok=n?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true; n?.recycle(); found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
+ private fun clickText(t:String):Boolean {
+  if(t.isBlank())return false
+  val roots=ArrayList<AccessibilityNodeInfo>()
+  try{
+   val active=rootInActiveWindow
+   if(active!=null)roots.add(active)
+   for(window in windows){
+    val candidate=try{window.root}catch(_:Exception){null}
+    if(candidate!=null && roots.none{it.windowId==candidate.windowId})roots.add(candidate) else candidate?.recycle()
+   }
+   var best:AccessibilityNodeInfo?=null
+   var bestScore=-1
+   var visited=0
+   for(root in roots){
+    val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
+    queue.add(AccessibilityNodeInfo.obtain(root))
+    while(queue.isNotEmpty() && visited<1400){
+     val node=queue.removeFirst();visited++
+     if(node.isVisibleToUser && node.isEnabled){
+      val text=node.text?.toString().orEmpty().trim()
+      val desc=node.contentDescription?.toString().orEmpty().trim()
+      val id=node.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
+      val exact=text.equals(t,true)||desc.equals(t,true)||id.equals(t,true)
+      val partial=text.contains(t,true)||desc.contains(t,true)||id.contains(t,true)
+      val score=when{exact&&node.isClickable->100;exact->90;partial&&node.isClickable->75;partial->60;else->-1}
+      if(score>bestScore){best?.recycle();best=AccessibilityNodeInfo.obtain(node);bestScore=score}
+     }
+     for(i in 0 until node.childCount){node.getChild(i)?.let{queue.add(it)}}
+     node.recycle()
+    }
+    while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
+    if(bestScore>=100)break
+   }
+   var target=best
+   while(target!=null && !target.isClickable){
+    val parent=target.parent
+    target.recycle();target=parent
+   }
+   val clicked=target?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true
+   target?.recycle()
+   clicked
+  }catch(_:Exception){false}
+  finally{roots.forEach{try{it.recycle()}catch(_:Exception){}}}
+ }
  private fun findAiVisualTargetCenter(label:String):Pair<Float,Float>?{
   if(label.isBlank())return null
   val root=rootInActiveWindow?:return null
@@ -1948,66 +1991,11 @@ class ClickAccessibilityService: AccessibilityService() {
     waitForAiTapTarget(steps,index,fallback,description)
    }
   }
- private fun routeNeedsVisualCapture(steps:org.json.JSONArray):Boolean{
-  for(i in 0 until steps.length()){
-   val step=steps.optJSONObject(i)?:continue
-   val type=step.optString("type")
-   if(type !in setOf("tap","touch","swipe","drag","tap_text","screenshot"))continue
-   if(type=="screenshot")return true
-   if(!step.optBoolean("monitor",true) || step.optBoolean("coordinateOnly",false))continue
-   // Saved image references require a live projection for matching.
-   if(step.optString("visualReferencePath").isNotBlank())return true
-   if(type=="tap_text" && step.optString("targetLabel").ifBlank{step.optString("text")}.isNotBlank())return true
-   val anchor=visualStepAnchor(step)
-   if(anchor.first>=0f && anchor.second>=0f)return true
-  }
-  // Android 10 (API 29) has no AccessibilityService.takeScreenshot fallback.
-  // Keep MediaProjection available so even coordinate-only routes can attach an
-  // error screenshot without asking for consent again on every later route.
-  return android.os.Build.VERSION.SDK_INT < 30
- }
+ private fun routeNeedsVisualCapture(steps:org.json.JSONArray):Boolean = false
  private var legacyVisualCaptureEventId=""
  private var legacyVisualCaptureTimeout:Runnable?=null
  private var legacyVisualCaptureIndex=-1
- private fun beginLegacyAiVisualCapture(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String):Boolean{
-  if(!aiPlanRunning || !ScreenCaptureService.running || index !in 0 until steps.length())return false
-  if(!step.optBoolean("monitor",true) || step.optBoolean("coordinateOnly",false) ||
-     step.optBoolean("visualCaptureAttempted",false) || step.optString("visualReferencePath").isNotBlank())return false
-  val anchor=visualStepAnchor(step)
-  if(anchor.first<0f || anchor.second<0f)return false
-  legacyVisualCaptureTimeout?.let{h.removeCallbacks(it)}
-  val eventId="legacy_ai_"+java.util.UUID.randomUUID().toString()
-  legacyVisualCaptureEventId=eventId
-  legacyVisualCaptureIndex=index
-  step.put("visualCaptureId",eventId)
-  statusLabel?.text="تجهيز مرجع بصري تلقائي للخطوة القديمة "+(index+1)
-  try{
-   startService(Intent(this,ScreenCaptureService::class.java)
-    .setAction(ScreenCaptureService.ACTION_CAPTURE_EVENT)
-    .putExtra("eventId",eventId).putExtra("x",anchor.first.toInt()).putExtra("y",anchor.second.toInt())
-    .putExtra("left",0).putExtra("top",0).putExtra("right",0).putExtra("bottom",0)
-    .putExtra("label",step.optString("targetLabel").ifBlank{description})
-    .putExtra("className",if(step.optString("type") in setOf("touch","swipe","drag"))"Touch" else "View"))
-  }catch(_:Exception){
-   step.put("visualCaptureAttempted",true).remove("visualCaptureId")
-   legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1
-   return false
-  }
-  val timeout=Runnable{
-   if(legacyVisualCaptureEventId==eventId && legacyVisualCaptureIndex==index){
-    legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1;legacyVisualCaptureTimeout=null
-    step.put("visualCaptureAttempted",true).remove("visualCaptureId")
-    statusLabel?.text="تعذر إنشاء المرجع الآن — تنفيذ الخطوة القديمة بإحداثياتها"
-    step.remove("visualCaptureAttempted")
-    persistAiLearningSteps(steps)
-    step.put("visualCaptureAttempted",true)
-    if(aiPlanRunning && aiCurrentStepIndex==index)runAiStep(steps,index)
-   }
-  }
-  legacyVisualCaptureTimeout=timeout
-  h.postDelayed(timeout,1800L)
-  return true
- }
+ private fun beginLegacyAiVisualCapture(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String):Boolean = false
  private fun updateLegacyAiVisualReference(eventId:String,path:String){
   if(eventId.isBlank() || path.isBlank() || eventId!=legacyVisualCaptureEventId)return
   val index=legacyVisualCaptureIndex
@@ -4507,93 +4495,57 @@ notifyMovedRepeatedPathButton(step,index)
     val activePackage=try{root?.packageName?.toString().orEmpty()}finally{root?.recycle()}
     val snapshot=aiWindowSignature()
     val issueId=java.util.UUID.randomUUID().toString()
-    val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-    val routeScreenshotPath=learningPrefs.getString("lastRouteScreenshotPath","").orEmpty()
-    val routeScreenshotFile=if(routeScreenshotPath.isNotBlank())java.io.File(routeScreenshotPath) else null
-    val hasRouteScreenshot=routeScreenshotFile?.isFile==true
+    val target=step?.optString("targetLabel").orEmpty().ifBlank{step?.optString("text").orEmpty()}
+    val type=step?.optString("type").orEmpty()
+    val x=step?.optString("x").orEmpty()
+    val y=step?.optString("y").orEmpty()
+    val viewId=step?.optString("viewIdResourceName").orEmpty().ifBlank{step?.optString("viewId").orEmpty()}
+    val className=step?.optString("className").orEmpty()
+    val code=when{
+     reason.contains("إنترنت")||reason.contains("اتصال")||reason.contains("network",true)->"NETWORK_OR_CONNECTION"
+     reason.contains("ظهر الهدف")||reason.contains("الهدف غير ظاهر")||reason.contains("لم يظهر")->"TARGET_NOT_FOUND"
+     reason.contains("تأكيد")||reason.contains("استجابة")->"UI_RESPONSE_NOT_CONFIRMED"
+     reason.contains("تنفيذ")||reason.contains("نقرة")->"ACTION_DISPATCH_FAILED"
+     else->"STEP_FAILED"
+    }
+    val report=buildString{
+     appendLine("رمز المشكلة: $code")
+     appendLine("المسار: "+getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty())
+     appendLine("التكرار: $cycle | الخطوة: "+(stepIndex+1))
+     appendLine("نوع الخطوة: "+type.ifBlank{"غير محدد"})
+     appendLine("الهدف: "+target.ifBlank{"لا يوجد اسم هدف محفوظ"})
+     appendLine("التطبيق الحالي: "+activePackage.ifBlank{"تعذر تحديد الحزمة"})
+     appendLine("معرّف العنصر: "+viewId.ifBlank{"غير متاح"})
+     appendLine("نوع العنصر: "+className.ifBlank{"غير متاح"})
+     appendLine("الإحداثيات المسجلة: "+if(x.isNotBlank()&&y.isNotBlank())"$x, $y" else "غير متاحة")
+     appendLine("سبب الفشل: $reason")
+     appendLine("آخر حدث واجهة: "+aiStepLastEventType.ifBlank{"لم يصل حدث"})
+     appendLine("نص آخر حدث: "+aiStepLastEventText.ifBlank{"لا يوجد"})
+     appendLine("عدد أحداث الواجهة بعد بدء الخطوة: "+(aiStepUiEventCount-aiStepEventBaseline).coerceAtLeast(0))
+     appendLine("مصدر التشخيص: شجرة عناصر Accessibility فقط؛ لا توجد صورة شاشة")
+     appendLine("ملخص العناصر الحالية:")
+     append(snapshot.take(5000).ifBlank{"لم يتمكن أندرويد من إتاحة شجرة عناصر لهذه النافذة"})
+    }
     val issue=org.json.JSONObject()
-     .put("issueId",issueId)
+     .put("issueId",issueId).put("diagnosticCode",code).put("diagnosticReport",report)
      .put("cycle",cycle).put("step",stepIndex+1)
      .put("pathName",getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty())
      .put("description",stepText.take(180)).put("reason",reason)
-     .put("status",status).put("stepType",step?.optString("type").orEmpty())
-     .put("target",step?.optString("targetLabel",step?.optString("text").orEmpty()).orEmpty().take(180))
-     .put("packageName",activePackage)
-     .put("screenSnapshot",snapshot.take(2200))
-     .put("lastUiEvent",aiStepLastEventType)
-     .put("lastUiEventText",aiStepLastEventText.take(180))
+     .put("status",status).put("stepType",type).put("target",target.take(180))
+     .put("packageName",activePackage).put("screenSnapshot",snapshot.take(5000))
+     .put("lastUiEvent",aiStepLastEventType).put("lastUiEventText",aiStepLastEventText.take(240))
      .put("uiEventsAfterStart",(aiStepUiEventCount-aiStepEventBaseline).coerceAtLeast(0))
-     .put("screenshotPath",if(hasRouteScreenshot)routeScreenshotPath else "")
-     .put("screenshotStatus",if(hasRouteScreenshot)"captured_temporary" else if(ScreenCaptureService.running) "pending" else "screen_capture_not_active")
-     .put("screenshotAnalysis",if(hasRouteScreenshot)learningPrefs.getString("lastRouteScreenshotText","").orEmpty().take(2400) else "")
-     .put("time",System.currentTimeMillis())
+     .put("viewId",viewId).put("className",className).put("x",x).put("y",y)
+     .put("screenshotPath","").put("screenshotStatus","disabled_by_design")
+     .put("screenshotAnalysis","").put("time",System.currentTimeMillis())
     issues.put(issue)
     val trimmed=org.json.JSONArray()
-    // Keep the newest 1000 entries; preserve chronological order for the history screen.
-    for(i in (issues.length()-1000).coerceAtLeast(0) until issues.length()) trimmed.put(issues.getJSONObject(i))
+    for(i in (issues.length()-1000).coerceAtLeast(0) until issues.length())trimmed.put(issues.getJSONObject(i))
     prefs.edit().putString("issues",trimmed.toString()).apply()
-    if(hasRouteScreenshot){
-     learningPrefs.edit().remove("lastRouteScreenshotPath").remove("lastRouteScreenshotText").remove("lastRouteScreenshotAt").apply()
-    }else if(ScreenCaptureService.running){
-     try{startService(Intent(this,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_CAPTURE_ISSUE).putExtra("issueId",issueId))}catch(_:Exception){
-      requestIssueScreenshotFallback(issueId)
-     }
-    } else {
-     requestIssueScreenshotFallback(issueId)
-    }
+    val shortReason=reason.take(150)
+    h.post{android.widget.Toast.makeText(this,"مشكلة في التكرار $cycle، الخطوة "+(stepIndex+1)+": $shortReason",android.widget.Toast.LENGTH_LONG).show()}
    }catch(_:Exception){}
   }
- private fun requestIssueScreenshotFallback(issueId:String){
-  if(issueId.isBlank())return
-  if(android.os.Build.VERSION.SDK_INT<30){
-   updateAiIssueScreenshot(issueId,"","capture_unavailable")
-   return
-  }
-  // Take a normal Accessibility screenshot, copy it to a short-lived bitmap
-  // for in-memory handling, then release all buffers. No image file is created.
-  try{
-   takeScreenshot(android.view.Display.DEFAULT_DISPLAY,mainExecutor,
-    object:AccessibilityService.TakeScreenshotCallback{
-     override fun onSuccess(result:AccessibilityService.ScreenshotResult){
-      var bitmap:android.graphics.Bitmap?=null
-      try{
-       val hardware=result.hardwareBuffer
-       try{
-        bitmap=android.graphics.Bitmap.wrapHardwareBuffer(hardware,result.colorSpace)
-         ?.copy(android.graphics.Bitmap.Config.ARGB_8888,false)
-       }finally{hardware.close()}
-       val directory=java.io.File(cacheDir,"issue_screenshots")
-       if(!directory.exists())directory.mkdirs()
-       val file=java.io.File(directory,"$issueId.jpg")
-       val capturedBitmap=bitmap ?: throw java.io.IOException("Screenshot bitmap unavailable")
-       java.io.FileOutputStream(file).use{output->
-        if(!capturedBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,58,output))throw java.io.IOException("JPEG compression failed")
-        output.flush()
-       }
-       updateAiIssueScreenshot(issueId,file.absolutePath,"captured_temporary")
-      }catch(_:Exception){updateAiIssueScreenshot(issueId,"","capture_failed")}
-      finally{bitmap?.recycle()}
-     }
-     override fun onFailure(errorCode:Int){updateAiIssueScreenshot(issueId,"","capture_failed")}
-    })
-  }catch(_:Exception){updateAiIssueScreenshot(issueId,"","capture_failed")}
- }
- private fun updateAiIssueScreenshot(issueId:String,path:String,status:String="captured_temporary"){
-  if(issueId.isBlank())return
-  try{
-   val prefs=getSharedPreferences("clicknoor_ai_issues",MODE_PRIVATE)
-   val issues=org.json.JSONArray(prefs.getString("issues","[]").orEmpty())
-   for(i in 0 until issues.length()){
-    val item=issues.optJSONObject(i)?:continue
-    if(item.optString("issueId")==issueId){
-     item.put("screenshotPath",path)
-     item.put("screenshotStatus",status.ifBlank{"capture_failed"})
-     break
-    }
-   }
-   prefs.edit().putString("issues",issues.toString()).apply()
-  }catch(_:Exception){}
- }
  private fun isSystemSettingsForeground():Boolean {
   val root=rootInActiveWindow ?: return false
   return try {
