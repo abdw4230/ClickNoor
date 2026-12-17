@@ -4443,7 +4443,7 @@ notifyMovedRepeatedPathButton(step,index)
  private fun requestIssueScreenshotFallback(issueId:String){
   if(issueId.isBlank())return
   if(android.os.Build.VERSION.SDK_INT<30){
-   updateAiIssueScreenshot(issueId,"")
+   updateAiIssueScreenshot(issueId,"","capture_unavailable")
    return
   }
   // Take a normal Accessibility screenshot, copy it to a short-lived bitmap
