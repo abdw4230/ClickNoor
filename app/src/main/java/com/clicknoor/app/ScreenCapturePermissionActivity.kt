@@ -57,15 +57,36 @@ class ScreenCapturePermissionActivity : Activity() {
                     startService(serviceIntent)
                 }
                 captureStartRequested = true
+                waitForCaptureReady(0)
+                return
             } catch (_: Exception) {
                 // Projection startup can be rejected by Android; keep ClickNoor alive
-                // and let the route continue with its stored coordinates.
+                // and report that the screen-capture session did not start.
                 markVisualCaptureUnavailable()
             }
         } else {
             markVisualCaptureUnavailable()
         }
         resumePendingAction()
+    }
+
+    private fun waitForCaptureReady(attempt: Int) {
+        if (ScreenCaptureService.running) {
+            resumePendingAction()
+            return
+        }
+        if (attempt >= 20) {
+            captureStartRequested = false
+            markVisualCaptureUnavailable()
+            android.widget.Toast.makeText(
+                this,
+                "تعذر تشغيل بث الشاشة. لم يتم بدء المسار حتى لا تعمل خطوات المرجع دون رصد.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            resumePendingAction()
+            return
+        }
+        Handler(Looper.getMainLooper()).postDelayed({ waitForCaptureReady(attempt + 1) }, 250L)
     }
 
     private fun markVisualCaptureUnavailable() {
