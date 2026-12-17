@@ -2154,12 +2154,20 @@ class ClickAccessibilityService: AccessibilityService() {
  private fun buildNumberedFileStep(original:org.json.JSONObject,cycleNumber:Int):org.json.JSONObject{
   val copy=org.json.JSONObject(original.toString())
   val source=copy.optString("targetLabel").ifBlank{copy.optString("text")}
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val pathName=prefs.getString("activeSavedPath","").orEmpty()
+  val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+  val config=try{org.json.JSONObject(library.getString("pathNumbering","{}").orEmpty()).optJSONObject(pathName)}catch(_:Exception){null}
+  val number=if(config!=null && pathName.isNotBlank()){
+   config.optInt("start",1)+(cycleNumber-1)
+  }else cycleNumber
+  val width=if(config!=null)config.optInt("width",1).coerceIn(1,12) else 1
   val match=Regex("(?<![0-9])([0-9]+)(?![0-9])").findAll(source).lastOrNull()
   if(match==null){
    statusLabel?.text="تعذر تحديد رقم الملف في اسم الهدف — الخطوة "+(aiCurrentStepIndex+1)
    return copy
   }
-  val updated=source.substring(0,match.range.first)+cycleNumber.toString()+source.substring(match.range.last+1)
+  val updated=source.substring(0,match.range.first)+number.toString().padStart(width,'0')+source.substring(match.range.last+1)
   copy.put("targetLabel",updated).put("text",updated).put("monitor",true).put("coordinateOnly",false)
   return copy
  }
@@ -4096,7 +4104,7 @@ notifyMovedRepeatedPathButton(step,index)
     return
    }
    "tap"->{
-    val numberedStep=if(step.optBoolean("numberedFileByCycle",false)) buildNumberedFileStep(step,aiPlanCyclesDone) else step
+    val numberedStep=if(step.optBoolean("numberedFileByCycle",false)) buildNumberedFileStep(step,aiPlanCyclesDone+1) else step
     val monitor=numberedStep.optBoolean("monitor",true)
     val visualPath=numberedStep.optString("visualReferencePath").takeIf{it.isNotBlank()}
     if(monitor && !numberedStep.optBoolean("coordinateOnly",false) && visualPath==null && !numberedStep.optBoolean("visualCaptureAttempted",false) && beginLegacyAiVisualCapture(steps,index,numberedStep,text))return
