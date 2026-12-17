@@ -2410,6 +2410,27 @@ class ClickAccessibilityService: AccessibilityService() {
     aiStepEventBaseline=aiStepUiEventCount
     aiStepLastEventType=""
     aiStepLastEventText=""
+    if(numberedFileSearch){
+     val currentCenter=findAiVisualTargetCenter(coverLabel)
+     if(currentCenter==null){
+      statusLabel?.text="اسم الملف لم يظهر بعد — متابعة البحث دون نقر"
+      h.postDelayed(this,100L)
+      return
+     }
+     // Move the saved touch to the file's CURRENT bounds while preserving
+     // its original tap/long-press duration and multi-tap settings.
+     step.put("x",currentCenter.first.toDouble()).put("y",currentCenter.second.toDouble())
+      .put("coordinateOnly",true).put("monitor",false)
+     statusLabel?.text="تم العثور على الملف — تنفيذ نفس نوع اللمسة المسجلة"
+     dispatchCoordinateTapSequence(steps,index,step){success->
+      if(!aiPlanRunning)return@dispatchCoordinateTapSequence
+      if(!success){skipFailedAiStep(steps,index,description,"ظهر الملف لكن تعذر تنفيذ اللمسة المسجلة");return@dispatchCoordinateTapSequence}
+      waitForUiSettled(beforeTap,true,null,250L,{
+       pauseAiStepForConfirmation(steps,index,description,"تم الضغط على الملف لكن لم يصل حدث يؤكد نتيجة الشاشة")
+      }){if(aiPlanRunning)runAiStep(steps,index+1)}
+     }
+     return
+    }
     if(performAiTap(step)){
      statusLabel?.text="تم العثور على الهدف وتنفيذ النقرة — فحص استجابة الشاشة"
      val appIconLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
@@ -4193,7 +4214,8 @@ notifyMovedRepeatedPathButton(step,index)
      return
     }
     val tapCount=numberedStep.optInt("tapCount",1).coerceIn(1,20)
-    if(numberedStep.optBoolean("coordinateOnly",false) || !monitor || tapCount>1 || numberedStep.optLong("longPressMs",0L)>0L){
+    if((numberedStep.optBoolean("coordinateOnly",false) || !monitor || tapCount>1 || numberedStep.optLong("longPressMs",0L)>0L) &&
+       !numberedStep.optBoolean("numberedFileByCycle",false)){
      statusLabel?.text=if(!monitor)"تنفيذ نقرات محفوظة بدون رصد" else "تنفيذ "+tapCount+" نقرات متتالية"
      dispatchCoordinateTapSequence(steps,index,numberedStep){success->
       if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
