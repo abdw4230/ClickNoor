@@ -1920,37 +1920,19 @@ class ClickAccessibilityService: AccessibilityService() {
   beginAiVisualTapMatch(steps,index,step,step.optString("text"),path)
  }
  private fun beginAiVisualTapMatch(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String,path:String){
-  if(index !in 0 until steps.length() || !java.io.File(path).isFile){
-   statusLabel?.text="المرجع البصري غير متاح — استخدام موضع الخطوة المسجل"
-   if(step.optString("type") in setOf("touch","swipe","drag"))dispatchAiVisualSwipeAt(steps,index,step,visualStepAnchor(step),false,description)
-   else {val fallback=org.json.JSONObject(step.toString()).put("coordinateOnly",true).put("monitor",false);dispatchAiVisualTapAt(steps,index,fallback,description)}
-   return
+  // Migrate older image-reference steps to semantic matching; never read or capture an image.
+  step.remove("visualReferencePath")
+  step.put("monitor",true).put("coordinateOnly",false)
+  persistAiLearningSteps(steps)
+  val labels=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+   .map{step.optString(it).trim()}.filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
+  if(step.optString("type") in setOf("touch","swipe","drag")){
+   val center=labels.mapNotNull{findAiVisualTargetCenter(it)}.firstOrNull()
+   if(center!=null)dispatchAiVisualSwipeAt(steps,index,step,center,true,description)
+   else skipFailedAiStep(steps,index,description,"المرجع الصوري القديم غير مدعوم؛ لم يُعثر على هدف نصي بديل")
+  }else{
+   waitForAiTapTarget(steps,index,step,description.ifBlank{labels.firstOrNull().orEmpty()})
   }
-  aiVisualPendingTimeout?.let{h.removeCallbacks(it)}
-  aiVisualPendingIndex=index
-  aiVisualPendingPath=path
-  aiVisualPendingSteps=steps
-  aiVisualPendingStep=step
-  aiVisualPendingText=description
-  statusLabel?.text="مطابقة مرجع الخطوة بصريًا..."
-  if(!ScreenCaptureService.running && android.os.Build.VERSION.SDK_INT>=30){
-   captureAndMatchAccessibilityFrame(path,index)
-   return
-  }
-  try{
-   startService(Intent(this,ScreenCaptureService::class.java)
-    .setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE)
-    .putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,path))
-  }catch(_:Exception){}
-  val timeout=Runnable{
-   if(aiVisualPendingIndex==index && aiVisualPendingPath==path){
-    statusLabel?.text="تعذر تأكيد التطابق البصري — استخدام موضع الخطوة الأصلي"
-    val anchor=visualStepAnchor(step)
-    completeAiVisualTapMatch(anchor.first,anchor.second,false)
-   }
-  }
-  aiVisualPendingTimeout=timeout
-  h.postDelayed(timeout,2400L)
  }
  private fun captureAndMatchAccessibilityFrame(path:String,index:Int){
   // Intentionally disabled: ClickNoor never captures or analyzes screen images.
