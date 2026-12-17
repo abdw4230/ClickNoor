@@ -2350,15 +2350,15 @@ class ClickAccessibilityService: AccessibilityService() {
     }
     if(numberedFileSearch){
      val now=android.os.SystemClock.elapsedRealtime()
-     val signature=aiWindowSignature()
-     if(signature==lastNumberedSignature)unchangedNumberedPolls++ else {unchangedNumberedPolls=0;lastNumberedSignature=signature}
-     if(unchangedNumberedPolls==8 && !numberedDirectionReversed){
-      numberedScrollForward=!numberedScrollForward
-      numberedDirectionReversed=true
-     }
      if(now-lastNumberedScrollAt>=190L){
-      val desired=step.optInt("numberedDesiredNumber",0)
       val visibleRange=visibleNumberedFileRange(step)
+      val signature=visibleRange?.let{"${it.first}:${it.second}"} ?: aiWindowSignature()
+      if(signature==lastNumberedSignature)unchangedNumberedPolls++ else {unchangedNumberedPolls=0;lastNumberedSignature=signature}
+      if(unchangedNumberedPolls==12 && !numberedDirectionReversed){
+       numberedScrollForward=!numberedScrollForward
+       numberedDirectionReversed=true
+      }
+      val desired=step.optInt("numberedDesiredNumber",0)
       val forward=when{
        visibleRange==null->numberedScrollForward
        else->{
@@ -2384,7 +2384,7 @@ class ClickAccessibilityService: AccessibilityService() {
        statusLabel?.text="أبحث عن الملف "+description+" — تمرير تلقائي "+(if(forward)"للأسفل" else "للأعلى")+" حتى يظهر"
        h.postDelayed(this,115L)
        return
-      }else if(unchangedNumberedPolls>=16){
+      }else if(unchangedNumberedPolls>=24){
        skipMissingTargetCycle(steps,index,description,"لم أجد اسم الملف في عناصر مدير الملفات بعد البحث والتمرير في الاتجاهين؛ لم يتم النقر عشوائيًا")
        return
       }
