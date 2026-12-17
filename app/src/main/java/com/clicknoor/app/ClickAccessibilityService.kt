@@ -2098,23 +2098,36 @@ class ClickAccessibilityService: AccessibilityService() {
     .map{original.optString(it).trim()}
     .filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
    val currentCenter=labels.asSequence().mapNotNull{currentBoundsCenter(it)}.firstOrNull()
-   if(currentCenter!=null && original.optString("type") in setOf("touch","swipe","drag")){
+   val type=original.optString("type")
+   val anchor=visualStepAnchor(original)
+   val hasRecordedAnchor=anchor.first>=0f && anchor.second>=0f
+   if(currentCenter!=null && type in setOf("touch","swipe","drag")){
     statusLabel?.text="فشل التصوير — تم العثور على هدف السحب باسمه وموقعه الحالي"
     dispatchAiVisualSwipeAt(steps,index,original,currentCenter,true,description)
-   }else if(labels.isNotEmpty()){
-    statusLabel?.text="فشل التصوير — متابعة بالتعرّف على النص واسم العنصر"
-    val semantic=org.json.JSONObject(original.toString())
+   }else if(currentCenter!=null){
+    statusLabel?.text="فشل التصوير — تم العثور على الهدف باسمه وموقعه الحالي"
+    val resolved=org.json.JSONObject(original.toString())
+     .put("x",currentCenter.first.toDouble()).put("y",currentCenter.second.toDouble())
+     .put("coordinateOnly",true).put("monitor",false)
+     .put("screenWidth",resources.displayMetrics.widthPixels)
+     .put("screenHeight",resources.displayMetrics.heightPixels)
      .remove("visualReferencePath")
-     .put("monitor",true).put("coordinateOnly",false)
-    waitForAiTapTarget(steps,index,semantic,description)
-   }else if(original.optBoolean("coordinateOnly",false)){
-    statusLabel?.text="فشل التصوير — تنفيذ الخطوة بالإحداثيات المسجلة"
-    val coordinate=org.json.JSONObject(original.toString()).put("monitor",false)
-    if(original.optString("type") in setOf("touch","swipe","drag"))
-     dispatchAiVisualSwipeAt(steps,index,coordinate,visualStepAnchor(original),false,description)
-    else dispatchAiVisualTapAt(steps,index,coordinate,description)
+    dispatchAiVisualTapAt(steps,index,resolved,description)
+   }else if(hasRecordedAnchor){
+    // Every image reference also keeps its original gesture coordinates as a
+    // deterministic last-resort fallback. Scale them for the current display.
+    statusLabel?.text="تعذر التعرف على الصورة أو الاسم — تنفيذ الإحداثيات المحفوظة كحل أخير"
+    val coordinate=org.json.JSONObject(original.toString())
+     .put("coordinateOnly",true).put("monitor",false)
+     .remove("visualReferencePath")
+    if(type in setOf("touch","swipe","drag")){
+     dispatchAiVisualSwipeAt(steps,index,coordinate,anchor,false,description)
+    }else{
+     coordinate.put("x",anchor.first.toDouble()).put("y",anchor.second.toDouble())
+     dispatchAiVisualTapAt(steps,index,coordinate,description)
+    }
    }else{
-    skipFailedAiStep(steps,index,description,"انقطع التصوير والمرجع صورة فقط؛ لا يوجد اسم يمكن التحقق منه، لذلك تم تجاوز الخطوة بأمان")
+    skipFailedAiStep(steps,index,description,"انقطع التصوير ولا يوجد اسم قابل للتعرف أو إحداثيات محفوظة للخطوة")
    }
   }
  }
