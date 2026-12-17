@@ -99,6 +99,12 @@ class ScreenCaptureService : Service() {
     }
 
     private fun startCapture(resultCode: Int, data: Intent, imageUri: String?) {
+        // A MediaProjection grant is session-scoped (and single-use on newer Android).
+        // Reuse the active projection instead of consuming the grant again between steps.
+        if (running && projection != null && virtualDisplay != null) {
+            if (!imageUri.isNullOrBlank()) loadTemplate(imageUri)
+            return
+        }
         stopping = false
         stopCaptureResources()
         createNotificationChannel()
