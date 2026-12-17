@@ -2201,8 +2201,9 @@ class ClickAccessibilityService: AccessibilityService() {
     val foreground=currentForegroundPackageName()
     val signature=aiWindowSignature()
     val now=android.os.SystemClock.elapsedRealtime()
-    val returnedToContainer=foreground==initialPackage &&
-     signature.isNotBlank() && signature==baselineSignature
+    val iconVisible=findAiVisualTargetCenter(label)!=null
+    val returnedToContainer=foreground==initialPackage && iconVisible &&
+     (sawAppScreen || now-attemptStarted>=2800L)
     val openedSeparatePackage=foreground.isNotBlank() &&
      foreground!=initialPackage && foreground!=this@ClickAccessibilityService.packageName
     val openedInsideCloner=foreground==initialPackage &&
@@ -2242,7 +2243,7 @@ class ClickAccessibilityService: AccessibilityService() {
        if(!performAiTap(step)){
         statusLabel?.text="الأيقونة ظاهرة لكن تعذر إعادة النقر — إعادة الفحص"
        }
-       h.postDelayed(this,260L)
+       h.postDelayed(poll,260L)
       }
      },260L)
      return
