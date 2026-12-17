@@ -2206,7 +2206,7 @@ class ClickAccessibilityService: AccessibilityService() {
      (sawAppScreen || now-attemptStarted>=2800L)
     val openedSeparatePackage=foreground.isNotBlank() &&
      foreground!=initialPackage && foreground!=this@ClickAccessibilityService.packageName
-    val openedInsideCloner=foreground==initialPackage &&
+    val openedInsideCloner=foreground==initialPackage && !iconVisible &&
      signature.isNotBlank() && signature!=baselineSignature
 
     if(openedSeparatePackage || openedInsideCloner){
