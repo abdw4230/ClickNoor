@@ -84,26 +84,30 @@ class MainActivity : Activity() {
             learning.edit().putBoolean("features_intro_seen", true).apply()
             window.decorView.post { showFeaturesDialog(firstLaunch = true) }
         }
-        // Ask for screen-capture consent once on the first authenticated app entry,
-        // then keep the granted MediaProjection session alive independently of routes.
-        if (!learning.getBoolean("screen_capture_first_prompt_done", false) && !screenCapturePromptLaunched) {
-            // Do not mark setup complete before the user grants consent and the
-            // foreground projection service actually becomes active. A denial or
-            // startup failure can be retried on the next app entry, not in a loop.
-            screenCapturePromptLaunched = true
-            window.decorView.postDelayed({
-                if (!isFinishing && !isDestroyed && !ScreenCaptureService.running) {
-                    startActivity(Intent(this, ScreenCapturePermissionActivity::class.java)
-                        .putExtra("firstLaunchCaptureSetup", true))
-                }
-            }, 1400L)
-        }
+        requestScreenCaptureAtAppEntry()
+    }
+
+    private fun requestScreenCaptureAtAppEntry() {
+        val firstRequestPending = !learning.getBoolean("screen_capture_first_prompt_done", false)
+        val sessionWasGrantedBefore = learning.getBoolean("screen_capture_granted_once", false)
+        // If Android ended a previously granted projection, ask again only on a
+        // fresh app entry/resume cycle; never loop the consent dialog in the background.
+        if (screenCapturePromptLaunched || ScreenCaptureService.running ||
+            (!firstRequestPending && !sessionWasGrantedBefore)) return
+        screenCapturePromptLaunched = true
+        window.decorView.postDelayed({
+            if (!isFinishing && !isDestroyed && !ScreenCaptureService.running) {
+                startActivity(Intent(this, ScreenCapturePermissionActivity::class.java)
+                    .putExtra("firstLaunchCaptureSetup", true))
+            }
+        }, 900L)
     }
 
     override fun onResume() {
         super.onResume()
         if (!requireLogin()) return
         render()
+        requestScreenCaptureAtAppEntry()
     }
 
     private fun accessibilityEnabled(): Boolean {
