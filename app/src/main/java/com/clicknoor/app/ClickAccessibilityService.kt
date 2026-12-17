@@ -86,7 +86,7 @@ class ClickAccessibilityService: AccessibilityService() {
    .putBoolean("pendingLongPress",i.getBooleanExtra("longPress",false))
    .putBoolean("pendingReplacement",i.getBooleanExtra("replacement",false)).apply()
   if(!ScreenCaptureService.running && !i.getBooleanExtra("visualCapturePermissionGranted",false)){requestVisualCapturePermission(i)}else{visualPermissionPromptPending=false;startAiTapSelection(i.getStringExtra("prompt").orEmpty())}
- }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()){if(eventId.startsWith("legacy_ai_"))updateLegacyAiVisualReference(eventId,path) else if(eventId.startsWith("ai_"))updateAiStepVisualReference(eventId,path) else updateRecordedImage(eventId,path)} }; if(i?.action==AI_ISSUE_IMAGE_SAVED){updateAiIssueScreenshot(i.getStringExtra("issueId").orEmpty(),i.getStringExtra("path").orEmpty())}; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply(); stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); val matchedFile=i.getStringExtra("templateFile").orEmpty(); if(aiPlanRunning && aiVisualPendingIndex>=0 && matchedFile==aiVisualPendingPath && x>=0f && y>=0f){completeAiVisualTapMatch(x,y,true)} else if(active && waitingForImage && x>=0f && y>=0f){waitingForImage=false;val matchedEvent=pendingPlaybackEvent;val eventType=matchedEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ matchedEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
+ }; if(i?.action==REC_PLAY){ startPlayback(i.getLongExtra("delay",1000L).coerceIn(250,60000)) }; if(i?.action==REC_IMAGE_SAVED){ val path=i.getStringExtra("path").orEmpty(); val eventId=i.getStringExtra("eventId").orEmpty(); if(eventId.isNotBlank() && path.isNotBlank()){if(eventId.startsWith("legacy_ai_"))updateLegacyAiVisualReference(eventId,path) else if(eventId.startsWith("ai_"))updateAiStepVisualReference(eventId,path) else updateRecordedImage(eventId,path)} }; if(i?.action==AI_ISSUE_IMAGE_SAVED){updateAiIssueScreenshot(i.getStringExtra("issueId").orEmpty(),i.getStringExtra("path").orEmpty())}; if(i?.action==ScreenCaptureService.ACTION_CAPTURE_STOPPED){handleCaptureSessionLost()}; if(i?.action==REC_START){ recording=true; getSharedPreferences("clicknoor_recording",MODE_PRIVATE).edit().putString("events","").apply(); showControlPanel(); startRelayCapture(); updateStatus() }; if(i?.action==REC_STOP){flushPendingScroll();recording=false; stopRelayCapture(); updateStatus()}; if(i?.action==STOP) { getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("interruptedRunPending",false).apply(); stopRelayCapture(); stop() }; if(i?.action==ScreenCaptureService.ACTION_IMAGE_MATCH){ val x=i.getFloatExtra("x",-1f); val y=i.getFloatExtra("y",-1f); val matchedFile=i.getStringExtra("templateFile").orEmpty(); if(aiPlanRunning && aiVisualPendingIndex>=0 && matchedFile==aiVisualPendingPath && x>=0f && y>=0f){completeAiVisualTapMatch(x,y,true)} else if(active && waitingForImage && x>=0f && y>=0f){waitingForImage=false;val matchedEvent=pendingPlaybackEvent;val eventType=matchedEvent.orEmpty().substringBefore("|");pendingPlaybackEvent=null;if(eventType=="LONG_CLICK")longTap(x,y) else if(eventType=="TOUCH"){ matchedEvent?.let{playbackTouch(it.split("|"),x to y)} } else tap(x,y); if(playbackWaiting){playbackWaiting=false;h.removeCallbacks(playbackTimeout);h.postDelayed(playbackTask,delay)}else finishCycle()} }; if(i?.action==START){ targetImageUri=i.getStringExtra("targetImageUri"); delay=i.getLongExtra("delay",1000).coerceIn(100,60000); tapDuration=i.getLongExtra("tapDuration",60).coerceIn(40,1000); maxCycles=i.getIntExtra("cycles",0).coerceIn(0,100000); cycles=0; target=i.getStringExtra("target").orEmpty(); pts=i.getStringExtra("points").orEmpty().split(";").mapNotNull { s-> val a=s.split(","); if(a.size<2)null else { val x=a[0].trim().toFloatOrNull(); val y=a[1].trim().toFloatOrNull(); if(x==null||y==null)null else x to y } }; index=0; start() } } }
  private val task=object:Runnable { override fun run(){
   if(!active)return
   if(maxCycles>0 && cycles>=maxCycles){stop();return}
@@ -110,7 +110,7 @@ class ClickAccessibilityService: AccessibilityService() {
    h.postDelayed(floatingOverlayWatch,900L)
   }
  }
- override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START);addAction(AI_ISSUE_IMAGE_SAVED)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f);h.removeCallbacks(globalStopPoll);h.postDelayed(globalStopPoll,900L);h.removeCallbacks(floatingOverlayWatch);h.postDelayed(floatingOverlayWatch,1200L);if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)){floatingOverlayRequested=true;h.postDelayed({if(floatingOverlayRequested && bubble?.isAttachedToWindow!=true)showControlPanel()},500L)} }
+ override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START);addAction(AI_ISSUE_IMAGE_SAVED);addAction(ScreenCaptureService.ACTION_CAPTURE_STOPPED)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f);h.removeCallbacks(globalStopPoll);h.postDelayed(globalStopPoll,900L);h.removeCallbacks(floatingOverlayWatch);h.postDelayed(floatingOverlayWatch,1200L);if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)){floatingOverlayRequested=true;h.postDelayed({if(floatingOverlayRequested && bubble?.isAttachedToWindow!=true)showControlPanel()},500L)} }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
  private fun stop(){ legacyVisualCaptureTimeout?.let{h.removeCallbacks(it)};legacyVisualCaptureTimeout=null;legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1;stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); /* Keep an already-authorized screen-capture session alive between routes. Android will revoke it when the user/system stops projection or the process is terminated. */ updateStatus() }
  private fun hideFloatingMenuAfterRun(){
@@ -1867,6 +1867,25 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  // Re-resolve the intended control from the current accessibility tree on every attempt.
  // A labelled icon can therefore be clicked at its new bounds instead of stale coordinates.
+  private fun handleCaptureSessionLost(){
+   if(!aiPlanRunning)return
+   val steps=aiActiveSteps?:return
+   if(!routeNeedsVisualCapture(steps))return
+   val index=aiCurrentStepIndex.coerceIn(0,(steps.length()-1).coerceAtLeast(0))
+   aiPlanPaused=true
+   aiPlanPauseRequested=false
+   aiPausedAtIndex=index
+   aiVisualPendingTimeout?.let{h.removeCallbacks(it)}
+   aiVisualPendingTimeout=null
+   aiVisualPendingIndex=-1
+   aiVisualPendingPath=""
+   aiVisualPendingSteps=null
+   aiVisualPendingStep=null
+   stopAiStepTouchGuard()
+   statusLabel?.text="انقطع بث الشاشة — توقف آمن عند الخطوة "+(index+1)+"؛ نطلب الإذن لاستكمالها"
+   countdownLabel?.text="انتظار إعادة إذن بث الشاشة — لن تُنفذ نقرات بإحداثيات قديمة"
+   requestVisualCapturePermission(Intent(AI_RESUME))
+  }
  private fun routeNeedsVisualCapture(steps:org.json.JSONArray):Boolean{
   for(i in 0 until steps.length()){
    val step=steps.optJSONObject(i)?:continue
@@ -3396,6 +3415,17 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+   // Recheck projection before each step; never use stale visual coordinates.
+   if(!ScreenCaptureService.running && routeNeedsVisualCapture(steps)){
+    aiPlanPaused=true
+    aiPlanPauseRequested=false
+    aiPausedAtIndex=index.coerceIn(0,(steps.length()-1).coerceAtLeast(0))
+    stopAiStepTouchGuard()
+    statusLabel?.text="بث الشاشة غير متاح — إيقاف آمن عند الخطوة "+(aiPausedAtIndex+1)
+    countdownLabel?.text="لن يتم تنفيذ الخطوة دون مرجع بصري"
+    requestVisualCapturePermission(Intent(AI_RESUME))
+    return
+   }
   // Free accounts get one route run with at most five executed steps.
   // Stop at the first boundary after that allowance, before dispatching step 6
   // or starting another repeat, and leave the upgrade card above other apps.
