@@ -1330,20 +1330,16 @@ class ClickAccessibilityService: AccessibilityService() {
   return finalIndex+1
  }
  private fun requestVisualCapturePermission(resumeIntent:Intent){
-  if(visualPermissionPromptPending)return
-  visualPermissionPromptPending=true
-  try{
-   val request=Intent(this,ScreenCapturePermissionActivity::class.java)
-    .putExtra("resumeAction",resumeIntent.action.orEmpty())
-    .putExtras(resumeIntent)
-    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-   startActivity(request)
-  }catch(_:Exception){
-   visualPermissionPromptPending=false
-   // Never silently downgrade a reference-based step to stale coordinates.
-   android.widget.Toast.makeText(this,
-    "تعذر فتح إذن بث الشاشة. افتح ClickNoor وابدأ المسار مرة أخرى لمنح الإذن.",
-    android.widget.Toast.LENGTH_LONG).show()
+  visualPermissionPromptPending=false
+  statusLabel?.text="التعرف بالصور متوقف — البحث باسم العنصر ونصه وإحداثياته"
+  val steps=aiActiveSteps
+  val index=aiCurrentStepIndex
+  val step=steps?.optJSONObject(index)
+  if(steps!=null && step!=null){
+   step.remove("visualReferencePath")
+   step.put("monitor",true).put("coordinateOnly",false)
+   persistAiLearningSteps(steps)
+   waitForAiTapTarget(steps,index,step,step.optString("targetLabel").ifBlank{step.optString("text")})
   }
  }
  private fun onVisualCapturePermissionFlowFinished(){
@@ -1899,98 +1895,8 @@ class ClickAccessibilityService: AccessibilityService() {
  // Re-resolve the intended control from the current accessibility tree on every attempt.
  // A labelled icon can therefore be clicked at its new bounds instead of stale coordinates.
   private fun handleCaptureSessionLost(){
-   // A capture loss during step selection must not silently discard the pending gesture.
-   // Keep the selection overlay alive and let the user explicitly restore projection
-   // or continue with the coordinate/accessibility fallback.
-   if(aiSelectionOverlay!=null){
-    if(!captureLossDialogShowing){
-     captureLossDialogShowing=true
-     val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
-      .setTitle("توقف البث")
-      .setMessage("توقف بث الشاشة أثناء إضافة الخطوة. يمكنك إرجاع إذن البث، أو إضافة الخطوة بالبدائل المتاحة دون انتظار البث.")
-      .setPositiveButton("إرجاع الإذن"){d,_->
-       d.dismiss()
-       captureLossDialogShowing=false
-       try{
-        startActivity(Intent(this,ScreenCapturePermissionActivity::class.java)
-         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-         .putExtra("captureRecovery",true))
-       }catch(_:Exception){
-        android.widget.Toast.makeText(this,"تعذر فتح نافذة إذن البث. افتح ClickNoor ثم اختر إرجاع الإذن.",android.widget.Toast.LENGTH_LONG).show()
-       }
-      }
-      .setNegativeButton("إضافة الخطوة بالبدائل"){d,_->
-       d.dismiss()
-       captureLossDialogShowing=false
-       if(aiSelectionOverlay==null)startAiTapSelection("حدد الخطوة بالبدائل المتاحة")
-       statusLabel?.text="إضافة الخطوة بالإحداثيات ووصف العنصر"
-      }
-      .setOnCancelListener{captureLossDialogShowing=false}
-      .create()
-     dialog.setCancelable(false)
-     dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
-     dialog.show()
-    }
-    return
-   }
-   if(!aiPlanRunning)return
-   val steps=aiActiveSteps?:return
-   if(!routeNeedsVisualCapture(steps))return
-   val pendingPath=aiVisualPendingPath
-   val pendingIndex=aiVisualPendingIndex
-   // Android 11+ exposes a one-shot accessibility screenshot API. Prefer it
-   // when the continuous MediaProjection stream is revoked.
-   if(android.os.Build.VERSION.SDK_INT>=30){
-    statusLabel?.text="انقطع البث المستمر — التحويل إلى لقطة شاشة احتياطية"
-    countdownLabel?.text="محاولة التعرف من لقطة مؤقتة دون طلب إذن جديد"
-    if(pendingPath.isNotBlank() && pendingIndex>=0) captureAndMatchAccessibilityFrame(pendingPath,pendingIndex)
-    return
-   }
-
-   // Android 10 has no public AccessibilityService screenshot API. If its
-   // MediaProjection session ends, never pretend a still screenshot is available.
-   // Fall back to the older semantic target model (text/content-description),
-   // resolving the control's CURRENT bounds instead of tapping stale coordinates.
-   val index=(if(pendingIndex>=0)pendingIndex else aiCurrentStepIndex)
-    .coerceIn(0,(steps.length()-1).coerceAtLeast(0))
-   aiVisualPendingTimeout?.let{h.removeCallbacks(it)}
-   aiVisualPendingTimeout=null
-   aiVisualPendingIndex=-1
-   aiVisualPendingPath=""
-   aiVisualPendingSteps=null
-   aiVisualPendingStep=null
-   aiVisualPendingText=""
-   val step=steps.optJSONObject(index)
-   if(step==null){
-    skipFailedAiStep(steps,index,"هدف غير معروف","انقطع التقاط الشاشة وتعذر قراءة بيانات الخطوة")
-    return
-   }
-   val description=step.optString("targetLabel").ifBlank{
-    step.optString("text").ifBlank{step.optString("contentDescription")}
-   }
-   val labels=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
-    .map{step.optString(it).trim()}
-    .filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
-   if(labels.isEmpty()){
-    skipFailedAiStep(steps,index,description,"انقطع التقاط الشاشة على Android 10 ولا يوجد اسم أو وصف موثوق للهدف؛ لم نستخدم إحداثيات قديمة")
-    return
-   }
-   val fallback=org.json.JSONObject(step.toString())
-   fallback.remove("visualReferencePath")
-   fallback.put("monitor",true).put("coordinateOnly",false)
-   statusLabel?.text="انقطع بث الشاشة — البحث عن الهدف باسمه ووصفه"
-   countdownLabel?.text="لن ينقر إلا بعد العثور على نفس العنصر الحالي"
-   if(step.optString("type") in setOf("swipe","drag","touch")){
-    val center=labels.mapNotNull{currentBoundsCenter(it)}.firstOrNull()
-    if(center!=null){
-     dispatchAiVisualSwipeAt(steps,index,fallback,center,true,description)
-    }else{
-     skipFailedAiStep(steps,index,description,"انقطع التقاط الشاشة ولم يظهر هدف السحب بالاسم أو الوصف؛ تم منع السحب بإحداثيات قديمة")
-    }
-   }else{
-    waitForAiTapTarget(steps,index,fallback,description)
-   }
-  }
+  // Screen capture is disabled. No permission prompts or screenshot fallbacks.
+ }
  private fun routeNeedsVisualCapture(steps:org.json.JSONArray):Boolean = false
  private var legacyVisualCaptureEventId=""
  private var legacyVisualCaptureTimeout:Runnable?=null
@@ -2047,97 +1953,15 @@ class ClickAccessibilityService: AccessibilityService() {
   h.postDelayed(timeout,2400L)
  }
  private fun captureAndMatchAccessibilityFrame(path:String,index:Int){
-  if(android.os.Build.VERSION.SDK_INT<30 || !aiPlanRunning ||
-     aiVisualPendingIndex!=index || aiVisualPendingPath!=path)return
-  try{
-   takeScreenshot(android.view.Display.DEFAULT_DISPLAY,mainExecutor,
-    object:AccessibilityService.TakeScreenshotCallback{
-     override fun onSuccess(result:AccessibilityService.ScreenshotResult){
-      var frame:android.graphics.Bitmap?=null
-      try{
-       val buffer=result.hardwareBuffer
-       try{
-        frame=android.graphics.Bitmap.wrapHardwareBuffer(buffer,result.colorSpace)
-         ?.copy(android.graphics.Bitmap.Config.ARGB_8888,false)
-       }finally{buffer.close()}
-       val captured=frame ?: throw IllegalStateException("empty accessibility screenshot")
-       Thread{
-        var target:android.graphics.Bitmap?=null
-        val match=try{
-         target=android.graphics.BitmapFactory.decodeFile(path)
-         if(target!=null)VisualMatcher.locate(captured,target!!) else null
-        }catch(_:Throwable){null}
-        finally{try{target?.recycle()}catch(_:Exception){};try{captured.recycle()}catch(_:Exception){}}
-        h.post{
-         if(!aiPlanRunning || aiVisualPendingIndex!=index || aiVisualPendingPath!=path)return@post
-         if(match!=null){
-          statusLabel?.text="تم العثور على الهدف بالالتقاط العادي — استكمال المسار"
-          completeAiVisualTapMatch(match.x,match.y,true)
-         }else{
-          val steps=aiVisualPendingSteps
-          val description=aiVisualPendingText
-          aiVisualPendingTimeout?.let{h.removeCallbacks(it)}
-          aiVisualPendingTimeout=null;aiVisualPendingIndex=-1;aiVisualPendingPath=""
-          aiVisualPendingSteps=null;aiVisualPendingStep=null;aiVisualPendingText=""
-          if(steps!=null)skipFailedAiStep(steps,index,description,"فشل التحقق بالالتقاط العادي بعد توقف إذن التسجيل")
-         }
-        }
-       }.start()
-      }catch(_:Throwable){
-       try{frame?.recycle()}catch(_:Exception){}
-       failAccessibilityVisualFallback(index,path)
-      }
-     }
-     override fun onFailure(errorCode:Int){failAccessibilityVisualFallback(index,path)}
-    })
-  }catch(_:Throwable){failAccessibilityVisualFallback(index,path)}
- }
- private fun failAccessibilityVisualFallback(index:Int,path:String){
-  h.post{
-   if(!aiPlanRunning || aiVisualPendingIndex!=index || aiVisualPendingPath!=path)return@post
-   val steps=aiVisualPendingSteps
-   val original=aiVisualPendingStep
-   val description=aiVisualPendingText
-   aiVisualPendingTimeout?.let{h.removeCallbacks(it)}
-   aiVisualPendingTimeout=null;aiVisualPendingIndex=-1;aiVisualPendingPath=""
-   aiVisualPendingSteps=null;aiVisualPendingStep=null;aiVisualPendingText=""
-   if(steps==null || original==null)return@post
-   // Second fallback: resolve the same named control from the live
-   // Accessibility tree. Never reuse an image match's old screen position.
-   val labels=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
-    .map{original.optString(it).trim()}
-    .filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
-   val currentCenter=labels.asSequence().mapNotNull{currentBoundsCenter(it)}.firstOrNull()
-   val type=original.optString("type")
-   val anchor=visualStepAnchor(original)
-   val hasRecordedAnchor=anchor.first>=0f && anchor.second>=0f
-   if(currentCenter!=null && type in setOf("touch","swipe","drag")){
-    statusLabel?.text="فشل التصوير — تم العثور على هدف السحب باسمه وموقعه الحالي"
-    dispatchAiVisualSwipeAt(steps,index,original,currentCenter,true,description)
-   }else if(currentCenter!=null){
-    statusLabel?.text="فشل التصوير — تم العثور على الهدف باسمه وموقعه الحالي"
-    val resolved=org.json.JSONObject(original.toString())
-     .put("x",currentCenter.first.toDouble()).put("y",currentCenter.second.toDouble())
-     .put("coordinateOnly",true).put("monitor",false)
-     .put("screenWidth",resources.displayMetrics.widthPixels)
-     .put("screenHeight",resources.displayMetrics.heightPixels)
-    resolved.remove("visualReferencePath")
-    dispatchAiVisualTapAt(steps,index,resolved,description)
-   }else if(hasRecordedAnchor){
-    // Every image reference also keeps its original gesture coordinates as a
-    // deterministic last-resort fallback. Scale them for the current display.
-    statusLabel?.text="تعذر التعرف على الصورة أو الاسم — تنفيذ الإحداثيات المحفوظة كحل أخير"
-    val coordinate=org.json.JSONObject(original.toString())
-     .put("coordinateOnly",true).put("monitor",false)
-    coordinate.remove("visualReferencePath")
-    if(type in setOf("touch","swipe","drag")){
-     dispatchAiVisualSwipeAt(steps,index,coordinate,anchor,false,description)
-    }else{
-     coordinate.put("x",anchor.first.toDouble()).put("y",anchor.second.toDouble())
-     dispatchAiVisualTapAt(steps,index,coordinate,description)
+  // Intentionally disabled: ClickNoor never captures or analyzes screen images.
+  if(aiPlanRunning){
+   val steps=aiActiveSteps
+   if(steps!=null && index in 0 until steps.length()){
+    val step=steps.optJSONObject(index)
+    if(step!=null){
+     step.remove("visualReferencePath")
+     waitForAiTapTarget(steps,index,step,step.optString("targetLabel").ifBlank{step.optString("text")})
     }
-   }else{
-    skipFailedAiStep(steps,index,description,"انقطع التصوير ولا يوجد اسم قابل للتعرف أو إحداثيات محفوظة للخطوة")
    }
   }
  }
@@ -3778,17 +3602,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   }
   val text=step.optString("text")
   if(type=="screenshot"){
-   if(!ScreenCaptureService.running){skipFailedAiStep(steps,index,text.ifBlank{"لقطة شاشة"},"خدمة التقاط الشاشة غير مفعّلة");return}
-   aiRouteScreenshotTimeout?.let{h.removeCallbacks(it)}
-   val requestId=java.util.UUID.randomUUID().toString()
-   aiRouteScreenshotPendingId=requestId
-   aiRouteScreenshotPendingIndex=index
-   statusLabel?.text="التقاط لقطة شاشة كاملة وتحليل محتواها…"
-   val timeout=Runnable{if(aiRouteScreenshotPendingId==requestId){aiRouteScreenshotPendingId="";aiRouteScreenshotPendingIndex=-1;aiRouteScreenshotTimeout=null;skipFailedAiStep(steps,index,text.ifBlank{"لقطة شاشة"},"لم تصل لقطة الشاشة خلال المهلة المحددة")}}
-   aiRouteScreenshotTimeout=timeout
-   h.postDelayed(timeout,3000L)
-   try{startService(Intent(this,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_CAPTURE_ROUTE_SCREENSHOT).putExtra("requestId",requestId))}
-   catch(_:Exception){h.removeCallbacks(timeout);aiRouteScreenshotPendingId="";aiRouteScreenshotPendingIndex=-1;aiRouteScreenshotTimeout=null;skipFailedAiStep(steps,index,text.ifBlank{"لقطة شاشة"},"تعذر طلب التقاط الشاشة")}
+   skipFailedAiStep(steps,index,text.ifBlank{"لقطة شاشة"},"تم إلغاء خطوة التقاط الشاشة نهائيًا في هذا الإصدار. استخدم خطوة بحث بالنص أو اسم العنصر بدلًا منها.")
    return
   }
   if(aiConditionalSkipWord.isNotBlank()){
