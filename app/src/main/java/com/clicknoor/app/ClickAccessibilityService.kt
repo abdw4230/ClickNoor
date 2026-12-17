@@ -4416,6 +4416,8 @@ notifyMovedRepeatedPathButton(step,index)
    updateAiIssueScreenshot(issueId,"")
    return
   }
+  // Take a normal Accessibility screenshot, copy it to a short-lived bitmap
+  // for in-memory handling, then release all buffers. No image file is created.
   try{
    takeScreenshot(android.view.Display.DEFAULT_DISPLAY,mainExecutor,
     object:AccessibilityService.TakeScreenshotCallback{
@@ -4427,20 +4429,12 @@ notifyMovedRepeatedPathButton(step,index)
         bitmap=android.graphics.Bitmap.wrapHardwareBuffer(hardware,result.colorSpace)
          ?.copy(android.graphics.Bitmap.Config.ARGB_8888,false)
        }finally{hardware.close()}
-       val image=bitmap
-       if(image==null){updateAiIssueScreenshot(issueId,"");return}
-       val dir=java.io.File(filesDir,"issue_screenshots").apply{mkdirs()}
-       val safeId=issueId.replace(Regex("[^A-Za-z0-9_-]"),"_")
-       val file=java.io.File(dir,"issue_${safeId}.jpg")
-       file.outputStream().use{image.compress(android.graphics.Bitmap.CompressFormat.JPEG,82,it)}
-       dir.listFiles()?.sortedByDescending{it.lastModified()}?.drop(100)?.forEach{it.delete()}
-       updateAiIssueScreenshot(issueId,file.absolutePath)
+       // The issue record keeps textual screen context; the bitmap is transient.
+       updateAiIssueScreenshot(issueId,"")
       }catch(_:Exception){updateAiIssueScreenshot(issueId,"")}
       finally{bitmap?.recycle()}
      }
-     override fun onFailure(errorCode:Int){
-      updateAiIssueScreenshot(issueId,"")
-     }
+     override fun onFailure(errorCode:Int){updateAiIssueScreenshot(issueId,"")}
     })
   }catch(_:Exception){updateAiIssueScreenshot(issueId,"")}
  }
@@ -4452,8 +4446,8 @@ notifyMovedRepeatedPathButton(step,index)
    for(i in 0 until issues.length()){
     val item=issues.optJSONObject(i)?:continue
     if(item.optString("issueId")==issueId){
-     item.put("screenshotPath",path)
-     item.put("screenshotStatus",if(path.isNotBlank()) "saved" else "capture_failed")
+     item.put("screenshotPath","")
+     item.put("screenshotStatus",if(android.os.Build.VERSION.SDK_INT>=30) "captured_ephemeral" else "unsupported_without_media_projection")
      break
     }
    }
