@@ -277,11 +277,36 @@ class ScreenCaptureService : Service() {
     }
 
     private fun saveIssueScreenshot(screen: Bitmap, issueId: String) {
-        // Error frames are inspected only in memory. Never write full-screen
-        // screenshots to internal or shared storage.
-        sendBroadcast(Intent(ACTION_ISSUE_IMAGE_SAVED).setPackage(packageName)
-            .putExtra("issueId", issueId).putExtra("path", "")
-            .putExtra("status", "captured_ephemeral"))
+        // Keep a full-screen (not cropped) diagnostic image in the app cache only.
+        // The history screen deletes it immediately after decoding it for display.
+        var scaled: Bitmap? = null
+        try {
+            val scale = minOf(1f, 720f / max(screen.width, screen.height))
+            scaled = if (scale < 1f) Bitmap.createScaledBitmap(
+                screen,
+                (screen.width * scale).toInt().coerceAtLeast(1),
+                (screen.height * scale).toInt().coerceAtLeast(1),
+                true
+            ) else screen
+            val directory = java.io.File(cacheDir, "issue_screenshots")
+            if (!directory.exists()) directory.mkdirs()
+            val file = java.io.File(directory, "$issueId.jpg")
+            java.io.FileOutputStream(file).use { output ->
+                if (!scaled.compress(Bitmap.CompressFormat.JPEG, 58, output)) {
+                    throw java.io.IOException("JPEG compression failed")
+                }
+                output.flush()
+            }
+            sendBroadcast(Intent(ACTION_ISSUE_IMAGE_SAVED).setPackage(packageName)
+                .putExtra("issueId", issueId).putExtra("path", file.absolutePath)
+                .putExtra("status", "captured_temporary"))
+        } catch (_: Exception) {
+            sendBroadcast(Intent(ACTION_ISSUE_IMAGE_SAVED).setPackage(packageName)
+                .putExtra("issueId", issueId).putExtra("path", "")
+                .putExtra("status", "capture_failed"))
+        } finally {
+            if (scaled != null && scaled !== screen) try { scaled.recycle() } catch (_: Exception) {}
+        }
     }
 
     private fun saveEventCrop(screen: Bitmap, request: Intent) {
