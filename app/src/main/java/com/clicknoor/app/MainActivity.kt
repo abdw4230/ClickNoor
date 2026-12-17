@@ -79,6 +79,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!requireLogin()) return
+        upgradeSavedRoutesForSemanticPlayback()
         render()
         if (!learning.getBoolean("features_intro_seen", false)) {
             learning.edit().putBoolean("features_intro_seen", true).apply()
@@ -850,6 +851,101 @@ class MainActivity : Activity() {
     private fun currentSteps(): JSONArray = try {
         JSONArray(learning.getString("steps", "[]").orEmpty())
     } catch (_: Exception) { JSONArray() }
+
+    // One-time, non-destructive upgrade for routes created by older ClickNoor builds.
+    // Only steps with a real semantic label are switched from fixed coordinates to
+    // live accessibility lookup. Coordinates/timing/order/gesture data are retained.
+    private fun upgradeLegacyTapSteps(source: JSONArray): Pair<JSONArray, Int> {
+        val upgraded = JSONArray()
+        var changed = 0
+        val ignoredLabels = setOf(
+            "متعرف عليها", "click without text", "recognized by image",
+            "نقرة بدون نص", "ضغط بدون نص", "بدون نص", "tap", "click"
+        )
+        for (index in 0 until source.length()) {
+            val original = source.optJSONObject(index)
+            if (original == null) {
+                upgraded.put(source.get(index))
+                continue
+            }
+            val step = JSONObject(original.toString())
+            val type = step.optString("type").lowercase(java.util.Locale.ROOT)
+            if (type == "tap" || type == "tap_text") {
+                val existingVersion = step.optInt("semanticUpgradeVersion", 0)
+                val candidates = listOf(
+                    "targetLabel", "text", "contentDescription",
+                    "viewIdResourceName", "viewId", "resourceId", "elementId"
+                ).map { step.optString(it).trim() }
+                    .filter { it.isNotBlank() && it.lowercase(java.util.Locale.ROOT) !in ignoredLabels }
+                val label = candidates.firstOrNull().orEmpty()
+                if (existingVersion < 1 && label.isNotBlank()) {
+                    if (step.optString("targetLabel").isBlank()) step.put("targetLabel", label)
+                    if (step.optString("text").isBlank()) step.put("text", label)
+                    // The old X/Y remain as a last-resort record and as diagnostics;
+                    // monitored playback resolves the current node and its current bounds.
+                    step.put("monitor", true)
+                        .put("coordinateOnly", false)
+                        .put("semanticUpgradeVersion", 1)
+                        .put("semanticFallbackEnabled", true)
+                        .put("legacyCoordinatesPreserved", true)
+                    step.remove("visualReferencePath")
+                    step.remove("visualCaptureId")
+                    changed++
+                }
+            }
+            upgraded.put(step)
+        }
+        return upgraded to changed
+    }
+
+    private fun upgradeSavedRoutesForSemanticPlayback() {
+        val all = readLibrary()
+        val keys = all.keys()
+        var upgradedPaths = 0
+        var upgradedSteps = 0
+        val updated = JSONObject()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            val original = all.optJSONArray(name) ?: continue
+            val (steps, count) = upgradeLegacyTapSteps(original)
+            updated.put(name, steps)
+            if (count > 0) {
+                upgradedPaths++
+                upgradedSteps += count
+            }
+        }
+        if (upgradedPaths > 0) {
+            // Keep a complete copy of the original library once, so the migration
+            // can always be reversed without losing the user's previous route data.
+            if (!library.contains("paths_before_semantic_upgrade_v1")) {
+                library.edit().putString("paths_before_semantic_upgrade_v1", all.toString()).apply()
+            }
+            library.edit().putString("paths", updated.toString())
+                .putBoolean("semantic_route_upgrade_v1", true).apply()
+        }
+        val current = currentSteps()
+        val (upgradedCurrent, currentCount) = upgradeLegacyTapSteps(current)
+        if (currentCount > 0) {
+            if (!learning.contains("steps_before_semantic_upgrade_v1")) {
+                learning.edit().putString("steps_before_semantic_upgrade_v1", current.toString()).apply()
+            }
+            learning.edit().putString("steps", upgradedCurrent.toString())
+                .putInt("stepCount", upgradedCurrent.length()).apply()
+            val activeName = learning.getString("activeSavedPath", "").orEmpty()
+            if (activeName.isNotBlank() && updated.has(activeName)) {
+                updated.put(activeName, upgradedCurrent)
+                library.edit().putString("paths", updated.toString()).apply()
+            }
+            upgradedSteps += currentCount
+        }
+        if (upgradedPaths > 0 || currentCount > 0) {
+            Toast.makeText(
+                this,
+                "تم تطوير $upgradedPaths مسار محفوظ و $upgradedSteps خطوة للتعرف على الأزرار بالاسم ومكانها الحالي. النسخة الأصلية محفوظة.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 
     private fun hasActivePaidSubscription(): Boolean {
         return try {
@@ -1882,10 +1978,11 @@ class MainActivity : Activity() {
         val steps = if (rootValue is JSONArray) rootValue else parsed?.optJSONArray("steps") ?: JSONArray()
         val name = parsed?.optString("name").orEmpty().ifBlank { "مسار مستورد " + System.currentTimeMillis().toString().takeLast(5) }
         if (steps.length() == 0) throw IllegalArgumentException("الملف لا يحتوي على خطوات")
+        val upgradedImport = upgradeLegacyTapSteps(steps).first
         val all = readLibrary()
-        all.put(name, steps)
+        all.put(name, upgradedImport)
         library.edit().putString("paths", all.toString()).apply()
-        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+        learning.edit().putString("steps", upgradedImport.toString()).putInt("stepCount", upgradedImport.length()).apply()
         Toast.makeText(this, "تم استيراد " + name + " (" + steps.length() + " خطوة)", Toast.LENGTH_LONG).show()
         render()
     }
