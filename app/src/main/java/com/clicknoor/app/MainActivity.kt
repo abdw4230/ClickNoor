@@ -87,26 +87,9 @@ class MainActivity : Activity() {
         requestScreenCaptureAtAppEntry()
     }
 
+    // Screen broadcasting and screenshot permission are intentionally disabled.
     private fun requestScreenCaptureAtAppEntry() {
-        val firstRequestPending = !learning.getBoolean("screen_capture_first_prompt_done", false)
-        // Ask for MediaProjection only once automatically. If Android later revokes
-        // the session, route execution must use its accessibility/coordinate fallbacks
-        // instead of repeatedly interrupting the user with another consent screen.
-        if (screenCapturePromptLaunched || ScreenCaptureService.running || !firstRequestPending) return
         screenCapturePromptLaunched = true
-        // Persist the one-time attempt BEFORE opening Android's consent UI.
-        // If Android recreates/kills ClickNoor while the user is in system UI,
-        // the next MainActivity instance must not launch the consent screen again.
-        learning.edit()
-            .putBoolean("screen_capture_first_prompt_done", true)
-            .putBoolean("screen_capture_first_prompt_attempted", true)
-            .apply()
-        window.decorView.postDelayed({
-            if (!isFinishing && !isDestroyed && !ScreenCaptureService.running) {
-                startActivity(Intent(this, ScreenCapturePermissionActivity::class.java)
-                    .putExtra("firstLaunchCaptureSetup", true))
-            }
-        }, 900L)
     }
 
     override fun onResume() {
