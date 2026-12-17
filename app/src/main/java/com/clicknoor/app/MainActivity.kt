@@ -1482,6 +1482,16 @@ class MainActivity : Activity() {
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
                     steps.put(index, step)
                     saveEditedSteps(steps, savedName)
+                    if (numberedFileByCycle.isChecked && firstParts != null && lastParts != null) {
+                        val rangeCycles = (lastParts.third - firstParts.third + 1).coerceIn(1, 100000)
+                        learning.edit().putInt("repeatCount", rangeCycles).apply()
+                        if (savedName != null) {
+                            val repeatCounts = try { JSONObject(library.getString("pathRepeatCounts", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                            repeatCounts.put(savedName, rangeCycles)
+                            library.edit().putString("pathRepeatCounts", repeatCounts.toString()).apply()
+                        }
+                        Toast.makeText(this, "تم ضبط تكرار المسار تلقائيًا إلى $rangeCycles مرة حسب نطاق الملفات", Toast.LENGTH_LONG).show()
+                    }
                     true
                 }
             }
