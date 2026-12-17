@@ -1428,6 +1428,12 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("numberedFileByCycle", false)
         }
+        val numberedFirstName = editField(step.optString("numberedFirstName"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "مثال: Report_001.txt"
+        }
+        val numberedLastName = editField(step.optString("numberedLastName"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "مثال: Report_1000.txt"
+        }
         val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         skipWord.hint = "مثال: تسجيل الدخول"
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
@@ -1441,8 +1447,17 @@ class MainActivity : Activity() {
                 false
             } else {
                 val learnedLabel = targetLabel.text.toString().trim()
-                if ((waitForCover.isChecked || numberedFileByCycle.isChecked) && learnedLabel.isBlank()) {
-                    Toast.makeText(this, "احفظ اسم الملف كاملًا في حقل الهدف أولًا حتى يستطيع التطبيق تغييره مع التكرار", Toast.LENGTH_LONG).show()
+                val firstFile = numberedFirstName.text.toString().trim()
+                val lastFile = numberedLastName.text.toString().trim()
+                val firstParts = if (numberedFileByCycle.isChecked) fileNumberParts(firstFile) else null
+                val lastParts = if (numberedFileByCycle.isChecked) fileNumberParts(lastFile) else null
+                val numberingInvalid = numberedFileByCycle.isChecked &&
+                    (firstParts == null || lastParts == null || firstParts.first != lastParts.first ||
+                     firstParts.second != lastParts.second || lastParts.third < firstParts.third ||
+                     (lastParts.third - firstParts.third + 1) > 100000)
+                if ((waitForCover.isChecked && learnedLabel.isBlank()) || numberingInvalid ||
+                    (numberedFileByCycle.isChecked && (firstFile.isBlank() || lastFile.isBlank()))) {
+                    Toast.makeText(this, "أدخل اسم ملف البداية والنهاية كاملين، مع تطابق النص قبل الرقم وبعده وأن تكون النهاية أكبر أو مساوية للبداية", Toast.LENGTH_LONG).show()
                     false
                 } else {
                     step.put("x", nx).put("y", ny)
@@ -1455,6 +1470,13 @@ class MainActivity : Activity() {
                     .put("monitor", !coordinateOnly.isChecked)
                     .put("coordinateOnly", coordinateOnly.isChecked || learnedLabel.isBlank())
                     .put("numberedFileByCycle", numberedFileByCycle.isChecked)
+                    .put("numberedFirstName", if (numberedFileByCycle.isChecked) firstFile else "")
+                    .put("numberedLastName", if (numberedFileByCycle.isChecked) lastFile else "")
+                    .put("numberedPrefix", firstParts?.first ?: "")
+                    .put("numberedSuffix", firstParts?.second ?: "")
+                    .put("numberedStart", firstParts?.third ?: 0)
+                    .put("numberedEnd", lastParts?.third ?: 0)
+                    .put("numberedWidth", if (numberedFileByCycle.isChecked) Regex("[0-9]+(?!.*[0-9])").find(firstFile)?.value?.length ?: 1 else 1)
                     .put("waitForCoverToPass", waitForCover.isChecked && !coordinateOnly.isChecked)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
@@ -1515,7 +1537,9 @@ class MainActivity : Activity() {
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(waitForTarget)
             addView(numberedFileByCycle)
-            addView(note("يستبدل آخر رقم في اسم الهدف برقم التكرار؛ مثال: file-0.zip ثم file-1.zip. يلزم أن يكون اسم الملف محفوظًا في حقل الهدف."))
+            addView(fieldLabel("اسم ملف البداية بالرقم الكامل")); addView(numberedFirstName)
+            addView(fieldLabel("اسم ملف النهاية بالرقم الكامل")); addView(numberedLastName)
+            addView(note("اكتب الاسمين كما يظهران داخل مدير الملفات، مثل Report_001.txt و Report_1000.txt. سيحسب ClickNoor عدد التكرارات تلقائيًا، ويبحث عن ملف البداية حتى لو كان بعيدًا عن أول القائمة، ثم ينتقل بين الملفات حسب أرقامها."))
             addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه النقرة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
             addView(note("يتعرّف ClickNoor تلقائيًا على الهدف إذا كان له اسم أو وصف واضح. إذا لم توجد هوية قابلة للتعرّف، يحفظ النقرة بالإحداثيات كما هي دون اختراع اسم."))
             addView(fieldLabel("الاسم الذي تم التقاطه تلقائيًا (للعرض فقط)")); targetLabel.isEnabled = false; addView(targetLabel)
