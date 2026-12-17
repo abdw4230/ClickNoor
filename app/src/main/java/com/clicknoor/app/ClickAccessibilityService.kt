@@ -1871,30 +1871,61 @@ class ClickAccessibilityService: AccessibilityService() {
    if(!aiPlanRunning)return
    val steps=aiActiveSteps?:return
    if(!routeNeedsVisualCapture(steps))return
-   // Android 11+ can continue visual checks through the accessibility screenshot API.
-   // Keep the route alive; each image-target step will request a fresh still frame.
+   val pendingPath=aiVisualPendingPath
+   val pendingIndex=aiVisualPendingIndex
+   // Android 11+ exposes a one-shot accessibility screenshot API. Prefer it
+   // when the continuous MediaProjection stream is revoked.
    if(android.os.Build.VERSION.SDK_INT>=30){
-    statusLabel?.text="توقف بث التسجيل — التحويل تلقائيًا إلى الالتقاط العادي"
-    countdownLabel?.text="وضع الالتقاط الاحتياطي يعمل؛ لن نطلب الإذن مجددًا الآن"
-    val pendingPath=aiVisualPendingPath
-    val pendingIndex=aiVisualPendingIndex
+    statusLabel?.text="انقطع البث المستمر — التحويل إلى لقطة شاشة احتياطية"
+    countdownLabel?.text="محاولة التعرف من لقطة مؤقتة دون طلب إذن جديد"
     if(pendingPath.isNotBlank() && pendingIndex>=0) captureAndMatchAccessibilityFrame(pendingPath,pendingIndex)
     return
    }
-   val index=aiCurrentStepIndex.coerceIn(0,(steps.length()-1).coerceAtLeast(0))
-   aiPlanPaused=true
-   aiPlanPauseRequested=false
-   aiPausedAtIndex=index
+
+   // Android 10 has no public AccessibilityService screenshot API. If its
+   // MediaProjection session ends, never pretend a still screenshot is available.
+   // Fall back to the older semantic target model (text/content-description),
+   // resolving the control's CURRENT bounds instead of tapping stale coordinates.
+   val index=(if(pendingIndex>=0)pendingIndex else aiCurrentStepIndex)
+    .coerceIn(0,(steps.length()-1).coerceAtLeast(0))
    aiVisualPendingTimeout?.let{h.removeCallbacks(it)}
    aiVisualPendingTimeout=null
    aiVisualPendingIndex=-1
    aiVisualPendingPath=""
    aiVisualPendingSteps=null
    aiVisualPendingStep=null
-   stopAiStepTouchGuard()
-   statusLabel?.text="انقطع بث الشاشة — توقف آمن عند الخطوة "+(index+1)+"؛ Android 10 يحتاج إعادة الإذن"
-   countdownLabel?.text="لا يتوفر الالتقاط العادي الاحتياطي على هذا الإصدار"
-   requestVisualCapturePermission(Intent(AI_RESUME))
+   aiVisualPendingText=""
+   val step=steps.optJSONObject(index)
+   if(step==null){
+    skipFailedAiStep(steps,index,"هدف غير معروف","انقطع التقاط الشاشة وتعذر قراءة بيانات الخطوة")
+    return
+   }
+   val description=step.optString("targetLabel").ifBlank{
+    step.optString("text").ifBlank{step.optString("contentDescription")}
+   }
+   val labels=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+    .map{step.optString(it).trim()}
+    .filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
+   if(labels.isEmpty()){
+    skipFailedAiStep(steps,index,description,"انقطع التقاط الشاشة على Android 10 ولا يوجد اسم أو وصف موثوق للهدف؛ لم نستخدم إحداثيات قديمة")
+    return
+   }
+   val fallback=org.json.JSONObject(step.toString())
+    .remove("visualReferencePath")
+    .put("monitor",true)
+    .put("coordinateOnly",false)
+   statusLabel?.text="انقطع بث الشاشة — البحث عن الهدف باسمه ووصفه"
+   countdownLabel?.text="لن ينقر إلا بعد العثور على نفس العنصر الحالي"
+   if(step.optString("type") in setOf("swipe","drag","touch")){
+    val center=labels.mapNotNull{currentBoundsCenter(it)}.firstOrNull()
+    if(center!=null){
+     dispatchAiVisualSwipeAt(steps,index,fallback,center,true,description)
+    }else{
+     skipFailedAiStep(steps,index,description,"انقطع التقاط الشاشة ولم يظهر هدف السحب بالاسم أو الوصف؛ تم منع السحب بإحداثيات قديمة")
+    }
+   }else{
+    waitForAiTapTarget(steps,index,fallback,description)
+   }
   }
  private fun routeNeedsVisualCapture(steps:org.json.JSONArray):Boolean{
   for(i in 0 until steps.length()){
