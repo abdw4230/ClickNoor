@@ -2086,11 +2086,36 @@ class ClickAccessibilityService: AccessibilityService() {
   h.post{
    if(!aiPlanRunning || aiVisualPendingIndex!=index || aiVisualPendingPath!=path)return@post
    val steps=aiVisualPendingSteps
+   val original=aiVisualPendingStep
    val description=aiVisualPendingText
    aiVisualPendingTimeout?.let{h.removeCallbacks(it)}
    aiVisualPendingTimeout=null;aiVisualPendingIndex=-1;aiVisualPendingPath=""
    aiVisualPendingSteps=null;aiVisualPendingStep=null;aiVisualPendingText=""
-   if(steps!=null)skipFailedAiStep(steps,index,description,"تعذر التقاط الشاشة بالطريقة العادية — تخطي آمن دون نقر بإحداثيات قديمة")
+   if(steps==null || original==null)return@post
+   // Second fallback: resolve the same named control from the live
+   // Accessibility tree. Never reuse an image match's old screen position.
+   val labels=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+    .map{original.optString(it).trim()}
+    .filter{it.isNotBlank() && it!="متعرف عليها"}.distinct()
+   val currentCenter=labels.asSequence().mapNotNull{currentBoundsCenter(it)}.firstOrNull()
+   if(currentCenter!=null && original.optString("type") in setOf("touch","swipe","drag")){
+    statusLabel?.text="فشل التصوير — تم العثور على هدف السحب باسمه وموقعه الحالي"
+    dispatchAiVisualSwipeAt(steps,index,original,currentCenter,true,description)
+   }else if(labels.isNotEmpty()){
+    statusLabel?.text="فشل التصوير — متابعة بالتعرّف على النص واسم العنصر"
+    val semantic=org.json.JSONObject(original.toString())
+     .remove("visualReferencePath")
+     .put("monitor",true).put("coordinateOnly",false)
+    waitForAiTapTarget(steps,index,semantic,description)
+   }else if(original.optBoolean("coordinateOnly",false)){
+    statusLabel?.text="فشل التصوير — تنفيذ الخطوة بالإحداثيات المسجلة"
+    val coordinate=org.json.JSONObject(original.toString()).put("monitor",false)
+    if(original.optString("type") in setOf("touch","swipe","drag"))
+     dispatchAiVisualSwipeAt(steps,index,coordinate,visualStepAnchor(original),false,description)
+    else dispatchAiVisualTapAt(steps,index,coordinate,description)
+   }else{
+    skipFailedAiStep(steps,index,description,"انقطع التصوير والمرجع صورة فقط؛ لا يوجد اسم يمكن التحقق منه، لذلك تم تجاوز الخطوة بأمان")
+   }
   }
  }
  private fun completeAiVisualTapMatch(x:Float,y:Float,matched:Boolean){
@@ -3519,16 +3544,12 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
-   // Recheck projection before each step; never use stale visual coordinates.
-   if(!ScreenCaptureService.running && routeNeedsVisualCapture(steps) && android.os.Build.VERSION.SDK_INT<30){
-    aiPlanPaused=true
-    aiPlanPauseRequested=false
-    aiPausedAtIndex=index.coerceIn(0,(steps.length()-1).coerceAtLeast(0))
-    stopAiStepTouchGuard()
-    statusLabel?.text="بث الشاشة غير متاح — إيقاف آمن عند الخطوة "+(aiPausedAtIndex+1)
-    countdownLabel?.text="لن يتم تنفيذ الخطوة دون مرجع بصري"
-    requestVisualCapturePermission(Intent(AI_RESUME))
-    return
+   // Screen capture is an enhancement, not a hard dependency. If Android
+   // revokes MediaProjection, continue with accessibility semantics/current
+   // node bounds; coordinate-only steps retain their recorded gesture data.
+   if(!ScreenCaptureService.running && routeNeedsVisualCapture(steps)){
+    statusLabel?.text="التقاط الشاشة غير متاح — متابعة بالحلول البديلة"
+    countdownLabel?.text="التعرّف بالنص واسم العنصر وموقعه الحالي أولاً"
    }
   // Free accounts get one route run with at most five executed steps.
   // Stop at the first boundary after that allowance, before dispatching step 6
