@@ -1575,9 +1575,13 @@ class ClickAccessibilityService: AccessibilityService() {
   }catch(_:Exception){return}
   val eventId=java.util.UUID.randomUUID().toString()
   val encodedPoints=points.joinToString(";"){ "${it.first},${it.second}" }
-  appendRecordedEvent("TOUCH|$safeDuration|$encodedPoints|$eventId||$eventTime")
   val centerX=points.map{it.first}.average().toInt()
   val centerY=points.map{it.second}.average().toInt()
+  // Save an accessibility label for the gesture anchor when Android exposes one.
+  // Replay relocates the complete path from this label; coordinates remain the fallback.
+  val semanticLabel=labelAtScreenPoint(centerX.toFloat(),centerY.toFloat())
+   .replace("|"," ").replace("\n"," ").take(160)
+  appendRecordedEvent("TOUCH|$safeDuration|$encodedPoints|$eventId|"+(if(semanticLabel.isNotBlank())"semantic:$semanticLabel" else "")+"|$eventTime")
   // Remove the full-screen accessibility overlay before injecting the gesture.
   // Otherwise the synthetic touch may be routed back to the overlay instead of the app.
   val root=relayWindow
@@ -2526,13 +2530,8 @@ class ClickAccessibilityService: AccessibilityService() {
   }else false
   if(acted)return
 
-  // A saved image identifies this target. Never fall back to stale coordinates
-  // when visual matching failed or screen capture is unavailable.
-  val imageIndex=if(parts[0]=="TOUCH") 4 else 5
-  val hasVisualTarget=parts.getOrNull(imageIndex)?.isNotBlank()==true
-  if(hasVisualTarget)return
-
-  // Keep coordinate playback only for older recordings without a target image.
+  // Legacy image-path fields are ignored: screenshot matching is disabled.
+  // Older recordings always retain their original coordinates as a safe fallback.
   if(parts.size>=5){
    val x=parts[3].toFloatOrNull()
    val y=parts[4].toFloatOrNull()
@@ -2546,23 +2545,15 @@ class ClickAccessibilityService: AccessibilityService() {
   val parts=playbackEvents[playbackIndex++].split("|")
   if(parts.size>=3){
    if(parts[0]=="TOUCH"){
-    val touchImage=parts.getOrNull(4).orEmpty()
-    if(touchImage.isNotBlank()){
-     if(ScreenCaptureService.running){
-      playbackWaiting=true; waitingForImage=true; pendingPlaybackEvent=playbackEvents[playbackIndex-1]
-      startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,touchImage))
-      h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return
-     }
-     // A visual target exists but capture is unavailable: skip rather than replay
-     // the path at its obsolete screen coordinates.
-    }else playbackTouch(parts)
+    // New recordings carry a semantic anchor when the accessibility tree exposes
+    // one. Resolve its current center and translate the full tap/long-press/swipe path.
+    // If the label is missing or the target moved beyond recognition, replay saved coordinates.
+    val reference=parts.getOrNull(4).orEmpty()
+    val semanticLabel=reference.takeIf{it.startsWith("semantic:")}?.removePrefix("semantic:")?.trim().orEmpty()
+    val matchedCenter=if(semanticLabel.isNotBlank())findAiVisualTargetCenter(semanticLabel)else null
+    playbackTouch(parts,matchedCenter)
    }
    if(parts[0]=="CLICK" || parts[0]=="LONG_CLICK"){
-    if(parts.size>=6 && parts[5].isNotBlank() && ScreenCaptureService.running){
-     playbackWaiting=true; waitingForImage=true; pendingPlaybackEvent=playbackEvents[playbackIndex-1]
-     startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_UPDATE_TEMPLATE_FILE).putExtra(ScreenCaptureService.EXTRA_IMAGE_FILE,parts[5]))
-     h.removeCallbacks(playbackTimeout); h.postDelayed(playbackTimeout,2500L); return
-    }
     playbackFallback(playbackEvents[playbackIndex-1])
    }
    if(parts[0]=="SCROLL"){ if(parts.getOrNull(1)=="BACKWARD") scrollBackward() else scrollForward() }
@@ -5104,21 +5095,10 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   } finally { source?.recycle() }
   label=label.replace("|"," ").replace("\n"," ").take(160)
   val cls=event.className?.toString()?.substringAfterLast(".") ?: "View"
-  // Save the click before its screenshot is ready; attach the image by event ID.
+  // Store accessible element identity and bounds only; never request a screenshot.
   val eventId=java.util.UUID.randomUUID().toString()
   val eventTime = if (event.eventTime > 0L) event.eventTime else android.os.SystemClock.uptimeMillis()
   appendRecordedEvent("${if (isLongClick) "LONG_CLICK" else "CLICK"}|$cls|$label|$x|$y||$eventId|$eventTime")
-  if (ScreenCaptureService.running && x > 0 && y > 0) {
-   try {
-    startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_CAPTURE_EVENT)
-     .putExtra("eventId",eventId).putExtra("x", x).putExtra("y", y)
-     .putExtra("left", if (source == null) 0 else boundsForEvent.left)
-     .putExtra("top", if (source == null) 0 else boundsForEvent.top)
-     .putExtra("right", if (source == null) 0 else boundsForEvent.right)
-     .putExtra("bottom", if (source == null) 0 else boundsForEvent.bottom)
-     .putExtra("label", label).putExtra("className", cls))
-   } catch (_: Exception) { }
-  }
  }
  private fun recordScrollEvent(event:AccessibilityEvent){
   val source=event.source
