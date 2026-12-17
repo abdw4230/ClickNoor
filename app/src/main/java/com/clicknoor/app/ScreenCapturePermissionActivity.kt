@@ -50,7 +50,10 @@ class ScreenCapturePermissionActivity : Activity() {
         if (requestCode != REQUEST_CAPTURE) return
 
         if (resultCode == RESULT_OK && data != null) {
-            getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("visualCaptureDeclined", false).apply()
+            getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
+                .putBoolean("screen_capture_first_prompt_done", true)
+                .putBoolean("visualCaptureDeclined", false)
+                .apply()
             try {
                 val serviceIntent = Intent(this, ScreenCaptureService::class.java)
                     .setAction(ScreenCaptureService.ACTION_START)
@@ -101,7 +104,10 @@ class ScreenCapturePermissionActivity : Activity() {
 
     private fun markVisualCaptureUnavailable() {
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE)
-            .edit().putBoolean("visualCaptureDeclined", true).apply()
+            .edit()
+            .putBoolean("screen_capture_first_prompt_done", true)
+            .putBoolean("visualCaptureDeclined", true)
+            .apply()
     }
 
     private fun resumePendingAction() {
