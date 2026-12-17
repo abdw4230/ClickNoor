@@ -1,6 +1,5 @@
 name: Build ClickNoor APK
-# Build the APK whenever the feature branch is updated.
-# Includes coordinate fallback for unnamed targets after page stability checks.
+# Build both complete installable APK variants from the full app source.
 
 on:
   workflow_dispatch:
@@ -34,16 +33,27 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build debug APK (retry transient repository failures)
+      - name: Build complete debug and release APKs
         shell: bash
         run: |
           for attempt in 1 2 3; do
             echo "Gradle build attempt $attempt/3"
-            if gradle --no-daemon assembleDebug; then exit 0; fi
+            if gradle --no-daemon assembleDebug assembleRelease; then
+              test -s app/build/outputs/apk/debug/app-debug.apk
+              test -s app/build/outputs/apk/release/app-release.apk
+              exit 0
+            fi
             if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi
           done
           exit 1
-      - name: Upload APK
+      - name: Upload complete release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClickNoor-full-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: ClickNoor-debug-apk
