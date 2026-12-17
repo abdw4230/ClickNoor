@@ -3143,6 +3143,7 @@ class ClickAccessibilityService: AccessibilityService() {
    copy.remove("_sourceStepIndex")
    copy.remove("fallbackSteps")
    copy.remove("fallbackEnabled")
+   copy.remove("fallbackOnly")
    branch.put(copy)
   }
   if(branch.length()==0)return false
@@ -3866,6 +3867,11 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
   if(finishMissingTargetFallbackIfNeeded(steps,index))return
+  if(aiFallbackExecutionSteps!==steps && steps.optJSONObject(index)?.optBoolean("fallbackOnly",false)==true){
+   statusLabel?.text="تخطي خطوة مخصصة للبديل — تنفيذ المسار الأساسي"
+   h.post{if(aiPlanRunning)runAiStep(steps,index+1)}
+   return
+  }
    // Screen capture is an enhancement, not a hard dependency. If Android
    // revokes MediaProjection, continue with accessibility semantics/current
    // node bounds; coordinate-only steps retain their recorded gesture data.
