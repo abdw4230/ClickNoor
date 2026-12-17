@@ -2163,6 +2163,89 @@ class ClickAccessibilityService: AccessibilityService() {
   copy.put("targetLabel",updated).put("text",updated).put("monitor",true).put("coordinateOnly",false)
   return copy
  }
+ private fun resolveInstalledAppPackage(label:String):String{
+  val wanted=label.trim()
+  if(wanted.isBlank())return ""
+  return try{
+   val apps=packageManager.getInstalledApplications(0)
+   val exact=apps.filter{app->
+    try{packageManager.getApplicationLabel(app).toString().trim().equals(wanted,true)}catch(_:Exception){false}
+   }
+   if(exact.size==1)exact.first().packageName else if(exact.size>1)"" else {
+    val partial=apps.filter{app->
+     try{packageManager.getApplicationLabel(app).toString().trim().equals(wanted,true) ||
+      packageManager.getApplicationLabel(app).toString().trim().contains(wanted,true)}catch(_:Exception){false}
+    }
+    if(partial.size==1)partial.first().packageName else ""
+   }
+  }catch(_:Exception){""}
+ }
+ private fun isLauncherPackage(pkg:String):Boolean =
+  pkg=="com.android.launcher" || pkg.startsWith("com.android.launcher") ||
+   pkg.startsWith("com.google.android.apps.nexuslauncher") ||
+   pkg.startsWith("com.sec.android.app.launcher") ||
+   pkg.startsWith("com.miui.home") || pkg.startsWith("com.oppo.launcher") ||
+   pkg.startsWith("com.vivo.launcher") || pkg.startsWith("com.huawei.android.launcher") ||
+   pkg.startsWith("com OnePlus.launcher")
+ // When an app icon briefly opens and immediately returns to the launcher,
+ // retry that same semantic icon instead of advancing the route prematurely.
+ private fun retryAppIconUntilStable(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,label:String,onDone:()->Unit):Boolean{
+  val targetPackage=resolveInstalledAppPackage(label)
+  val initialPackage=currentForegroundPackageName()
+  if(targetPackage.isBlank() || !isLauncherPackage(initialPackage))return false
+  var attempts=1
+  var sawTarget=false
+  var targetSince=0L
+  var attemptStarted=android.os.SystemClock.elapsedRealtime()
+  val poll=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning || aiCurrentStepIndex!=index)return
+    if(aiPlanPaused || aiPlanPauseRequested || aiManualTouchActive){
+     h.postDelayed(this,180L);return
+    }
+    val foreground=currentForegroundPackageName()
+    val now=android.os.SystemClock.elapsedRealtime()
+    if(foreground==targetPackage){
+     if(!sawTarget){sawTarget=true;targetSince=now}
+     if(now-targetSince>=1400L){
+      statusLabel?.text="تم فتح التطبيق واستقر — متابعة المسار"
+      onDone()
+      return
+     }
+     statusLabel?.text="التطبيق فتح — التحقق من استقراره"
+     h.postDelayed(this,220L)
+     return
+    }
+    if(isLauncherPackage(foreground)){
+     if(sawTarget || now-attemptStarted>=2800L){
+      if(attempts>=3){
+       pauseAiStepForConfirmation(steps,index,label,"عاد التطبيق إلى الشاشة الرئيسية بعد 3 محاولات لفتح الأيقونة")
+       return
+      }
+      attempts++
+      sawTarget=false
+      targetSince=0L
+      attemptStarted=now
+      statusLabel?.text="التطبيق رجع للأيقونة — إعادة النقر تلقائيًا ("+attempts+"/3)"
+      h.postDelayed({
+       if(aiPlanRunning && aiCurrentStepIndex==index){
+        if(!performAiTap(step)){
+         statusLabel?.text="تعذر إعادة النقر على أيقونة التطبيق — إعادة الفحص"
+        }
+        h.postDelayed(this,260L)
+       }
+      },260L)
+      return
+     }
+    }
+    statusLabel?.text="انتظار فتح التطبيق واستقراره"
+    h.postDelayed(this,220L)
+   }
+  }
+  statusLabel?.text="تم الضغط على أيقونة التطبيق — التحقق من الفتح"
+  h.postDelayed(poll,250L)
+  return true
+ }
  private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
    val monitor=step.optBoolean("monitor",true)
    val waitForTarget=step.optBoolean("waitForTarget",false)
@@ -2236,15 +2319,20 @@ class ClickAccessibilityService: AccessibilityService() {
     aiStepLastEventText=""
     if(performAiTap(step)){
      statusLabel?.text="تم العثور على الهدف وتنفيذ النقرة — فحص استجابة الشاشة"
-     if(!monitor){
-      h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
-     }else{
-      waitForUiSettled(beforeTap,true,null,350L,{
-       pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة")
-      }){
-       if(aiPlanRunning)runAiStep(steps,index+1)
+     val appIconLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+      .map{step.optString(it).trim()}.firstOrNull{it.isNotBlank() && it.lowercase() !in genericLabels}.orEmpty()
+     val continueAfterTap={
+      if(!monitor){
+       h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
+      }else{
+       waitForUiSettled(beforeTap,true,null,350L,{
+        pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة")
+       }){
+        if(aiPlanRunning)runAiStep(steps,index+1)
+       }
       }
      }
+     if(!retryAppIconUntilStable(steps,index,step,appIconLabel,continueAfterTap))continueAfterTap()
     }else{
      statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
      // AI target recognition keeps its normal cadence; speed applies to actions only.
