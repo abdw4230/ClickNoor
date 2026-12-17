@@ -2203,7 +2203,9 @@ class ClickAccessibilityService: AccessibilityService() {
    }
   }
   try{visit(root)}catch(_:Exception){}finally{root.recycle()}
-  return if(numbers.isEmpty())null else numbers.minOrNull()!! to numbers.maxOrNull()!!
+  // Preserve visual order: the first and last visible numbers reveal whether
+  // this file manager currently sorts ascending or descending by filename.
+  return if(numbers.isEmpty())null else numbers.first() to numbers.last()
  }
  private fun resolveInstalledAppPackage(label:String):String{
   val wanted=label.trim()
@@ -2359,9 +2361,16 @@ class ClickAccessibilityService: AccessibilityService() {
       val visibleRange=visibleNumberedFileRange(step)
       val forward=when{
        visibleRange==null->numberedScrollForward
-       desired>visibleRange.second->true
-       desired<visibleRange.first->false
-       else->numberedScrollForward
+       else->{
+        val low=minOf(visibleRange.first,visibleRange.second)
+        val high=maxOf(visibleRange.first,visibleRange.second)
+        val ascending=visibleRange.first<=visibleRange.second
+        when{
+         desired>high->ascending
+         desired<low->!ascending
+         else->numberedScrollForward
+        }
+       }
       }
       val root=rootInActiveWindow
       var scrollNode:AccessibilityNodeInfo?=null
