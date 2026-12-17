@@ -805,7 +805,8 @@ class MainActivity : Activity() {
                             "آخر حدث: ${issue.optString("lastUiEvent","لا يوجد")} — ${issue.optString("lastUiEventText","")}\n" +
                             "وقت التسجيل: $time\n\n" +
                             "محتوى عناصر الشاشة وقت المشكلة:\n" +
-                            issue.optString("screenSnapshot","غير متاح").take(1100)
+                            issue.optString("screenSnapshot","غير متاح").take(1100) +
+                            (if (issue.optString("screenshotAnalysis").isNotBlank()) "\n\nتحليل النص من خطوة لقطة الشاشة:\n" + issue.optString("screenshotAnalysis").take(1000) else "")
                         textSize = 13f
                         setTextColor(Color.WHITE)
                     })
