@@ -262,7 +262,7 @@ class MainActivity : Activity() {
         parent.addView(space(14))
         parent.addView(action("تحديث حالة الأذونات", panel2) { render() }, full())
         parent.addView(space(10))
-        parent.addView(note("ملاحظة: إذن التقاط الشاشة يُطلب فقط عند استخدام ميزة تحتاج صورة الشاشة، وليس إذنًا دائمًا لبدء المسارات."))
+        parent.addView(note("ملاحظة: سيطلب ClickNoor إذن التقاط الشاشة مرة واحدة عند أول دخول بعد تسجيل الدخول، ثم يحاول إبقاء جلسة الالتقاط فعالة في الخلفية لأطول مدة يسمح بها الهاتف."))
     }
 
     private fun buildHomePage(parent: LinearLayout) {
