@@ -311,6 +311,7 @@ class MainActivity : Activity() {
             Triple("＋" to "حفظ المسار الحالي", accent, { saveCurrentPathDialog() }),
             Triple("▧" to "الخلفيات", Color.rgb(91, 82, 175), { showHomeBackgroundDialog() }),
             Triple("⚠ $issuesCount" to "رسائل الأخطاء", Color.rgb(135, 48, 68), { showPathIssuesDialog() }),
+            Triple("✓" to "التكرارات الناجحة", Color.rgb(25, 135, 105), { showSuccessfulCyclesDialog() }),
             Triple("↗ $movedIssuesCount" to "أخطاء الزر المنقول", Color.rgb(24, 125, 132), { showPathIssuesDialog(movedOnly = true) }),
             Triple("🔔" to "إشعارات التشغيل", Color.rgb(91, 72, 170), { showRunNotificationsDialog() }),
             Triple("⚡" to "السرعة والتكرار", Color.rgb(40, 117, 160), { showPlaybackSettingsDialog() }),
@@ -721,6 +722,34 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(14))
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
+        if (!movedOnly) {
+            val finalFailures = allRows.filter { it.optString("status") == "failed" || it.optString("status") == "second_attempt_failed" }
+                .map { it.optInt("cycle") }.filter { it > 0 }.distinct().sorted()
+            val totalCycles = allRows.map { it.optInt("totalCycles") }.maxOrNull()
+                ?: learning.getInt("interruptedRunCycles", 0)
+            content.addView(TextView(this).apply {
+                text = "التكرارات الفاشلة: ${finalFailures.size} من أصل ${totalCycles.coerceAtLeast(finalFailures.size)}"
+                textSize = 14f
+                setTextColor(Color.rgb(255, 170, 150))
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(0, dp(8), 0, dp(8))
+            })
+            val numbersText = "أرقام التكرارات الفاشلة: " + if (finalFailures.isEmpty()) "لا يوجد" else finalFailures.joinToString(", ")
+            content.addView(TextView(this).apply {
+                text = "نسخ أرقام التكرارات الفاشلة كلها"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(dp(12), dp(11), dp(12), dp(11))
+                background = shape(Color.rgb(42, 104, 145), 12)
+                isClickable = true
+                setOnClickListener {
+                    val clip = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clip.setPrimaryClip(android.content.ClipData.newPlainText("أرقام التكرارات الفاشلة", numbersText + "\nالعدد: ${finalFailures.size} من أصل ${totalCycles.coerceAtLeast(finalFailures.size)}"))
+                    Toast.makeText(this@MainActivity, "تم نسخ ${finalFailures.size} رقم تكرار فاشل", Toast.LENGTH_SHORT).show()
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        }
         content.addView(TextView(this).apply {
             text = if (movedOnly) "سجل أخطاء الزر المنقول" else "سجل متابعة المسارات"
             textSize = 18f
@@ -748,6 +777,11 @@ class MainActivity : Activity() {
                 val state = when (issue.optString("status")) {
                     "needs_confirmation" -> "تحتاج تأكيد"
                     "moved" -> "زر منقول"
+                    "cycle_succeeded" -> "اكتمل التكرار بنجاح"
+                    "retrying" -> "إعادة المحاولة"
+                    "fallback_succeeded" -> "نجحت خطوة بديلة"
+                    "fallback_failed" -> "فشلت خطوة بديلة"
+                    "second_attempt_failed" -> "فشل للمرة الثانية"
                     else -> "فشل"
                 }
                 val time = try {
@@ -765,8 +799,8 @@ class MainActivity : Activity() {
                     text = "${index + 1}. $state   •   التكرار ${issue.optInt("cycle")}   •   الخطوة ${issue.optInt("step")}"
                     textSize = 13f
                     setTextColor(when (issue.optString("status")) {
-                        "moved" -> Color.rgb(90, 205, 190)
-                        "needs_confirmation" -> Color.rgb(255, 190, 90)
+                        "moved", "cycle_succeeded", "fallback_succeeded" -> Color.rgb(90, 205, 160)
+                        "needs_confirmation", "retrying" -> Color.rgb(255, 190, 90)
                         else -> Color.rgb(255, 125, 135)
                     })
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -787,6 +821,9 @@ class MainActivity : Activity() {
                     val statusText = when(issue.optString("status","failed")) {
                         "needs_confirmation" -> "تحتاج تأكيدك"
                         "failed" -> "فشل مؤكد"
+                        "second_attempt_failed" -> "فشلت المحاولة الثانية وتم تجاوز هذا التكرار"
+                        "cycle_succeeded" -> "اكتمل هذا التكرار بنجاح"
+                        "retrying" -> "فشلت المحاولة الأولى وأعيد التكرار من أوله"
                         "moved" -> "تم اكتشاف زر منقول — سيتم النقر على موضعه الحالي"
                         else -> issue.optString("status")
                     }
@@ -854,6 +891,53 @@ class MainActivity : Activity() {
             .create()
         dialog.show()
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun showSuccessfulCyclesDialog() {
+        val prefs = getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE)
+        val issues = try { JSONArray(prefs.getString("issues", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        val successes = (0 until issues.length()).mapNotNull { i ->
+            try { issues.getJSONObject(i) } catch (_: Exception) { null }
+        }.filter { it.optString("status") == "cycle_succeeded" }.distinctBy { it.optString("pathName") + ":" + it.optInt("cycle") }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        content.addView(TextView(this).apply {
+            text = "التكرارات الناجحة: ${successes.size}"
+            textSize = 16f
+            setTextColor(Color.rgb(100, 220, 170))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        if (successes.isEmpty()) {
+            content.addView(TextView(this).apply {
+                text = "لا توجد تكرارات ناجحة مسجلة حتى الآن."
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                setPadding(0, dp(18), 0, dp(18))
+            })
+        } else {
+            successes.asReversed().forEach { item ->
+                val whenText = try {
+                    java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm:ss", java.util.Locale.getDefault())
+                        .format(java.util.Date(item.optLong("time")))
+                } catch (_: Exception) { "وقت غير معروف" }
+                content.addView(TextView(this).apply {
+                    text = "✓ التكرار رقم ${item.optInt("cycle")} من أصل ${item.optInt("totalCycles")}\nالمسار: ${item.optString("pathName", "غير محدد")}\nالنتيجة: ${item.optString("reason")}\n$whenText"
+                    textSize = 13f
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = shape(Color.rgb(25, 65, 57), 12)
+                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
+        }
+        val scroll = ScrollView(this).apply { addView(content) }
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("سجل التكرارات الناجحة")
+            .setView(scroll)
+            .setPositiveButton("إغلاق", null)
+            .show()
     }
 
     private fun currentSteps(): JSONArray = try {
