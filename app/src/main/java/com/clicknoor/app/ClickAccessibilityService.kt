@@ -2232,7 +2232,7 @@ class ClickAccessibilityService: AccessibilityService() {
         if(!performAiTap(step)){
          statusLabel?.text="تعذر إعادة النقر على أيقونة التطبيق — إعادة الفحص"
         }
-        h.postDelayed(this,260L)
+        h.postDelayed(poll,260L)
        }
       },260L)
       return
