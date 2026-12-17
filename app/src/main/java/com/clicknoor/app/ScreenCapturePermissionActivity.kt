@@ -105,7 +105,7 @@ class ScreenCapturePermissionActivity : Activity() {
                     "لم يتم تشغيل بث الشاشة. لم ننفذ الخطوات المعتمدة على المرجع حتى لا نضغط في مكان قديم. امنح الإذن ثم أعد تشغيل المسار.",
                     android.widget.Toast.LENGTH_LONG
                 ).show()
-                finish()
+                finishAndRemoveTask()
                 return
             }
             val resumedIntent = Intent(action).setPackage(packageName)
@@ -113,6 +113,6 @@ class ScreenCapturePermissionActivity : Activity() {
             resumedIntent.putExtra("visualCapturePermissionGranted", true)
             Handler(Looper.getMainLooper()).postDelayed({ sendBroadcast(resumedIntent) }, 500L)
         }
-        finish()
+        finishAndRemoveTask()
     }
 }
