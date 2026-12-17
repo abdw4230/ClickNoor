@@ -4328,6 +4328,7 @@ notifyMovedRepeatedPathButton(step,index)
        val safeId=issueId.replace(Regex("[^A-Za-z0-9_-]"),"_")
        val file=java.io.File(dir,"issue_${safeId}.jpg")
        file.outputStream().use{image.compress(android.graphics.Bitmap.CompressFormat.JPEG,82,it)}
+       dir.listFiles()?.sortedByDescending{it.lastModified()}?.drop(100)?.forEach{it.delete()}
        updateAiIssueScreenshot(issueId,file.absolutePath)
       }catch(_:Exception){updateAiIssueScreenshot(issueId,"")}
       finally{bitmap?.recycle()}
