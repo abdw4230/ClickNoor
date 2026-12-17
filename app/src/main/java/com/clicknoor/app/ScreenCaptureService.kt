@@ -58,6 +58,7 @@ class ScreenCaptureService : Service() {
     private var lastScan = 0L
     private var lastBroadcast = 0L
     private var stopping = false
+    private var legacyIssueScreenshotsCleaned = false
     private val pendingEvents = java.util.concurrent.ConcurrentLinkedQueue<Intent>()
     private val pendingIssues = java.util.concurrent.ConcurrentLinkedQueue<String>()
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -70,6 +71,11 @@ class ScreenCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!legacyIssueScreenshotsCleaned) {
+            // Remove full-screen diagnostic screenshots left by older builds.
+            try { java.io.File(filesDir, "issue_screenshots").deleteRecursively() } catch (_: Exception) {}
+            legacyIssueScreenshotsCleaned = true
+        }
         try {
             when (intent?.action) {
                 ACTION_STOP -> stopCapture()
