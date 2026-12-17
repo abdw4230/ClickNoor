@@ -3697,7 +3697,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   val scaleY=if(recordedHeight>0)currentHeight.toFloat()/recordedHeight else 1f
   val x=(step.optDouble("x",-1.0)*scaleX).toFloat()
   val y=(step.optDouble("y",-1.0)*scaleY).toFloat()
-  val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,5000L)
+  val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,60000L)
   // When monitoring is disabled, replay the exact recorded screen coordinates.
   // Do not require a label, accessibility node, screenshot, or visual similarity.
   // Respect the saved coordinate-only flag even when a label was captured.
@@ -3705,8 +3705,9 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    // control (or fail) instead of replaying the recorded long-press location.
    val coordinateOnly=step.optBoolean("coordinateOnly",false)
   val labels=if(coordinateOnly) emptyList() else
-   listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
-    .map{it.trim()}.filter{it.isNotBlank()}.distinct()
+   listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"),
+    step.optString("viewIdResourceName"),step.optString("viewId"))
+    .map{it.trim().substringAfterLast("/").substringAfterLast(":")}.filter{it.isNotBlank()}.distinct()
   if(x<0f || y<0f){onComplete(false);return}
   val count=step.optInt("tapCount",1).coerceIn(1,20)
   val speedFactor=getStepSpeedFactor(step)
@@ -3756,9 +3757,19 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       // The optional wait flag does not make this wait infinite: all missing
       // named targets time out after 7 seconds and are recorded as a failed cycle.
       if(android.os.SystemClock.elapsedRealtime()-targetWaitStartedAt>=targetWaitTimeout){
-       finished=true
        val targetName=labels.firstOrNull().orEmpty()
-       skipMissingTargetCycle(steps,index,targetName.ifBlank{"هدف غير معروف"},targetName)
+       if(x>=0f && y>=0f){
+        statusLabel?.text="تعذر العثور على العنصر باسمه — تنفيذ الإحداثيات المسجلة كحل احتياطي"
+        val fallbackStep=org.json.JSONObject(step.toString())
+         .put("coordinateOnly",true).put("monitor",false)
+        finished=true
+        dispatchCoordinateTapSequence(steps,index,fallbackStep){success->
+         if(success)onComplete(true) else skipFailedAiStep(steps,index,targetName.ifBlank{"هدف غير معروف"},"فشل التعرف على العنصر وفشل تنفيذ الإحداثيات الاحتياطية")
+        }
+       }else{
+        finished=true
+        skipMissingTargetCycle(steps,index,targetName.ifBlank{"هدف غير معروف"},targetName)
+       }
        return
       }
       statusLabel?.text="الهدف غير ظاهر الآن — أراقب الشاشة وأنتظر ظهوره (حتى 7 ثوانٍ)"
