@@ -39,6 +39,8 @@ class ScreenCaptureService : Service() {
         const val ACTION_UPDATE_TEMPLATE_FILE = "com.clicknoor.UPDATE_TEMPLATE_FILE"
         const val ACTION_CAPTURE_EVENT = "com.clicknoor.CAPTURE_EVENT"
         const val ACTION_CAPTURE_ISSUE = "com.clicknoor.CAPTURE_ISSUE"
+        const val ACTION_CAPTURE_ROUTE_SCREENSHOT = "com.clicknoor.CAPTURE_ROUTE_SCREENSHOT"
+        const val ACTION_ROUTE_SCREENSHOT_SAVED = "com.clicknoor.ROUTE_SCREENSHOT_SAVED"
         const val ACTION_CAPTURE_STOPPED = "com.clicknoor.CAPTURE_STOPPED"
         const val ACTION_EVENT_IMAGE_SAVED = "com.clicknoor.REC_IMAGE_SAVED"
         const val ACTION_ISSUE_IMAGE_SAVED = "com.clicknoor.ISSUE_IMAGE_SAVED"
@@ -63,6 +65,7 @@ class ScreenCaptureService : Service() {
     private var legacyIssueScreenshotsCleaned = false
     private val pendingEvents = java.util.concurrent.ConcurrentLinkedQueue<Intent>()
     private val pendingIssues = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    private val pendingRouteScreenshots = java.util.concurrent.ConcurrentLinkedQueue<String>()
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             if (!stopping) stopCapture(notifyLoss = true)
@@ -86,6 +89,7 @@ class ScreenCaptureService : Service() {
                 ACTION_UPDATE_TEMPLATE_FILE -> loadTemplateFile(intent.getStringExtra(EXTRA_IMAGE_FILE))
                 ACTION_CAPTURE_EVENT -> pendingEvents.offer(Intent(intent))
                 ACTION_CAPTURE_ISSUE -> intent.getStringExtra("issueId")?.takeIf { it.isNotBlank() }?.let { pendingIssues.offer(it) }
+                ACTION_CAPTURE_ROUTE_SCREENSHOT -> intent.getStringExtra("requestId")?.takeIf { it.isNotBlank() }?.let { pendingRouteScreenshots.offer(it) }
                 ACTION_START -> {
                     val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
                     val data = if (Build.VERSION.SDK_INT >= 33) {
@@ -219,7 +223,7 @@ class ScreenCaptureService : Service() {
         try {
             val now = SystemClock.elapsedRealtime()
             // Capture every queued click even when visual target scanning is throttled.
-            if (pendingEvents.isEmpty() && pendingIssues.isEmpty() && now - lastScan < 650L) return
+            if (pendingEvents.isEmpty() && pendingIssues.isEmpty() && pendingRouteScreenshots.isEmpty() && now - lastScan < 650L) return
             val plane = image.planes[0]
             val pixelStride = plane.pixelStride
             val rowStride = plane.rowStride
@@ -236,6 +240,10 @@ class ScreenCaptureService : Service() {
             while (true) {
                 val issueId = pendingIssues.poll() ?: break
                 saveIssueScreenshot(screen, issueId)
+            }
+            while (true) {
+                val requestId = pendingRouteScreenshots.poll() ?: break
+                saveRouteScreenshot(screen, requestId)
             }
             val shouldScan = now - lastScan >= 650L
             val match = if (shouldScan) {
@@ -311,6 +319,28 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun saveRouteScreenshot(screen: Bitmap, requestId: String) {
+        try {
+            val directory = java.io.File(cacheDir, "route_screenshots")
+            if (!directory.exists()) directory.mkdirs()
+            val file = java.io.File(directory, requestId + ".jpg")
+            val scale = minOf(1f, 900f / max(screen.width, screen.height))
+            val outputBitmap = if (scale < 1f) Bitmap.createScaledBitmap(screen,
+                (screen.width * scale).toInt().coerceAtLeast(1),
+                (screen.height * scale).toInt().coerceAtLeast(1), true) else screen
+            try {
+                java.io.FileOutputStream(file).use { output ->
+                    if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 62, output)) throw java.io.IOException("Screenshot compression failed")
+                    output.flush()
+                }
+            } finally { if (outputBitmap !== screen) outputBitmap.recycle() }
+            sendBroadcast(Intent(ACTION_ROUTE_SCREENSHOT_SAVED).setPackage(packageName)
+                .putExtra("requestId", requestId).putExtra("path", file.absolutePath).putExtra("status", "captured_temporary"))
+        } catch (_: Exception) {
+            sendBroadcast(Intent(ACTION_ROUTE_SCREENSHOT_SAVED).setPackage(packageName)
+                .putExtra("requestId", requestId).putExtra("path", "").putExtra("status", "capture_failed"))
+        }
+    }
     private fun saveEventCrop(screen: Bitmap, request: Intent) {
         try {
             val cx = request.getIntExtra("x", 0)
