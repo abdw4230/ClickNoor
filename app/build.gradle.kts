@@ -37,6 +37,7 @@ android {
 }
 
 dependencies {
+    implementation("org.opencv:opencv:4.10.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
