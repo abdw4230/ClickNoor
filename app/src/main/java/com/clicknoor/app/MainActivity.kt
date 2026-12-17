@@ -260,7 +260,7 @@ class MainActivity : Activity() {
         parent.addView(space(14))
         parent.addView(action("تحديث حالة الأذونات", panel2) { render() }, full())
         parent.addView(space(10))
-        parent.addView(note("ملاحظة: سيطلب ClickNoor إذن التقاط الشاشة مرة واحدة عند أول دخول بعد تسجيل الدخول، ثم يحاول إبقاء جلسة الالتقاط فعالة في الخلفية لأطول مدة يسمح بها الهاتف."))
+        parent.addView(note("ClickNoor لا يستخدم تسجيل الشاشة أو التقاط الصور. يعتمد تنفيذ الخطوات على بيانات اللمس والإحداثيات وخدمات إمكانية الوصول المفعّلة."))
     }
 
     private fun buildHomePage(parent: LinearLayout) {
@@ -1375,22 +1375,19 @@ class MainActivity : Activity() {
                 .map { step.optString(it).trim() }.firstOrNull { it.isNotBlank() }
             val detail = when {
                 accessibleName != null && accessibleName != "سحب مسجل" -> accessibleName
-                step.optBoolean("imageRecognized", false) || step.optBoolean("visualMatch", false) -> "متعرف عليها"
+                step.optBoolean("imageRecognized", false) || step.optBoolean("visualMatch", false) -> "نقرة مسجلة"
                 type == "tap" -> "نقرة بدون كلمة"
                 type == "touch" -> "سحب مسجل"
                 type == "paste" -> step.optString("text", "خطوة لصق")
                 systemAction -> step.optString("text", type)
                 else -> step.optString("text", type)
             }
-            val hasVisualReference = step.optString("visualReferencePath").isNotBlank() ||
-                step.optBoolean("imageRecognized", false) || step.optBoolean("visualMatch", false)
             val hasTextReference = listOf("targetLabel", "contentDescription", "recognizedImageName", "imageLabel", "visualLabel")
                 .map { step.optString(it).trim() }.any { it.isNotBlank() }
             val referenceStatus = when {
-                step.optBoolean("coordinateOnly", false) -> "بدون مرجع"
-                hasVisualReference -> "مرجع بصري"
-                hasTextReference -> "مرجع نصي"
-                else -> "بدون مرجع"
+                step.optBoolean("coordinateOnly", false) -> "إحداثيات مباشرة"
+                hasTextReference -> "تعرف نصي"
+                else -> "إحداثيات احتياطية"
             }
             Triple(index, category, (index + 1).toString() + " ـ " + detail + "  •  " + referenceStatus)
         }
