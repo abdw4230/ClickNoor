@@ -89,11 +89,10 @@ class MainActivity : Activity() {
 
     private fun requestScreenCaptureAtAppEntry() {
         val firstRequestPending = !learning.getBoolean("screen_capture_first_prompt_done", false)
-        val sessionWasGrantedBefore = learning.getBoolean("screen_capture_granted_once", false)
-        // If Android ended a previously granted projection, ask again only on a
-        // fresh app entry/resume cycle; never loop the consent dialog in the background.
-        if (screenCapturePromptLaunched || ScreenCaptureService.running ||
-            (!firstRequestPending && !sessionWasGrantedBefore)) return
+        // Ask for MediaProjection only once automatically. If Android later revokes
+        // the session, route execution must use its accessibility/coordinate fallbacks
+        // instead of repeatedly interrupting the user with another consent screen.
+        if (screenCapturePromptLaunched || ScreenCaptureService.running || !firstRequestPending) return
         screenCapturePromptLaunched = true
         window.decorView.postDelayed({
             if (!isFinishing && !isDestroyed && !ScreenCaptureService.running) {
