@@ -2153,23 +2153,57 @@ class ClickAccessibilityService: AccessibilityService() {
  }
  private fun buildNumberedFileStep(original:org.json.JSONObject,cycleNumber:Int):org.json.JSONObject{
   val copy=org.json.JSONObject(original.toString())
-  val source=copy.optString("targetLabel").ifBlank{copy.optString("text")}
+  val firstName=copy.optString("numberedFirstName")
+  val lastName=copy.optString("numberedLastName")
+  val hasStepRange=firstName.isNotBlank() && lastName.isNotBlank() &&
+   copy.optInt("numberedStart",0)>0 && copy.optInt("numberedEnd",0)>=copy.optInt("numberedStart",0)
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val pathName=prefs.getString("activeSavedPath","").orEmpty()
   val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
   val config=try{org.json.JSONObject(library.getString("pathNumbering","{}").orEmpty()).optJSONObject(pathName)}catch(_:Exception){null}
-  val number=if(config!=null && pathName.isNotBlank()){
-   config.optInt("start",1)+(cycleNumber-1)
-  }else cycleNumber
-  val width=if(config!=null)config.optInt("width",1).coerceIn(1,12) else 1
-  val match=Regex("(?<![0-9])([0-9]+)(?![0-9])").findAll(source).lastOrNull()
-  if(match==null){
-   statusLabel?.text="تعذر تحديد رقم الملف في اسم الهدف — الخطوة "+(aiCurrentStepIndex+1)
-   return copy
+  val start=if(hasStepRange)copy.optInt("numberedStart") else config?.optInt("start",1) ?: 1
+  val end=if(hasStepRange)copy.optInt("numberedEnd") else config?.optInt("end",0) ?: 0
+  val number=start+(cycleNumber-1)
+  if(end>0 && number>end){
+   statusLabel?.text="وصل ترقيم الملفات إلى آخر ملف محدد: "+lastName
+   return copy.put("numberedRangeFinished",true)
   }
-  val updated=source.substring(0,match.range.first)+number.toString().padStart(width,'0')+source.substring(match.range.last+1)
-  copy.put("targetLabel",updated).put("text",updated).put("monitor",true).put("coordinateOnly",false)
+  val prefix=if(hasStepRange)copy.optString("numberedPrefix") else config?.optString("prefix").orEmpty()
+  val suffix=if(hasStepRange)copy.optString("numberedSuffix") else config?.optString("suffix").orEmpty()
+  val width=if(hasStepRange)copy.optInt("numberedWidth",1).coerceIn(1,12) else config?.optInt("width",1)?.coerceIn(1,12) ?: 1
+  val updated=if(prefix.isNotEmpty() || suffix.isNotEmpty()) prefix+number.toString().padStart(width,'0')+suffix else {
+   val source=copy.optString("targetLabel").ifBlank{copy.optString("text")}
+   val match=Regex("(?<![0-9])([0-9]+)(?![0-9])").findAll(source).lastOrNull()
+   if(match==null){statusLabel?.text="تعذر تحديد رقم الملف في اسم الهدف — الخطوة "+(aiCurrentStepIndex+1);return copy}
+   source.substring(0,match.range.first)+number.toString().padStart(width,'0')+source.substring(match.range.last+1)
+  }
+  copy.put("targetLabel",updated).put("text",updated).put("numberedDesiredNumber",number)
+   .put("numberedSearchPrefix",prefix).put("numberedSearchSuffix",suffix)
+   .put("monitor",true).put("coordinateOnly",false)
   return copy
+ }
+ private fun visibleNumberedFileRange(step:org.json.JSONObject):Pair<Int,Int>?{
+  val prefix=step.optString("numberedSearchPrefix")
+  val suffix=step.optString("numberedSearchSuffix")
+  if(prefix.isBlank() && suffix.isBlank())return null
+  val root=rootInActiveWindow?:return null
+  val numbers=ArrayList<Int>()
+  fun visit(node:AccessibilityNodeInfo){
+   val candidates=listOf(node.text?.toString().orEmpty(),node.contentDescription?.toString().orEmpty())
+   for(value in candidates){
+    val label=value.trim()
+    if(label.startsWith(prefix) && label.endsWith(suffix)){
+     val middle=label.substring(prefix.length,label.length-suffix.length)
+     middle.toIntOrNull()?.let{numbers.add(it)}
+    }
+   }
+   for(i in 0 until node.childCount){
+    val child=node.getChild(i)?:continue
+    try{visit(child)}finally{child.recycle()}
+   }
+  }
+  try{visit(root)}catch(_:Exception){}finally{root.recycle()}
+  return if(numbers.isEmpty())null else numbers.minOrNull()!! to numbers.maxOrNull()!!
  }
  private fun resolveInstalledAppPackage(label:String):String{
   val wanted=label.trim()
@@ -2278,7 +2312,12 @@ class ClickAccessibilityService: AccessibilityService() {
    }
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
-   val targetWaitTimeout=7000L
+   val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
+   val targetWaitTimeout=if(numberedFileSearch)120000L else 7000L
+   var lastNumberedScrollAt=0L
+   var lastNumberedSignature=""
+   var unchangedNumberedPolls=0
+   var numberedScrollForward=true
    val genericLabels=setOf("متعرف عليها","click without text","recognized by image","نقرة بدون نص","ضغط بدون نص","بدون نص","بدون اسم","tap","click","unknown","image")
    val hasSemanticLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
     .map{step.optString(it).trim()}.any{it.isNotBlank() && it.lowercase() !in genericLabels}
@@ -2305,6 +2344,38 @@ class ClickAccessibilityService: AccessibilityService() {
     if(android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
      skipMissingTargetCycle(steps,index,description,coverLabel.ifBlank{description})
      return
+    }
+    if(numberedFileSearch){
+     val now=android.os.SystemClock.elapsedRealtime()
+     val signature=aiWindowSignature()
+     if(signature==lastNumberedSignature)unchangedNumberedPolls++ else {unchangedNumberedPolls=0;lastNumberedSignature=signature}
+     if(unchangedNumberedPolls>=8)numberedScrollForward=!numberedScrollForward
+     if(now-lastNumberedScrollAt>=190L){
+      val desired=step.optInt("numberedDesiredNumber",0)
+      val visibleRange=visibleNumberedFileRange(step)
+      val forward=when{
+       visibleRange==null->numberedScrollForward
+       desired>visibleRange.second->true
+       desired<visibleRange.first->false
+       else->numberedScrollForward
+      }
+      val root=rootInActiveWindow
+      var scrollNode:AccessibilityNodeInfo?=null
+      val scrolled=try{
+       if(root!=null){scrollNode=findScrollable(root);scrollNode?.performAction(if(forward)AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)==true}else false
+      }catch(_:Exception){false}
+      finally{scrollNode?.recycle();root?.recycle()}
+      if(scrolled){
+       lastNumberedScrollAt=now
+       numberedScrollForward=forward
+       statusLabel?.text="أبحث عن الملف "+description+" — تمرير تلقائي "+(if(forward)"للأسفل" else "للأعلى")+" حتى يظهر"
+       h.postDelayed(this,115L)
+       return
+      }else if(unchangedNumberedPolls>=16){
+       skipMissingTargetCycle(steps,index,description,"لم أجد اسم الملف في عناصر مدير الملفات بعد البحث والتمرير في الاتجاهين؛ لم يتم النقر عشوائيًا")
+       return
+      }
+     }
     }
     if(handleTransientOverlay(steps,index))return
     // Last-millisecond cover check: do not send the tap if another banner appeared
@@ -4105,6 +4176,11 @@ notifyMovedRepeatedPathButton(step,index)
    }
    "tap"->{
     val numberedStep=if(step.optBoolean("numberedFileByCycle",false)) buildNumberedFileStep(step,aiPlanCyclesDone+1) else step
+    if(numberedStep.optBoolean("numberedRangeFinished",false)){
+     statusLabel?.text="اكتمل نطاق الملفات المحدد — إيقاف تكرار المسار"
+     stopAiPlan()
+     return
+    }
     val monitor=numberedStep.optBoolean("monitor",true)
     val visualPath=numberedStep.optString("visualReferencePath").takeIf{it.isNotBlank()}
     if(monitor && !numberedStep.optBoolean("coordinateOnly",false) && visualPath==null && !numberedStep.optBoolean("visualCaptureAttempted",false) && beginLegacyAiVisualCapture(steps,index,numberedStep,text))return
