@@ -3653,8 +3653,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
     while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
     if(bestScore>=120)break
    }
-   best
-  }catch(_:Exception){null}
+   return best
+  }catch(_:Exception){return null}
   finally{roots.forEach{try{it.recycle()}catch(_:Exception){}}}
  }
  private fun notifyMovedRepeatedPathButton(step:org.json.JSONObject,stepIndex:Int){
