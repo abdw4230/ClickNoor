@@ -1433,6 +1433,10 @@ class MainActivity : Activity() {
                     .setMultiChoiceItems(labels.toTypedArray(), selected) { _, which, checked -> selected[which] = checked }
                     .setNegativeButton("إلغاء", null)
                     .setPositiveButton("حفظ الخطوات") { _, _ ->
+                        for (oldPos in 0 until fallbackSteps.length()) {
+                            val oldIndex = fallbackSteps.optJSONObject(oldPos)?.optInt("_sourceStepIndex", -1) ?: -1
+                            if (oldIndex in 0 until steps.length() && oldIndex != index) steps.optJSONObject(oldIndex)?.put("fallbackOnly", false)
+                        }
                         val chosen = JSONArray()
                         candidateIndexes.forEachIndexed { pos, sourceIndex ->
                             if (selected[pos]) {
@@ -1440,6 +1444,7 @@ class MainActivity : Activity() {
                                 val copy = JSONObject(original.toString())
                                 copy.put("_sourceStepIndex", sourceIndex)
                                 chosen.put(copy)
+                                original.put("fallbackOnly", true)
                             }
                         }
                         fallbackSteps = chosen
@@ -1591,7 +1596,7 @@ class MainActivity : Activity() {
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(waitForTarget)
             addView(fallbackPicker)
-            addView(note("اختر من خطوات المسار الموجودة خطوات بديلة. لن تعمل إلا إذا لم يظهر هدف هذه النقرة بعد انتهاء البحث؛ وبعدها يكمل ClickNoor من الخطوة التالية في المسار الأساسي."))
+            addView(note("اختر الخطوات البديلة من المسار؛ سيتم تخصيصها للبديل فقط ولن تعمل في ترتيب المسار العادي. بعد تنفيذها يكمل ClickNoor من الخطوة التالية."))
             addView(numberedFileByCycle)
             addView(fieldLabel("اسم ملف البداية بالرقم الكامل")); addView(numberedFirstName)
             addView(fieldLabel("اسم ملف النهاية بالرقم الكامل")); addView(numberedLastName)
@@ -1974,12 +1979,18 @@ class MainActivity : Activity() {
                         .setMultiChoiceItems(labels.toTypedArray(), selected) { _, which, checked -> selected[which] = checked }
                         .setNegativeButton("إلغاء", null)
                         .setPositiveButton("حفظ الخطوات") { _, _ ->
+                            for (oldPos in 0 until fallbackSteps.length()) {
+                                val oldIndex = fallbackSteps.optJSONObject(oldPos)?.optInt("_sourceStepIndex", -1) ?: -1
+                                if (oldIndex in 0 until steps.length() && oldIndex != index) steps.optJSONObject(oldIndex)?.put("fallbackOnly", false)
+                            }
                             val chosen = JSONArray()
                             candidates.forEachIndexed { pos, sourceIndex ->
                                 if (selected[pos]) {
-                                    val copy = JSONObject((steps.optJSONObject(sourceIndex) ?: JSONObject()).toString())
+                                    val original = steps.optJSONObject(sourceIndex) ?: JSONObject()
+                                    val copy = JSONObject(original.toString())
                                     copy.put("_sourceStepIndex", sourceIndex)
                                     chosen.put(copy)
+                                    original.put("fallbackOnly", true)
                                 }
                             }
                             fallbackSteps = chosen
@@ -1990,7 +2001,7 @@ class MainActivity : Activity() {
                         }.show()
                 }
             })
-            addView(note("الخطوات المختارة لن تعمل إلا إذا لم يظهر هدف هذه الخطوة؛ وبعد تنفيذها يكمل المسار من الخطوة التالية."))
+            addView(note("الخطوات المختارة مخصصة للبديل فقط؛ لن تُنفذ في المسار العادي، وبعد البديل يكمل التطبيق من الخطوة التالية."))
             if (step.optString("type") != "word_search") {
                 addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
                 addView(word)
