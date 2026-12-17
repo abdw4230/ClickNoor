@@ -810,10 +810,28 @@ class MainActivity : Activity() {
                         setTextColor(Color.WHITE)
                     })
                     val screenshotPath = issue.optString("screenshotPath","")
-                    val screenshot = if (screenshotPath.isNotBlank()) BitmapFactory.decodeFile(screenshotPath) else null
+                    val screenshotFile = if (screenshotPath.isNotBlank()) java.io.File(screenshotPath) else null
+                    val screenshot = try { screenshotFile?.takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath) } } catch (_: Exception) { null }
+                    // The decoded bitmap stays only in memory while this dialog is shown.
+                    // Delete the temporary cache file immediately to prevent storage buildup.
+                    try { screenshotFile?.delete() } catch (_: Exception) {}
                     if (screenshot != null) {
+                        issue.put("screenshotPath", "")
+                        issue.put("screenshotStatus", "displayed_and_deleted")
+                        try {
+                            val current = JSONArray(prefs.getString("issues", "[]").orEmpty())
+                            for (i in 0 until current.length()) {
+                                val saved = current.optJSONObject(i) ?: continue
+                                if (saved.optString("issueId") == issue.optString("issueId")) {
+                                    saved.put("screenshotPath", "")
+                                    saved.put("screenshotStatus", "displayed_and_deleted")
+                                    break
+                                }
+                            }
+                            prefs.edit().putString("issues", current.toString()).apply()
+                        } catch (_: Exception) {}
                         detailContent.addView(TextView(this@MainActivity).apply {
-                            text = "لقطة الشاشة وقت المشكلة"
+                            text = "لقطة شاشة كاملة للهاتف وقت المشكلة"
                             textSize = 14f
                             typeface = Typeface.DEFAULT_BOLD
                             setTextColor(cyan)
@@ -828,8 +846,11 @@ class MainActivity : Activity() {
                         }, LinearLayout.LayoutParams(-1, dp(300)))
                     } else {
                         detailContent.addView(TextView(this@MainActivity).apply {
-                            text = if (issue.optString("screenshotStatus") == "pending") "لقطة الشاشة قيد الحفظ، افتح تفاصيل المشكلة مرة أخرى بعد لحظات."
-                                else "لم تتوفر لقطة شاشة وقت المشكلة. فعّل ميزة التقاط الشاشة أثناء التشغيل لتسجيل الصور تلقائيًا."
+                            text = when (issue.optString("screenshotStatus")) {
+                                "pending" -> "لقطة الشاشة قيد الالتقاط، افتح تفاصيل المشكلة مرة أخرى بعد لحظات."
+                                "displayed_and_deleted" -> "تم عرض لقطة الشاشة ثم حذف النسخة المؤقتة لتوفير مساحة الهاتف."
+                                else -> "لم تتوفر لقطة شاشة كاملة وقت المشكلة؛ قد تكون جلسة التقاط الشاشة متوقفة أو غير مفعّلة."
+                            }
                             textSize = 12f
                             setTextColor(Color.rgb(255, 190, 110))
                             setPadding(0, dp(12), 0, 0)
