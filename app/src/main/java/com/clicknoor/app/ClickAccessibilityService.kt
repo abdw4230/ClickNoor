@@ -239,7 +239,7 @@ class ClickAccessibilityService: AccessibilityService() {
    setRelayOverlayTouchEnabled(!visible)
   }
   val initialTileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(24,120)
-  root.addView(menu,LinearLayout.LayoutParams(dp(initialTileSize*4+8),-2).apply{topMargin=dp(4)})
+  root.addView(menu,LinearLayout.LayoutParams(dp(initialTileSize*3+8),-2).apply{topMargin=dp(4)})
   activeFloatingMenu=menu;activeFloatingBubble=bubbleButton
   val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
   val headerTitle=TextView(this).apply{
@@ -258,7 +258,7 @@ class ClickAccessibilityService: AccessibilityService() {
    menuMinimized=false
    menu.animate().cancel()
    val expandedTileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(24,120)
-   menu.layoutParams=LinearLayout.LayoutParams(dp(expandedTileSize*4+8),-2).apply{topMargin=dp(4)}
+   menu.layoutParams=LinearLayout.LayoutParams(dp(expandedTileSize*3+8),-2).apply{topMargin=dp(4)}
    menu.scaleX=1f;menu.scaleY=1f
    header.visibility=View.VISIBLE
    statusLabel?.visibility=View.VISIBLE
@@ -350,7 +350,7 @@ class ClickAccessibilityService: AccessibilityService() {
    tileGrid.addView(row,LinearLayout.LayoutParams(-1,-2))
    val tileSize=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("floatingTileSize",46).coerceIn(24,120)
    val tileWidth=LinearLayout.LayoutParams(dp(tileSize),dp(tileSize)).apply{setMargins(0,0,0,0)}
-   items.take(4).forEach{item->
+   items.take(3).forEach{item->
     val tile=LinearLayout(this).apply{
      orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
      setPadding(dp(1),dp(2),dp(1),dp(2))
@@ -1181,7 +1181,7 @@ class ClickAccessibilityService: AccessibilityService() {
   // System actions follow the other controls; navigation gets its own row
   // so the three keys can never split across a four-column row boundary.
   displayItems.addAll(system)
-  displayItems.chunked(4).forEach{renderTileRow(it)}
+  displayItems.chunked(3).forEach{renderTileRow(it)}
   if(nav.isNotEmpty())renderTileRow(nav)
   try{wm.addView(root,params);bubble=root}catch(_:Exception){}
  }
@@ -1231,7 +1231,7 @@ class ClickAccessibilityService: AccessibilityService() {
     }
    }
    val menuParams=menu.layoutParams as? LinearLayout.LayoutParams
-   menuParams?.width=dp(newSize*4+8)
+   menuParams?.width=dp(newSize*3+8)
    if(menuParams!=null)menu.layoutParams=menuParams
    tileGrid.requestLayout()
    menu.requestLayout()
@@ -1600,17 +1600,7 @@ class ClickAccessibilityService: AccessibilityService() {
   val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
    override fun onCompleted(gestureDescription:GestureDescription?){
     restoreTouchOverlay()
-    if(ScreenCaptureService.running){
-     h.postDelayed({
-      try{
-       startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java)
-        .setAction(ScreenCaptureService.ACTION_CAPTURE_EVENT)
-        .putExtra("eventId",eventId).putExtra("x",centerX).putExtra("y",centerY)
-        .putExtra("left",0).putExtra("top",0).putExtra("right",0).putExtra("bottom",0)
-        .putExtra("label","لمسة مسجلة").putExtra("className","Touch"))
-      }catch(_:Exception){}
-     },180L)
-    }
+    
    }
    override fun onCancelled(gestureDescription:GestureDescription?){ restoreTouchOverlay() }
   },h)
@@ -2630,18 +2620,8 @@ class ClickAccessibilityService: AccessibilityService() {
       val targetLabel=labelAtScreenPoint(x,y)
       val isSwipe=(replacement || manualSwipe) && gestureType=="swipe" && capturedPoints.size>2
       val duration=if(isSwipe)heldMs.coerceIn(80L,60000L) else if(longPress)heldMs else 90L
-      // Capture the visual reference before dispatching the recorded gesture, while the target is still on screen.
-      val visualEventId=if(ScreenCaptureService.running) "ai_"+java.util.UUID.randomUUID().toString() else ""
-      val visualAnchorX=if(isSwipe)capturedPoints.map{it.first}.average().toFloat() else x
-      val visualAnchorY=if(isSwipe)capturedPoints.map{it.second}.average().toFloat() else y
-      if(visualEventId.isNotBlank())try{
-       startService(Intent(this@ClickAccessibilityService,ScreenCaptureService::class.java)
-        .setAction(ScreenCaptureService.ACTION_CAPTURE_EVENT)
-        .putExtra("eventId",visualEventId).putExtra("x",visualAnchorX.toInt()).putExtra("y",visualAnchorY.toInt())
-        .putExtra("left",0).putExtra("top",0).putExtra("right",0).putExtra("bottom",0)
-        .putExtra("label",targetLabel).putExtra("className",if(isSwipe)"Touch" else "View"))
-      }catch(_:Exception){}
-      val path=Path().apply{
+      // Store semantic target label and exact gesture path; no screenshot is requested.
+       val path=Path().apply{
        val pts=if(isSwipe)capturedPoints else listOf(x to y)
        moveTo(pts.first().first,pts.first().second)
        pts.drop(1).forEach{lineTo(it.first,it.second)}
