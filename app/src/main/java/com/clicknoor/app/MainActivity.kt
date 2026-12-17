@@ -632,6 +632,23 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = learning.getBoolean("retryWholeCycleOnFailure", false)
         }
+        val savedSpeed = learning.getInt("playbackSpeedPercent", 100).coerceIn(50, 200)
+        val speedLabel = TextView(this).apply {
+            text = "سرعة الفواصل بين النقرات: $savedSpeed%"
+            setTextColor(Color.rgb(100, 220, 235))
+            gravity = Gravity.CENTER
+        }
+        val speed = SeekBar(this).apply {
+            max = 150
+            progress = savedSpeed - 50
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    speedLabel.text = "سرعة الفواصل بين النقرات: ${progress + 50}%"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), 0)
@@ -639,6 +656,10 @@ class MainActivity : Activity() {
             addView(count, LinearLayout.LayoutParams(-1, dp(46)))
             addView(space(8))
             addView(retryWholeCycle)
+            addView(space(8))
+            addView(speedLabel, full())
+            addView(speed, full())
+            addView(note("50% أبطأ، و100% السرعة العادية، و200% أسرع. يؤثر هذا الإعداد على الفواصل بين النقرات فقط، ولا يغيّر مدة الضغط المطوّل أو السحب أو الانتظار اليدوي المحدد لكل خطوة."))
             addView(note("عند فشل خطوة لا تملك بدائل، أو فشل تنفيذ البدائل، يعيد ClickNoor نفس التكرار من البداية مرة واحدة فقط مع الحفاظ على رقم الملف الحالي. إذا فشل مرة ثانية يخرج للرئيسية ويتجاوز هذا التكرار."))
             addView(autoSpeedInfo, full())
             addView(note("يتسارع تلقائيًا عندما تستجيب الشاشة بسرعة، ويهدأ عند بطء الهاتف أو التطبيق. لا يغيّر مدة الضغط أو السحب، ولا يسرّع تحليل الذكاء أو التحقق من الهدف."))
@@ -654,6 +675,7 @@ class MainActivity : Activity() {
                             Toast.makeText(this, "أدخل عددًا من 1 إلى 100000", Toast.LENGTH_SHORT).show()
                         } else {
                             learning.edit().putInt("repeatCount", value)
+                                .putInt("playbackSpeedPercent", speed.progress + 50)
                                 .putBoolean("retryWholeCycleOnFailure", retryWholeCycle.isChecked).apply()
                             dialog.dismiss()
                         }
