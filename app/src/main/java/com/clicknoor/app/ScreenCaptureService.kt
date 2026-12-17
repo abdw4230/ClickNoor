@@ -23,6 +23,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
@@ -58,6 +59,7 @@ class ScreenCaptureService : Service() {
     private var lastScan = 0L
     private var lastBroadcast = 0L
     private var stopping = false
+    private var captureWakeLock: PowerManager.WakeLock? = null
     private var legacyIssueScreenshotsCleaned = false
     private val pendingEvents = java.util.concurrent.ConcurrentLinkedQueue<Intent>()
     private val pendingIssues = java.util.concurrent.ConcurrentLinkedQueue<String>()
@@ -166,6 +168,17 @@ class ScreenCaptureService : Service() {
                 null,
                 worker
             )
+            // Keep the capture worker schedulable while the phone display is off.
+            // This improves continuity but does not prevent Android from revoking
+            // MediaProjection or killing the process; release immediately on stop.
+            val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+            captureWakeLock = powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "ClickNoor:ScreenCapture"
+            ).apply {
+                setReferenceCounted(false)
+                acquire()
+            }
             running = true
         } catch (_: Exception) {
             stopCapture()
@@ -402,6 +415,8 @@ class ScreenCaptureService : Service() {
         virtualDisplay = null
         try { reader?.close() } catch (_: Exception) {}
         reader = null
+        try { captureWakeLock?.takeIf { it.isHeld }?.release() } catch (_: Exception) {}
+        captureWakeLock = null
         val oldProjection = projection
         projection = null
         try { oldProjection?.unregisterCallback(projectionCallback) } catch (_: Exception) {}
