@@ -2318,6 +2318,7 @@ class ClickAccessibilityService: AccessibilityService() {
    var lastNumberedSignature=""
    var unchangedNumberedPolls=0
    var numberedScrollForward=true
+   var numberedDirectionReversed=false
    val genericLabels=setOf("متعرف عليها","click without text","recognized by image","نقرة بدون نص","ضغط بدون نص","بدون نص","بدون اسم","tap","click","unknown","image")
    val hasSemanticLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
     .map{step.optString(it).trim()}.any{it.isNotBlank() && it.lowercase() !in genericLabels}
@@ -2349,7 +2350,10 @@ class ClickAccessibilityService: AccessibilityService() {
      val now=android.os.SystemClock.elapsedRealtime()
      val signature=aiWindowSignature()
      if(signature==lastNumberedSignature)unchangedNumberedPolls++ else {unchangedNumberedPolls=0;lastNumberedSignature=signature}
-     if(unchangedNumberedPolls>=8)numberedScrollForward=!numberedScrollForward
+     if(unchangedNumberedPolls==8 && !numberedDirectionReversed){
+      numberedScrollForward=!numberedScrollForward
+      numberedDirectionReversed=true
+     }
      if(now-lastNumberedScrollAt>=190L){
       val desired=step.optInt("numberedDesiredNumber",0)
       val visibleRange=visibleNumberedFileRange(step)
