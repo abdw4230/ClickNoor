@@ -283,8 +283,18 @@ class MainActivity : Activity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                sendBroadcast(Intent(ClickAccessibilityService.AI_LEARNING_START).setPackage(packageName))
-                Toast.makeText(this@MainActivity, "بدأ مسار جديد — القائمة العائمة جاهزة لتسجيل الخطوات", Toast.LENGTH_SHORT).show()
+                val beginNewRoute = {
+                    sendBroadcast(Intent(ClickAccessibilityService.AI_LEARNING_START).setPackage(packageName))
+                    Toast.makeText(this@MainActivity, "بدأ مسار جديد — القائمة العائمة جاهزة لتسجيل الخطوات", Toast.LENGTH_SHORT).show()
+                }
+                if (currentSteps().length() > 0) {
+                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("بدء مسار جديد")
+                        .setMessage("سيتم فتح مسار فارغ. تأكد من حفظ أي تعديلات غير محفوظة في المسار الحالي قبل المتابعة.")
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("متابعة") { _, _ -> beginNewRoute() }
+                        .show()
+                } else beginNewRoute()
             }
         }
         val screenWidthDp = resources.configuration.screenWidthDp
