@@ -2111,7 +2111,7 @@ class ClickAccessibilityService: AccessibilityService() {
      .put("coordinateOnly",true).put("monitor",false)
      .put("screenWidth",resources.displayMetrics.widthPixels)
      .put("screenHeight",resources.displayMetrics.heightPixels)
-     .remove("visualReferencePath")
+    resolved.remove("visualReferencePath")
     dispatchAiVisualTapAt(steps,index,resolved,description)
    }else if(hasRecordedAnchor){
     // Every image reference also keeps its original gesture coordinates as a
@@ -2119,7 +2119,7 @@ class ClickAccessibilityService: AccessibilityService() {
     statusLabel?.text="تعذر التعرف على الصورة أو الاسم — تنفيذ الإحداثيات المحفوظة كحل أخير"
     val coordinate=org.json.JSONObject(original.toString())
      .put("coordinateOnly",true).put("monitor",false)
-     .remove("visualReferencePath")
+    coordinate.remove("visualReferencePath")
     if(type in setOf("touch","swipe","drag")){
      dispatchAiVisualSwipeAt(steps,index,coordinate,anchor,false,description)
     }else{
