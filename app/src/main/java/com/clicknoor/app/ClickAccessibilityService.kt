@@ -2828,6 +2828,128 @@ class ClickAccessibilityService: AccessibilityService() {
   }
   return try{scan(root,0)}finally{root.recycle()}
  }
+ private fun stopAiRouteForWordSearch(reason:String){
+  if(!aiPlanRunning)return
+  aiPlanRunning=false
+  aiPlanPaused=false
+  aiPlanPauseRequested=false
+  aiWaitingForInternet=false
+  aiInternetWaitRunnable?.let{h.removeCallbacks(it)}
+  aiInternetWaitRunnable=null
+  aiPlanTimer?.let{h.removeCallbacks(it)}
+  aiPlanTimer=null
+  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+   .putBoolean("interruptedRunPending",false)
+   .remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason")
+   .apply()
+  stopAiRouteForeground()
+  stopAiStepTouchGuard()
+  releaseInternetWaitScreen()
+  finishAiRunTracking()
+  statusLabel?.text=reason+" — تم إيقاف باقي الخطوات"
+  countdownLabel?.text="انتهى المسار بقرار البحث عن كلمة"
+  h.postDelayed({
+   try{performGlobalAction(GLOBAL_ACTION_HOME)}catch(_:Exception){}
+   restoreFloatingMenuAfterRun()
+  },220L)
+ }
+ private fun runWordSearchStep(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,word:String){
+  val started=android.os.SystemClock.elapsedRealtime()
+  val maxSearchMs=120000L
+  var phase="to_top"
+  var previousSignature=""
+  var unchangedCount=0
+  var lastScrollAt=0L
+  statusLabel?.text="البحث عن «"+word+"» — فحص الشاشة والتمرير التلقائي"
+  lateinit var poll:Runnable
+  poll=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning || aiCurrentStepIndex!=index)return
+    if(aiPlanPaused || aiPlanPauseRequested || aiManualTouchActive){
+     h.postDelayed(this,350L)
+     return
+    }
+    if(android.os.SystemClock.elapsedRealtime()-started>=maxSearchMs){
+     stopAiRouteForWordSearch("تعذر التأكد من وجود الكلمة «"+word+"» بعد البحث لمدة دقيقتين")
+     return
+    }
+    val root=rootInActiveWindow
+    if(root==null){
+     statusLabel?.text="انتظار ظهور واجهة يمكن فحص نصوصها — البحث لم يتوقف"
+     h.postDelayed(this,350L)
+     return
+    }
+    root.recycle()
+    if(screenContainsWord(word)){
+     val stopWhenFound=step.optBoolean("stopWhenFound",true)
+     statusLabel?.text="تم العثور على «"+word+"»"
+     if(stopWhenFound){
+      stopAiRouteForWordSearch("الكلمة «"+word+"» موجودة — العودة للرئيسية")
+     }else{
+      h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
+     }
+     return
+    }
+    val now=android.os.SystemClock.elapsedRealtime()
+    if(now-lastScrollAt<160L){
+     h.postDelayed(this,90L)
+     return
+    }
+    val signature=aiWindowSignature()
+    if(signature.isNotBlank() && signature==previousSignature)unchangedCount++
+    else{
+     unchangedCount=0
+     previousSignature=signature
+    }
+    if(phase=="to_top"){
+     if(unchangedCount>=2){
+      phase="scan_forward"
+      unchangedCount=0
+      previousSignature=""
+      statusLabel?.text="وصلنا لبداية القائمة — فحصها بالتمرير التلقائي"
+      h.postDelayed(this,120L)
+      return
+     }
+     val moved=scrollBackward()
+     lastScrollAt=now
+     if(!moved){
+      phase="scan_forward"
+      unchangedCount=0
+      previousSignature=""
+     }
+     h.postDelayed(this,180L)
+     return
+    }
+    // At the bottom, two unchanged tree signatures confirm that forward
+    // scrolling no longer reveals new content. Only then can absence be judged.
+    if(unchangedCount>=2){
+     val stopWhenFound=step.optBoolean("stopWhenFound",true)
+     statusLabel?.text="انتهى فحص القائمة — لم يتم العثور على «"+word+"»"
+     if(!stopWhenFound){
+      stopAiRouteForWordSearch("الكلمة «"+word+"» غير موجودة — العودة للرئيسية")
+     }else{
+      h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
+     }
+     return
+    }
+    val moved=scrollForward()
+    lastScrollAt=now
+    if(!moved){
+     val stopWhenFound=step.optBoolean("stopWhenFound",true)
+     if(!stopWhenFound){
+      stopAiRouteForWordSearch("الكلمة «"+word+"» غير موجودة — العودة للرئيسية")
+     }else{
+      statusLabel?.text="الكلمة غير موجودة — استكمال باقي الخطوات"
+      h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
+     }
+     return
+    }
+    statusLabel?.text="البحث عن «"+word+"» — تمرير تلقائي وفحص مستمر"
+    h.postDelayed(this,180L)
+   }
+  }
+  h.post(poll)
+ }
  private fun screenContainsWord(word:String):Boolean{
   val wanted=word.trim()
   if(wanted.isBlank())return true
@@ -3839,6 +3961,16 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    return
   }
   val type=step.optString("type")
+  if(type=="word_search"){
+   val searchWord=step.optString("searchWord").trim()
+   if(searchWord.isBlank()){
+    statusLabel?.text="خطوة البحث عن كلمة غير مكتملة — اكتب الكلمة من تعديل الخطوة"
+    stopAiRouteForWordSearch("لم يتم تحديد كلمة للبحث عنها")
+    return
+   }
+   runWordSearchStep(steps,index,step,searchWord)
+   return
+  }
   // For non-tap actions that carry a captured semantic target, honor the same
   // per-step wait toggle before dispatching the action. Tap steps use the
   // visual/text target resolver below, which can also recognize image targets.
