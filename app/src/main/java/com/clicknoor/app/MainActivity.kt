@@ -1154,16 +1154,75 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun readPathNumbering(): JSONObject = try {
+        JSONObject(library.getString("pathNumbering", "{}").orEmpty())
+    } catch (_: Exception) { JSONObject() }
+
+    private fun fileNumberParts(value: String): Triple<String, String, Int>? {
+        val match = Regex("([0-9]+)(?!.*[0-9])").find(value) ?: return null
+        val number = match.value.toIntOrNull() ?: return null
+        return Triple(value.substring(0, match.range.first), value.substring(match.range.last + 1), number)
+    }
+
+    private fun editPathNumbering(name: String) {
+        val saved = readPathNumbering().optJSONObject(name) ?: JSONObject()
+        val first = editField(saved.optString("firstName"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "مثال: Report_001.txt"
+        }
+        val last = editField(saved.optString("lastName"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "مثال: Report_010.txt"
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), 0)
+            addView(fieldLabel("اسم أول ملف (رقم البداية)")); addView(first)
+            addView(fieldLabel("اسم آخر ملف (رقم النهاية)")); addView(last)
+            addView(note("يجب أن يتطابق الجزء قبل الرقم وبعده في الاسمين. عدد التكرارات يُحسب تلقائيًا ويُحفظ لهذا المسار فقط."))
+        }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("ترقيم الملفات — $name").setView(box)
+            .setNegativeButton("إلغاء", null).setPositiveButton("حفظ", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val a = first.text.toString().trim()
+                val b = last.text.toString().trim()
+                val pa = fileNumberParts(a)
+                val pb = fileNumberParts(b)
+                if (pa == null || pb == null || pa.first != pb.first || pa.second != pb.second ||
+                    pb.third < pa.third || (pb.third - pa.third + 1) > 100000) {
+                    Toast.makeText(this, "تأكد من وجود رقم في الاسمين وتطابق النص قبله وبعده، وأن رقم النهاية لا يقل عن البداية", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                val config = readPathNumbering()
+                config.put(name, JSONObject().put("firstName", a).put("lastName", b)
+                    .put("prefix", pa.first).put("suffix", pa.second)
+                    .put("start", pa.third).put("end", pb.third)
+                    .put("width", Regex("[0-9]+(?!.*[0-9])").find(a)?.value?.length ?: 1))
+                val count = pb.third - pa.third + 1
+                val counts = readPathRepeatCounts().put(name, count)
+                library.edit().putString("pathNumbering", config.toString())
+                    .putString("pathRepeatCounts", counts.toString()).apply()
+                if (learning.getString("activeSavedPath", "").orEmpty() == name) {
+                    learning.edit().putInt("repeatCount", count).apply()
+                }
+                Toast.makeText(this, "تم ضبط ترقيم $name من $a إلى $b — عدد التشغيلات: $count", Toast.LENGTH_LONG).show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
     private fun showPathActions(name: String) {
-        val options = arrayOf("تحميل المسار الحالي", "تشغيل المسار", "تعديل نقرة داخله", "تحديد عدد مرات التكرار", "تصدير إلى ملف", "حذف المسار")
+        val options = arrayOf("تحميل المسار الحالي", "تشغيل المسار", "تعديل نقرة داخله", "ترقيم الملفات من البداية إلى النهاية", "تحديد عدد مرات التكرار يدويًا", "تصدير إلى ملف", "حذف المسار")
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(name).setItems(options) { _, which ->
             when (which) {
                 0 -> loadPath(name)
                 1 -> { loadPath(name, false); runCurrentPath() }
                 2 -> showStepEditor(name)
-                3 -> editPathRepeatCount(name)
-                4 -> exportPath(name)
-                5 -> ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setMessage("حذف المسار " + name + "؟")
+                3 -> editPathNumbering(name)
+                4 -> editPathRepeatCount(name)
+                5 -> exportPath(name)
+                6 -> ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setMessage("حذف المسار " + name + "؟")
                     .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ ->
                         val all = readLibrary(); all.remove(name)
                         val repeatCounts = readPathRepeatCounts(); repeatCounts.remove(name)
