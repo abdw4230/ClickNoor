@@ -80,6 +80,7 @@ class ScreenCaptureService : Service() {
             // Remove full-screen diagnostic screenshots left by older builds.
             try { java.io.File(filesDir, "issue_screenshots").deleteRecursively() } catch (_: Exception) {}
             try { java.io.File(cacheDir, "issue_screenshots").deleteRecursively() } catch (_: Exception) {}
+            try { java.io.File(cacheDir, "route_screenshots").deleteRecursively() } catch (_: Exception) {}
             legacyIssueScreenshotsCleaned = true
         }
         try {
