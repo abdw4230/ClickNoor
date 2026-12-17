@@ -4359,9 +4359,12 @@ notifyMovedRepeatedPathButton(step,index)
     if(currentSignature==previousSignature)stablePolls++ else {stablePolls=0;previousSignature=currentSignature}
     val elapsed=android.os.SystemClock.elapsedRealtime()-startedAt
     val eventSeen=aiStepUiEventCount>baseline
+    // Android Settings/SystemUI may change windows without reliable accessibility
+    // events. Treat a stable system settings window as sufficient confirmation.
+    val systemSettingsVisible=isSystemSettingsForeground()
     // AI screen-stability verification retains its original adaptive timing.
     val adaptiveFloor=(aiAdaptiveDelayMs.coerceIn(220L,1800L)/getAiSpeedFactor()).toLong().coerceAtLeast(90L)
-    if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen)){
+    if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen || systemSettingsVisible)){
      aiLastUiLatencyMs=elapsed
      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.55+elapsed*0.45).toLong().coerceIn(220L,2200L)
      saveAppAdaptiveDelay(packageAtVerificationStart,elapsed)
