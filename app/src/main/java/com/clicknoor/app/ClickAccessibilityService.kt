@@ -3136,7 +3136,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val cycle=aiPlanCyclesDone+1
   val parentStepIndex=current.optInt("parentStepIndex",-1).coerceAtLeast(0)
   val parentStepLabel=current.optString("parentStepLabel").ifBlank{"الخطوة "+(parentStepIndex+1)}
-  val restartOnSuccess=current.optBoolean("restartCycleOnSuccess",false)
+  val restartOnSuccess=current.optBoolean("restartCycleOnSuccess",true)
   aiFallbackExecutionSteps=null
   aiFallbackParentSteps=null
   aiFallbackResumeIndex=-1
@@ -4734,6 +4734,30 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   // Compatibility wrapper: a failed step must never skip the rest of its cycle.
   skipFailedAiStep(steps,stepIndex,description,reason)
  }
+ private fun recordAiStepVerification(state:String,reason:String){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val steps=aiActiveSteps
+  val step=steps?.optJSONObject(aiCurrentStepIndex)
+  val label=step?.optString("targetLabel").orEmpty()
+   .ifBlank{step?.optString("text").orEmpty()}
+   .ifBlank{"الخطوة "+(aiCurrentStepIndex+1)}
+  val history=try{org.json.JSONArray(prefs.getString("stepVerificationHistory","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  history.put(org.json.JSONObject()
+   .put("stepIndex",aiCurrentStepIndex)
+   .put("label",label)
+   .put("state",state)
+   .put("reason",reason.take(240))
+   .put("time",System.currentTimeMillis())
+   .put("cycle",aiPlanCyclesDone+1))
+  while(history.length()>100)history.remove(0)
+  prefs.edit()
+   .putString("stepVerificationHistory",history.toString())
+   .putString("lastStepVerificationState",state)
+   .putString("lastStepVerificationReason",reason.take(240))
+   .putInt("lastStepVerificationIndex",aiCurrentStepIndex)
+   .putLong("lastStepVerificationAt",System.currentTimeMillis())
+   .apply()
+ }
  private fun waitForUiSettled(signatureBefore:String,requireScreenChange:Boolean,retryAction:(()->Unit)?,offlineDelay:Long,onTimeout:()->Unit,onReady:()->Unit){
   fun waitForNetworkRecovery(){
    aiWaitingForInternet=true
@@ -4810,7 +4834,8 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.55+elapsed*0.45).toLong().coerceIn(220L,2200L)
      saveAppAdaptiveDelay(packageAtVerificationStart,elapsed)
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putLong("adaptiveDelayMs",aiAdaptiveDelayMs).apply()
-     statusLabel?.text="استقرت الشاشة بعد "+elapsed+" مللي ثانية — متابعة المسار"
+     statusLabel?.text="استقرت الشاشة بعد "+elapsed+" مللي ثانية — تأكد مدير الخطوات من الاستجابة"
+     recordAiStepVerification("confirmed","تغيرت الشاشة أو وصل حدث وصول وأصبحت مستقرة")
      onReady()
      return
     }
@@ -4823,12 +4848,15 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
       saveAppAdaptiveDelay(packageAtVerificationStart,elapsed)
       getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putLong("adaptiveDelayMs",aiAdaptiveDelayMs).apply()
      }
-     statusLabel?.text="اكتملت مهلة التحقق التلقائي للنقرة — متابعة الخطوة التالية"
+     statusLabel?.text="اكتملت مهلة التحقق — متابعة آمنة دون إعادة إرسال النقرة"
+     recordAiStepVerification(if(eventSeen) "confirmed" else "dispatch_only",
+      if(eventSeen) "تم رصد حدث من التطبيق واستقرت الشاشة" else "تم إرسال الإيماءة وانتهت مهلة التحقق دون دليل كافٍ على تغير الشاشة")
      onReady()
      return
     }
     if(elapsed>=8000L){
-     statusLabel?.text="لم أستطع تأكيد تغير الشاشة — الاحتفاظ بالخطوة دون تخطيها"
+     statusLabel?.text="لم أستطع تأكيد نتيجة الخطوة — لن أعيد النقرة تلقائيًا لتجنب التكرار"
+     recordAiStepVerification("unconfirmed","انتهت مهلة التأكد دون تغير شاشة أو حدث موثوق؛ تم إيقاف التقدم للمراجعة")
      onTimeout()
      return
     }
