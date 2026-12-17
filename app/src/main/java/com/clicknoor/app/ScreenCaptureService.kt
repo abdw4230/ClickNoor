@@ -291,8 +291,9 @@ class ScreenCaptureService : Service() {
             val directory = java.io.File(cacheDir, "issue_screenshots")
             if (!directory.exists()) directory.mkdirs()
             val file = java.io.File(directory, "$issueId.jpg")
+            val outputBitmap = scaled ?: throw java.io.IOException("Screenshot bitmap unavailable")
             java.io.FileOutputStream(file).use { output ->
-                if (!scaled.compress(Bitmap.CompressFormat.JPEG, 58, output)) {
+                if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 58, output)) {
                     throw java.io.IOException("JPEG compression failed")
                 }
                 output.flush()
