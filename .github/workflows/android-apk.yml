@@ -1,5 +1,6 @@
 name: Build ClickNoor APK
 # Build the APK whenever the feature branch is updated.
+# Includes coordinate fallback for unnamed targets after page stability checks.
 
 on:
   workflow_dispatch:
