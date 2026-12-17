@@ -626,12 +626,19 @@ class MainActivity : Activity() {
             text = "السرعة التلقائية الذكية: يضبط ClickNoor الفواصل بنفسه حسب استجابة التطبيق والهاتف."
             setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
         }
+        val retryWholeCycle = CheckBox(this).apply {
+            text = "إعادة التكرار الحالي من أوله مرة واحدة إذا فشلت أي خطوة"
+            setTextColor(white)
+            isChecked = learning.getBoolean("retryWholeCycleOnFailure", false)
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), 0)
             addView(note("عدد مرات تكرار المسار الحالي"))
             addView(count, LinearLayout.LayoutParams(-1, dp(46)))
             addView(space(8))
+            addView(retryWholeCycle)
+            addView(note("عند فشل خطوة لا تملك بدائل، أو فشل تنفيذ البدائل، يعيد ClickNoor نفس التكرار من البداية مرة واحدة فقط مع الحفاظ على رقم الملف الحالي. إذا فشل مرة ثانية يخرج للرئيسية ويتجاوز هذا التكرار."))
             addView(autoSpeedInfo, full())
             addView(note("يتسارع تلقائيًا عندما تستجيب الشاشة بسرعة، ويهدأ عند بطء الهاتف أو التطبيق. لا يغيّر مدة الضغط أو السحب، ولا يسرّع تحليل الذكاء أو التحقق من الهدف."))
         }
@@ -645,7 +652,8 @@ class MainActivity : Activity() {
                         if (value == null || value !in 1..100000) {
                             Toast.makeText(this, "أدخل عددًا من 1 إلى 100000", Toast.LENGTH_SHORT).show()
                         } else {
-                            learning.edit().putInt("repeatCount", value).apply()
+                            learning.edit().putInt("repeatCount", value)
+                                .putBoolean("retryWholeCycleOnFailure", retryWholeCycle.isChecked).apply()
                             dialog.dismiss()
                         }
                     }
@@ -1412,6 +1420,11 @@ class MainActivity : Activity() {
             isChecked = step.optBoolean("waitForTarget", false)
         }
         var fallbackSteps = step.optJSONArray("fallbackSteps") ?: JSONArray()
+        val restartCycleAfterFallback = CheckBox(this).apply {
+            text = "إذا نجحت الخطوات الإضافية، أعد نفس التكرار من أوله"
+            setTextColor(white)
+            isChecked = step.optBoolean("fallbackRestartCycleOnSuccess", false)
+        }
         val fallbackPicker = android.widget.Button(this).apply {
             animateButtonColors(this, cyan)
             isAllCaps = false
@@ -1451,7 +1464,6 @@ class MainActivity : Activity() {
                         step.put("fallbackSteps", chosen).put("fallbackEnabled", chosen.length() > 0)
                         steps.put(index, step)
                         saveEditedSteps(steps, savedName)
-                        fallbackPicker.text = "اختيار خطوات إضافية عند عدم العثور (" + chosen.length() + ")"
                         Toast.makeText(this@MainActivity,
                             if (chosen.length() > 0) "تم حفظ " + chosen.length() + " خطوة بديلة بالترتيب" else "تم إلغاء الخطوات البديلة",
                             Toast.LENGTH_LONG).show()
@@ -1515,6 +1527,7 @@ class MainActivity : Activity() {
                     .put("waitForTarget", waitForTarget.isChecked)
                     .put("fallbackEnabled", fallbackSteps.length() > 0)
                     .put("fallbackSteps", fallbackSteps)
+                    .put("fallbackRestartCycleOnSuccess", restartCycleAfterFallback.isChecked)
                     .put("targetLabel", learnedLabel)
                     .put("monitor", !coordinateOnly.isChecked)
                     .put("coordinateOnly", coordinateOnly.isChecked || learnedLabel.isBlank())
@@ -1596,6 +1609,8 @@ class MainActivity : Activity() {
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(waitForTarget)
             addView(fallbackPicker)
+            addView(restartCycleAfterFallback)
+            addView(note("هذا الخيار يعيد التكرار نفسه بعد نجاح البدائل مرة واحدة فقط، مع الاحتفاظ برقم الملف المرقم الحالي."))
             addView(note("اختر الخطوات البديلة من المسار؛ سيتم تخصيصها للبديل فقط ولن تعمل في ترتيب المسار العادي. بعد تنفيذها يكمل ClickNoor من الخطوة التالية."))
             addView(numberedFileByCycle)
             addView(fieldLabel("اسم ملف البداية بالرقم الكامل")); addView(numberedFirstName)
@@ -1851,6 +1866,11 @@ class MainActivity : Activity() {
             isChecked = step.optBoolean("waitForTarget", false)
         }
         var fallbackSteps = step.optJSONArray("fallbackSteps") ?: JSONArray()
+        val restartCycleAfterFallback = CheckBox(this).apply {
+            text = "إذا نجحت الخطوات الإضافية، أعد نفس التكرار من أوله"
+            setTextColor(white)
+            isChecked = step.optBoolean("fallbackRestartCycleOnSuccess", false)
+        }
         val pasteSource = RadioGroup(this).apply {
             orientation = RadioGroup.VERTICAL
             val savedId = View.generateViewId()
@@ -1875,6 +1895,7 @@ class MainActivity : Activity() {
                 .put("waitForTarget", waitForTarget.isChecked)
                 .put("fallbackEnabled", fallbackSteps.length() > 0)
                 .put("fallbackSteps", fallbackSteps)
+                .put("fallbackRestartCycleOnSuccess", restartCycleAfterFallback.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("searchWord", searchWord.text.toString().trim())
                 .put("stopWhenFound", stopWhenFound.isChecked)
@@ -1957,6 +1978,8 @@ class MainActivity : Activity() {
             }
             addView(waitForTarget)
             addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه الخطوة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
+            addView(restartCycleAfterFallback)
+            addView(note("بعد نجاح البدائل يمكن إعادة التكرار نفسه من البداية مرة واحدة، مع بقاء رقم الملف الحالي."))
             addView(android.widget.Button(this@MainActivity).apply {
                 animateButtonColors(this, cyan)
                 isAllCaps = false
