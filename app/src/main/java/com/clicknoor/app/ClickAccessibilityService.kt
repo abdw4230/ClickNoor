@@ -46,6 +46,7 @@ class ClickAccessibilityService: AccessibilityService() {
   }
  }
  private var visualPermissionPromptPending=false
+ private var captureLossDialogShowing=false
  private var globalStopPollBusy=false
  private val globalStopPoll=object:Runnable{ override fun run(){
   if(!active && !aiPlanRunning){h.postDelayed(this,3000L);return}
@@ -402,19 +403,6 @@ class ClickAccessibilityService: AccessibilityService() {
    }
   }
 
-  addTileRow(listOf(
-   Triple("✦","إضافة خطوة بالأمر",{
-    try{
-     val intent=Intent(this,ClickNoorChatActivity::class.java)
-      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      .putExtra("openCommandButtons",false)
-      .putExtra("addPlanToCurrentPath",true)
-     startActivity(intent)
-    }catch(e:Exception){
-     android.widget.Toast.makeText(this,"تعذر فتح مساعد الأوامر: "+(e.message?: "خطأ غير معروف"),android.widget.Toast.LENGTH_LONG).show()
-    }
-   })
-  ))
   addTileRow(listOf(
    Triple("⇄","استبدال خطوة برقم",{
     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -1868,6 +1856,40 @@ class ClickAccessibilityService: AccessibilityService() {
  // Re-resolve the intended control from the current accessibility tree on every attempt.
  // A labelled icon can therefore be clicked at its new bounds instead of stale coordinates.
   private fun handleCaptureSessionLost(){
+   // A capture loss during step selection must not silently discard the pending gesture.
+   // Keep the selection overlay alive and let the user explicitly restore projection
+   // or continue with the coordinate/accessibility fallback.
+   if(aiSelectionOverlay!=null){
+    if(!captureLossDialogShowing){
+     captureLossDialogShowing=true
+     val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Dialog_Alert))
+      .setTitle("توقف البث")
+      .setMessage("توقف بث الشاشة أثناء إضافة الخطوة. يمكنك إرجاع إذن البث، أو إضافة الخطوة بالبدائل المتاحة دون انتظار البث.")
+      .setPositiveButton("إرجاع الإذن"){d,_->
+       d.dismiss()
+       captureLossDialogShowing=false
+       try{
+        startActivity(Intent(this,ScreenCapturePermissionActivity::class.java)
+         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+         .putExtra("captureRecovery",true))
+       }catch(_:Exception){
+        android.widget.Toast.makeText(this,"تعذر فتح نافذة إذن البث. افتح ClickNoor ثم اختر إرجاع الإذن.",android.widget.Toast.LENGTH_LONG).show()
+       }
+      }
+      .setNegativeButton("إضافة الخطوة بالبدائل"){d,_->
+       d.dismiss()
+       captureLossDialogShowing=false
+       if(aiSelectionOverlay==null)startAiTapSelection("حدد الخطوة بالبدائل المتاحة")
+       statusLabel?.text="إضافة الخطوة بالإحداثيات ووصف العنصر"
+      }
+      .setOnCancelListener{captureLossDialogShowing=false}
+      .create()
+     dialog.setCancelable(false)
+     dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+     dialog.show()
+    }
+    return
+   }
    if(!aiPlanRunning)return
    val steps=aiActiveSteps?:return
    if(!routeNeedsVisualCapture(steps))return
