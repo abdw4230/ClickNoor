@@ -1931,6 +1931,7 @@ class ClickAccessibilityService: AccessibilityService() {
    val step=steps.optJSONObject(i)?:continue
    val type=step.optString("type")
    if(type !in setOf("tap","touch","swipe","drag","tap_text","screenshot"))continue
+   if(type=="screenshot")return true
    if(!step.optBoolean("monitor",true) || step.optBoolean("coordinateOnly",false))continue
    // Saved image references require a live projection for matching.
    if(step.optString("visualReferencePath").isNotBlank())return true
