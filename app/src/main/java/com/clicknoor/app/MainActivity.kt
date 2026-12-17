@@ -1527,7 +1527,7 @@ class MainActivity : Activity() {
     }
 
     private fun showInsertionGesturePicker(steps: JSONArray, index: Int, savedName: String?) {
-        val options = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير")
+        val options = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير", "لقطة شاشة كاملة وتحليلها")
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إضافة خطوة بعد الخطوة رقم " + (index + 1))
             .setItems(options) { _, choice ->
                 if (choice == 3) {
