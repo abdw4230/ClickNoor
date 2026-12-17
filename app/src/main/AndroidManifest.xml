@@ -14,7 +14,7 @@
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
  <application android:theme="@style/AppTheme" android:label="ClickNoor" android:icon="@mipmap/ic_clicknoor" android:roundIcon="@mipmap/ic_clicknoor" android:allowBackup="false" android:supportsRtl="true">
-  <activity android:name=".ScreenCapturePermissionActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+  <activity android:name=".ScreenCapturePermissionActivity" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:finishOnTaskLaunch="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
   <activity android:name=".ClickNoorChatActivity" android:exported="false"/>
   <activity android:name=".AccountActivity" android:exported="false"/>
   <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
