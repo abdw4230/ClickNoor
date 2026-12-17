@@ -1575,7 +1575,16 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   // Replay relocates the complete path from this label; coordinates remain the fallback.
   val semanticLabel=labelAtScreenPoint(centerX.toFloat(),centerY.toFloat())
    .replace("|"," ").replace("\n"," ").take(160)
-  appendRecordedEvent("TOUCH|$safeDuration|$encodedPoints|$eventId|"+(if(semanticLabel.isNotBlank())"semantic:$semanticLabel" else "")+"|$eventTime")
+  // Save a coordinate fingerprint for controls with no accessible name.
+  // Legacy playback still reads the original points; newer readers can use the anchor.
+  val metrics=resources.displayMetrics
+  val minX=points.minOf{it.first};val maxX=points.maxOf{it.first}
+  val minY=points.minOf{it.second};val maxY=points.maxOf{it.second}
+  val normalizedX=centerX.toFloat()/metrics.widthPixels.coerceAtLeast(1)
+  val normalizedY=centerY.toFloat()/metrics.heightPixels.coerceAtLeast(1)
+  val kind=if(safeDuration>=500L && points.size<=3) "hold" else if(points.size>3) "swipe_or_drag" else "tap"
+  val fingerprint="anchor="+centerX+","+centerY+";norm="+String.format(java.util.Locale.US,"%.5f",normalizedX)+","+String.format(java.util.Locale.US,"%.5f",normalizedY)+";display="+metrics.widthPixels+","+metrics.heightPixels+";bounds="+minX.toInt()+","+minY.toInt()+","+maxX.toInt()+","+maxY.toInt()+";kind="+kind
+  appendRecordedEvent("TOUCH|$safeDuration|$encodedPoints|$eventId|"+(if(semanticLabel.isNotBlank())"semantic:$semanticLabel" else "coordinate_only")+"|$eventTime|$fingerprint")
   // Remove the full-screen accessibility overlay before injecting the gesture.
   // Otherwise the synthetic touch may be routed back to the overlay instead of the app.
   val root=relayWindow
