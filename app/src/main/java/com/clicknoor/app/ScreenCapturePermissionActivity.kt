@@ -23,6 +23,13 @@ class ScreenCapturePermissionActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // If the current route already owns a live projection session, reuse it.
+        // Android consent is per session, not per automation step.
+        if (ScreenCaptureService.running) {
+            captureStartRequested = true
+            resumePendingAction()
+            return
+        }
         try {
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
