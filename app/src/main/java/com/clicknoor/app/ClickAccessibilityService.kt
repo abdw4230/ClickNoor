@@ -2180,22 +2180,17 @@ class ClickAccessibilityService: AccessibilityService() {
    }
   }catch(_:Exception){""}
  }
- private fun isLauncherPackage(pkg:String):Boolean =
-  pkg=="com.android.launcher" || pkg.startsWith("com.android.launcher") ||
-   pkg.startsWith("com.google.android.apps.nexuslauncher") ||
-   pkg.startsWith("com.sec.android.app.launcher") ||
-   pkg.startsWith("com.miui.home") || pkg.startsWith("com.oppo.launcher") ||
-   pkg.startsWith("com.vivo.launcher") || pkg.startsWith("com.huawei.android.launcher") ||
-   pkg.startsWith("com.oneplus.launcher")
- // When an app icon briefly opens and immediately returns to the launcher,
- // retry that same semantic icon instead of advancing the route prematurely.
+ // Detect a failed launch from either the Android launcher OR an app-cloner
+ // container. In cloners, the foreground package may remain the same while
+ // the cloned app is displayed, so compare the accessible window signature too.
  private fun retryAppIconUntilStable(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,label:String,onDone:()->Unit):Boolean{
-  val targetPackage=resolveInstalledAppPackage(label)
   val initialPackage=currentForegroundPackageName()
-  if(targetPackage.isBlank() || !isLauncherPackage(initialPackage))return false
+  if(initialPackage.isBlank() || label.isBlank())return false
+  val baselineSignature=aiWindowSignature()
+  if(baselineSignature.isBlank())return false
   var attempts=1
-  var sawTarget=false
-  var targetSince=0L
+  var sawAppScreen=false
+  var appScreenSince=0L
   var attemptStarted=android.os.SystemClock.elapsedRealtime()
   val poll=object:Runnable{
    override fun run(){
@@ -2204,11 +2199,19 @@ class ClickAccessibilityService: AccessibilityService() {
      h.postDelayed(this,180L);return
     }
     val foreground=currentForegroundPackageName()
+    val signature=aiWindowSignature()
     val now=android.os.SystemClock.elapsedRealtime()
-    if(foreground==targetPackage){
-     if(!sawTarget){sawTarget=true;targetSince=now}
-     if(now-targetSince>=1400L){
-      statusLabel?.text="تم فتح التطبيق واستقر — متابعة المسار"
+    val returnedToContainer=foreground==initialPackage &&
+     signature.isNotBlank() && signature==baselineSignature
+    val openedSeparatePackage=foreground.isNotBlank() &&
+     foreground!=initialPackage && foreground!=this@ClickAccessibilityService.packageName
+    val openedInsideCloner=foreground==initialPackage &&
+     signature.isNotBlank() && signature!=baselineSignature
+
+    if(openedSeparatePackage || openedInsideCloner){
+     if(!sawAppScreen){sawAppScreen=true;appScreenSince=now}
+     if(now-appScreenSince>=1400L){
+      statusLabel?.text="تم فتح التطبيق داخل الناسخ/الحاوية واستقر — متابعة المسار"
       onDone()
       return
      }
@@ -2216,33 +2219,39 @@ class ClickAccessibilityService: AccessibilityService() {
      h.postDelayed(this,220L)
      return
     }
-    if(isLauncherPackage(foreground)){
-     if(sawTarget || now-attemptStarted>=2800L){
-      if(attempts>=3){
-       pauseAiStepForConfirmation(steps,index,label,"عاد التطبيق إلى الشاشة الرئيسية بعد 3 محاولات لفتح الأيقونة")
-       return
-      }
-      attempts++
-      sawTarget=false
-      targetSince=0L
-      attemptStarted=now
-      statusLabel?.text="التطبيق رجع للأيقونة — إعادة النقر تلقائيًا ("+attempts+"/3)"
-      h.postDelayed({
-       if(aiPlanRunning && aiCurrentStepIndex==index){
-        if(!performAiTap(step)){
-         statusLabel?.text="تعذر إعادة النقر على أيقونة التطبيق — إعادة الفحص"
-        }
-        h.postDelayed(poll,260L)
-       }
-      },260L)
+
+    if(returnedToContainer || (!sawAppScreen && now-attemptStarted>=2800L)){
+     if(attempts>=3){
+      pauseAiStepForConfirmation(steps,index,label,"عاد تطبيق الناسخ إلى شاشة الأيقونة بعد 3 محاولات لفتح التطبيق")
       return
      }
+     // Never send a blind coordinate tap: confirm that the same named icon is
+     // visible in the cloner's current accessibility tree before retrying it.
+     if(findAiVisualTargetCenter(label)==null){
+      statusLabel?.text="رجع لناسخ التطبيقات — انتظار ظهور أيقونة التطبيق المستنسخ"
+      h.postDelayed(this,300L)
+      return
+     }
+     attempts++
+     sawAppScreen=false
+     appScreenSince=0L
+     attemptStarted=now
+     statusLabel?.text="رجع لناسخ التطبيقات — إعادة النقر على نفس الأيقونة ("+attempts+"/3)"
+     h.postDelayed({
+      if(aiPlanRunning && aiCurrentStepIndex==index){
+       if(!performAiTap(step)){
+        statusLabel?.text="الأيقونة ظاهرة لكن تعذر إعادة النقر — إعادة الفحص"
+       }
+       h.postDelayed(this,260L)
+      }
+     },260L)
+     return
     }
-    statusLabel?.text="انتظار فتح التطبيق واستقراره"
+    statusLabel?.text="انتظار استقرار التطبيق داخل ناسخ التطبيقات"
     h.postDelayed(this,220L)
    }
   }
-  statusLabel?.text="تم الضغط على أيقونة التطبيق — التحقق من الفتح"
+  statusLabel?.text="تم الضغط على أيقونة التطبيق — التحقق من فتحه داخل الناسخ"
   h.postDelayed(poll,250L)
   return true
  }
