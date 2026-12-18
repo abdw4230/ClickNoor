@@ -304,6 +304,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(3)
         })
         val cards = listOf(
+            Triple("▣" to "حفظ هذه", Color.rgb(24, 142, 128), { showLearningReviewDialog() }),
             Triple("AI" to "مساعد ClickNoor الذكي", cyan, { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }),
             Triple("ⓘ" to "مميزات التطبيق", Color.rgb(75, 104, 174), { showFeaturesDialog(firstLaunch = false) }),
             Triple("♙" to "الحساب والاشتراك", Color.rgb(28, 125, 155), { startActivity(Intent(this, AccountActivity::class.java)) }),
@@ -1205,6 +1206,63 @@ class MainActivity : Activity() {
                     .putExtra("startCycle", requestedCycle))
                 Toast.makeText(this, "بدأ التشغيل من الخطوة $requested — التكرار $requestedCycle", Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+    private fun showLearningReviewDialog() {
+        val pending = try { JSONArray(learning.getString("pendingLearningRuns", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(14)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        content.addView(title("مراجعة تحديثات المسارات"))
+        content.addView(note("يجمع التطبيق تفاصيل التشغيلات الناجحة تلقائيًا. لا يتغير المسار المحفوظ حتى تعتمد التحديث."))
+        if (pending.length() == 0) content.addView(note("لا توجد تشغيلات ناجحة جديدة بانتظار المراجعة."))
+        else {
+            content.addView(note("تشغيلات ناجحة بانتظار المراجعة: ${pending.length()}"))
+            for (i in pending.length() - 1 downTo 0) {
+                val item = pending.optJSONObject(i) ?: continue
+                val route = item.optString("routeName", "المسار الحالي")
+                val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.optLong("createdAt", 0L)))
+                val details = "الخطوات: ${item.optInt("stepCount")} • التكرارات: ${item.optInt("cyclesCompleted")}\nالمدة: ${item.optLong("durationMs") / 1000} ثانية\nتغيرات الشاشة: ${item.optJSONArray("transitions")?.length() ?: 0}\n$date"
+                val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = shape(Color.rgb(34, 48, 76), 12, Color.argb(80, 160, 190, 230)) }
+                card.addView(TextView(this).apply { text = route; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
+                card.addView(TextView(this).apply { text = details; textSize = 11f; setTextColor(Color.rgb(210, 220, 238)) })
+                content.addView(card, full()); content.addView(space(7))
+            }
+        }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("حفظ هذه").setView(ScrollView(this).apply { addView(content) })
+            .setNegativeButton("إغلاق", null).setNeutralButton("اعتماد التحديثات", null).create()
+        dialog.setOnShowListener {
+            val approve = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            approve.isEnabled = pending.length() > 0
+            approve.setOnClickListener {
+                val paths = readLibrary()
+                val backups = try { JSONArray(library.getString("learningBackups", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+                var applied = 0
+                for (i in 0 until pending.length()) {
+                    val snapshot = pending.optJSONObject(i) ?: continue
+                    val name = snapshot.optString("routeName").ifBlank { learning.getString("activeSavedPath", "").orEmpty() }
+                    val oldSteps = paths.optJSONArray(name) ?: continue
+                    val observed = snapshot.optJSONArray("steps") ?: continue
+                    backups.put(JSONObject().put("routeName", name).put("savedAt", System.currentTimeMillis()).put("steps", JSONArray(oldSteps.toString())))
+                    val merged = JSONArray()
+                    for (j in 0 until oldSteps.length()) {
+                        val old = oldSteps.optJSONObject(j)
+                        if (old == null) { merged.put(oldSteps.opt(j)); continue }
+                        val copy = JSONObject(old.toString())
+                        val seen = observed.optJSONObject(j)
+                        if (seen != null) copy.put("learningReview", JSONObject().put("observedStep", JSONObject(seen.toString())).put("reviewedAt", System.currentTimeMillis()))
+                        merged.put(copy)
+                    }
+                    paths.put(name, merged); applied++
+                }
+                if (applied > 0) {
+                    val keep = JSONArray(); for (i in (backups.length() - 30).coerceAtLeast(0) until backups.length()) keep.put(backups.getJSONObject(i))
+                    library.edit().putString("paths", paths.toString()).putString("learningBackups", keep.toString()).apply()
+                    learning.edit().putString("pendingLearningRuns", "[]").apply()
+                    Toast.makeText(this, "تم اعتماد $applied تحديث مع الاحتفاظ بالإعدادات القديمة والنسخ الاحتياطية", Toast.LENGTH_LONG).show()
+                } else Toast.makeText(this, "لا توجد تحديثات لمسارات محفوظة مطابقة؛ بقيت البيانات للمراجعة", Toast.LENGTH_LONG).show()
+                dialog.dismiss(); render()
             }
         }
         dialog.show()
