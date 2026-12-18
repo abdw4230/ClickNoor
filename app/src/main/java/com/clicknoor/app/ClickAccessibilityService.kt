@@ -2775,7 +2775,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  private fun hasLoadedPageText():Boolean{
   val ocrPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val ocrAt=ocrPrefs.getLong("ocr_last_at",0L)
-  val freshOcr=if(ocrPrefs.getBoolean("ocr_enabled",false) && android.os.SystemClock.elapsedRealtime()-ocrAt<=3500L)
+  val freshOcr=if(ocrPrefs.getBoolean("ocr_enabled",false) && android.os.SystemClock.elapsedRealtime()-ocrAt in 0L..3500L)
    ocrPrefs.getString("ocr_last_text","").orEmpty() else ""
   val loadingWords=listOf("loading","please wait","جار التحميل","جاري التحميل","يرجى الانتظار","تحميل...")
   if(freshOcr.length>=2 && loadingWords.none{freshOcr.contains(it,true)})return true
@@ -2941,7 +2941,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   // OCR text is short-lived and refreshed from live frames; never use an old screen result.
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val ocrAt=prefs.getLong("ocr_last_at",0L)
-  if(prefs.getBoolean("ocr_enabled",false) && android.os.SystemClock.elapsedRealtime()-ocrAt<=3500L){
+  if(prefs.getBoolean("ocr_enabled",false) && android.os.SystemClock.elapsedRealtime()-ocrAt in 0L..3500L){
    val ocrText=prefs.getString("ocr_last_text","").orEmpty()
    if(normalizeOcr(ocrText).contains(normalizeOcr(wanted),ignoreCase=true))return true
   }
@@ -4806,7 +4806,7 @@ notifyMovedRepeatedPathButton(step,index)
   if(root!=null)try{collectAiSignature(root,out,0)}finally{root.recycle()}
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val ocrAt=prefs.getLong("ocr_last_at",0L)
-  if(prefs.getBoolean("ocr_enabled",false) && android.os.SystemClock.elapsedRealtime()-ocrAt<=3500L){
+  if(prefs.getBoolean("ocr_enabled",false) && android.os.SystemClock.elapsedRealtime()-ocrAt in 0L..3500L){
    val graphicText=prefs.getString("ocr_last_text","").orEmpty()
    if(graphicText.isNotBlank())out.append("OCR:").append(graphicText.take(6000))
   }
