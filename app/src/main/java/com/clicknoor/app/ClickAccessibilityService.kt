@@ -2109,7 +2109,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val recorded=step.optLong("recordedAt",0L)
   val x=step.optDouble("x",-1.0).toLong()
   val y=step.optDouble("y",-1.0).toLong()
-  val label=normalizeTargetLabel(step.optString("targetLabel").ifBlank{step.optString("text")}).hashCode()
+  val labelSource=if(step.optBoolean("numberedFileByCycle",false))
+   step.optString("numberedFirstName")+"|"+step.optString("numberedLastName")
+   else step.optString("targetLabel").ifBlank{step.optString("text")}
+  val label=normalizeTargetLabel(labelSource).hashCode()
   return "$path|$index|$recorded|"+step.optString("type")+"|$x|$y|$label"
  }
  private fun preferredStepStrategy(key:String):String{
@@ -4712,7 +4715,8 @@ notifyMovedRepeatedPathButton(step,index)
       if(step.optBoolean("monitor",true) && !step.optBoolean("coordinateOnly",false))
        saveStepStrategy(gestureStrategyKey,if(matchedGestureCenter!=null)"live_bounds" else "coordinates")
       if(aiPlanRunning)waitForUiSettled(signatureBefore,true,null,250L,{
-       pauseAiStepForConfirmation(steps,index,text,"اكتملت حركة اللمس لكن لم يصل حدث يؤكد أثرها")
+       clearStepStrategy(gestureStrategyKey)
+       pauseAiStepForConfirmation(steps,index,text,"اكتملت حركة اللمس لكن لم يصل حدث يؤكد أثرها؛ ستُجرّب طريقة بديلة في التكرار التالي")
       }){if(aiPlanRunning)runAiStep(steps,index+1)}
      }
      override fun onCancelled(g:GestureDescription?){
@@ -4744,7 +4748,8 @@ notifyMovedRepeatedPathButton(step,index)
      dispatchCoordinateTapSequence(steps,index,numberedStep){success->
       if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
       else if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
-       pauseAiStepForConfirmation(steps,index,text,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة")
+       clearStepStrategy(stepStrategyKey(numberedStep,index))
+       pauseAiStepForConfirmation(steps,index,text,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة؛ ستُجرّب طريقة بديلة في التكرار التالي")
       }){
        if(aiPlanRunning)runAiStep(steps,index+1)
       }
