@@ -3526,11 +3526,13 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
  }
  private fun adaptiveExecutionGapMs():Long{
   val learned=appAdaptiveDelay(currentForegroundPackageName()).coerceIn(180L,1800L)
-  return if(isDeviceUnderPressure())learned.coerceAtLeast(650L) else learned
+  val percent=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("playbackGapPercent",100).coerceIn(25,400)
+  val pressure=isDeviceUnderPressure()
+  return (learned/(percent/100f)).toLong().coerceIn(if(pressure)650L else 35L,5000L)
  }
  private fun userPlaybackSpeedFactor():Float{
   val percent=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getInt("playbackSpeedPercent",100).coerceIn(50,200)
+   .getInt("playbackSpeedPercent",100).coerceIn(50,400)
   return percent/100f
  }
  private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
@@ -3542,8 +3544,18 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   return (factor*userPlaybackSpeedFactor()).coerceIn(0.5f,12.0f)
  }
  private fun getAiSpeedFactor():Float{
-  // Fast automatic page-change/stability sampling on healthy devices; automatically back off when the phone is under memory, power, or thermal pressure.
-  return if(isDeviceUnderPressure())1.0f else 2.4f
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val configured=prefs.getInt("aiInspectionSpeedPercent",100).coerceIn(50,400)/100f
+  val pressure=isDeviceUnderPressure()
+  val deviceFactor=if(pressure)0.45f else 1.0f
+  val networkFactor=try{
+   val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+   val caps=cm.getNetworkCapabilities(cm.activeNetwork)
+   val down=caps?.linkDownstreamBandwidthKbps?:0
+   when{down in 1..999->0.55f;down in 1000..4999->0.8f;else->1.0f}
+  }catch(_:Exception){0.8f}
+  // Faster polling never bypasses the target/page-ready gate.
+  (2.4f*configured*deviceFactor*networkFactor).coerceIn(0.35f,9.6f)
  }
  private fun estimateAiStepDurationMs(step:org.json.JSONObject):Long{
   val taps=step.optInt("tapCount",1).coerceIn(1,20)
