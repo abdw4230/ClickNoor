@@ -3441,7 +3441,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     .putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",aiPlanCyclesDone<aiPlanCycles).apply()
    performGlobalAction(GLOBAL_ACTION_HOME)
    if(aiPlanCyclesDone>=aiPlanCycles){
-    aiPlanRunning=false;stopAiRouteForeground();stopAiStepTouchGuard();finishAiRunTracking();aiPlanTimer?.let{h.removeCallbacks(it)}
+    aiPlanRunning=false;stopAiRouteForeground();stopAiStepTouchGuard();finishAiRunTracking(if(aiPlanFailedCycles.isEmpty())"completed" else "completed_with_failures");aiPlanTimer?.let{h.removeCallbacks(it)}
     countdownLabel?.text="اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles
     statusLabel?.text="انتهت التكرارات مع "+aiPlanFailedCycles.size+" تكرار به مشكلة"
     android.widget.Toast.makeText(this,"انتهت التكرارات. تم تسجيل أسماء الخطوات وأرقام التكرارات المتعثرة في سجل الأخطاء.",android.widget.Toast.LENGTH_LONG).show()
@@ -3728,7 +3728,7 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
     .put("cyclesCompleted",aiPlanCyclesDone)
     .put("failedCycles",aiPlanFailedCycles.size)
     .put("lastStepIndex",aiCurrentStepIndex)
-    .put("status",status).put("label",when(status){"stopped"->"تشغيل متوقف يدويًا";"failed"->"تشغيل فاشل";"stopped_by_search"->"توقف بقرار البحث";else->"تشغيل المسار"})
+    .put("status",status).put("label",when(status){"stopped"->"تشغيل متوقف يدويًا";"failed"->"تشغيل فاشل";"stopped_by_search"->"توقف بقرار البحث";"stopped_by_limit"->"توقف عند حد الخطة";"completed_with_failures"->"اكتمل مع تكرارات فاشلة";else->"تشغيل المسار"})
    history.put(item)
    val trimmed=org.json.JSONArray()
    for(i in (history.length()-100).coerceAtLeast(0) until history.length())trimmed.put(history.getJSONObject(i))
@@ -4294,7 +4294,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    stopAiRouteForeground()
    stopAiStepTouchGuard()
    releaseInternetWaitScreen()
-   finishAiRunTracking()
+   finishAiRunTracking("stopped_by_limit")
    statusLabel?.text="انتهت التجربة المجانية — اشترك لمتابعة المسارات"
    showFreePlanSubscriptionCard()
    return
