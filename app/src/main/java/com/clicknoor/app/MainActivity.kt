@@ -2385,6 +2385,8 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
 
         val repeatCounts = readPathRepeatCounts()
+        val runHistorySnapshot = sharedPreferencesSnapshot(getSharedPreferences("clicknoor_run_history", MODE_PRIVATE))
+        val issueSnapshot = sharedPreferencesSnapshot(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE))
         val payload = JSONObject()
             .put("format", "clicknoor-path-v2-full")
             .put("schemaVersion", 2)
@@ -2394,6 +2396,8 @@ class MainActivity : Activity() {
             .put("routeRepeatCount", repeatCounts.optInt(name, 1))
             .put("libraryMetadata", librarySnapshot)
             .put("learningMetadata", learningSnapshot)
+            .put("runHistoryMetadata", runHistorySnapshot)
+            .put("issueMetadata", issueSnapshot)
         exportJson = payload.toString(2)
         exportName = name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
         showExportFileNameDialog()
@@ -2616,6 +2620,15 @@ class MainActivity : Activity() {
             }
         }
 
+        val runHistoryMetadata = parsed?.optJSONObject("runHistoryMetadata")
+        if (runHistoryMetadata != null) {
+            restorePreferenceSnapshot(getSharedPreferences("clicknoor_run_history", MODE_PRIVATE), runHistoryMetadata,
+                setOf("activeStartTime", "activeElapsedRealtime"))
+        }
+        val issueMetadata = parsed?.optJSONObject("issueMetadata")
+        if (issueMetadata != null) {
+            restorePreferenceSnapshot(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE), issueMetadata)
+        }
         val learningMetadata = parsed?.optJSONObject("learningMetadata")
         if (learningMetadata != null) {
             restorePreferenceSnapshot(
