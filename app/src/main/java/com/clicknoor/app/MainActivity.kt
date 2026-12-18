@@ -1264,10 +1264,18 @@ class MainActivity : Activity() {
                         .put("stepCount", snapshot.optInt("stepCount")).put("result", "approved"))
                     while (routeProfiles.length() > 30) routeProfiles.remove(0)
                     approvedProfiles.put(name, routeProfiles)
-                    learning.edit().putString("lastSuccessfulRouteScreenProfile", JSONObject()
-                        .put("routeName", name).put("stepCount", snapshot.optInt("stepCount"))
-                        .put("stepsHash", observed.toString().hashCode()).put("createdAt", snapshot.optLong("createdAt"))
-                        .put("transitions", JSONArray(snapshot.optJSONArray("transitions")?.toString() ?: "[]")).toString()).apply()
+                    // The replay engine reads screenProfiles from clicknoor_ai_library,
+                    // and validates the hash against the saved route steps.
+                    val executableProfiles = try { JSONObject(library.getString("screenProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                    val executableProfile = JSONObject()
+                        .put("routeName", name)
+                        .put("stepCount", oldSteps.length())
+                        .put("stepsHash", oldSteps.toString().hashCode())
+                        .put("createdAt", snapshot.optLong("createdAt"))
+                        .put("transitions", JSONArray(snapshot.optJSONArray("transitions")?.toString() ?: "[]"))
+                    executableProfiles.put(name, executableProfile)
+                    library.edit().putString("screenProfiles", executableProfiles.toString()).apply()
+                    learning.edit().putString("lastSuccessfulRouteScreenProfile", executableProfile.toString()).apply()
                     applied++
                 }
                 if (applied > 0) {
