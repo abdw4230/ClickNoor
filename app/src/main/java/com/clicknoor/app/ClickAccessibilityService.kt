@@ -4997,7 +4997,7 @@ notifyMovedRepeatedPathButton(step,index)
    val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim()
    if(label.isNotEmpty() || node.isClickable || node.isLongClickable || node.isEditable){
     val b=android.graphics.Rect();node.getBoundsInScreen(b)
-    val safeLabel=label.replace("|"," ").replace(";"," ").replace("@"," ").replace("\\n"," ").take(90)
+    val safeLabel=label.replace("|"," ").replace(";"," ").replace("@"," ").replace("\n"," ").take(90)
     val viewId=try{node.viewIdResourceName.orEmpty()}catch(_:Exception){""}
     val flags=(if(node.isClickable)"C" else "-")+(if(node.isLongClickable)"L" else "-")+
      (if(node.isEditable)"E" else "-")+(if(node.isEnabled)"+" else "-")
@@ -5097,7 +5097,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
  }
  private fun buildAiTargetReference(step:org.json.JSONObject?,signature:String):org.json.JSONObject{
   val label=step?.optString("targetLabel").orEmpty().ifBlank{step?.optString("text").orEmpty()}
-  val normalized=label.replace("|"," ").replace(";"," ").replace("@"," ").replace("\\n"," ").trim()
+  val normalized=label.replace("|"," ").replace(";"," ").replace("@"," ").replace("\n"," ").trim()
   val matched=if(normalized.isBlank())null else signature.split(';').firstOrNull{part->
    val identity=part.substringBefore('@')
    identity.endsWith("|"+normalized)
@@ -5116,11 +5116,14 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    .put("matchStrategy",if(fields.getOrNull(1).orEmpty().isNotBlank())"view_id_then_label" else "label_class_bounds")
  }
  private fun buildAiCoordinateFallback(step:org.json.JSONObject?):org.json.JSONObject{
-  val result=org.json.JSONObject().put("kind","coordinates").put("available",step!=null)
+  val result=org.json.JSONObject().put("kind","coordinates").put("available",false)
   if(step==null)return result
   val x=step.optDouble("x",Double.NaN)
   val y=step.optDouble("y",Double.NaN)
-  if(x.isFinite() && y.isFinite())result.put("x",x).put("y",y)
+  val hasPointPath=step.optJSONArray("points")!=null || step.optString("points").isNotBlank()
+  val hasCoordinates=x.isFinite() && y.isFinite()
+  result.put("available",hasCoordinates || hasPointPath)
+  if(hasCoordinates)result.put("x",x).put("y",y)
   result.put("screenWidth",step.optInt("screenWidth",resources.displayMetrics.widthPixels))
    .put("screenHeight",step.optInt("screenHeight",resources.displayMetrics.heightPixels))
    .put("gestureType",step.optString("type","tap"))
@@ -5147,8 +5150,18 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
  }
  private fun screenProfileSimilarity(expected:String,actual:String):Float{
   if(expected.isBlank() || actual.isBlank())return 0f
-  val e=expected.split(';').filter{it.isNotBlank()}.toSet()
-  val a=actual.split(';').filter{it.isNotBlank()}.toSet()
+  fun canonical(signature:String):Set<String> = signature.split(';').filter{it.isNotBlank()}.mapNotNull{part->
+   val at=part.lastIndexOf('@')
+   if(at<=0)return@mapNotNull null
+   val identity=part.substring(0,at)
+   val bounds=part.substring(at+1)
+   val label=if(identity.contains('|')){
+    val fields=identity.split('|')
+    (fields.getOrNull(0).orEmpty()+":"+fields.getOrNull(3).orEmpty())
+   }else identity
+   label+"@"+bounds
+  }.toSet()
+  val e=canonical(expected);val a=canonical(actual)
   if(e.isEmpty() || a.isEmpty())return 0f
   return e.count{it in a}.toFloat()/e.size.toFloat()
  }
