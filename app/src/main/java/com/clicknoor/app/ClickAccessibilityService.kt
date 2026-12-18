@@ -2158,11 +2158,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return performAiTapWithStrategy(step)!=null
  }
 
- private fun performAiTapWithHiddenMenu(step:org.json.JSONObject):Boolean{
+ private fun performAiTapWithHiddenMenu(step:org.json.JSONObject,strategyKey:String=""):Boolean{
   val hidden=temporarilyHideFloatingOverlayForTarget(
    step.optDouble("x",-1.0).toFloat(),step.optDouble("y",-1.0).toFloat()
   )
-  val success=performAiTap(step)
+  val success=if(strategyKey.isBlank())performAiTap(step) else performAiTapWithStrategy(step,strategyKey)!=null
   if(hidden){
    if(success)h.postDelayed({restoreFloatingOverlayAfterTarget()},250L)
    else restoreFloatingOverlayAfterTarget()
@@ -2303,7 +2303,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      statusLabel?.text="رجع لناسخ التطبيقات — إعادة النقر على نفس الأيقونة ("+attempts+"/3)"
      h.postDelayed({
       if(aiPlanRunning && aiCurrentStepIndex==index){
-       if(!performAiTap(step)){
+       if(performAiTapWithStrategy(step,stepStrategyKey(step,index))==null){
         statusLabel?.text="الأيقونة ظاهرة لكن تعذر إعادة النقر — إعادة الفحص"
        }
        h.postDelayed(poll,260L)
@@ -2322,9 +2322,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
    val monitor=step.optBoolean("monitor",true)
    val waitForTarget=step.optBoolean("waitForTarget",false)
+   val strategyKey=stepStrategyKey(step,index)
    if(!monitor && !waitForTarget){
     statusLabel?.text="الخطوة "+(index+1)+": الرصد متوقف — محاولة فورية دون انتظار الاسم"
-    if(performAiTapWithHiddenMenu(step)){
+    if(performAiTapWithHiddenMenu(step,strategyKey)){
      h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
     }else{
      skipFailedAiStep(steps,index,description,"الرصد متوقف ولم يكن الهدف ظاهرًا لحظة المحاولة؛ لم يتم الانتظار")
@@ -2340,7 +2341,6 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var unchangedNumberedPolls=0
    var numberedScrollForward=true
    var numberedDirectionReversed=false
-   val strategyKey=stepStrategyKey(step,index)
    val preferredStrategy=preferredStepStrategy(strategyKey)
    val semanticLabels=targetLabelsForStep(step)
    val hasSemanticLabel=semanticLabels.isNotEmpty()
