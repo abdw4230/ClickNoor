@@ -2602,35 +2602,6 @@ class MainActivity : Activity() {
             }.show()
     }
 
-    private fun restorePreferenceSnapshot(
-        prefs: android.content.SharedPreferences,
-        snapshot: JSONObject,
-        excludedKeys: Set<String> = emptySet()
-    ) {
-        val editor = prefs.edit()
-        val keys = snapshot.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            if (key in excludedKeys) continue
-            val value = snapshot.opt(key)
-            when (value) {
-                null, JSONObject.NULL -> editor.remove(key)
-                is Boolean -> editor.putBoolean(key, value)
-                is Int -> editor.putInt(key, value)
-                is Long -> editor.putLong(key, value)
-                is Double -> editor.putFloat(key, value.toFloat())
-                is Number -> editor.putLong(key, value.toLong())
-                is String -> editor.putString(key, value)
-                is JSONArray -> {
-                    val values = LinkedHashSet<String>()
-                    for (i in 0 until value.length()) values.add(value.optString(i))
-                    editor.putStringSet(key, values)
-                }
-            }
-        }
-        editor.apply()
-    }
-
     private fun mergeImportedRouteArray(
         prefsName: String,
         arrayKey: String,
