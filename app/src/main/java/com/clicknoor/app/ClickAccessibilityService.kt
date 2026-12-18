@@ -2834,25 +2834,25 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  private fun stopAiTapSelection(){try{aiSelectionOverlay?.let{(getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it)}}catch(_:Exception){};aiSelectionOverlay=null}
 
  private fun labelAtScreenPoint(x:Float,y:Float):String {
-  // Use only the active/focused application window. Scanning every window can
-  // accidentally pick launcher icons and assign their names to touches in apps.
+  // The capture relay/overlay belongs to ClickNoor and may hold focus.
+  // Resolve the app window underneath it by screen bounds and window layer,
+  // but never inspect launcher/system windows as a fallback.
   try{
-   val candidates=windows
-    .filter { it.isActive || it.isFocused }
-    .sortedByDescending { if(it.isFocused) 2 else 1 }
-   for(window in candidates){
-    val root=try{window.root}catch(_:Exception){null}?:continue
-    val rootPackage=try{root.packageName?.toString().orEmpty()}catch(_:Exception){""}
-    if(rootPackage.isBlank() || rootPackage==packageName){
-     root.recycle()
-     continue
-    }
+   val candidates=windows.mapNotNull { window ->
+    if(window.type!=AccessibilityWindowInfo.TYPE_APPLICATION)return@mapNotNull null
+    val bounds=android.graphics.Rect()
+    window.getBoundsInScreen(bounds)
+    if(!bounds.contains(x.toInt(),y.toInt()))return@mapNotNull null
+    val root=try{window.root}catch(_:Exception){null}?:return@mapNotNull null
+    val pkg=try{root.packageName?.toString().orEmpty()}catch(_:Exception){""}
+    if(pkg.isBlank() || pkg==packageName){root.recycle();return@mapNotNull null}
+    Triple(window,root,pkg)
+   }.sortedByDescending { it.first.layer }
+   for((window,root,pkg) in candidates){
     val found=try{findLabelAtPoint(root,x.toInt(),y.toInt())}finally{root.recycle()}
     if(!found.isNullOrBlank())return found.replace("|"," ").replace("\n"," ").take(160)
    }
   }catch(_:Exception){}
-  // If Android does not expose a target in the active app, keep the touch
-  // coordinate-only rather than borrowing a label from the launcher/another app.
   return ""
  }
  private fun findLabelAtPoint(node:AccessibilityNodeInfo,x:Int,y:Int,insideActionable:Boolean=false):String? {
@@ -2886,7 +2886,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
    return steps.length()
   }
-  return commitPathStep(org.json.JSONObject().put("type","tap").put("monitor",monitor).put("x",x.toDouble()).put("y",y.toDouble()).put("text",label).put("targetLabel",label).put("tapCount",count).put("tapIntervalMs",interval).put("recordedAt",System.currentTimeMillis()),steps)
+  return commitPathStep(org.json.JSONObject().put("type","tap").put("monitor",monitor).put("coordinateOnly",!monitor)
+   .put("x",x.toDouble()).put("y",y.toDouble())
+   .put("screenWidth",resources.displayMetrics.widthPixels).put("screenHeight",resources.displayMetrics.heightPixels)
+   .put("text",label).put("targetLabel",label).put("tapCount",count).put("tapIntervalMs",interval)
+   .put("recordedAt",System.currentTimeMillis()),steps)
  }
  private fun broadcastAiContext(){
   val root=rootInActiveWindow
