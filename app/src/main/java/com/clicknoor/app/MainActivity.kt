@@ -2631,6 +2631,41 @@ class MainActivity : Activity() {
         editor.apply()
     }
 
+    private fun mergeImportedRouteArray(
+        prefsName: String,
+        arrayKey: String,
+        importedSnapshot: JSONObject,
+        routeName: String,
+        maxEntries: Int
+    ) {
+        val imported = try { JSONArray(importedSnapshot.optString(arrayKey, "[]")) } catch (_: Exception) { JSONArray() }
+        val prefs = getSharedPreferences(prefsName, MODE_PRIVATE)
+        val existing = try { JSONArray(prefs.getString(arrayKey, "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        val merged = JSONArray()
+        val seen = HashSet<String>()
+        // Keep every other route's data; replace only records belonging to the
+        // route being imported, then append that route's imported records.
+        for (i in 0 until existing.length()) {
+            val item = existing.optJSONObject(i) ?: continue
+            val owner = item.optString("routeName").ifBlank { item.optString("pathName") }
+            if (owner == routeName) continue
+            val copy = JSONObject(item.toString())
+            if (seen.add(copy.toString())) merged.put(copy)
+        }
+        for (i in 0 until imported.length()) {
+            val item = imported.optJSONObject(i) ?: continue
+            val owner = item.optString("routeName").ifBlank { item.optString("pathName") }
+            if (owner != routeName) continue
+            val copy = JSONObject(item.toString())
+            if (seen.add(copy.toString())) merged.put(copy)
+        }
+        val trimmed = JSONArray()
+        for (i in (merged.length() - maxEntries).coerceAtLeast(0) until merged.length()) {
+            trimmed.put(merged.getJSONObject(i))
+        }
+        prefs.edit().putString(arrayKey, trimmed.toString()).apply()
+    }
+
     private fun importPathContent(raw: String) {
         val rootValue = org.json.JSONTokener(raw).nextValue()
         val parsed = rootValue as? JSONObject
@@ -2691,12 +2726,11 @@ class MainActivity : Activity() {
 
         val runHistoryMetadata = parsed?.optJSONObject("runHistoryMetadata")
         if (runHistoryMetadata != null) {
-            restorePreferenceSnapshot(getSharedPreferences("clicknoor_run_history", MODE_PRIVATE), runHistoryMetadata,
-                setOf("activeStartTime", "activeElapsedRealtime"))
+            mergeImportedRouteArray("clicknoor_run_history", "history", runHistoryMetadata, name, 100)
         }
         val issueMetadata = parsed?.optJSONObject("issueMetadata")
         if (issueMetadata != null) {
-            restorePreferenceSnapshot(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE), issueMetadata)
+            mergeImportedRouteArray("clicknoor_ai_issues", "issues", issueMetadata, name, 1000)
         }
         val learningMetadata = parsed?.optJSONObject("learningMetadata")
         if (learningMetadata != null) {
