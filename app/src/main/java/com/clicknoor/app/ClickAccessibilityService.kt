@@ -3885,10 +3885,11 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    // Otherwise replay silently switches to a text-node center and can press the wrong
    // control (or fail) instead of replaying the recorded long-press location.
    val coordinateOnly=step.optBoolean("coordinateOnly",false)
-  val labels=if(coordinateOnly) emptyList() else
-   listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"),
-    step.optString("viewIdResourceName"),step.optString("viewId"))
-    .map{it.trim().substringAfterLast("/").substringAfterLast(":")}.filter{it.isNotBlank()}.distinct()
+  val strategyKey=stepStrategyKey(step,index)
+  val preferredStrategy=preferredStepStrategy(strategyKey)
+  val allLabels=targetLabelsForStep(step)
+  val labels=if(coordinateOnly || preferredStrategy=="coordinates") emptyList() else allLabels
+  val allowStrategyLearning=step.optBoolean("monitor",true) && !coordinateOnly
   if(x<0f || y<0f){onComplete(false);return}
   val count=step.optInt("tapCount",1).coerceIn(1,20)
   val speedFactor=getStepSpeedFactor(step)
@@ -3898,6 +3899,31 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   var completed=0
   var attempts=0
   var finished=false
+  var fallbackStarted=false
+  fun finishFailure(){
+   if(fallbackStarted || step.optBoolean("_strategyFallbackAttempted",false) || !allowStrategyLearning){
+    onComplete(false);return
+   }
+   val retryStep=org.json.JSONObject(step.toString()).put("_strategyFallbackAttempted",true)
+   when{
+    preferredStrategy=="coordinates" && allLabels.isNotEmpty()->{
+     fallbackStarted=true
+     clearStepStrategy(strategyKey)
+     retryStep.put("coordinateOnly",false).put("monitor",true)
+     statusLabel?.text="فشلت الإحداثيات المحفوظة — تجربة التعرف على العنصر وموضعه الحالي"
+    }
+    !coordinateOnly && allLabels.isNotEmpty() && x>=0f && y>=0f->{
+     fallbackStarted=true
+     retryStep.put("coordinateOnly",true).put("monitor",false)
+     statusLabel?.text="تعذر النقر على موضع العنصر الحالي — تجربة الإحداثيات الأصلية"
+    }
+    else->{onComplete(false);return}
+   }
+   dispatchCoordinateTapSequence(steps,index,retryStep){success->
+    if(success)saveStepStrategy(strategyKey,if(retryStep.optBoolean("coordinateOnly",false))"coordinates" else "live_bounds")
+    onComplete(success)
+   }
+  }
   lateinit var tap:Runnable
   tap=object:Runnable{
    override fun run(){
@@ -3927,6 +3953,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       if(clickedByNode){
        aiRecentsStepPending=false
        finished=true
+       if(allowStrategyLearning)saveStepStrategy(strategyKey,"semantic")
        onComplete(true)
        return
       }
@@ -3945,7 +3972,10 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
          .put("coordinateOnly",true).put("monitor",false)
         finished=true
         dispatchCoordinateTapSequence(steps,index,fallbackStep){success->
-         if(success)onComplete(true) else skipFailedAiStep(steps,index,targetName.ifBlank{"هدف غير معروف"},"فشل التعرف على العنصر وفشل تنفيذ الإحداثيات الاحتياطية")
+         if(success){
+          saveStepStrategy(strategyKey,"coordinates")
+          onComplete(true)
+         }else skipFailedAiStep(steps,index,targetName.ifBlank{"هدف غير معروف"},"فشل التعرف على العنصر وفشل تنفيذ الإحداثيات الاحتياطية")
         }
        }else{
         finished=true
@@ -3981,8 +4011,11 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
        if(recentsTarget)aiRecentsStepPending=false
        restoreAiTouchBarrierAfterGesture(restoreBarrier,point=targetX to targetY)
        completed++
-       if(completed>=count){finished=true;onComplete(true)}
-       else h.postDelayed(tap,intervalMs)
+       if(completed>=count){
+        finished=true
+        if(allowStrategyLearning)saveStepStrategy(strategyKey,if(liveCenter!=null)"live_bounds" else "coordinates")
+        onComplete(true)
+       }else h.postDelayed(tap,intervalMs)
       }
       override fun onCancelled(gesture:GestureDescription?){
        aiGestureDispatchInProgress=false
@@ -3992,7 +4025,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
         if(attempts<8){
          statusLabel?.text="تعذر إرسال اللمسة مؤقتًا — إعادة المحاولة على نفس الخطوة"
          h.postDelayed(tap,retryDelay)
-        }else{finished=true;onComplete(false)}
+        }else{finished=true;finishFailure()}
        }
       }
      },h)
@@ -4001,7 +4034,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
       restoreAiTouchBarrierAfterGesture(restoreBarrier,point=pointForRestore)
       if(attempts<8)h.postDelayed(tap,retryDelay)
-      else{finished=true;onComplete(false)}
+      else{finished=true;finishFailure()}
      }
     }catch(_:Exception){
      aiGestureDispatchInProgress=false
