@@ -2346,6 +2346,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var numberedDirectionReversed=false
    val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") &&
     step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
+   val learnedTransition=savedScreenProfileTransition(index)
+   val learnedBeforeSignature=learnedTransition?.optString("before").orEmpty()
+   val learnedBeforePackage=learnedTransition?.optString("package").orEmpty()
    var coordinateAttempted=false
    var previousPageSignature=beforeTap
    var stablePagePolls=0
@@ -2454,12 +2457,17 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(pageTextSeen && currentPageSignature.isNotBlank() && currentPageSignature==previousPageSignature) stablePagePolls++
     else {stablePagePolls=0;previousPageSignature=currentPageSignature}
     if(coordinateFallback && !coordinateAttempted){
-     // Unclear/absent labels and a previously successful coordinate strategy
-     // use the saved touch point, but only after real page text has loaded/stabilized.
+     // A saved route profile replaces the old fixed page-stability delay:
+     // tap as soon as the learned pre-step page is recognized.
      val pageAge=android.os.SystemClock.elapsedRealtime()-started
      val pageChanged=currentPageSignature.isNotBlank() && currentPageSignature!=beforeTap
-     val pageReady=(pageTextSeen || pageChanged) && stablePagePolls>=3 && pageAge>=650L
-     val stableExistingPage=!pageTextSeen && !pageChanged && currentPageSignature.isNotBlank() && stablePagePolls>=5 && pageAge>=1200L
+     val learnedBeforeReady=learnedBeforeSignature.isNotBlank() &&
+      (learnedBeforePackage.isBlank() || learnedBeforePackage==currentForegroundPackageName()) &&
+      screenProfileSimilarity(learnedBeforeSignature,currentPageSignature)>=0.60f
+     val pageReady=if(learnedBeforeSignature.isNotBlank()) learnedBeforeReady
+      else (pageTextSeen || pageChanged) && stablePagePolls>=3 && pageAge>=650L
+     val stableExistingPage=learnedBeforeSignature.isBlank() && !pageTextSeen && !pageChanged &&
+      currentPageSignature.isNotBlank() && stablePagePolls>=5 && pageAge>=1200L
      if(!pageReady && !stableExistingPage){
       statusLabel?.text=when{
        !pageTextSeen && !pageChanged->"انتظار تحميل الصفحة وظهور محتواها قبل النقر بالإحداثيات"
@@ -2478,17 +2486,17 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        statusLabel?.text="نجحت الإحداثيات — حفظ الطريقة لهذه الخطوة في التكرارات القادمة"
        val retryCoordinateTap:()->Unit={
         val retryBefore=aiWindowSignature()
-        statusLabel?.text="الصفحة لا تطابق النتيجة المحفوظة — إعادة النقرة بالإحداثيات مرة واحدة"
+        statusLabel?.text="لم تظهر نتيجة النقرة — إعادة المحاولة مرة واحدة"
         dispatchCoordinateTapSequence(steps,index,coordinateStep){retried->
          if(!aiPlanRunning)return@dispatchCoordinateTapSequence
-         if(retried)waitForUiSettled(retryBefore,true,null,350L,{
+         if(retried)waitForUiSettled(retryBefore,true,null,120L,{
           clearStepStrategy(strategyKey)
-          pauseAiStepForConfirmation(steps,index,description,"بعد إعادة النقرة لم تظهر الصفحة المحفوظة؛ راجع الخطوة")
+          pauseAiStepForConfirmation(steps,index,description,"بعد إعادة النقرة لم تظهر النتيجة المطلوبة؛ راجع الخطوة")
          }){if(aiPlanRunning)runAiStep(steps,index+1)}
          else pauseAiStepForConfirmation(steps,index,description,"فشلت إعادة النقرة بالإحداثيات")
         }
        }
-       waitForUiSettled(beforeTap,true,retryCoordinateTap,350L,{
+       waitForUiSettled(currentPageSignature,true,retryCoordinateTap,120L({
         clearStepStrategy(strategyKey)
         pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات لكن لم تظهر نتيجة الصفحة المحفوظة بعد إعادة المحاولة")
        }){if(aiPlanRunning)runAiStep(steps,index+1)}
@@ -5086,8 +5094,11 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   var stablePolls=0
   var profileRetryUsed=false
   val expectedTransition=savedScreenProfileTransition(aiCurrentStepIndex)
+  val expectedProfileBefore=expectedTransition?.optString("before").orEmpty()
   val expectedProfileAfter=expectedTransition?.optString("after").orEmpty()
   val expectedProfilePackage=expectedTransition?.optString("package").orEmpty()
+  val learnedSamePage=expectedProfileBefore.isNotBlank() && expectedProfileAfter.isNotBlank() &&
+   screenProfileSimilarity(expectedProfileBefore,expectedProfileAfter)>=0.90f
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
@@ -5118,13 +5129,34 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     val eventSeen=aiStepUiEventCount>baseline
     val packageMatch=expectedProfilePackage.isBlank() || expectedProfilePackage==currentForegroundPackageName()
     val profileMatch=expectedProfileAfter.isBlank() || (packageMatch && screenProfileSimilarity(expectedProfileAfter,currentSignature)>=0.60f)
-    // A learned, matching page is a positive readiness signal: avoid the old multi-poll wait.
+    val profileBeforeMatch=expectedProfileBefore.isNotBlank() && packageMatch &&
+     screenProfileSimilarity(expectedProfileBefore,currentSignature)>=0.60f
+    // A learned post-step page is enough to continue. For same-page actions,
+    // wait briefly for an accessibility event; if none arrives, retry once.
     if(expectedProfileAfter.isNotBlank() && profileMatch && currentSignature.isNotBlank() && elapsed>=55L){
+     if(learnedSamePage && !eventSeen && elapsed<500L){
+      h.postDelayed(this,(65L/getAiSpeedFactor()).toLong().coerceAtLeast(35L))
+      return
+     }
+     if(learnedSamePage && !eventSeen && retryAction!=null && !profileRetryUsed){
+      profileRetryUsed=true
+      statusLabel?.text="لم يصل حدث يؤكد النقرة داخل الصفحة — إعادة المحاولة مرة واحدة"
+      retryAction.invoke()
+      return
+     }
      aiLastUiLatencyMs=elapsed
-     statusLabel?.text="الصفحة تطابق المرجع المحفوظ — متابعة فورية بالسرعة المحددة"
+     statusLabel?.text="النتيجة تطابق المرجع المحفوظ — متابعة فورية بالسرعة المحددة"
      recordAiRouteScreenTransition(signatureBefore,currentSignature)
      recordAiStepVerification("profile_match","تطابقت نصوص وعناصر وأماكن الصفحة مع المرجع المحفوظ")
      onReady()
+     return
+    }
+    val retryThreshold=(700L/getAiSpeedFactor()).toLong().coerceIn(160L,700L)
+    if(expectedProfileAfter.isNotBlank() && !learnedSamePage && profileBeforeMatch &&
+       !profileMatch && !eventSeen && retryAction!=null && !profileRetryUsed && elapsed>=retryThreshold){
+     profileRetryUsed=true
+     statusLabel?.text="ما زالت الصفحة السابقة كما هي — إعادة النقرة مرة واحدة"
+     retryAction.invoke()
      return
     }
     // Android Settings/SystemUI may change windows without reliable accessibility
