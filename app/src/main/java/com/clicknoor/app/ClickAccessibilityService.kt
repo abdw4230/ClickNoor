@@ -2945,7 +2945,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   stopAiRouteForeground()
   stopAiStepTouchGuard()
   releaseInternetWaitScreen()
-  finishAiRunTracking()
+  finishAiRunTracking("stopped_by_search")
   statusLabel?.text=reason+" — تم إيقاف باقي الخطوات"
   countdownLabel?.text="انتهى المسار بقرار البحث عن كلمة"
   h.postDelayed({
@@ -3724,7 +3724,11 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
    val history=org.json.JSONArray(prefs.getString("history","[]").orEmpty())
    val item=org.json.JSONObject()
     .put("start",start).put("end",end).put("duration",elapsed)
-    .put("status",status).put("label",when(status){"stopped"->"تشغيل متوقف يدويًا";"failed"->"تشغيل فاشل";else->"تشغيل المسار"})
+    .put("routeName",getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty())
+    .put("cyclesCompleted",aiPlanCyclesDone)
+    .put("failedCycles",aiPlanFailedCycles.size)
+    .put("lastStepIndex",aiCurrentStepIndex)
+    .put("status",status).put("label",when(status){"stopped"->"تشغيل متوقف يدويًا";"failed"->"تشغيل فاشل";"stopped_by_search"->"توقف بقرار البحث";else->"تشغيل المسار"})
    history.put(item)
    val trimmed=org.json.JSONArray()
    for(i in (history.length()-100).coerceAtLeast(0) until history.length())trimmed.put(history.getJSONObject(i))
@@ -5082,7 +5086,8 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
    val profiles=org.json.JSONObject(library.getString("screenProfiles","{}").orEmpty())
    val profile=profiles.optJSONObject(route)?:return null
-   val currentSteps=org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty())
+   val savedPaths=org.json.JSONObject(library.getString("paths","{}").orEmpty())
+   val currentSteps=savedPaths.optJSONArray(route) ?: return null
    if(profile.optInt("stepsHash",Int.MIN_VALUE)!=currentSteps.toString().hashCode())return null
    val transitions=profile.optJSONArray("transitions")?:return null
    (0 until transitions.length()).mapNotNull{transitions.optJSONObject(it)}
