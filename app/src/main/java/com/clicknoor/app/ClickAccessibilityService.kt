@@ -1539,8 +1539,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     relayDownAt=0L
    }
    MotionEvent.ACTION_CANCEL -> {
+    // Android cancelled this pointer stream (for example, interruption by system UI).
+    // Never turn a cancelled gesture into a tap or a replay step.
     relayPoints.clear()
     relayDownAt=0L
+    android.widget.Toast.makeText(this,"ألغى Android اللمسة أثناء التسجيل؛ لم تُحفظ كخطوة",android.widget.Toast.LENGTH_SHORT).show()
    }
   }
   return true
