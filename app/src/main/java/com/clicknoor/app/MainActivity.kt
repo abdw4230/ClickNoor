@@ -90,7 +90,6 @@ class MainActivity : Activity() {
         super.onResume()
         if (!requireLogin()) return
         render()
-        requestScreenCaptureAtAppEntry()
     }
 
     private fun accessibilityEnabled(): Boolean {
