@@ -4009,40 +4009,53 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   var finished=false
   var fallbackStarted=false
   fun finishFailure(){
-   if(fallbackStarted || step.optBoolean("_strategyFallbackAttempted",false)){
+   if(fallbackStarted){
     onComplete(false);return
    }
-   // If semantic monitoring is disabled, retry only at the exact recorded
-   // coordinates. Do not infer a different target for coordinate-only steps.
-   if(!allowStrategyLearning){
-    if(coordinateOnly && x>=0f && y>=0f && coordinateRetryPass<2){
-     fallbackStarted=true
-     val retryStep=org.json.JSONObject(step.toString()).put("_coordinateRetryPass",coordinateRetryPass+1)
-     statusLabel?.text="فشلت النقرة — إعادة المحاولة بالإحداثيات الأصلية المسجلة"
-     dispatchCoordinateTapSequence(steps,index,retryStep){success->onComplete(success)}
-     return
+   // Keep the recorded screen point as a first-class fallback even when the
+   // step has text/name/image metadata. Never replace it with a guessed point.
+   val hasRecordedPoint=x>=0f && y>=0f
+   val semanticFallbackAvailable=allLabels.isNotEmpty()
+   val coordinateFallbackUsed=step.optBoolean("_coordinateFallbackAttempted",false)
+   val semanticFallbackUsed=step.optBoolean("_semanticFallbackAttempted",false)
+
+   if(!coordinateOnly && hasRecordedPoint && !coordinateFallbackUsed){
+    fallbackStarted=true
+    val retryStep=org.json.JSONObject(step.toString())
+     .put("coordinateOnly",true)
+     .put("monitor",false)
+     .put("_coordinateFallbackAttempted",true)
+    statusLabel?.text="فشلت النقرة بالاسم أو الصورة — تجربة الإحداثيات الأصلية المسجلة"
+    dispatchCoordinateTapSequence(steps,index,retryStep){success->
+     if(success)saveStepStrategy(strategyKey,"coordinates")
+     onComplete(success)
     }
-    onComplete(false);return
+    return
    }
-   val retryStep=org.json.JSONObject(step.toString()).put("_strategyFallbackAttempted",true)
-   when{
-    preferredStrategy=="coordinates" && allLabels.isNotEmpty()->{
-     fallbackStarted=true
-     clearStepStrategy(strategyKey)
-     retryStep.put("coordinateOnly",false).put("monitor",true)
-     statusLabel?.text="فشلت الإحداثيات المحفوظة — تجربة التعرف على العنصر وموضعه الحالي"
+   if(coordinateOnly && semanticFallbackAvailable && !semanticFallbackUsed && allowStrategyLearning){
+    fallbackStarted=true
+    val retryStep=org.json.JSONObject(step.toString())
+     .put("coordinateOnly",false)
+     .put("monitor",true)
+     .put("_semanticFallbackAttempted",true)
+    statusLabel?.text="فشلت الإحداثيات الأصلية — إعادة اكتشاف الهدف بالاسم أو الصورة"
+    dispatchCoordinateTapSequence(steps,index,retryStep){success->
+     if(success)saveStepStrategy(strategyKey,"live_bounds")
+     onComplete(success)
     }
-    !coordinateOnly && allLabels.isNotEmpty() && x>=0f && y>=0f->{
-     fallbackStarted=true
-     retryStep.put("coordinateOnly",true).put("monitor",false)
-     statusLabel?.text="تعذر النقر على موضع العنصر الحالي — تجربة الإحداثيات الأصلية"
-    }
-    else->{onComplete(false);return}
+    return
    }
-   dispatchCoordinateTapSequence(steps,index,retryStep){success->
-    if(success)saveStepStrategy(strategyKey,if(retryStep.optBoolean("coordinateOnly",false))"coordinates" else "live_bounds")
-    onComplete(success)
+   // Last bounded retry: same original point, alternate tap durations only.
+   if(coordinateOnly && hasRecordedPoint && coordinateRetryPass<2){
+    fallbackStarted=true
+    val retryStep=org.json.JSONObject(step.toString())
+     .put("_coordinateRetryPass",coordinateRetryPass+1)
+     .put("_coordinateFallbackAttempted",true)
+    statusLabel?.text="إعادة المحاولة بالإحداثيات الأصلية مع مدة لمس بديلة"
+    dispatchCoordinateTapSequence(steps,index,retryStep){success->onComplete(success)}
+    return
    }
+   onComplete(false)
   }
   lateinit var tap:Runnable
   tap=object:Runnable{
