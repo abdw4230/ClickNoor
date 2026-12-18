@@ -1264,6 +1264,10 @@ class MainActivity : Activity() {
                         .put("stepCount", snapshot.optInt("stepCount")).put("result", "approved"))
                     while (routeProfiles.length() > 30) routeProfiles.remove(0)
                     approvedProfiles.put(name, routeProfiles)
+                    learning.edit().putString("lastSuccessfulRouteScreenProfile", JSONObject()
+                        .put("routeName", name).put("stepCount", snapshot.optInt("stepCount"))
+                        .put("stepsHash", observed.toString().hashCode()).put("createdAt", snapshot.optLong("createdAt"))
+                        .put("transitions", JSONArray(snapshot.optJSONArray("transitions")?.toString() ?: "[]")).toString()).apply()
                     applied++
                 }
                 if (applied > 0) {
