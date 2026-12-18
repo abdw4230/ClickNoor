@@ -3200,6 +3200,14 @@ private fun deferMissingAiTarget(steps:org.json.JSONArray,index:Int,step:org.jso
   aiDeferredTargetWatcher=watcher
   h.postDelayed(watcher,350L)
  }
+private fun clearDeferredAiTarget(){
+  aiDeferredTargetWatcher?.let{h.removeCallbacks(it)}
+  aiDeferredTargetWatcher=null
+  aiDeferredTargetSteps=null
+  aiDeferredTargetStep=null
+  aiDeferredTargetIndex=-1
+  aiDeferredTargetReady=false
+ }
 private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
   val reason="لم يظهر الهدف خلال 7 ثوانٍ بعد البحث والانتظار"
   if(aiFallbackExecutionSteps===steps){skipFailedAiStep(steps,stepIndex,description,reason);return}
