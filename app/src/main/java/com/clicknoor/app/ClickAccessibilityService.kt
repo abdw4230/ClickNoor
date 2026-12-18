@@ -2393,7 +2393,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
      val savedX=step.optDouble("x",-1.0).toFloat()
      val savedY=step.optDouble("y",-1.0).toFloat()
-     if(!coordinateAttempted && savedX>=0f && savedY>=0f && pageTextSeen && stablePagePolls>=2){
+     // After the normal target-wait window, a wrong/unavailable label must not block valid saved coordinates.
+     if(!coordinateAttempted && savedX>=0f && savedY>=0f){
       coordinateAttempted=true
       statusLabel?.text="الاسم غير ظاهر أو غير موثوق — تجربة الإحداثيات المسجلة للخطوة "+(index+1)
       val coordinateStep=org.json.JSONObject(step.toString()).put("coordinateOnly",true).put("monitor",false)
@@ -2408,7 +2409,17 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         }){if(aiPlanRunning)runAiStep(steps,index+1)}
        }else{
         clearStepStrategy(strategyKey)
-        if(waitForTarget && !numberedFileSearch && coverLabel.isNotBlank())
+        // Last distinct fallback: if coordinate gestures and the exact-point
+        // node action failed, retry a single monitored tap through ACTION_CLICK
+        // using the saved label. Never turn long-press or multi-tap into one click.
+        val semanticRetry=step.optLong("longPressMs",0L)==0L &&
+         step.optInt("tapCount",1)==1 && semanticLabels.any{label->clickText(label)}
+        if(semanticRetry){
+         statusLabel?.text="نجحت طريقة النقر البديلة باسم العنصر بعد تجربة الإحداثيات"
+         waitForUiSettled(beforeTap,true,null,350L,{
+          pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقر البديل لكن لم يظهر تأكيد للنتيجة")
+         }){if(aiPlanRunning)runAiStep(steps,index+1)}
+        }else if(waitForTarget && !numberedFileSearch && coverLabel.isNotBlank())
          deferMissingAiTarget(steps,index,step,coverLabel,description)
         else skipMissingTargetCycle(steps,index,description,coverLabel.ifBlank{description})
        }
