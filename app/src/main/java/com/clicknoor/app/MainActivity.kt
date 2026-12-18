@@ -1239,11 +1239,14 @@ class MainActivity : Activity() {
                 val paths = readLibrary()
                 val backups = try { JSONArray(library.getString("learningBackups", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
                 var applied = 0
+                val retained = JSONArray()
+                val approvedProfiles = try { JSONObject(learning.getString("approvedLearningProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
                 for (i in 0 until pending.length()) {
                     val snapshot = pending.optJSONObject(i) ?: continue
                     val name = snapshot.optString("routeName").ifBlank { learning.getString("activeSavedPath", "").orEmpty() }
-                    val oldSteps = paths.optJSONArray(name) ?: continue
-                    val observed = snapshot.optJSONArray("steps") ?: continue
+                    val oldSteps = paths.optJSONArray(name)
+                    val observed = snapshot.optJSONArray("steps")
+                    if (oldSteps == null || observed == null) { retained.put(snapshot); continue }
                     backups.put(JSONObject().put("routeName", name).put("savedAt", System.currentTimeMillis()).put("steps", JSONArray(oldSteps.toString())))
                     val merged = JSONArray()
                     for (j in 0 until oldSteps.length()) {
@@ -1254,12 +1257,20 @@ class MainActivity : Activity() {
                         if (seen != null) copy.put("learningReview", JSONObject().put("observedStep", JSONObject(seen.toString())).put("reviewedAt", System.currentTimeMillis()))
                         merged.put(copy)
                     }
-                    paths.put(name, merged); applied++
+                    paths.put(name, merged)
+                    val routeProfiles = try { approvedProfiles.optJSONArray(name) ?: JSONArray() } catch (_: Exception) { JSONArray() }
+                    routeProfiles.put(JSONObject().put("createdAt", snapshot.optLong("createdAt"))
+                        .put("transitions", JSONArray(snapshot.optJSONArray("transitions")?.toString() ?: "[]"))
+                        .put("stepCount", snapshot.optInt("stepCount")).put("result", "approved"))
+                    while (routeProfiles.length() > 30) routeProfiles.remove(0)
+                    approvedProfiles.put(name, routeProfiles)
+                    applied++
                 }
                 if (applied > 0) {
                     val keep = JSONArray(); for (i in (backups.length() - 30).coerceAtLeast(0) until backups.length()) keep.put(backups.getJSONObject(i))
                     library.edit().putString("paths", paths.toString()).putString("learningBackups", keep.toString()).apply()
-                    learning.edit().putString("pendingLearningRuns", "[]").apply()
+                    learning.edit().putString("approvedLearningProfiles", approvedProfiles.toString())
+                        .putString("pendingLearningRuns", retained.toString()).apply()
                     Toast.makeText(this, "تم اعتماد $applied تحديث مع الاحتفاظ بالإعدادات القديمة والنسخ الاحتياطية", Toast.LENGTH_LONG).show()
                 } else Toast.makeText(this, "لا توجد تحديثات لمسارات محفوظة مطابقة؛ بقيت البيانات للمراجعة", Toast.LENGTH_LONG).show()
                 dialog.dismiss(); render()
