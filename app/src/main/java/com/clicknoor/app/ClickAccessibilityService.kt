@@ -2834,19 +2834,26 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  private fun stopAiTapSelection(){try{aiSelectionOverlay?.let{(getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it)}}catch(_:Exception){};aiSelectionOverlay=null}
 
  private fun labelAtScreenPoint(x:Float,y:Float):String {
-  // The full-screen relay overlay can itself be the active window. Search all
-  // accessibility windows so the underlying app's label can still be recovered.
+  // Use only the active/focused application window. Scanning every window can
+  // accidentally pick launcher icons and assign their names to touches in apps.
   try{
-   val visibleWindows=windows
-   for(window in visibleWindows.asReversed()){
+   val candidates=windows
+    .filter { it.isActive || it.isFocused }
+    .sortedByDescending { if(it.isFocused) 2 else 1 }
+   for(window in candidates){
     val root=try{window.root}catch(_:Exception){null}?:continue
+    val rootPackage=try{root.packageName?.toString().orEmpty()}catch(_:Exception){""}
+    if(rootPackage.isBlank() || rootPackage==packageName){
+     root.recycle()
+     continue
+    }
     val found=try{findLabelAtPoint(root,x.toInt(),y.toInt())}finally{root.recycle()}
     if(!found.isNullOrBlank())return found.replace("|"," ").replace("\n"," ").take(160)
    }
   }catch(_:Exception){}
-  val root=rootInActiveWindow?:return ""
-  return try{findLabelAtPoint(root,x.toInt(),y.toInt()).orEmpty().replace("|"," ").replace("\n"," ").take(160)}
-   finally{root.recycle()}
+  // If Android does not expose a target in the active app, keep the touch
+  // coordinate-only rather than borrowing a label from the launcher/another app.
+  return ""
  }
  private fun findLabelAtPoint(node:AccessibilityNodeInfo,x:Int,y:Int,insideActionable:Boolean=false):String? {
   val bounds=android.graphics.Rect()
