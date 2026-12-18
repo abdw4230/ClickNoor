@@ -756,7 +756,13 @@ class MainActivity : Activity() {
         }
         if (!movedOnly) {
             val finalFailures = allRows.filter { it.optString("status") == "failed" || it.optString("status") == "second_attempt_failed" }
-                .map { it.optInt("cycle") }.filter { it > 0 }.distinct().sorted()
+                .filter { it.optInt("cycle") > 0 }
+                .distinctBy { it.optString("pathName") + ":" + it.optInt("cycle") }
+                .sortedWith(compareBy<JSONObject> { it.optString("pathName") }.thenBy { it.optInt("cycle") })
+            val failedRouteNumbers = finalFailures.map { item ->
+                val path = item.optString("pathName", "مسار غير محدد").ifBlank { "مسار غير محدد" }
+                "$path — التكرار ${item.optInt("cycle")}"
+            }
             val totalCycles = allRows.map { it.optInt("totalCycles") }.maxOrNull()
                 ?: learning.getInt("interruptedRunCycles", 0)
             content.addView(TextView(this).apply {
@@ -766,7 +772,7 @@ class MainActivity : Activity() {
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 setPadding(0, dp(8), 0, dp(8))
             })
-            val numbersText = "أرقام التكرارات الفاشلة: " + if (finalFailures.isEmpty()) "لا يوجد" else finalFailures.joinToString(", ")
+            val numbersText = "التكرارات الفاشلة للمسارات:\n" + if (failedRouteNumbers.isEmpty()) "لا يوجد" else failedRouteNumbers.joinToString("\n")
             content.addView(TextView(this).apply {
                 text = "نسخ أرقام التكرارات الفاشلة كلها"
                 textSize = 13f
@@ -777,8 +783,8 @@ class MainActivity : Activity() {
                 isClickable = true
                 setOnClickListener {
                     val clip = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clip.setPrimaryClip(android.content.ClipData.newPlainText("أرقام التكرارات الفاشلة", numbersText + "\nالعدد: ${finalFailures.size} من أصل ${totalCycles.coerceAtLeast(finalFailures.size)}"))
-                    Toast.makeText(this@MainActivity, "تم نسخ ${finalFailures.size} رقم تكرار فاشل", Toast.LENGTH_SHORT).show()
+                    clip.setPrimaryClip(android.content.ClipData.newPlainText("التكرارات الفاشلة للمسارات", numbersText + "\nالعدد: ${finalFailures.size} من أصل ${totalCycles.coerceAtLeast(finalFailures.size)}"))
+                    Toast.makeText(this@MainActivity, "تم نسخ ${finalFailures.size} تكرار فاشل مع اسم المسار", Toast.LENGTH_SHORT).show()
                 }
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
@@ -1593,6 +1599,11 @@ class MainActivity : Activity() {
                     }.show()
             }
         }
+        val verifyAppExit = CheckBox(this).apply {
+            text = "فحص هل خرج التطبيق بعد هذه الخطوة"
+            setTextColor(white)
+            isChecked = step.optBoolean("verifyAppExit", false)
+        }
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
         val waitForCover = CheckBox(this).apply {
@@ -1648,6 +1659,7 @@ class MainActivity : Activity() {
                     .put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
                     .put("enabled", stepEnabled.isChecked)
                     .put("waitForTarget", waitForTarget.isChecked)
+                    .put("verifyAppExit", verifyAppExit.isChecked)
                     .put("fallbackEnabled", fallbackSteps.length() > 0)
                     .put("fallbackSteps", fallbackSteps)
                     .put("fallbackRestartCycleOnSuccess", restartCycleAfterFallback.isChecked)
@@ -1731,6 +1743,8 @@ class MainActivity : Activity() {
             addView(stepEnabled)
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(waitForTarget)
+            addView(verifyAppExit)
+            addView(note("هذا الفحص يخص هذه الخطوة فقط، وهو متوقف افتراضيًا. فعّله فقط عند خطوة فتح أيقونة التطبيق التي تريد التأكد بعدها أن التطبيق لم يعد إلى شاشة الأيقونة."))
             addView(fallbackPicker)
             addView(restartCycleAfterFallback)
             addView(note("هذا الخيار يعيد التكرار نفسه بعد نجاح البدائل مرة واحدة فقط، مع الاحتفاظ برقم الملف المرقم الحالي."))
