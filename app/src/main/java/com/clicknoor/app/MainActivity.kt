@@ -1459,6 +1459,7 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(tabs, android.view.ViewGroup.LayoutParams(-2, dp(48)))
         })
+        lateinit var editorDialog: AlertDialog
         val addSearchStep = action("＋ إضافة خطوة البحث عن كلمة أو عنصر", cyan) {
             val updated = JSONArray()
             for (i in 0 until source.length()) updated.put(source.get(i))
@@ -1480,7 +1481,6 @@ class MainActivity : Activity() {
         dialogContent.addView(list, LinearLayout.LayoutParams(-1, dp(300)))
 
         var selectedCategory = "الجميع"
-        lateinit var editorDialog: AlertDialog
         fun refreshCategory() {
             val filtered = allItems.filter { item ->
                 selectedCategory == "الجميع" ||
