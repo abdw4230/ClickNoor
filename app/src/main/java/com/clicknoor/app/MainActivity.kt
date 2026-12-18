@@ -1992,15 +1992,46 @@ class MainActivity : Activity() {
                 minOf(dp(390), (resources.displayMetrics.heightPixels * 0.52f).toInt())
             )
         }
+        var allowUnmatchedLabelSave = false
+        fun labelDoesNotMatchRecordedButton(): Boolean {
+            if (coordinateOnly.isChecked) return false
+            val entered = targetLabel.text.toString().trim()
+            if (entered.isBlank()) return false
+            val normalize: (String) -> String = { value ->
+                value.lowercase(java.util.Locale.ROOT).replace(Regex("[\\s_\\-]+"), "")
+            }
+            val typed = normalize(entered)
+            val recorded = listOf("text", "contentDescription", "viewIdResourceName", "viewId", "resourceId", "elementId")
+                .map { normalize(step.optString(it).trim()) }
+                .filter { it.isNotBlank() }
+            if (recorded.isEmpty()) return false
+            return recorded.none { it == typed || it.contains(typed) || typed.contains(it) }
+        }
         val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("تعديل النقرة رقم " + (index + 1))
             .setView(compactScroll).setNegativeButton("إلغاء", null)
-            .setPositiveButton("حفظ التعديل") { _, _ ->
-                if (!saveTapEdits()) return@setPositiveButton
-                Toast.makeText(this, "تم تعديل الخطوة رقم " + (index + 1), Toast.LENGTH_LONG).show()
-                render()
-            }.create()
+            .setPositiveButton("حفظ التعديل", null).create()
         editDialogRef = dialog
         dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (!allowUnmatchedLabelSave && labelDoesNotMatchRecordedButton()) {
+                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("تحقق من اسم الزر")
+                        .setMessage("الاسم الذي كتبته لا يطابق اسم الزر أو النص المسجل لهذه النقرة. قد يكون هذا اسم تطبيق أو عنوانًا آخر وليس اسم الزر المطلوب. راجع الاسم، أو احفظ رغم التحذير إذا كنت متأكدًا.")
+                        .setNegativeButton("الرجوع للتصحيح", null)
+                        .setPositiveButton("حفظ رغم ذلك") { _, _ ->
+                            allowUnmatchedLabelSave = true
+                            if (!saveTapEdits()) return@setPositiveButton
+                            Toast.makeText(this@MainActivity, "تم تعديل الخطوة رقم " + (index + 1), Toast.LENGTH_LONG).show()
+                            render()
+                            dialog.dismiss()
+                        }.show()
+                    return@setOnClickListener
+                }
+                if (!saveTapEdits()) return@setOnClickListener
+                Toast.makeText(this@MainActivity, "تم تعديل الخطوة رقم " + (index + 1), Toast.LENGTH_LONG).show()
+                render()
+                dialog.dismiss()
+            }
             val width = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(dp(260))
             dialog.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs"))
             dialog.window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
