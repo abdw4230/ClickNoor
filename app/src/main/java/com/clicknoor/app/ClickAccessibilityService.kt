@@ -5106,10 +5106,22 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
  private fun buildAiTargetReference(step:org.json.JSONObject?,signature:String):org.json.JSONObject{
   val label=step?.optString("targetLabel").orEmpty().ifBlank{step?.optString("text").orEmpty()}
   val normalized=label.replace("|"," ").replace(";"," ").replace("@"," ").replace("\n"," ").trim()
-  val matched=if(normalized.isBlank())null else signature.split(';').firstOrNull{part->
-   val identity=part.substringBefore('@')
-   identity.endsWith("|"+normalized)
+  val parts=signature.split(';').filter{it.contains('@')}
+  val byLabel=if(normalized.isBlank())null else parts.firstOrNull{part->
+   part.substringBefore('@').endsWith("|"+normalized)
   }
+  val x=step?.optDouble("x",Double.NaN)?:Double.NaN
+  val y=step?.optDouble("y",Double.NaN)?:Double.NaN
+  val byPoint=if(x.isFinite() && y.isFinite())parts.mapNotNull{part->
+   val values=part.substringAfter('@').split(',').mapNotNull{it.toDoubleOrNull()}
+   if(values.size<4)null else{
+    val left=values[0];val top=values[1];val right=values[2];val bottom=values[3]
+    val dx=when{x<left->left-x;x>right->x-right;else->0.0}
+    val dy=when{y<top->top-y;y>bottom->y-bottom;else->0.0}
+    part to kotlin.math.sqrt(dx*dx+dy*dy)
+   }
+  }.filter{it.second<=120.0}.minByOrNull{it.second}?.first else null
+  val matched=byLabel?:byPoint
   val identity=matched?.substringBefore('@').orEmpty()
   val bounds=matched?.substringAfter('@').orEmpty()
   val fields=identity.split('|')
@@ -5181,7 +5193,8 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    val bounds=part.substring(at+1)
    val label=if(identity.contains('|')){
     val fields=identity.split('|')
-    (fields.getOrNull(0).orEmpty()+":"+fields.getOrNull(3).orEmpty())
+    (fields.getOrNull(0).orEmpty()+":"+
+     fields.getOrNull(3).orEmpty().ifBlank{fields.getOrNull(1).orEmpty()})
    }else identity
    label+"@"+bounds
   }.toSet()
