@@ -2527,7 +2527,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       else->"تم تنفيذ الخطوة بالطريقة المحفوظة"
      }
      val appIconLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
-      .map{step.optString(it).trim()}.firstOrNull{it.isNotBlank() && it.lowercase() !in genericLabels}.orEmpty()
+      .map{step.optString(it).trim()}.firstOrNull{isReliableTargetLabel(it)}.orEmpty()
      val continueAfterTap:()->Unit={
       if(!monitor){
        h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
@@ -2879,7 +2879,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    if(depth>24)return false
    if(node.isVisibleToUser && node.isEditable){
     val value=node.text?.toString().orEmpty()
-    if(normalizeOcr(value).contains(normalizeOcr(wanted),ignoreCase=true))return true
+    if(normalizeTargetLabel(value).contains(normalizeTargetLabel(wanted),ignoreCase=true))return true
    }
    for(i in 0 until node.childCount){
     val child=node.getChild(i)?:continue
