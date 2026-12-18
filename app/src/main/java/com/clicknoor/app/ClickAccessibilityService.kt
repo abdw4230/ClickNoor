@@ -2093,10 +2093,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  }
  private fun targetLabelContains(candidate:String,wanted:String):Boolean{
   if(!isReliableTargetLabel(wanted) || normalizeTargetLabel(wanted).length<4 || candidate.isBlank())return false
-  return normalizeTargetLabel(candidate).contains(normalizeTargetLabel(wanted))
+  val candidateValue=normalizeTargetLabel(candidate)
+  val wantedValue=normalizeTargetLabel(wanted)
+  return candidateValue==wantedValue || candidateValue.startsWith("$wantedValue ") || candidateValue.endsWith(" $wantedValue") || candidateValue.contains(" $wantedValue ")
  }
  private fun targetLabelsForStep(step:org.json.JSONObject):List<String>{
-  return listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+  return listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel","viewIdResourceName","viewId")
    .map{step.optString(it).trim()}
    .filter{isReliableTargetLabel(it)}
    .distinct()
@@ -2107,7 +2109,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val recorded=step.optLong("recordedAt",0L)
   val x=step.optDouble("x",-1.0).toLong()
   val y=step.optDouble("y",-1.0).toLong()
-  return "$path|$index|$recorded|"+step.optString("type")+"|$x|$y"
+  val label=normalizeTargetLabel(step.optString("targetLabel").ifBlank{step.optString("text")}).hashCode()
+  return "$path|$index|$recorded|"+step.optString("type")+"|$x|$y|$label"
  }
  private fun preferredStepStrategy(key:String):String{
   if(key.isBlank())return ""
