@@ -2099,10 +2099,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return candidateValue==wantedValue || candidateValue.startsWith("$wantedValue ") || candidateValue.endsWith(" $wantedValue") || candidateValue.contains(" $wantedValue ")
  }
  private fun targetLabelsForStep(step:org.json.JSONObject):List<String>{
-  return listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel","viewIdResourceName","viewId")
+  val readable=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
    .map{step.optString(it).trim()}
-   .filter{isReliableTargetLabel(it)}
-   .distinct()
+  val ids=listOf("viewIdResourceName","viewId")
+   .map{step.optString(it).trim().substringAfterLast("/").substringAfterLast(":")}
+  return (readable+ids).filter{isReliableTargetLabel(it)}.distinct()
  }
  private fun stepStrategyKey(step:org.json.JSONObject,index:Int):String{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -2820,7 +2821,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val found=try{findLabelAtPoint(child,x,y,actionable)}finally{child.recycle()}
    if(!found.isNullOrBlank()) return found
   }
-  val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim()
+  val label=node.text?.toString().orEmpty().ifBlank{node.contentDescription?.toString().orEmpty()}.trim()
   return if(actionable && isReliableTargetLabel(label)) label else null
  }
  private fun appendAiLearnedStep(x:Float,y:Float,label:String,tapCount:Int=1,tapIntervalMs:Long=1000L):Int {
