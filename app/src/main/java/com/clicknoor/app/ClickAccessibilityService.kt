@@ -3681,6 +3681,38 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
     .putLong("activeElapsedRealtime",android.os.SystemClock.elapsedRealtime()).apply()
   }
  }
+ private fun persistSuccessfulLearningSnapshot(steps:org.json.JSONArray){
+  try{
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val routeName=prefs.getString("activeSavedPath","").orEmpty().ifBlank{"المسار الحالي"}
+   val runPrefs=getSharedPreferences("clicknoor_run_history",MODE_PRIVATE)
+   val start=runPrefs.getLong("activeStartTime",System.currentTimeMillis())
+   val now=System.currentTimeMillis()
+   val snapshot=org.json.JSONObject()
+    .put("id",java.util.UUID.randomUUID().toString())
+    .put("routeName",routeName)
+    .put("createdAt",now)
+    .put("startedAt",start)
+    .put("durationMs",(now-start).coerceAtLeast(0L))
+    .put("cyclesCompleted",aiPlanCyclesDone)
+    .put("steps",org.json.JSONArray(steps.toString()))
+    .put("transitions",org.json.JSONArray(aiRouteScreenObservations.toString()))
+    .put("stepCount",steps.length())
+    .put("adaptiveDelayMs",aiAdaptiveDelayMs)
+    .put("uiLatencyMs",aiLastUiLatencyMs)
+    .put("result","complete_success")
+   val pending=try{org.json.JSONArray(prefs.getString("pendingLearningRuns","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+   pending.put(snapshot)
+   val trimmed=org.json.JSONArray()
+   for(i in (pending.length()-50).coerceAtLeast(0) until pending.length())trimmed.put(pending.getJSONObject(i))
+   prefs.edit().putString("pendingLearningRuns",trimmed.toString())
+    .putString("lastSuccessfulRouteScreenProfile",org.json.JSONObject()
+     .put("routeName",routeName).put("stepCount",steps.length())
+     .put("stepsHash",steps.toString().hashCode()).put("createdAt",now)
+     .put("transitions",org.json.JSONArray(aiRouteScreenObservations.toString())).toString())
+    .apply()
+  }catch(_:Exception){}
+ }
  private fun finishAiRunTracking(){
   clearAiRouteScreenshot()
   restoreFloatingMenuAfterRun()
@@ -4368,12 +4400,9 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    aiPlanCyclesDone++
    aiCurrentStepIndex=aiPlanStartIndex
    if(aiPlanCyclesDone>=aiPlanCycles){
-    if(aiPlanFailedCycles.isEmpty() && aiRouteScreenObservations.length()>0){
-     val learning=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-     val profile=org.json.JSONObject().put("routeName",learning.getString("activeSavedPath","").orEmpty())
-      .put("stepCount",steps.length()).put("stepsHash",steps.toString().hashCode()).put("createdAt",System.currentTimeMillis())
-      .put("transitions",aiRouteScreenObservations)
-     learning.edit().putString("lastSuccessfulRouteScreenProfile",profile.toString())
+    if(aiPlanFailedCycles.isEmpty()){
+     persistSuccessfulLearningSnapshot(steps)
+     getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
       .putBoolean("confirmSaveScreenProfile",false).apply()
     }
     clearDeferredAiTarget()
