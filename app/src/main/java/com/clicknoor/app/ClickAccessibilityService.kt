@@ -4050,7 +4050,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
      }
      // A named target may disappear temporarily while a page animates or loads.
      // Keep the same step pending until its current accessible bounds return.
-     val liveCenter=if(!coordinateOnly && labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it)}.firstOrNull() else null
+     val savedViewId=step.optString("viewIdResourceName").ifBlank{step.optString("viewId")}
+     val liveCenter=if(!coordinateOnly && labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it,savedViewId)}.firstOrNull() else null
      if(!coordinateOnly && labels.isNotEmpty() && liveCenter==null){
       // The optional wait flag does not make this wait infinite: all missing
       // named targets time out after 7 seconds and are recorded as a failed cycle.
