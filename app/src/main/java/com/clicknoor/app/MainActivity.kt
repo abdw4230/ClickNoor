@@ -1307,7 +1307,7 @@ class MainActivity : Activity() {
                     val executableProfile = JSONObject()
                         .put("routeName", name)
                         .put("stepCount", oldSteps.length())
-                        .put("stepsHash", oldSteps.toString().hashCode())
+                        .put("stepsHash", merged.toString().hashCode())
                         .put("createdAt", snapshot.optLong("createdAt"))
                         .put("transitions", JSONArray(snapshot.optJSONArray("transitions")?.toString() ?: "[]"))
                     executableProfiles.put(name, executableProfile)
