@@ -2596,8 +2596,8 @@ class MainActivity : Activity() {
                 try {
                     val raw = file.readText(Charsets.UTF_8)
                     importPathContent(raw)
-                } catch (_: Exception) {
-                    Toast.makeText(this, "تعذر قراءة الملف أو أنه غير صالح", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, e.message ?: "تعذر قراءة الملف أو أنه غير صالح", Toast.LENGTH_LONG).show()
                 }
             }.show()
     }
@@ -2674,6 +2674,9 @@ class MainActivity : Activity() {
         if (steps.length() == 0) throw IllegalArgumentException("الملف لا يحتوي على خطوات")
         val upgradedImport = upgradeLegacyTapSteps(steps).first
         val all = readLibrary()
+        if (all.has(name)) {
+            throw IllegalArgumentException("يوجد مسار محفوظ بنفس الاسم («$name»). غيّر اسم الملف أو أعد تسميته قبل الاستيراد حتى لا يُستبدل مسارك الحالي.")
+        }
         all.put(name, upgradedImport)
         val libraryEditor = library.edit().putString("paths", all.toString())
         val repeatCounts = readPathRepeatCounts()
