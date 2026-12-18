@@ -1059,10 +1059,13 @@ class MainActivity : Activity() {
                 if (existingVersion < 1 && label.isNotBlank()) {
                     if (step.optString("targetLabel").isBlank()) step.put("targetLabel", label)
                     if (step.optString("text").isBlank()) step.put("text", label)
-                    // The old X/Y remain as a last-resort record and as diagnostics;
-                    // monitored playback resolves the current node and its current bounds.
-                    step.put("monitor", true)
-                        .put("coordinateOnly", false)
+                    // Preserve an explicit per-step coordinate-only choice from older
+                    // route versions. Migration must never silently re-enable monitoring.
+                    val coordinateOnlyWasSelected =
+                        step.optBoolean("coordinateOnly", false) ||
+                        (step.has("monitor") && !step.optBoolean("monitor", true))
+                    step.put("monitor", !coordinateOnlyWasSelected)
+                        .put("coordinateOnly", coordinateOnlyWasSelected)
                         .put("semanticUpgradeVersion", 1)
                         .put("semanticFallbackEnabled", true)
                         .put("legacyCoordinatesPreserved", true)
