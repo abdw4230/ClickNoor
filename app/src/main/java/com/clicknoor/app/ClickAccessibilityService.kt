@@ -4042,7 +4042,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       // targetX/targetY are scoped to the try block; restore the full guard
       // safely if preparing or dispatching the Recents gesture throws.
       restoreAiTouchBarrierAfterGesture(restoreBarrier,point=pointForRestore)
-      if(attempts<8)h.postDelayed(tap,900L) else{finished=true;onComplete(false)}
+      if(attempts<8)h.postDelayed(tap,900L) else{finished=true;finishFailure()}
      }
     }
    }
@@ -4677,10 +4677,9 @@ notifyMovedRepeatedPathButton(step,index)
     val scaleX=if(recordedWidth>0)currentWidth.toFloat()/recordedWidth else 1f
     val scaleY=if(recordedHeight>0)currentHeight.toFloat()/recordedHeight else 1f
     val points=rawPoints.map{(px,py)->(px*scaleX) to (py*scaleY)}
-     val genericGestureLabels=setOf("سحب مسجل","touch","swipe","drag","unknown","بدون نص")
-     val gestureLabel=listOf("targetLabel","contentDescription","text")
-      .map{step.optString(it).trim()}
-      .firstOrNull{it.isNotBlank() && it.lowercase() !in genericGestureLabels}.orEmpty()
+     val gestureStrategyKey=stepStrategyKey(step,index)
+     val preferredGestureStrategy=preferredStepStrategy(gestureStrategyKey)
+     val gestureLabel=if(preferredGestureStrategy=="coordinates")"" else targetLabelsForStep(step).firstOrNull().orEmpty()
      val matchedGestureCenter=if(step.optBoolean("monitor",true) && !step.optBoolean("coordinateOnly",false) && gestureLabel.isNotBlank())
       findAiVisualTargetCenter(gestureLabel) else null
      // The semantic target is the gesture's recorded start anchor.
@@ -4707,6 +4706,8 @@ notifyMovedRepeatedPathButton(step,index)
      override fun onCompleted(g:GestureDescription?){
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
       restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
+      if(step.optBoolean("monitor",true) && !step.optBoolean("coordinateOnly",false))
+       saveStepStrategy(gestureStrategyKey,if(matchedGestureCenter!=null)"live_bounds" else "coordinates")
       if(aiPlanRunning)waitForUiSettled(signatureBefore,true,null,250L,{
        pauseAiStepForConfirmation(steps,index,text,"اكتملت حركة اللمس لكن لم يصل حدث يؤكد أثرها")
       }){if(aiPlanRunning)runAiStep(steps,index+1)}
@@ -4714,12 +4715,14 @@ notifyMovedRepeatedPathButton(step,index)
      override fun onCancelled(g:GestureDescription?){
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
       restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
-      skipFailedAiStep(steps,index,text,"تم إلغاء تنفيذ حركة السحب")
+      clearStepStrategy(gestureStrategyKey)
+      skipFailedAiStep(steps,index,text,"تم إلغاء تنفيذ حركة السحب؛ ستُجرّب طريقة التعرف البديلة في التكرار التالي")
      }
     },h)){
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
      restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
-     skipFailedAiStep(steps,index,text,"تعذر بدء حركة السحب")
+     clearStepStrategy(gestureStrategyKey)
+     skipFailedAiStep(steps,index,text,"تعذر بدء حركة السحب؛ ستُجرّب طريقة التعرف البديلة في التكرار التالي")
     }
     return
    }
