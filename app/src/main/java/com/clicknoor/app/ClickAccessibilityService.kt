@@ -108,7 +108,7 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
  }
  override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f);h.removeCallbacks(globalStopPoll);h.postDelayed(globalStopPoll,900L);h.removeCallbacks(floatingOverlayWatch);h.postDelayed(floatingOverlayWatch,1200L);if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)){floatingOverlayRequested=true;h.postDelayed({if(floatingOverlayRequested && bubble?.isAttachedToWindow!=true)showControlPanel()},500L)} }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
- private fun stop(){ clearDeferredAiTarget();legacyVisualCaptureTimeout?.let{h.removeCallbacks(it)};legacyVisualCaptureTimeout=null;legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1;stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); updateStatus() }
+ private fun stop(){ clearDeferredAiTarget();legacyVisualCaptureTimeout?.let{h.removeCallbacks(it)};legacyVisualCaptureTimeout=null;legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1;stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking("stopped"); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); updateStatus() }
  private fun hideFloatingMenuAfterRun(){
   val keepVisible=!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getBoolean("floatingAutoHideAfterRun",true)
@@ -3694,7 +3694,8 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
     .put("createdAt",now)
     .put("startedAt",start)
     .put("durationMs",(now-start).coerceAtLeast(0L))
-    .put("cyclesCompleted",aiPlanCyclesDone)
+    .put("cyclesCompleted",1)
+    .put("cycleNumber",aiPlanCyclesDone.coerceAtLeast(1))
     .put("steps",org.json.JSONArray(steps.toString()))
     .put("transitions",org.json.JSONArray(aiRouteScreenObservations.toString()))
     .put("stepCount",steps.length())
@@ -3709,7 +3710,7 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
    prefs.edit().putString("pendingLearningRuns",trimmed.toString()).apply()
   }catch(_:Exception){}
  }
- private fun finishAiRunTracking(){
+ private fun finishAiRunTracking(status:String="completed"){
   clearAiRouteScreenshot()
   restoreFloatingMenuAfterRun()
   val prefs=getSharedPreferences("clicknoor_run_history",MODE_PRIVATE)
@@ -3723,7 +3724,7 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
    val history=org.json.JSONArray(prefs.getString("history","[]").orEmpty())
    val item=org.json.JSONObject()
     .put("start",start).put("end",end).put("duration",elapsed)
-    .put("status","completed").put("label","تشغيل المسار")
+    .put("status",status).put("label",when(status){"stopped"->"تشغيل متوقف يدويًا";"failed"->"تشغيل فاشل";else->"تشغيل المسار"})
    history.put(item)
    val trimmed=org.json.JSONArray()
    for(i in (history.length()-100).coerceAtLeast(0) until history.length())trimmed.put(history.getJSONObject(i))
@@ -4394,13 +4395,13 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    aiCycleFirstFailureDetails.remove(completedCycle)
    aiFallbackRestartedCycles.remove(completedCycle)
    aiPlanCyclesDone++
+   // Save each completed cycle independently; one failed repetition must not
+   // discard observations from repetitions that completed successfully.
+   persistSuccessfulLearningSnapshot(steps)
    aiCurrentStepIndex=aiPlanStartIndex
    if(aiPlanCyclesDone>=aiPlanCycles){
-    if(aiPlanFailedCycles.isEmpty()){
-     persistSuccessfulLearningSnapshot(steps)
-     getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-      .putBoolean("confirmSaveScreenProfile",false).apply()
-    }
+    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+     .putBoolean("confirmSaveScreenProfile",false).apply()
     clearDeferredAiTarget()
     aiPlanRunning=false
      stopAiRouteForeground()
