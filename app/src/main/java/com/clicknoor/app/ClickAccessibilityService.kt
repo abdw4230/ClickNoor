@@ -2357,7 +2357,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    if(forceRecordedCoordinates && recordedX>=0.0 && recordedY>=0.0){
     val beforeCoordinateTap=aiWindowSignature()
     statusLabel?.text="منع الرصد مفعّل — تنفيذ اللمسة بالإحداثيات المسجلة مباشرة"
-    dispatchCoordinateTapSequence(steps,index,step){success->
+    val coordinateStep=org.json.JSONObject(step.toString()).put("coordinateOnly",true).put("monitor",false)
+    dispatchCoordinateTapSequence(steps,index,coordinateStep){success->
      if(!aiPlanRunning || aiCurrentStepIndex!=index)return@dispatchCoordinateTapSequence
      if(!success){
       skipFailedAiStep(steps,index,description,"فشل تنفيذ اللمسة بالإحداثيات المسجلة بعد إعادة المحاولة")
@@ -2816,7 +2817,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         }else {
          val monitor=consumeNextStepMonitor()
          org.json.JSONObject().put("type","tap").put("monitor",monitor).put("coordinateOnly",!monitor)
-          .put("x",x.toDouble()).put("y",y.toDouble()).put("text",targetLabel).put("targetLabel",targetLabel)
+          .put("x",x.toDouble()).put("y",y.toDouble())
+          .put("screenWidth",resources.displayMetrics.widthPixels).put("screenHeight",resources.displayMetrics.heightPixels)
+          .put("text",targetLabel).put("targetLabel",targetLabel)
           .put("tapCount",if(replacement)1 else requestedCount).put("tapIntervalMs",requestedInterval)
           .put("longPressMs",if(longPress)heldMs else 0L).put("recordedAt",System.currentTimeMillis())
         }
@@ -4106,7 +4109,10 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   val allLabels=targetLabelsForStep(step)
   val labels=if(coordinateOnly || preferredStrategy=="coordinates") emptyList() else allLabels
   val allowStrategyLearning=step.optBoolean("monitor",true) && !coordinateOnly
-  if(x<0f || y<0f || x>=currentWidth.toFloat() || y>=currentHeight.toFloat()){onComplete(false);return}
+  if(x<0f || y<0f || x>=currentWidth.toFloat() || y>=currentHeight.toFloat()){
+   statusLabel?.text="تعذر تنفيذ الإحداثيات: الموضع المحفوظ خارج حدود الشاشة ("+x.toInt()+","+y.toInt()+" من "+currentWidth+"×"+currentHeight+")"
+   onComplete(false);return
+  }
   val count=step.optInt("tapCount",1).coerceIn(1,20)
   val speedFactor=getStepSpeedFactor(step)
   val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(35L)
