@@ -2615,7 +2615,13 @@ class MainActivity : Activity() {
             if (profileSnapshot != null) {
                 val mergedProfiles = try { JSONObject(library.getString("screenProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
                 val routeProfile = profileSnapshot.optJSONObject(name)
-                if (routeProfile != null) mergedProfiles.put(name, JSONObject(routeProfile.toString()))
+                if (routeProfile != null) {
+                    val restoredProfile = JSONObject(routeProfile.toString())
+                        .put("stepsHash", upgradedImport.toString().hashCode())
+                        .put("stepCount", upgradedImport.length())
+                    mergedProfiles.put(name, restoredProfile)
+                    learning.edit().putString("lastSuccessfulRouteScreenProfile", restoredProfile.toString()).apply()
+                }
                 library.edit().putString("screenProfiles", mergedProfiles.toString()).apply()
             }
             val importedBackups = libraryMetadata.optJSONArray("learningBackups")
