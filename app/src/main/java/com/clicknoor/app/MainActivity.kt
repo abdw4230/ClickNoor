@@ -2329,13 +2329,72 @@ class MainActivity : Activity() {
             .setNegativeButton("إلغاء", null).show()
     }
 
+    private fun sharedPreferencesSnapshot(prefs: android.content.SharedPreferences): JSONObject {
+        val result = JSONObject()
+        prefs.all.forEach { (key, value) ->
+            when (value) {
+                is Set<*> -> result.put(key, JSONArray(value.mapNotNull { it?.toString() }))
+                else -> result.put(key, value)
+            }
+        }
+        return result
+    }
+
     private fun exportPath(name: String) {
-        val steps = readLibrary().optJSONArray(name) ?: JSONArray()
+        val paths = readLibrary()
+        val steps = paths.optJSONArray(name) ?: JSONArray()
         if (steps.length() == 0) {
             Toast.makeText(this, "المسار لا يحتوي على خطوات", Toast.LENGTH_SHORT).show()
             return
         }
-        exportJson = JSONObject().put("format", "clicknoor-path-v1").put("name", name).put("steps", steps).toString(2)
+        val librarySnapshot = sharedPreferencesSnapshot(library)
+        val routeProfiles = JSONObject()
+        try {
+            val profiles = JSONObject(library.getString("screenProfiles", "{}").orEmpty())
+            profiles.optJSONObject(name)?.let { routeProfiles.put(name, JSONObject(it.toString())) }
+        } catch (_: Exception) {}
+        val backups = JSONArray()
+        try {
+            val savedBackups = JSONArray(library.getString("learningBackups", "[]").orEmpty())
+            for (i in 0 until savedBackups.length()) {
+                val item = savedBackups.optJSONObject(i) ?: continue
+                if (item.optString("routeName") == name) backups.put(JSONObject(item.toString()))
+            }
+        } catch (_: Exception) {}
+        librarySnapshot.remove("paths")
+        librarySnapshot.remove("screenProfiles")
+        librarySnapshot.remove("learningBackups")
+        librarySnapshot.put("screenProfiles", routeProfiles)
+        librarySnapshot.put("learningBackups", backups)
+
+        val learningSnapshot = sharedPreferencesSnapshot(learning)
+        val pending = JSONArray()
+        try {
+            val runs = JSONArray(learning.getString("pendingLearningRuns", "[]").orEmpty())
+            for (i in 0 until runs.length()) {
+                val item = runs.optJSONObject(i) ?: continue
+                if (item.optString("routeName") == name) pending.put(JSONObject(item.toString()))
+            }
+        } catch (_: Exception) {}
+        learningSnapshot.put("pendingLearningRuns", pending)
+        try {
+            val approved = JSONObject(learning.getString("approvedLearningProfiles", "{}").orEmpty())
+            val routeApproved = JSONObject()
+            approved.optJSONArray(name)?.let { routeApproved.put(name, JSONArray(it.toString())) }
+            learningSnapshot.put("approvedLearningProfiles", routeApproved)
+        } catch (_: Exception) {}
+
+        val repeatCounts = readPathRepeatCounts()
+        val payload = JSONObject()
+            .put("format", "clicknoor-path-v2-full")
+            .put("schemaVersion", 2)
+            .put("name", name)
+            .put("exportedAt", System.currentTimeMillis())
+            .put("steps", JSONArray(steps.toString()))
+            .put("routeRepeatCount", repeatCounts.optInt(name, 1))
+            .put("libraryMetadata", librarySnapshot)
+            .put("learningMetadata", learningSnapshot)
+        exportJson = payload.toString(2)
         exportName = name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
         showExportFileNameDialog()
     }
@@ -2488,6 +2547,35 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun restorePreferenceSnapshot(
+        prefs: android.content.SharedPreferences,
+        snapshot: JSONObject,
+        excludedKeys: Set<String> = emptySet()
+    ) {
+        val editor = prefs.edit()
+        val keys = snapshot.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key in excludedKeys) continue
+            val value = snapshot.opt(key)
+            when (value) {
+                null, JSONObject.NULL -> editor.remove(key)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Double -> editor.putFloat(key, value.toFloat())
+                is Number -> editor.putLong(key, value.toLong())
+                is String -> editor.putString(key, value)
+                is JSONArray -> {
+                    val values = LinkedHashSet<String>()
+                    for (i in 0 until value.length()) values.add(value.optString(i))
+                    editor.putStringSet(key, values)
+                }
+            }
+        }
+        editor.apply()
+    }
+
     private fun importPathContent(raw: String) {
         val rootValue = org.json.JSONTokener(raw).nextValue()
         val parsed = rootValue as? JSONObject
@@ -2497,9 +2585,67 @@ class MainActivity : Activity() {
         val upgradedImport = upgradeLegacyTapSteps(steps).first
         val all = readLibrary()
         all.put(name, upgradedImport)
-        library.edit().putString("paths", all.toString()).apply()
-        learning.edit().putString("steps", upgradedImport.toString()).putInt("stepCount", upgradedImport.length()).apply()
-        Toast.makeText(this, "تم استيراد " + name + " (" + steps.length() + " خطوة)", Toast.LENGTH_LONG).show()
+        val libraryEditor = library.edit().putString("paths", all.toString())
+        val repeatCounts = readPathRepeatCounts()
+        if (parsed?.has("routeRepeatCount") == true) {
+            repeatCounts.put(name, parsed.optInt("routeRepeatCount", 1).coerceIn(1, 100000))
+            libraryEditor.putString("pathRepeatCounts", repeatCounts.toString())
+        }
+        libraryEditor.apply()
+
+        val libraryMetadata = parsed?.optJSONObject("libraryMetadata")
+        if (libraryMetadata != null) {
+            val profileSnapshot = libraryMetadata.optJSONObject("screenProfiles")
+            if (profileSnapshot != null) {
+                val mergedProfiles = try { JSONObject(library.getString("screenProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                val routeProfile = profileSnapshot.optJSONObject(name)
+                if (routeProfile != null) mergedProfiles.put(name, JSONObject(routeProfile.toString()))
+                library.edit().putString("screenProfiles", mergedProfiles.toString()).apply()
+            }
+            val importedBackups = libraryMetadata.optJSONArray("learningBackups")
+            if (importedBackups != null) {
+                val mergedBackups = try { JSONArray(library.getString("learningBackups", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+                val known = HashSet<String>()
+                for (i in 0 until mergedBackups.length()) known.add(mergedBackups.optJSONObject(i)?.toString().orEmpty())
+                for (i in 0 until importedBackups.length()) {
+                    val item = importedBackups.optJSONObject(i) ?: continue
+                    if (item.optString("routeName") == name && known.add(item.toString())) mergedBackups.put(JSONObject(item.toString()))
+                }
+                while (mergedBackups.length() > 100) mergedBackups.remove(0)
+                library.edit().putString("learningBackups", mergedBackups.toString()).apply()
+            }
+        }
+
+        val learningMetadata = parsed?.optJSONObject("learningMetadata")
+        if (learningMetadata != null) {
+            restorePreferenceSnapshot(
+                learning,
+                learningMetadata,
+                setOf("steps", "stepCount", "activeSavedPath", "repeatCount", "currentStepNumber",
+                    "interruptedRunPending", "lastFailedStepIndex", "lastFailedReason")
+            )
+            val importedPending = learningMetadata.optJSONArray("pendingLearningRuns")
+            if (importedPending != null) {
+                val mergedPending = try { JSONArray(learning.getString("pendingLearningRuns", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+                val known = HashSet<String>()
+                for (i in 0 until mergedPending.length()) known.add(mergedPending.optJSONObject(i)?.toString().orEmpty())
+                for (i in 0 until importedPending.length()) {
+                    val item = importedPending.optJSONObject(i) ?: continue
+                    if (item.optString("routeName") == name && known.add(item.toString())) mergedPending.put(JSONObject(item.toString()))
+                }
+                learning.edit().putString("pendingLearningRuns", mergedPending.toString()).apply()
+            }
+            val importedApproved = learningMetadata.optJSONObject("approvedLearningProfiles")
+            if (importedApproved != null) {
+                val mergedApproved = try { JSONObject(learning.getString("approvedLearningProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                importedApproved.optJSONArray(name)?.let { mergedApproved.put(name, JSONArray(it.toString())) }
+                learning.edit().putString("approvedLearningProfiles", mergedApproved.toString()).apply()
+            }
+        }
+        learning.edit().putString("steps", upgradedImport.toString())
+            .putInt("stepCount", upgradedImport.length()).putString("activeSavedPath", name)
+            .putInt("repeatCount", repeatCounts.optInt(name, 1)).apply()
+        Toast.makeText(this, "تم استيراد المسار بكل معلوماته وبيانات التعلّم المرتبطة به: " + name + " (" + steps.length() + " خطوة)", Toast.LENGTH_LONG).show()
         render()
     }
 
