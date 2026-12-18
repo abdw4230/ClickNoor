@@ -106,9 +106,9 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
    h.postDelayed(floatingOverlayWatch,900L)
   }
  }
- override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START);addAction(ScreenCaptureService.ACTION_CAPTURE_STOPPED)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f);h.removeCallbacks(globalStopPoll);h.postDelayed(globalStopPoll,900L);h.removeCallbacks(floatingOverlayWatch);h.postDelayed(floatingOverlayWatch,1200L);if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)){floatingOverlayRequested=true;h.postDelayed({if(floatingOverlayRequested && bubble?.isAttachedToWindow!=true)showControlPanel()},500L)} }
+ override fun onServiceConnected(){ super.onServiceConnected(); aiAdaptiveDelayMs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("adaptiveDelayMs",380L).coerceIn(220L,2200L); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_PAUSE);addAction(AI_RESUME);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f);h.removeCallbacks(globalStopPoll);h.postDelayed(globalStopPoll,900L);h.removeCallbacks(floatingOverlayWatch);h.postDelayed(floatingOverlayWatch,1200L);if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("floatingOverlayEnabled",false)){floatingOverlayRequested=true;h.postDelayed({if(floatingOverlayRequested && bubble?.isAttachedToWindow!=true)showControlPanel()},500L)} }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
- private fun stop(){ clearDeferredAiTarget();legacyVisualCaptureTimeout?.let{h.removeCallbacks(it)};legacyVisualCaptureTimeout=null;legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1;stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); /* Keep an already-authorized screen-capture session alive between routes. Android will revoke it when the user/system stops projection or the process is terminated. */ updateStatus() }
+ private fun stop(){ clearDeferredAiTarget();legacyVisualCaptureTimeout?.let{h.removeCallbacks(it)};legacyVisualCaptureTimeout=null;legacyVisualCaptureEventId="";legacyVisualCaptureIndex=-1;stopAiStepTouchGuard(); if(aiPlanRunning)finishAiRunTracking(); stopAiRouteForeground(); releaseInternetWaitScreen(); stopRelayCapture(); active=false; aiPlanRunning=false; aiPlanTimer?.let{h.removeCallbacks(it)}; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); updateStatus() }
  private fun hideFloatingMenuAfterRun(){
   val keepVisible=!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getBoolean("floatingAutoHideAfterRun",true)
@@ -4057,13 +4057,6 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    h.post{if(aiPlanRunning)runAiStep(steps,index+1)}
    return
   }
-   // Screen capture is an enhancement, not a hard dependency. If Android
-   // revokes MediaProjection, continue with accessibility semantics/current
-   // node bounds; coordinate-only steps retain their recorded gesture data.
-   if(!ScreenCaptureService.running && routeNeedsVisualCapture(steps)){
-    statusLabel?.text="التقاط الشاشة غير متاح — متابعة بالحلول البديلة"
-    countdownLabel?.text="التعرّف بالنص واسم العنصر وموقعه الحالي أولاً"
-   }
   // Free accounts get one route run with at most five executed steps.
   // Stop at the first boundary after that allowance, before dispatching step 6
   // or starting another repeat, and leave the upgrade card above other apps.
@@ -4344,27 +4337,6 @@ notifyMovedRepeatedPathButton(step,index)
     val target=org.json.JSONObject(step.toString())
      .put("targetLabel",step.optString("targetLabel",text))
      .put("monitor",step.optBoolean("monitor",true))
-    val visualPath=step.optString("visualReferencePath").takeIf{it.isNotBlank()}
-    if(target.optBoolean("visualReferenceEnabled",true) && target.optBoolean("monitor",true) &&
-       !target.optBoolean("coordinateOnly",false) && visualPath!=null && ScreenCaptureService.running){
-     val anchor=visualStepAnchor(target)
-     if(anchor.first>=0f && anchor.second>=0f){
-      beginAiVisualTapMatch(steps,index,target,text,visualPath)
-      return
-     }
-    }
-    if(target.optBoolean("visualReferenceEnabled",true) && target.optBoolean("monitor",true) &&
-       !target.optBoolean("coordinateOnly",false) && visualPath==null &&
-       !target.optBoolean("visualCaptureAttempted",false) && ScreenCaptureService.running){
-     val center=findAiVisualTargetCenter(text)
-     if(center!=null){
-      // Store the live target anchor on the active task step so the async
-      // capture callback can match the saved crop against the correct step.
-      step.put("x",center.first.toDouble()).put("y",center.second.toDouble())
-      target.put("x",center.first.toDouble()).put("y",center.second.toDouble())
-      if(beginLegacyAiVisualCapture(steps,index,target,text))return
-     }
-    }
     waitForAiTapTarget(steps,index,target,text)
     return
    }
