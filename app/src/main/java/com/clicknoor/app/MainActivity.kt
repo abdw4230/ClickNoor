@@ -1459,6 +1459,7 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(tabs, android.view.ViewGroup.LayoutParams(-2, dp(48)))
         })
+        // The dialog reference is initialized before the button can be tapped.
         lateinit var editorDialog: AlertDialog
         val addSearchStep = action("＋ إضافة خطوة البحث عن كلمة أو عنصر", cyan) {
             val updated = JSONArray()
