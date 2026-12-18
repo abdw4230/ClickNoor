@@ -1222,7 +1222,28 @@ class MainActivity : Activity() {
                 val item = pending.optJSONObject(i) ?: continue
                 val route = item.optString("routeName", "المسار الحالي")
                 val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.optLong("createdAt", 0L)))
-                val details = "الخطوات: ${item.optInt("stepCount")} • التكرارات: ${item.optInt("cyclesCompleted")}\nالمدة: ${item.optLong("durationMs") / 1000} ثانية\nتغيرات الشاشة: ${item.optJSONArray("transitions")?.length() ?: 0}\n$date"
+                val transitions = item.optJSONArray("transitions") ?: JSONArray()
+                var pageRefs = 0; var elementRefs = 0; var coordinateRefs = 0
+                val transitionLines = mutableListOf<String>()
+                for (t in 0 until transitions.length()) {
+                    val transition = transitions.optJSONObject(t) ?: continue
+                    if (transition.optJSONObject("pageReference") != null) pageRefs++
+                    if (transition.optJSONObject("targetReference") != null) elementRefs++
+                    if (transition.optJSONObject("coordinateFallback")?.optBoolean("available", false) == true) coordinateRefs++
+                    if (transitionLines.size < 8) {
+                        val target = transition.optJSONObject("targetReference")?.optString("label").orEmpty()
+                        val change = when (transition.optString("changeType")) {
+                            "page_changed" -> "تغيرت الصفحة"
+                            "positions_only" -> "تغير موضع عناصر"
+                            "unchanged" -> "لم تتغير الصفحة"
+                            else -> "التغيير غير محدد"
+                        }
+                        transitionLines.add("خطوة ${transition.optInt("stepIndex") + 1}: $change" + if (target.isNotBlank()) " • $target" else "")
+                    }
+                }
+                val references = "مراجع الصفحة: $pageRefs • العناصر: $elementRefs • الإحداثيات الاحتياطية: $coordinateRefs"
+                val details = "الخطوات: ${item.optInt("stepCount")} • التكرارات: ${item.optInt("cyclesCompleted")}\nالمدة: ${item.optLong("durationMs") / 1000} ثانية\nتغيرات الشاشة: $references\n" +
+                    transitionLines.joinToString("\\n") + "\\n$date"
                 val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = shape(Color.rgb(34, 48, 76), 12, Color.argb(80, 160, 190, 230)) }
                 card.addView(TextView(this).apply { text = route; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
                 card.addView(TextView(this).apply { text = details; textSize = 11f; setTextColor(Color.rgb(210, 220, 238)) })
@@ -1254,7 +1275,23 @@ class MainActivity : Activity() {
                         if (old == null) { merged.put(oldSteps.opt(j)); continue }
                         val copy = JSONObject(old.toString())
                         val seen = observed.optJSONObject(j)
-                        if (seen != null) copy.put("learningReview", JSONObject().put("observedStep", JSONObject(seen.toString())).put("reviewedAt", System.currentTimeMillis()))
+                        var transitionForStep: JSONObject? = null
+                        val transitions = snapshot.optJSONArray("transitions") ?: JSONArray()
+                        for (t in 0 until transitions.length()) {
+                            val candidate = transitions.optJSONObject(t) ?: continue
+                            if (candidate.optInt("stepIndex", -1) == j) transitionForStep = candidate
+                        }
+                        if (seen != null || transitionForStep != null) {
+                            val review = JSONObject().put("reviewedAt", System.currentTimeMillis())
+                            if (seen != null) review.put("observedStep", JSONObject(seen.toString()))
+                            transitionForStep?.let { transition ->
+                                transition.optJSONObject("pageReference")?.let { review.put("pageReference", JSONObject(it.toString())) }
+                                transition.optJSONObject("targetReference")?.let { review.put("targetReference", JSONObject(it.toString())) }
+                                transition.optJSONObject("coordinateFallback")?.let { review.put("coordinateFallback", JSONObject(it.toString())) }
+                                review.put("screenChange", transition.optString("changeType", "unknown"))
+                            }
+                            copy.put("learningReview", review)
+                        }
                         merged.put(copy)
                     }
                     paths.put(name, merged)
