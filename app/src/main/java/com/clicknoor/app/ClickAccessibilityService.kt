@@ -3985,6 +3985,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   val x=(step.optDouble("x",-1.0)*scaleX).toFloat()
   val y=(step.optDouble("y",-1.0)*scaleY).toFloat()
   val holdMs=step.optLong("longPressMs",0L).coerceIn(0L,60000L)
+  val coordinateRetryPass=step.optInt("_coordinateRetryPass",0).coerceIn(0,2)
+  val coordinateTapDuration=longArrayOf(70L,110L,45L)[coordinateRetryPass]
   // When monitoring is disabled, replay the exact recorded screen coordinates.
   // Do not require a label, accessibility node, screenshot, or visual similarity.
   // Respect the saved coordinate-only flag even when a label was captured.
@@ -4007,7 +4009,19 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   var finished=false
   var fallbackStarted=false
   fun finishFailure(){
-   if(fallbackStarted || step.optBoolean("_strategyFallbackAttempted",false) || !allowStrategyLearning){
+   if(fallbackStarted || step.optBoolean("_strategyFallbackAttempted",false)){
+    onComplete(false);return
+   }
+   // If semantic monitoring is disabled, retry only at the exact recorded
+   // coordinates. Do not infer a different target for coordinate-only steps.
+   if(!allowStrategyLearning){
+    if(coordinateOnly && x>=0f && y>=0f && coordinateRetryPass<2){
+     fallbackStarted=true
+     val retryStep=org.json.JSONObject(step.toString()).put("_coordinateRetryPass",coordinateRetryPass+1)
+     statusLabel?.text="فشلت النقرة — إعادة المحاولة بالإحداثيات الأصلية المسجلة"
+     dispatchCoordinateTapSequence(steps,index,retryStep){success->onComplete(success)}
+     return
+    }
     onComplete(false);return
    }
    val retryStep=org.json.JSONObject(step.toString()).put("_strategyFallbackAttempted",true)
@@ -4101,7 +4115,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
      pointForRestore=targetX to targetY
      val path=Path().apply{moveTo(targetX,targetY)}
      val gesture=GestureDescription.Builder()
-      .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else 70L)).build()
+      .addStroke(GestureDescription.StrokeDescription(path,0L,if(holdMs>0)holdMs else coordinateTapDuration)).build()
      // Keep the full-screen blocker attached. Open a narrow pass-through at
      // the exact current target before dispatching, including SystemUI buttons.
      // A human touch at this same target may pass during the gesture; all other
