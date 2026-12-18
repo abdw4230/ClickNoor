@@ -3976,6 +3976,59 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
    manager.notify(740000+(key.hashCode().and(0x7fffffff)%50000),notification)
   }catch(_:Exception){}
  }
+ private fun performCoordinateNodeClick(x:Float,y:Float):Boolean{
+  // Last-resort coordinate hit-test: use only the saved point, never a label or
+  // guessed semantic match. This covers views that reject injected gestures but
+  // still expose a clickable accessibility node at that exact screen position.
+  val roots=ArrayList<AccessibilityNodeInfo>()
+  try{
+   rootInActiveWindow?.let{roots.add(it)}
+   for(window in windows){
+    val candidate=try{window.root}catch(_:Exception){null}
+    if(candidate!=null && roots.none{it.windowId==candidate.windowId})roots.add(candidate)
+    else candidate?.recycle()
+   }
+   var best:AccessibilityNodeInfo?=null
+   var bestArea=Long.MAX_VALUE
+   for(root in roots){
+    val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
+    queue.add(AccessibilityNodeInfo.obtain(root))
+    while(queue.isNotEmpty()){
+     val node=queue.removeFirst()
+     try{
+      if(node.isVisibleToUser && node.isEnabled){
+       val bounds=android.graphics.Rect()
+       node.getBoundsInScreen(bounds)
+       if(bounds.contains(x.toInt(),y.toInt())){
+        var clickable:AccessibilityNodeInfo?=AccessibilityNodeInfo.obtain(node)
+        while(clickable!=null && !clickable.isClickable){
+         val parent=try{clickable.parent}catch(_:Exception){null}
+         clickable.recycle()
+         clickable=parent
+        }
+        if(clickable!=null){
+         val clickBounds=android.graphics.Rect()
+         clickable.getBoundsInScreen(clickBounds)
+         val area=clickBounds.width().toLong()*clickBounds.height().toLong()
+         if(area>0L && area<bestArea){
+          best?.recycle();best=clickable;bestArea=area
+         }else clickable.recycle()
+        }
+       }
+      }
+      for(i in 0 until node.childCount){
+       val child=try{node.getChild(i)}catch(_:Exception){null}
+       if(child!=null)queue.add(child)
+      }
+     }catch(_:Exception){}finally{node.recycle()}
+    }
+   }
+   val target=best?:return false
+   best=null
+   return try{target.performAction(AccessibilityNodeInfo.ACTION_CLICK)}catch(_:Exception){false}finally{target.recycle()}
+  }catch(_:Exception){return false}
+  finally{best?.recycle();roots.forEach{try{it.recycle()}catch(_:Exception){}}}
+ }
  private fun dispatchCoordinateTapSequence(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,onComplete:(Boolean)->Unit){
   val recordedWidth=step.optInt("screenWidth",step.optInt("screenWidthPx",0))
   val recordedHeight=step.optInt("screenHeight",step.optInt("screenHeightPx",0))
@@ -4039,6 +4092,15 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
      .put("_coordinateFallbackAttempted",true)
     statusLabel?.text="إعادة المحاولة بالإحداثيات الأصلية مع مدة لمس بديلة"
     dispatchCoordinateTapSequence(steps,index,retryStep){success->onComplete(success)}
+    return
+   }
+   // If Android rejected every injected touch, try the accessibility click
+   // action on the smallest clickable node whose bounds contain the exact
+   // recorded point. This remains coordinate-only and never searches by name.
+   if(coordinateOnly && hasRecordedPoint && holdMs==0L && count==1 &&
+      performCoordinateNodeClick(x,y)){
+    statusLabel?.text="تم تنفيذ النقرة من الإحداثيات عبر عنصر الشاشة عند نفس النقطة"
+    onComplete(true)
     return
    }
    onComplete(false)
