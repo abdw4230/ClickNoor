@@ -46,6 +46,7 @@ class MainActivity : Activity() {
         private const val REQUEST_IMPORT_PATH = 7101
         private const val REQUEST_EXPORT_PATH = 7102
         private const val REQUEST_BACKGROUND_IMAGE = 7103
+        private const val REQUEST_SCREEN_CAPTURE_OCR = 7104
     }
 
     private inner class ThemedAppAlertBuilder(context:android.content.Context):AlertDialog.Builder(context){
@@ -88,10 +89,18 @@ class MainActivity : Activity() {
         requestScreenCaptureAtAppEntry()
     }
 
-    // Screen broadcasting and screenshot permission are intentionally disabled.
-    private fun requestScreenCaptureAtAppEntry() {
-        screenCapturePromptLaunched = true
+    // OCR is explicitly opt-in; Android controls the screen-capture consent dialog.
+    private fun requestScreenCaptureForOcr() {
+        try {
+            val manager = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+            startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE_OCR)
+        } catch (e: Exception) {
+            Toast.makeText(this, "تعذر فتح إذن قراءة الشاشة: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+        }
     }
+
+    // Do not request screen capture automatically at launch. The user enables OCR only when needed.
+    private fun requestScreenCaptureAtAppEntry() { screenCapturePromptLaunched = true }
 
     override fun onResume() {
         super.onResume()
@@ -2034,6 +2043,12 @@ class MainActivity : Activity() {
             addView(RadioButton(this@MainActivity).apply { id = elementId; text = "البحث عن عنصر أو زر بالاسم/الوصف/المعرّف"; setTextColor(white) })
             check(if (step.optString("searchMode", "word") == "element") elementId else wordId)
         }
+        val ocrHelpButton = android.widget.Button(this).apply {
+            animateButtonColors(this, cyan)
+            isAllCaps = false
+            text = if (learning.getBoolean("ocr_enabled", false)) "إعادة تفعيل قارئ الكلمات داخل الصور" else "تفعيل قراءة الكلمات داخل الصور والرسومات (OCR)"
+            setOnClickListener { requestScreenCaptureForOcr() }
+        }
         val stopWhenFound = CheckBox(this).apply {
             text = "إذا ظهرت الكلمة: أوقف باقي الخطوات وارجع للرئيسية"
             setTextColor(white)
@@ -2160,7 +2175,9 @@ class MainActivity : Activity() {
                 addView(fieldLabel("الكلمة أو اسم العنصر الذي سيبحث عنه التطبيق"))
                 addView(searchWord)
                 addView(searchMode)
-                addView(note("البحث عن العنصر يعتمد على النص أو وصف إمكانية الوصول أو معرّف العنصر الذي يتيحه التطبيق؛ الأيقونات التي لا توفر أي وصف لا يمكن تمييزها بالاسم."))
+                addView(ocrHelpButton)
+                addView(note("قارئ OCR يحاول قراءة الكلمات المرسومة داخل الصور والأزرار الملونة والإعلانات والخلفيات. يحتاج إذن عرض الشاشة من أندرويد، ويعمل أثناء بقاء جلسة الإذن نشطة. لا تُحفظ لقطات الشاشة على الهاتف. قد تختلف الدقة مع الخطوط المزخرفة جدًا أو النص الصغير/المتحرك."))
+                addView(note("إذا لم تفعّل OCR، يظل البحث المعتاد عن النصوص وأسماء العناصر يعمل دون إذن التقاط الشاشة."))
                 addView(stopWhenFound)
                 addView(note("إذا كانت العلامة مفعلة، يتوقف المسار عند العثور على الكلمة. إذا أزلت العلامة، يتوقف المسار فقط بعد التأكد من عدم وجودها. إذا لم يتحقق شرط التوقف، يكمل الخطوات التالية."))
                 addView(note("يبدأ البحث من أعلى القائمة بالتمرير للخلف، ثم يفحصها حتى نهايتها بالتمرير التلقائي. لا يعتمد على ظهور الكلمة في الجزء الحالي فقط."))
@@ -2455,6 +2472,24 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_SCREEN_CAPTURE_OCR) {
+            if (resultCode == RESULT_OK && data != null) {
+                learning.edit().putBoolean("ocr_permission_requested", true).apply()
+                val serviceIntent = Intent(this, ScreenCaptureService::class.java)
+                    .setAction(ScreenCaptureService.ACTION_START)
+                    .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                    .putExtra(ScreenCaptureService.EXTRA_DATA, data)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent) else startService(serviceIntent)
+                    Toast.makeText(this, "بدأت قراءة الكلمات داخل الصور والرسومات. لن تُحفظ لقطات الشاشة.", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "تعذر تشغيل قارئ الشاشة: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+                }
+            } else {
+                Toast.makeText(this, "لم يتم منح إذن قراءة الشاشة؛ سيظل البحث بالنصوص العادية يعمل.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         when (requestCode) {
