@@ -2496,7 +2496,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
          else pauseAiStepForConfirmation(steps,index,description,"فشلت إعادة النقرة بالإحداثيات")
         }
        }
-       waitForUiSettled(currentPageSignature,true,retryCoordinateTap,120L({
+       waitForUiSettled(currentPageSignature,true,retryCoordinateTap,120L,{
         clearStepStrategy(strategyKey)
         pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات لكن لم تظهر نتيجة الصفحة المحفوظة بعد إعادة المحاولة")
        }){if(aiPlanRunning)runAiStep(steps,index+1)}
