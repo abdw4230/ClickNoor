@@ -2331,6 +2331,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val monitor=step.optBoolean("monitor",true)
    val waitForTarget=step.optBoolean("waitForTarget",false)
    val strategyKey=stepStrategyKey(step,index)
+   val preferredStrategy=preferredStepStrategy(strategyKey)
+   val semanticLabels=targetLabelsForStep(step)
+   val hasSemanticLabel=semanticLabels.isNotEmpty()
    // Coordinate-only disables target-name matching, never page-load readiness checks.
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
@@ -2341,9 +2344,6 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var unchangedNumberedPolls=0
    var numberedScrollForward=true
    var numberedDirectionReversed=false
-   val preferredStrategy=preferredStepStrategy(strategyKey)
-   val semanticLabels=targetLabelsForStep(step)
-   val hasSemanticLabel=semanticLabels.isNotEmpty()
    val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") &&
     step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
    var coordinateAttempted=false
