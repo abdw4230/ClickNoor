@@ -1570,7 +1570,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    GestureDescription.Builder()
     .addStroke(GestureDescription.StrokeDescription(path,0L,safeDuration))
     .build()
-  }catch(_:Exception){return}
+  }catch(_:Exception){
+   android.widget.Toast.makeText(this,"تعذر تجهيز اللمسة لإعادة تمريرها؛ لم تُحفظ كخطوة",android.widget.Toast.LENGTH_LONG).show()
+   return
+  }
   val eventId=java.util.UUID.randomUUID().toString()
   val encodedPoints=points.joinToString(";"){ "${it.first},${it.second}" }
   val centerX=points.map{it.first}.average().toInt()
@@ -1605,16 +1608,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     try{ wm.addView(root,params) }catch(_:Exception){}
    }
   }
-  val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
-   override fun onCompleted(gestureDescription:GestureDescription?){
-    appendRecordedEvent(recordedLine)
-    restoreTouchOverlay()
-   }
-   override fun onCancelled(gestureDescription:GestureDescription?){
-    restoreTouchOverlay()
-    h.post { android.widget.Toast.makeText(this@ClickAccessibilityService,"لم يؤكد Android تنفيذ اللمسة؛ لم تُضف إلى التسجيل",android.widget.Toast.LENGTH_SHORT).show() }
-   }
-  },h)
+  val accepted=try{
+   dispatchGesture(gesture,object:GestureResultCallback(){
+    override fun onCompleted(gestureDescription:GestureDescription?){
+     appendRecordedEvent(recordedLine)
+     restoreTouchOverlay()
+    }
+    override fun onCancelled(gestureDescription:GestureDescription?){
+     restoreTouchOverlay()
+     h.post { android.widget.Toast.makeText(this@ClickAccessibilityService,"لم يؤكد Android تنفيذ اللمسة؛ لم تُضف إلى التسجيل",android.widget.Toast.LENGTH_SHORT).show() }
+    }
+   },h)
+  }catch(_:Exception){false}
   if(!accepted){
    restoreTouchOverlay()
    android.widget.Toast.makeText(this,"تعذر تمرير اللمسة؛ لم تُحفظ كخطوة",android.widget.Toast.LENGTH_SHORT).show()
