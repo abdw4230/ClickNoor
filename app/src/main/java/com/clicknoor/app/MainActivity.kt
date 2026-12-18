@@ -2685,11 +2685,9 @@ class MainActivity : Activity() {
 
         val libraryMetadata = parsed?.optJSONObject("libraryMetadata")
         if (libraryMetadata != null) {
-            restorePreferenceSnapshot(
-                library,
-                libraryMetadata,
-                setOf("paths", "screenProfiles", "learningBackups", "pathRepeatCounts")
-            )
+            // Do not restore the whole SharedPreferences snapshot from an imported file.
+            // It can contain device-wide UI/AI settings unrelated to this route.
+            // Route-scoped profiles, backups, repeats and learning records are merged below.
             val importedRepeatCounts = try { JSONObject(libraryMetadata.optString("pathRepeatCounts", "{}")) } catch (_: Exception) { JSONObject() }
             if (parsed?.has("routeRepeatCount") == true) importedRepeatCounts.put(name, parsed.optInt("routeRepeatCount", 1).coerceIn(1, 100000))
             if (importedRepeatCounts.length() > 0) {
@@ -2734,13 +2732,8 @@ class MainActivity : Activity() {
         }
         val learningMetadata = parsed?.optJSONObject("learningMetadata")
         if (learningMetadata != null) {
-            restorePreferenceSnapshot(
-                learning,
-                learningMetadata,
-                setOf("steps", "stepCount", "activeSavedPath", "repeatCount", "currentStepNumber",
-                    "interruptedRunPending", "lastFailedStepIndex", "lastFailedReason",
-                    "pendingLearningRuns", "approvedLearningProfiles")
-            )
+            // Restore only the route-scoped learning collections below; never overwrite
+            // current device execution state or unrelated learning preferences.
             val importedPending = learningMetadata.optJSONArray("pendingLearningRuns")
             if (importedPending != null) {
                 val mergedPending = try { JSONArray(learning.getString("pendingLearningRuns", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
