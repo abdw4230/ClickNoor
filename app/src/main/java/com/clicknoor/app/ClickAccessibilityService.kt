@@ -2030,8 +2030,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   if(raw.isEmpty()){skipFailedAiStep(steps,index,description,"خطوة السحب لا تحتوي على مسار صالح");return}
   val width=step.optInt("screenWidth",0);val height=step.optInt("screenHeight",0)
-  val sx=if(width>0)realScreenMetrics().widthPixels.toFloat()/width else 1f
-  val sy=if(height>0)realScreenMetrics().heightPixels.toFloat()/height else 1f
+  val (sx,sy)=recordedCoordinateScale(width,height)
   val points=raw.map{it.first*sx to it.second*sy}
   val centerX=points.map{it.first}.average().toFloat()
   val centerY=points.map{it.second}.average().toFloat()
@@ -4957,8 +4956,7 @@ notifyMovedRepeatedPathButton(step,index)
     val recordedHeight=step.optInt("screenHeight",0)
     val currentWidth=realScreenMetrics().widthPixels
     val currentHeight=realScreenMetrics().heightPixels
-    val scaleX=if(recordedWidth>0)currentWidth.toFloat()/recordedWidth else 1f
-    val scaleY=if(recordedHeight>0)currentHeight.toFloat()/recordedHeight else 1f
+    val (scaleX,scaleY)=recordedCoordinateScale(recordedWidth,recordedHeight)
     val points=rawPoints.map{(px,py)->(px*scaleX) to (py*scaleY)}
      val gestureStrategyKey=stepStrategyKey(step,index)
      val preferredGestureStrategy=preferredStepStrategy(gestureStrategyKey)
