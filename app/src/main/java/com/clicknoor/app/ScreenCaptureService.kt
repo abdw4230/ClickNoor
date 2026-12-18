@@ -158,7 +158,7 @@ class ScreenCaptureService : Service() {
                             val engine = tess
                             if (engine != null) {
                                 engine.setImage(bitmap)
-                                val text = engine.utF8Text.orEmpty().take(12000)
+                                val text = engine.getUTF8Text().orEmpty().take(12000)
                                 getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
                                     .putString("ocr_last_text", text)
                                     .putLong("ocr_last_at", SystemClock.elapsedRealtime())
@@ -230,7 +230,7 @@ class ScreenCaptureService : Service() {
                 api.end()
                 throw IllegalStateException("تعذر تهيئة محرك العربية والإنجليزية")
             }
-            api.pageSegMode = TessBaseAPI.PageSegMode.AUTO
+            api.setPageSegMode(TessBaseAPI.PageSegMode.AUTO)
             api.setVariable("preserve_interword_spaces", "1")
             tess?.end()
             tess = api
