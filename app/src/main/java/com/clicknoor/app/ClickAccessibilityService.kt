@@ -3613,22 +3613,31 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   }
   val laterCycles=(aiPlanCycles-aiPlanCyclesDone-1).coerceAtLeast(0)
   val fullCycle=estimateAiRangeDurationMs(steps,aiPlanStartIndex,steps.length(),1.0f,false)
-  return (currentCycle+fullCycle*laterCycles.toLong()).coerceAtMost(7L*24L*60L*60L*1000L)
+  val calculated=(currentCycle+fullCycle*laterCycles.toLong()).coerceAtMost(7L*24L*60L*60L*1000L)
+  // Prevent an unstable early estimate from ballooning by many hours; the cap
+  // is based on the initial prediction plus a one-hour safety margin.
+  return if(aiPlanDeadlineMs>0L){
+   val cap=(aiPlanDeadlineMs-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+   calculated.coerceAtMost(cap)
+  }else calculated
  }
  private fun startAiPlanCountdown(steps:org.json.JSONArray,cycles:Int){
   aiPlanTimer?.let{h.removeCallbacks(it)}
+  val initial=estimateAiRangeDurationMs(steps,aiPlanStartIndex,steps.length(),1.0f,false)
+  aiPlanDeadlineMs=android.os.SystemClock.elapsedRealtime()+initial+60L*60L*1000L
   val timer=object:Runnable{
    override fun run(){
     if(!aiPlanRunning){
      countdownLabel?.text=if(aiPlanCyclesDone>=aiPlanCycles)"اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles else "المتبقي: متوقف"
      return
     }
+    val remainingMs=estimateAiRemainingDurationMs(steps)
     if(aiWaitingForInternet){
-     countdownLabel?.text="انتظار عودة الإنترنت | التكرار "+(aiPlanCyclesDone+1)+"/"+aiPlanCycles
+     val waitRemaining=(remainingMs/1000L).coerceAtLeast(0L)
+     countdownLabel?.text="انتظار الإنترنت | المتبقي التقريبي "+String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",waitRemaining/3600L,(waitRemaining%3600L)/60L,waitRemaining%60L)+" | "+(aiPlanCyclesDone+1)+"/"+aiPlanCycles
      h.postDelayed(this,1000L)
      return
     }
-    val remainingMs=estimateAiRemainingDurationMs(steps)
     val remaining=(remainingMs/1000L).coerceAtLeast(0L)
     val hours=remaining/3600L
     val minutes=(remaining%3600L)/60L
