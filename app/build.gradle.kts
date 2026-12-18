@@ -39,5 +39,4 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
 }
