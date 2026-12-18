@@ -4487,12 +4487,6 @@ notifyMovedRepeatedPathButton(step,index)
     wait=350L
    }
    "touch","swipe","drag"->{
-    if(step.optBoolean("monitor",true) && !step.optBoolean("coordinateOnly",false) && step.optString("visualReferencePath").isBlank() && !step.optBoolean("visualCaptureAttempted",false) && beginLegacyAiVisualCapture(steps,index,step,text))return
-    val visualPath=step.optString("visualReferencePath").takeIf{it.isNotBlank()}
-    if(step.optBoolean("monitor",true) && visualPath!=null && ScreenCaptureService.running){
-     beginAiVisualTapMatch(steps,index,step,text,visualPath)
-     return
-    }
     // Backward compatibility: older saved routes may identify the same recorded
     // gesture as swipe/drag, or store points as a JSON array / endpoint pair.
     val duration=step.optLong("durationMs",step.optLong("duration",step.optLong("holdMs",500L))).coerceIn(80L,60000L)
@@ -4596,12 +4590,6 @@ notifyMovedRepeatedPathButton(step,index)
      return
     }
     val monitor=numberedStep.optBoolean("monitor",true)
-    val visualPath=numberedStep.optString("visualReferencePath").takeIf{it.isNotBlank()}
-    if(monitor && !numberedStep.optBoolean("coordinateOnly",false) && !numberedStep.optBoolean("numberedFileByCycle",false) && visualPath==null && !numberedStep.optBoolean("visualCaptureAttempted",false) && beginLegacyAiVisualCapture(steps,index,numberedStep,text))return
-    if(monitor && !numberedStep.optBoolean("coordinateOnly",false) && !numberedStep.optBoolean("numberedFileByCycle",false) && visualPath!=null && ScreenCaptureService.running){
-     beginAiVisualTapMatch(steps,index,numberedStep,text,visualPath)
-     return
-    }
     val tapCount=numberedStep.optInt("tapCount",1).coerceIn(1,20)
     if((numberedStep.optBoolean("coordinateOnly",false) || !monitor || tapCount>1 || numberedStep.optLong("longPressMs",0L)>0L) &&
        !numberedStep.optBoolean("numberedFileByCycle",false)){
