@@ -3981,6 +3981,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   // guessed semantic match. This covers views that reject injected gestures but
   // still expose a clickable accessibility node at that exact screen position.
   val roots=ArrayList<AccessibilityNodeInfo>()
+  var best:AccessibilityNodeInfo?=null
   try{
    rootInActiveWindow?.let{roots.add(it)}
    for(window in windows){
@@ -3988,7 +3989,6 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
     if(candidate!=null && roots.none{it.windowId==candidate.windowId})roots.add(candidate)
     else candidate?.recycle()
    }
-   var best:AccessibilityNodeInfo?=null
    var bestArea=Long.MAX_VALUE
    for(root in roots){
     val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
