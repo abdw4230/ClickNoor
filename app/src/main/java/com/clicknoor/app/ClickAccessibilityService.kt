@@ -4994,10 +4994,38 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   // Compatibility wrapper: a failed step must never skip the rest of its cycle.
   skipFailedAiStep(steps,stepIndex,description,reason)
  }
+ private fun classifyAiScreenChange(before:String,after:String):org.json.JSONObject{
+  val beforeMap=linkedMapOf<String,String>()
+  val afterMap=linkedMapOf<String,String>()
+  fun collect(signature:String,target:MutableMap<String,String>){
+   signature.split(';').filter{it.isNotBlank()}.forEach{part->
+    val at=part.lastIndexOf('@')
+    if(at<=0)return@forEach
+    target[part.substring(0,at)]=part.substring(at+1)
+   }
+  }
+  collect(before,beforeMap);collect(after,afterMap)
+  val added=afterMap.keys.filter{it !in beforeMap}
+  val removed=beforeMap.keys.filter{it !in afterMap}
+  val moved=beforeMap.keys.intersect(afterMap.keys).filter{beforeMap[it]!=afterMap[it]}
+  val pageChanged=added.isNotEmpty() || removed.isNotEmpty()
+  val positionsOnly=!pageChanged && moved.isNotEmpty()
+  val unchanged=!pageChanged && moved.isEmpty()
+  val details=org.json.JSONArray()
+  added.take(35).forEach{details.put("ظهر عنصر: "+it.take(130))}
+  removed.take(35).forEach{details.put("اختفى عنصر: "+it.take(130))}
+  moved.take(35).forEach{details.put("تغير موضع: "+it.take(130)+" من "+beforeMap[it]+" إلى "+afterMap[it])}
+  return org.json.JSONObject()
+   .put("changeType",when{pageChanged->"page_changed";positionsOnly->"positions_only";else->"unchanged"})
+   .put("pageChanged",pageChanged).put("positionsOnly",positionsOnly).put("unchanged",unchanged)
+   .put("addedCount",added.size).put("removedCount",removed.size).put("movedCount",moved.size)
+   .put("details",details)
+ }
  private fun recordAiRouteScreenTransition(before:String,after:String){
   if(!aiPlanRunning || after.isBlank())return
   val cycle=aiPlanCyclesDone+1
   val step=aiCurrentStepIndex
+  val change=classifyAiScreenChange(before,after)
   val next=org.json.JSONArray()
   for(i in 0 until aiRouteScreenObservations.length()){
    val item=aiRouteScreenObservations.optJSONObject(i)?:continue
@@ -5005,7 +5033,13 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   }
   next.put(org.json.JSONObject().put("cycle",cycle).put("stepIndex",step)
    .put("before",before.take(3500)).put("after",after.take(3500))
-   .put("package",currentForegroundPackageName()))
+   .put("package",currentForegroundPackageName())
+   .put("changeType",change.optString("changeType"))
+   .put("pageChanged",change.optBoolean("pageChanged"))
+   .put("positionsOnly",change.optBoolean("positionsOnly"))
+   .put("unchanged",change.optBoolean("unchanged"))
+   .put("addedCount",change.optInt("addedCount")).put("removedCount",change.optInt("removedCount"))
+   .put("movedCount",change.optInt("movedCount")).put("changeDetails",change.optJSONArray("details")))
   while(next.length()>220)next.remove(0)
   aiRouteScreenObservations=next
  }
