@@ -3931,6 +3931,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   val savedY=step.optDouble("y",-1.0).toFloat()
   if(savedX<0f || savedY<0f)return
   val savedViewId=step.optString("viewIdResourceName").ifBlank{step.optString("viewId")}
+   .ifBlank{savedScreenProfileTransition(stepIndex)?.optJSONObject("targetReference")?.optString("viewIdResourceName").orEmpty()}
   val current=currentBoundsCenter(label,savedViewId)?:return
   val dx=current.first-savedX
   val dy=current.second-savedY
@@ -4051,6 +4052,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
      // A named target may disappear temporarily while a page animates or loads.
      // Keep the same step pending until its current accessible bounds return.
      val savedViewId=step.optString("viewIdResourceName").ifBlank{step.optString("viewId")}
+      .ifBlank{savedScreenProfileTransition(index)?.optJSONObject("targetReference")?.optString("viewIdResourceName").orEmpty()}
      val liveCenter=if(!coordinateOnly && labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it,savedViewId)}.firstOrNull() else null
      if(!coordinateOnly && labels.isNotEmpty() && liveCenter==null){
       // The optional wait flag does not make this wait infinite: all missing
