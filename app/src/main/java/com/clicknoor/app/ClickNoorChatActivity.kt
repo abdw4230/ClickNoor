@@ -153,6 +153,17 @@ class ClickNoorChatActivity : Activity() {
   if(delPath!=null&&!q.contains("الخطوة")){val wanted=delPath.groupValues[1].trim();val n=ns.firstOrNull{it.equals(wanted,true)||it.contains(wanted,true)}?:return "لم أجد المسار المطلوب.";all.remove(n);library.edit().putString("paths",all.toString()).apply();if(learning.getString("activeSavedPath","")==n)learning.edit().remove("activeSavedPath").putString("steps","[]").putInt("stepCount",0).apply();return "تم حذف المسار "+n+"."}
   val rename=Regex("(?:أعد تسمية|اعد تسمية|غيّر اسم|غير اسم)\\s+(?:المسار\\s+)?(.+?)\\s+(?:إلى|الى)\\s+(.+)$").find(q)
   if(rename!=null){val old=ns.firstOrNull{it.equals(rename.groupValues[1].trim(),true)||it.contains(rename.groupValues[1].trim(),true)}?:return "لم أجد المسار القديم.";val new=rename.groupValues[2].trim().trim('«','»','"');if(new.isBlank()||all.has(new))return "الاسم الجديد فارغ أو مستخدم.";val data=all.optJSONArray(old)?:JSONArray();all.remove(old);all.put(new,data);library.edit().putString("paths",all.toString()).apply();if(learning.getString("activeSavedPath","")==old)learning.edit().putString("activeSavedPath",new).apply();return "تمت إعادة تسمية المسار إلى "+new+"."}
+  if(q=="احفظ هذه"||q=="احفظ هذه الحالة"||q=="احفظ شكل هذه الصفحات"){
+   val pending=try{JSONObject(learning.getString("lastSuccessfulRouteScreenProfile",""))}catch(_:Exception){null}
+   if(pending==null)return "لا يوجد مسار مكتمل بنجاح لحفظ صفحاته بعد. شغّل المسار حتى يكتمل كله دون تعثر، ثم اكتب: احفظ هذه."
+   val route=pending.optString("routeName").ifBlank{learning.getString("activeSavedPath","").orEmpty()}
+   if(route.isBlank())return "المسار غير محفوظ باسم. احفظ المسار أولاً باسم، ثم شغّله بنجاح واكتب: احفظ هذه."
+   val profiles=try{JSONObject(library.getString("screenProfiles","{}"))}catch(_:Exception){JSONObject()}
+   profiles.put(route,pending)
+   library.edit().putString("screenProfiles",profiles.toString()).apply()
+   learning.edit().putString("activeScreenProfilePath",route).apply()
+   return "تم حفظ شكل صفحات المسار «"+route+"» ونصوص العناصر وأماكنها وتغيراتها لكل خطوة. سيستخدمها ClickNoor كمرجع في التكرارات القادمة، مع بقاء سرعاتك كما ضبطتها."
+  }
   if(q.contains("احفظ المسار")){val a=steps();if(a.length()==0)return "لا توجد خطوات لحفظها.";val n=Regex("(?:باسم|اسمه)\\s+(.+)$").find(q)?.groupValues?.get(1)?.trim()?.trim('«','»','"')?:"مسار ClickNoor "+System.currentTimeMillis().toString().takeLast(4);if(all.has(n))return "يوجد مسار بهذا الاسم بالفعل.";all.put(n,a);library.edit().putString("paths",all.toString()).apply();learning.edit().putString("activeSavedPath",n).apply();return "تم حفظ المسار باسم "+n+"."}
   if(q.contains("ابدأ مسار جديد")||q.contains("ابدأ مسار")||q.contains("سجل مسار")){learning.edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();sendAction(ClickAccessibilityService.AI_LEARNING_START);return "بدأ تسجيل مسار جديد. استخدم القائمة العائمة لتسجيل الخطوات."}
   if(q.contains("إيقاف مؤقت")||q.contains("وقف مؤقت")){sendAction(ClickAccessibilityService.AI_PAUSE);return "أُرسل طلب الإيقاف المؤقت بعد الخطوة الحالية."}
