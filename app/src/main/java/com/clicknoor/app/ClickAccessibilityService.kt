@@ -2927,9 +2927,22 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  private fun screenContainsWord(word:String):Boolean{
   val wanted=word.trim()
   if(wanted.isBlank())return true
+  fun normalizeOcr(value:String):String{
+   return java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFKC)
+    .replace(Regex("[\\u064B-\\u065F\\u0670]"),"")
+    .replace(Regex("[\\u0622\\u0623\\u0625]"),"ا")
+    .replace('ى','ي').replace(Regex("\\s+")," ").trim()
+  }
+  // OCR text is short-lived and refreshed from live frames; never use an old screen result.
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val ocrAt=prefs.getLong("ocr_last_at",0L)
+  if(prefs.getBoolean("ocr_enabled",false) && android.os.SystemClock.elapsedRealtime()-ocrAt<=3500L){
+   val ocrText=prefs.getString("ocr_last_text","").orEmpty()
+   if(normalizeOcr(ocrText).contains(normalizeOcr(wanted),ignoreCase=true))return true
+  }
   val root=rootInActiveWindow?:return false
   fun search(node:AccessibilityNodeInfo,depth:Int):Boolean{
-   if(depth>18)return false
+   if(depth>22)return false
    if(node.isVisibleToUser){
     val value=listOf(node.text?.toString(),node.contentDescription?.toString()).filterNotNull().joinToString(" ")
     if(value.contains(wanted,ignoreCase=true))return true
