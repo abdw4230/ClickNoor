@@ -14,6 +14,7 @@ import android.os.PowerManager
 import android.view.*
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.FrameLayout
