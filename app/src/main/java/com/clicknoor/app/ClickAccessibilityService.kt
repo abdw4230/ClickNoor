@@ -4086,6 +4086,14 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
       // named targets time out after 7 seconds and are recorded as a failed cycle.
       if(android.os.SystemClock.elapsedRealtime()-targetWaitStartedAt>=targetWaitTimeout){
        val targetName=labels.firstOrNull().orEmpty()
+       if(step.optBoolean("waitForTarget",false) && !coordinateOnly && targetName.isNotBlank()){
+        // A user-enabled wait is a deferred action, not a blind coordinate fallback.
+        // Continue the route now; when the named target appears, replay the original
+        // tap/long-press/multi-tap settings at its current bounds.
+        finished=true
+        deferMissingAiTarget(steps,index,step,targetName,targetName)
+        return
+       }
        if(x>=0f && y>=0f){
         statusLabel?.text="تعذر العثور على العنصر باسمه — تنفيذ الإحداثيات المسجلة كحل احتياطي"
         val fallbackStep=org.json.JSONObject(step.toString())
