@@ -2449,13 +2449,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      return
     }
     val currentPageSignature=aiWindowSignature()
+    if(hasLoadedPageText())pageTextSeen=true
+    if(pageTextSeen && currentPageSignature.isNotBlank() && currentPageSignature==previousPageSignature) stablePagePolls++
+    else {stablePagePolls=0;previousPageSignature=currentPageSignature}
     if(coordinateFallback && !coordinateAttempted){
      // Unclear/absent labels and a previously successful coordinate strategy
      // use the saved touch point, but only after real page text has loaded/stabilized.
-     val hasPageText=hasLoadedPageText()
-     if(hasPageText)pageTextSeen=true
-     if(pageTextSeen && currentPageSignature.isNotBlank() && currentPageSignature==previousPageSignature) stablePagePolls++
-     else {stablePagePolls=0;previousPageSignature=currentPageSignature}
      if(!pageTextSeen || stablePagePolls<2){
       statusLabel?.text=if(!pageTextSeen)
        "اسم الزر غير واضح — انتظار ظهور محتوى الصفحة ثم استخدام الإحداثيات"
@@ -2478,7 +2477,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        clearStepStrategy(strategyKey)
        if(semanticLabels.isNotEmpty()){
         statusLabel?.text="الإحداثيات لم تنجح — العودة لتجربة التعرف على العنصر باسمه"
-        h.post{if(aiPlanRunning)poll.run()}
+        h.post{if(aiPlanRunning)waitForAiTapTarget(steps,index,step,description)}
        }else{
         skipFailedAiStep(steps,index,description,"فشل تنفيذ الإحداثيات المسجلة ولم يوجد اسم موثوق لتجربة بديل آخر")
        }
