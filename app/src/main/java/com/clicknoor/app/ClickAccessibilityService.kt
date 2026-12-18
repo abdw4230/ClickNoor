@@ -2423,7 +2423,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       }
       Unit
      }
-     if(!retryAppIconUntilStable(steps,index,step,appIconLabel,continueAfterTap))continueAfterTap()
+     if(step.optBoolean("verifyAppExit",false) && appIconLabel.isNotBlank()){
+      if(!retryAppIconUntilStable(steps,index,step,appIconLabel,continueAfterTap))continueAfterTap()
+     }else{
+      // App-exit verification is opt-in per edited step; never apply it globally.
+      continueAfterTap()
+     }
     }else{
      statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
      // AI target recognition keeps its normal cadence; speed applies to actions only.
