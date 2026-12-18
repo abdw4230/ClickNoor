@@ -4373,7 +4373,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      val profile=org.json.JSONObject().put("routeName",learning.getString("activeSavedPath","").orEmpty())
       .put("stepCount",steps.length()).put("stepsHash",steps.toString().hashCode()).put("createdAt",System.currentTimeMillis())
       .put("transitions",aiRouteScreenObservations)
-     learning.edit().putString("lastSuccessfulRouteScreenProfile",profile.toString()).apply()
+     learning.edit().putString("lastSuccessfulRouteScreenProfile",profile.toString())
+      .putBoolean("confirmSaveScreenProfile",false).apply()
     }
     clearDeferredAiTarget()
     aiPlanRunning=false
@@ -4995,6 +4996,11 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   skipFailedAiStep(steps,stepIndex,description,reason)
  }
  private fun classifyAiScreenChange(before:String,after:String):org.json.JSONObject{
+  if(before.isBlank() || after.isBlank()){
+   return org.json.JSONObject().put("changeType","unknown").put("pageChanged",false)
+    .put("positionsOnly",false).put("unchanged",false).put("addedCount",0)
+    .put("removedCount",0).put("movedCount",0).put("details",org.json.JSONArray().put("تعذر المقارنة لعدم توفر بيانات كافية عن إحدى الحالتين"))
+  }
   val beforeMap=linkedMapOf<String,String>()
   val afterMap=linkedMapOf<String,String>()
   fun collect(signature:String,target:MutableMap<String,String>){
