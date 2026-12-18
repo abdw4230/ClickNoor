@@ -24,19 +24,20 @@ android {
         jvmTarget = "17"
     }
 
-    // Keep debug convenient for testing; optimize the user-facing release APK.
-    // The release variant uses the debug key for direct testing, not Play Store publication.
+    // Preserve the complete installable APK payload used by the 61 MB full build.
+    // Keep release unshrunk so the full bundled runtime/native payload is retained.
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.getByName("debug")
         }
     }
 }
 
 dependencies {
+    // Retain OpenCV native runtime bundled in the full-size ClickNoor APK.
+    implementation("org.opencv:opencv:4.10.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
