@@ -1791,8 +1791,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       val text=node.text?.toString().orEmpty().trim()
       val desc=node.contentDescription?.toString().orEmpty().trim()
       val id=node.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
-      val exact=text.equals(t,true)||desc.equals(t,true)||id.equals(t,true)
-      val partial=text.contains(t,true)||desc.contains(t,true)||id.contains(t,true)
+      val exact=targetLabelEquals(text,t)||targetLabelEquals(desc,t)||targetLabelEquals(id,t)
+      val partial=targetLabelContains(text,t)||targetLabelContains(desc,t)||targetLabelContains(id,t)
       val score=when{exact&&node.isClickable->100;exact->90;partial&&node.isClickable->75;partial->60;else->-1}
       if(score>bestScore){best?.recycle();best=AccessibilityNodeInfo.obtain(node);bestScore=score}
      }
@@ -2072,37 +2072,91 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   return accepted
  }
- private fun performAiTap(step:org.json.JSONObject):Boolean {
-   val waitForTarget=step.optBoolean("waitForTarget",false)
-   val genericLabels=setOf(
-    "متعرف عليها","click without text","recognized by image","نقرة بدون نص","ضغط بدون نص",
-    "بدون نص","بدون اسم","tap","click","unknown","image"
-   )
-   val labels=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
-    .map{step.optString(it).trim()}
-    .filter{it.isNotBlank() && it.lowercase() !in genericLabels}
-    .distinct()
+ private fun normalizeTargetLabel(value:String):String{
+  return java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFKC)
+   .replace(Regex("[\\u064B-\\u065F\\u0670]"),"")
+   .replace(Regex("[\\u0622\\u0623\\u0625]"),"ا")
+   .replace('ى','ي').replace(Regex("\\s+")," ").trim().lowercase(java.util.Locale.ROOT)
+ }
+ private fun isReliableTargetLabel(raw:String):Boolean{
+  val value=normalizeTargetLabel(raw)
+  if(value.length<3 || value.length>100)return false
+  if(value.matches(Regex("[0-9\\s.,:_/-]+")))return false
+  val generic=setOf("متعرف عليها","غير معروف","زر","button","textview","imageview","view","click","tap","unknown","image","نقرة بدون نص","ضغط بدون نص","سحب مسجل","بدون نص","بدون اسم")
+  if(value in generic)return false
+  if(value.matches(Regex("(android\\.)?[a-z0-9_.$]+(layout|button|textview|imageview)")))return false
+  return true
+ }
+ private fun targetLabelEquals(candidate:String,wanted:String):Boolean{
+  if(!isReliableTargetLabel(wanted) || candidate.isBlank())return false
+  return normalizeTargetLabel(candidate)==normalizeTargetLabel(wanted)
+ }
+ private fun targetLabelContains(candidate:String,wanted:String):Boolean{
+  if(!isReliableTargetLabel(wanted) || normalizeTargetLabel(wanted).length<4 || candidate.isBlank())return false
+  return normalizeTargetLabel(candidate).contains(normalizeTargetLabel(wanted))
+ }
+ private fun targetLabelsForStep(step:org.json.JSONObject):List<String>{
+  return listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+   .map{step.optString(it).trim()}
+   .filter{isReliableTargetLabel(it)}
+   .distinct()
+ }
+ private fun stepStrategyKey(step:org.json.JSONObject,index:Int):String{
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val path=prefs.getString("activeSavedPath","").orEmpty()
+  val recorded=step.optLong("recordedAt",0L)
+  val x=step.optDouble("x",-1.0).toLong()
+  val y=step.optDouble("y",-1.0).toLong()
+  return "$path|$index|$recorded|"+step.optString("type")+"|$x|$y"
+ }
+ private fun preferredStepStrategy(key:String):String{
+  if(key.isBlank())return ""
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val map=try{org.json.JSONObject(prefs.getString("stepExecutionStrategies","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  return map.optString(key,"")
+ }
+ private fun saveStepStrategy(key:String,strategy:String){
+  if(key.isBlank() || strategy !in setOf("semantic","live_bounds","coordinates"))return
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val map=try{org.json.JSONObject(prefs.getString("stepExecutionStrategies","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  map.put(key,strategy)
+  while(map.length()>500){
+   val iterator=map.keys()
+   if(iterator.hasNext())map.remove(iterator.next()) else break
+  }
+  prefs.edit().putString("stepExecutionStrategies",map.toString()).apply()
+ }
+ private fun clearStepStrategy(key:String){
+  if(key.isBlank())return
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val map=try{org.json.JSONObject(prefs.getString("stepExecutionStrategies","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  map.remove(key)
+  prefs.edit().putString("stepExecutionStrategies",map.toString()).apply()
+ }
+ private fun performAiTapWithStrategy(step:org.json.JSONObject,strategyKey:String=""):String?{
+  val labels=targetLabelsForStep(step)
+  val preferred=preferredStepStrategy(strategyKey)
+  val ordered=if(preferred=="live_bounds") listOf("live_bounds","semantic")
+   else listOf("semantic","live_bounds")
+  for(strategy in ordered){
+   for(label in labels){
+    val succeeded=if(strategy=="semantic")clickText(label) else dispatchAiResolvedTargetTap(label)
+    if(succeeded){
+     saveStepStrategy(strategyKey,strategy)
+     return strategy
+    }
+   }
+  }
+  return null
+ }
+ private fun performAiTap(step:org.json.JSONObject):Boolean{
+  if(!step.optBoolean("monitor",true) && !step.optBoolean("waitForTarget",false)){
    val x=step.optDouble("x",-1.0).toFloat()
    val y=step.optDouble("y",-1.0).toFloat()
-   if(!step.optBoolean("monitor",true) && !waitForTarget){
-    if(x>=0f && y>=0f){tap(x,y);return true}
-    for(label in labels){
-     if(clickText(label))return true
-     if(dispatchAiResolvedTargetTap(label))return true
-    }
-    return false
-   }
-   for(label in labels){
-    // First ask Android to perform the real semantic click. If that is rejected,
-    // tap the freshly resolved center of the same visible node (never old coords).
-    if(clickText(label))return true
-    if(dispatchAiResolvedTargetTap(label))return true
-   }
-   // Unknown / image-only / unnamed controls use their recorded coordinates.
-   // The caller waits for the page to settle before reaching this fallback.
-   if(labels.isEmpty() && x>=0f && y>=0f){tap(x,y);return true}
-   return false
+   if(x>=0f && y>=0f){tap(x,y);return true}
   }
+  return performAiTapWithStrategy(step)!=null
+ }
 
  private fun performAiTapWithHiddenMenu(step:org.json.JSONObject):Boolean{
   val hidden=temporarilyHideFloatingOverlayForTarget(
@@ -2693,18 +2747,20 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return try{findLabelAtPoint(root,x.toInt(),y.toInt()).orEmpty().replace("|"," ").replace("\n"," ").take(160)}
    finally{root.recycle()}
  }
- private fun findLabelAtPoint(node:AccessibilityNodeInfo,x:Int,y:Int):String? {
+ private fun findLabelAtPoint(node:AccessibilityNodeInfo,x:Int,y:Int,insideActionable:Boolean=false):String? {
   val bounds=android.graphics.Rect()
   node.getBoundsInScreen(bounds)
   if(!bounds.contains(x,y)) return null
-  val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim()
-  if(label.isNotBlank()) return label
-  for(i in 0 until node.childCount){
+  val actionable=insideActionable || node.isClickable || node.isLongClickable
+  // Inspect the deepest child first so a nearby heading or container label is
+  // never mistaken for the actual button that received the touch.
+  for(i in node.childCount-1 downTo 0){
    val child=node.getChild(i)?:continue
-   val found=try{findLabelAtPoint(child,x,y)}finally{child.recycle()}
+   val found=try{findLabelAtPoint(child,x,y,actionable)}finally{child.recycle()}
    if(!found.isNullOrBlank()) return found
   }
-  return null
+  val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim()
+  return if(actionable && isReliableTargetLabel(label)) label else null
  }
  private fun appendAiLearnedStep(x:Float,y:Float,label:String,tapCount:Int=1,tapIntervalMs:Long=1000L):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -3679,10 +3735,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       val textValue=node.text?.toString()?.trim().orEmpty()
       val desc=node.contentDescription?.toString()?.trim().orEmpty()
       val id=node.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
-      val exact=textValue.equals(label,true)||desc.equals(label,true)||id.equals(label,true)
-      val partial=textValue.contains(label,true)||desc.contains(label,true)||id.contains(label,true)||
-       (textValue.isNotBlank()&&label.contains(textValue,true))||
-       (desc.isNotBlank()&&label.contains(desc,true))
+      val exact=targetLabelEquals(textValue,label)||targetLabelEquals(desc,label)||targetLabelEquals(id,label)
+      val partial=targetLabelContains(textValue,label)||targetLabelContains(desc,label)||targetLabelContains(id,label)
       val score=when{
        exact&&node.isClickable->120
        exact->100
