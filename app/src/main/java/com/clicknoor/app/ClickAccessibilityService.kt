@@ -2819,6 +2819,17 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  private fun runWordSearchStep(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,word:String){
   val started=android.os.SystemClock.elapsedRealtime()
   val maxSearchMs=120000L
+  val configuredInterval=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   .getInt("aiSearchIntervalMs",180).coerceIn(60,2000)
+  val pollInterval:()->Long={
+   val pressureMultiplier=if(isDeviceUnderPressure())2.5f else 1.0f
+   (configuredInterval*pressureMultiplier).toLong().coerceIn(60L,3000L)
+  }
+  fun targetFound():Boolean{
+   return if(step.optString("searchMode","word")=="element")
+    currentBoundsCenter(word)!=null
+   else targetFound()
+  }
   var phase="to_top"
   var previousSignature=""
   var unchangedCount=0
@@ -2829,7 +2840,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
     if(aiPlanPaused || aiPlanPauseRequested || aiManualTouchActive){
-     h.postDelayed(this,350L)
+     h.postDelayed(this,pollInterval())
      return
     }
     if(android.os.SystemClock.elapsedRealtime()-started>=maxSearchMs){
@@ -2839,11 +2850,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     val root=rootInActiveWindow
     if(root==null){
      statusLabel?.text="انتظار ظهور واجهة يمكن فحص نصوصها — البحث لم يتوقف"
-     h.postDelayed(this,350L)
+     h.postDelayed(this,pollInterval())
      return
     }
     root.recycle()
-    if(screenContainsWord(word)){
+    if(targetFound()){
      val stopWhenFound=step.optBoolean("stopWhenFound",true)
      statusLabel?.text="تم العثور على «"+word+"»"
      if(stopWhenFound){
@@ -2854,8 +2865,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      return
     }
     val now=android.os.SystemClock.elapsedRealtime()
-    if(now-lastScrollAt<160L){
-     h.postDelayed(this,90L)
+    if(now-lastScrollAt<pollInterval()){
+     h.postDelayed(this,pollInterval())
      return
     }
     val signature=aiWindowSignature()
@@ -2870,7 +2881,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       unchangedCount=0
       previousSignature=""
       statusLabel?.text="وصلنا لبداية القائمة — فحصها بالتمرير التلقائي"
-      h.postDelayed(this,120L)
+      h.postDelayed(this,pollInterval())
       return
      }
      val moved=scrollBackward()
@@ -2880,7 +2891,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       unchangedCount=0
       previousSignature=""
      }
-     h.postDelayed(this,180L)
+     h.postDelayed(this,pollInterval())
      return
     }
     // At the bottom, two unchanged tree signatures confirm that forward
@@ -2908,7 +2919,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      return
     }
     statusLabel?.text="البحث عن «"+word+"» — تمرير تلقائي وفحص مستمر"
-    h.postDelayed(this,180L)
+    h.postDelayed(this,pollInterval())
    }
   }
   h.post(poll)
