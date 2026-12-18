@@ -969,6 +969,16 @@ class MainActivity : Activity() {
             .setTitle("سجل التكرارات الناجحة")
             .setView(scroll)
             .setPositiveButton("إغلاق", null)
+            .setNeutralButton("مسح سجل التكرارات الناجحة") { _, _ ->
+                val remaining = JSONArray()
+                for (i in 0 until issues.length()) {
+                    val item = try { issues.getJSONObject(i) } catch (_: Exception) { null }
+                    if (item != null && item.optString("status") != "cycle_succeeded") remaining.put(item)
+                }
+                prefs.edit().putString("issues", remaining.toString()).apply()
+                Toast.makeText(this, "تم مسح سجل التكرارات الناجحة فقط", Toast.LENGTH_SHORT).show()
+                render()
+            }
             .show()
     }
 
