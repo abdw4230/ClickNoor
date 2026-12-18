@@ -4857,7 +4857,11 @@ notifyMovedRepeatedPathButton(step,index)
     return
    }
    "tap"->{
-    val numberedStep=if(step.optBoolean("numberedFileByCycle",false)) buildNumberedFileStep(step,aiPlanCyclesDone+1) else step
+    val numberedStep=if(step.optBoolean("numberedFileByCycle",false)) buildNumberedFileStep(step,aiPlanCyclesDone+1) else org.json.JSONObject(step.toString())
+    // The per-step "prevent monitoring" option always wins, including numbered-file steps.
+    // Keep page-before/page-after observation, but never resolve a label or move this touch.
+    val forceRecordedCoordinates=step.optBoolean("coordinateOnly",false) || !step.optBoolean("monitor",true)
+    if(forceRecordedCoordinates)numberedStep.put("coordinateOnly",true).put("monitor",false)
     if(numberedStep.optBoolean("numberedRangeFinished",false)){
      statusLabel?.text="اكتمل نطاق الملفات المحدد — إيقاف تكرار المسار"
      stop()
@@ -4865,9 +4869,8 @@ notifyMovedRepeatedPathButton(step,index)
     }
     val monitor=numberedStep.optBoolean("monitor",true)
     val tapCount=numberedStep.optInt("tapCount",1).coerceIn(1,20)
-    if((numberedStep.optBoolean("coordinateOnly",false) || !monitor || tapCount>1 || numberedStep.optLong("longPressMs",0L)>0L) &&
-       !numberedStep.optBoolean("numberedFileByCycle",false)){
-     statusLabel?.text=if(!monitor)"تنفيذ نقرات محفوظة بدون رصد" else "تنفيذ "+tapCount+" نقرات متتالية"
+    if(forceRecordedCoordinates || tapCount>1 || numberedStep.optLong("longPressMs",0L)>0L){
+     statusLabel?.text=if(forceRecordedCoordinates)"تنفيذ هذه الخطوة بالإحداثيات الأصلية المحفوظة — متابعة حالة الصفحة قبل وبعد" else "تنفيذ "+tapCount+" نقرات متتالية"
      dispatchCoordinateTapSequence(steps,index,numberedStep){success->
       if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
       else if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
