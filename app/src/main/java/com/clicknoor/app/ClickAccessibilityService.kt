@@ -5118,9 +5118,10 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
  private fun buildAiCoordinateFallback(step:org.json.JSONObject?):org.json.JSONObject{
   val result=org.json.JSONObject().put("kind","coordinates").put("available",step!=null)
   if(step==null)return result
-  result.put("x",step.optDouble("x",Double.NaN))
-   .put("y",step.optDouble("y",Double.NaN))
-   .put("screenWidth",step.optInt("screenWidth",resources.displayMetrics.widthPixels))
+  val x=step.optDouble("x",Double.NaN)
+  val y=step.optDouble("y",Double.NaN)
+  if(x.isFinite() && y.isFinite())result.put("x",x).put("y",y)
+  result.put("screenWidth",step.optInt("screenWidth",resources.displayMetrics.widthPixels))
    .put("screenHeight",step.optInt("screenHeight",resources.displayMetrics.heightPixels))
    .put("gestureType",step.optString("type","tap"))
    .put("durationMs",step.optLong("durationMs",step.optLong("longPressMs",0L)))
