@@ -2036,7 +2036,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    }
   }
  }
- private fun dispatchAiResolvedTargetTap(label:String):Boolean {
+ private fun dispatchAiResolvedTargetTap(label:String,strategyKey:String=""):Boolean {
   // Resolve the element's CURRENT bounds on every attempt. This is a safe
   // coordinate fallback only after the named element has actually been found.
   val center=findAiVisualTargetCenter(label) ?: return false
@@ -2062,7 +2062,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     override fun onCancelled(gestureDescription:GestureDescription?){
      aiGestureDispatchInProgress=false
      if(hidden)restoreFloatingOverlayAfterTarget()
-     statusLabel?.text="تم العثور على $label لكن أندرويد ألغى نقرة موضع العنصر"
+     clearStepStrategy(strategyKey)
+     statusLabel?.text="تم العثور على الهدف لكن أندرويد ألغى نقرة موضعه — ستُجرّب طريقة بديلة"
     }
    },h)
   }catch(_:Exception){false}
@@ -2146,7 +2147,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    else listOf("semantic","live_bounds")
   for(strategy in ordered){
    for(label in labels){
-    val succeeded=if(strategy=="semantic")clickText(label) else dispatchAiResolvedTargetTap(label)
+    val succeeded=if(strategy=="semantic")clickText(label) else dispatchAiResolvedTargetTap(label,strategyKey)
     if(succeeded){
      saveStepStrategy(strategyKey,strategy)
      return strategy
