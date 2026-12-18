@@ -3930,7 +3930,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   val savedX=step.optDouble("x",-1.0).toFloat()
   val savedY=step.optDouble("y",-1.0).toFloat()
   if(savedX<0f || savedY<0f)return
-  val current=currentBoundsCenter(label)?:return
+  val savedViewId=step.optString("viewIdResourceName").ifBlank{step.optString("viewId")}
+  val current=currentBoundsCenter(label,savedViewId)?:return
   val dx=current.first-savedX
   val dy=current.second-savedY
   val movedDistance=kotlin.math.sqrt(dx*dx+dy*dy)
@@ -5429,7 +5430,11 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      packageName=="com.android.settings" || packageName=="com.android.systemui" ||
      packageName=="com.android.launcher" || packageName.startsWith("com.android.launcher") ||
      packageName.startsWith("com.google.android.apps.nexuslauncher")) return false
-  return try{packageManager.checkPermission(android.Manifest.permission.INTERNET,packageName)==android.content.pm.PackageManager.PERMISSION_GRANTED}catch(_:Exception){false}
+  // Do not treat the INTERNET permission alone as proof that the current step needs
+  // a connection. Only keep the route network-aware after validated connectivity
+  // was observed for this foreground app; subsequent loss is handled by the wait gate.
+  return aiInternetAppInPath &&
+   try{packageManager.checkPermission(android.Manifest.permission.INTERNET,packageName)==android.content.pm.PackageManager.PERMISSION_GRANTED}catch(_:Exception){false}
  }
  private fun isAirplaneModeOn():Boolean {
   return try{Settings.Global.getInt(contentResolver,Settings.Global.AIRPLANE_MODE_ON,0)==1}catch(_:Exception){false}
