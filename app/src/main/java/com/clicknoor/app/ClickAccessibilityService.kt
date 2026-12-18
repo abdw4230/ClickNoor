@@ -2349,6 +2349,28 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  }
  private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
    val monitor=step.optBoolean("monitor",true)
+   // Coordinate-only steps must replay immediately at the recorded point.
+   // Do not wait for semantic labels, target visibility, or page text first.
+   val forceRecordedCoordinates=step.optBoolean("coordinateOnly",false) || !monitor
+   val recordedX=step.optDouble("x",-1.0)
+   val recordedY=step.optDouble("y",-1.0)
+   if(forceRecordedCoordinates && recordedX>=0.0 && recordedY>=0.0){
+    val beforeCoordinateTap=aiWindowSignature()
+    statusLabel?.text="منع الرصد مفعّل — تنفيذ اللمسة بالإحداثيات المسجلة مباشرة"
+    dispatchCoordinateTapSequence(steps,index,step){success->
+     if(!aiPlanRunning || aiCurrentStepIndex!=index)return@dispatchCoordinateTapSequence
+     if(!success){
+      skipFailedAiStep(steps,index,description,"فشل تنفيذ اللمسة بالإحداثيات المسجلة بعد إعادة المحاولة")
+      return@dispatchCoordinateTapSequence
+     }
+     waitForUiSettled(beforeCoordinateTap,true,null,350L,{
+      pauseAiStepForConfirmation(steps,index,description,"تم إرسال اللمسة بالإحداثيات لكن لم يظهر تأكيد واضح لتغيّر الشاشة")
+     }){
+      if(aiPlanRunning)runAiStep(steps,index+1)
+     }
+    }
+    return
+   }
    val waitForTarget=step.optBoolean("waitForTarget",false)
    val strategyKey=stepStrategyKey(step,index)
    val preferredStrategy=preferredStepStrategy(strategyKey)
