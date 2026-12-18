@@ -1464,6 +1464,30 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   index=0;start()
  }
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+ private fun realScreenMetrics():android.util.DisplayMetrics{
+  val metrics=android.util.DisplayMetrics()
+  try{
+   @Suppress("DEPRECATION")
+   (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+  }catch(_:Exception){
+   metrics.setTo(resources.displayMetrics)
+  }
+  if(metrics.widthPixels<=0 || metrics.heightPixels<=0)metrics.setTo(resources.displayMetrics)
+  return metrics
+ }
+ // Older builds saved rawX/rawY together with app-window metrics. On the same
+ // device those coordinates are already absolute screen coordinates and must
+ // not be scaled a second time. New builds save real display dimensions.
+ private fun recordedCoordinateScale(recordedWidth:Int,recordedHeight:Int):Pair<Float,Float>{
+  val real=realScreenMetrics()
+  val app=resources.displayMetrics
+  val legacyAppMetrics=recordedWidth>0 && recordedHeight>0 &&
+   kotlin.math.abs(recordedWidth-app.widthPixels)<=1 &&
+   kotlin.math.abs(recordedHeight-app.heightPixels)<=1
+  val sx=if(recordedWidth>0 && !legacyAppMetrics)real.widthPixels.toFloat()/recordedWidth else 1f
+  val sy=if(recordedHeight>0 && !legacyAppMetrics)real.heightPixels.toFloat()/recordedHeight else 1f
+  return sx to sy
+ }
 
  private fun startRelayCapture(){
   if(relayWindow!=null || !recording) return
@@ -1960,7 +1984,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val resolved=org.json.JSONObject(original.toString())
     .put("x",px.toDouble()).put("y",py.toDouble())
     .put("coordinateOnly",true).put("monitor",false)
-   if(matched)resolved.put("screenWidth",resources.displayMetrics.widthPixels).put("screenHeight",resources.displayMetrics.heightPixels)
+   if(matched){val screen=realScreenMetrics();resolved.put("screenWidth",screen.widthPixels).put("screenHeight",screen.heightPixels)}
    resolved.remove("visualReferencePath")
    dispatchAiVisualTapAt(steps,index,resolved,description)
   }
@@ -2818,7 +2842,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
          val monitor=consumeNextStepMonitor()
          org.json.JSONObject().put("type","tap").put("monitor",monitor).put("coordinateOnly",!monitor)
           .put("x",x.toDouble()).put("y",y.toDouble())
-          .put("screenWidth",resources.displayMetrics.widthPixels).put("screenHeight",resources.displayMetrics.heightPixels)
+           .put("screenWidth",realScreenMetrics().widthPixels).put("screenHeight",realScreenMetrics().heightPixels)
           .put("text",targetLabel).put("targetLabel",targetLabel)
           .put("tapCount",if(replacement)1 else requestedCount).put("tapIntervalMs",requestedInterval)
           .put("longPressMs",if(longPress)heldMs else 0L).put("recordedAt",System.currentTimeMillis())
@@ -2898,7 +2922,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   if(!bounds.contains(x,y)) return null
   // Ignore full-screen/root and full-width navigation containers: they often
   // expose the app/activity title rather than the control under the finger.
-  val screen=resources.displayMetrics
+  val screen=realScreenMetrics()
   val screenArea=(screen.widthPixels.toLong()*screen.heightPixels.toLong()).coerceAtLeast(1L)
   val nodeArea=(bounds.width().toLong()*bounds.height().toLong()).coerceAtLeast(0L)
   val boundedActionable=(node.isClickable || node.isLongClickable) &&
@@ -4089,8 +4113,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
  private fun dispatchCoordinateTapSequence(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,onComplete:(Boolean)->Unit){
   val recordedWidth=step.optInt("screenWidth",step.optInt("screenWidthPx",0))
   val recordedHeight=step.optInt("screenHeight",step.optInt("screenHeightPx",0))
-  val currentWidth=resources.displayMetrics.widthPixels
-  val currentHeight=resources.displayMetrics.heightPixels
+  val currentScreen=realScreenMetrics()
+  val currentWidth=currentScreen.widthPixels
+  val currentHeight=currentScreen.heightPixels
   val scaleX=if(recordedWidth>0)currentWidth.toFloat()/recordedWidth else 1f
   val scaleY=if(recordedHeight>0)currentHeight.toFloat()/recordedHeight else 1f
   val x=(step.optDouble("x",-1.0)*scaleX).toFloat()
@@ -5722,7 +5747,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   }catch(_:Exception){false}
  }
  private fun runScrollGestures(direction:String,count:Int,speedMs:Int=420,onComplete:()->Unit){
-  val metrics=resources.displayMetrics
+  val metrics=realScreenMetrics()
   val cx=metrics.widthPixels/2f
   val cy=metrics.heightPixels/2f
   val start:Pair<Float,Float>
@@ -5771,7 +5796,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   h.post(next)
  }
  private fun swipeScreen(up:Boolean){
-  val metrics=resources.displayMetrics
+  val metrics=realScreenMetrics()
   val x=metrics.widthPixels/2f
   val startY=if(up)metrics.heightPixels*0.72f else metrics.heightPixels*0.32f
   val endY=if(up)metrics.heightPixels*0.30f else metrics.heightPixels*0.74f
