@@ -1814,8 +1814,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }catch(_:Exception){false}
   finally{roots.forEach{try{it.recycle()}catch(_:Exception){}}}
  }
- private fun findAiVisualTargetCenter(label:String):Pair<Float,Float>? =
-  currentBoundsCenter(label)
+ private fun findAiVisualTargetCenter(label:String):Pair<Float,Float>? {
+  val savedId=savedScreenProfileTransition(aiCurrentStepIndex)
+   ?.optJSONObject("targetReference")?.optString("viewIdResourceName").orEmpty()
+  return currentBoundsCenter(label,savedId)
+ }
 
  private fun clickTextAcrossInteractiveWindows(t:String):Boolean{
   if(t.isBlank())return false
@@ -3848,8 +3851,8 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   }
   h.post(checker)
  }
-private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
-  if(label.isBlank())return null
+private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Float,Float>?{
+  if(label.isBlank() && preferredViewId.isBlank())return null
   val roots=ArrayList<AccessibilityNodeInfo>()
   try{
    rootInActiveWindow?.let{roots.add(it)}
@@ -3871,9 +3874,12 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
       val textValue=node.text?.toString()?.trim().orEmpty()
       val desc=node.contentDescription?.toString()?.trim().orEmpty()
       val id=node.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
+      val idMatch=preferredViewId.isNotBlank() && node.viewIdResourceName==preferredViewId
       val exact=targetLabelEquals(textValue,label)||targetLabelEquals(desc,label)||targetLabelEquals(id,label)
       val partial=targetLabelContains(textValue,label)||targetLabelContains(desc,label)||targetLabelContains(id,label)
       val score=when{
+       idMatch&&node.isClickable->150
+       idMatch->135
        exact&&node.isClickable->120
        exact->100
        partial&&node.isClickable->80
@@ -4316,6 +4322,8 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
   // Set the active step before any delayed overlay/cover checks so every
   // step after the first remains eligible for the automatic cover watcher.
   aiCurrentStepIndex=index
+  val activeStep=steps.optJSONObject(index)
+  applySavedCoordinateFallback(activeStep,index)
   // Protect the screen throughout this step's waits and checks. Immediately
   // before each gesture, only that gesture's target/path becomes pass-through.
   ensureAiStepTouchGuard()
@@ -5132,6 +5140,22 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   if(points!=null)result.put("points",JSONArray(points.toString()))
   else if(step.has("points"))result.put("pointsRaw",step.optString("points"))
   return result
+ }
+ private fun applySavedCoordinateFallback(step:org.json.JSONObject?,stepIndex:Int){
+  if(step==null)return
+  val hasX=step.optDouble("x",-1.0)>=0.0
+  val hasY=step.optDouble("y",-1.0)>=0.0
+  val hasPoints=step.optJSONArray("points")!=null || step.optString("points").isNotBlank()
+  if((hasX && hasY) || hasPoints)return
+  val fallback=savedScreenProfileTransition(stepIndex)?.optJSONObject("coordinateFallback")?:return
+  if(!fallback.optBoolean("available",false))return
+  if(fallback.has("x") && fallback.has("y")){
+   step.put("x",fallback.optDouble("x")).put("y",fallback.optDouble("y"))
+   step.put("screenWidth",fallback.optInt("screenWidth",resources.displayMetrics.widthPixels))
+    .put("screenHeight",fallback.optInt("screenHeight",resources.displayMetrics.heightPixels))
+  }
+  if(!step.has("points") && fallback.has("points"))step.put("points",JSONArray(fallback.optJSONArray("points")?.toString() ?: "[]"))
+  if(!step.has("points") && fallback.has("pointsRaw"))step.put("points",fallback.optString("pointsRaw"))
  }
  private fun savedScreenProfileTransition(stepIndex:Int):org.json.JSONObject?{
   return try{
