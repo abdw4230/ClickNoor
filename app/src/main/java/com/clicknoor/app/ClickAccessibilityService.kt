@@ -3998,7 +3998,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   val allLabels=targetLabelsForStep(step)
   val labels=if(coordinateOnly || preferredStrategy=="coordinates") emptyList() else allLabels
   val allowStrategyLearning=step.optBoolean("monitor",true) && !coordinateOnly
-  if(x<0f || y<0f){onComplete(false);return}
+  if(x<0f || y<0f || x>=currentWidth.toFloat() || y>=currentHeight.toFloat()){onComplete(false);return}
   val count=step.optInt("tapCount",1).coerceIn(1,20)
   val speedFactor=getStepSpeedFactor(step)
   val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(35L)
@@ -4015,9 +4015,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
    // Keep the recorded screen point as a first-class fallback even when the
    // step has text/name/image metadata. Never replace it with a guessed point.
    val hasRecordedPoint=x>=0f && y>=0f
-   val semanticFallbackAvailable=allLabels.isNotEmpty()
    val coordinateFallbackUsed=step.optBoolean("_coordinateFallbackAttempted",false)
-   val semanticFallbackUsed=step.optBoolean("_semanticFallbackAttempted",false)
 
    if(!coordinateOnly && hasRecordedPoint && !coordinateFallbackUsed){
     fallbackStarted=true
@@ -4028,19 +4026,6 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
     statusLabel?.text="فشلت النقرة بالاسم أو الصورة — تجربة الإحداثيات الأصلية المسجلة"
     dispatchCoordinateTapSequence(steps,index,retryStep){success->
      if(success)saveStepStrategy(strategyKey,"coordinates")
-     onComplete(success)
-    }
-    return
-   }
-   if(coordinateOnly && semanticFallbackAvailable && !semanticFallbackUsed && allowStrategyLearning){
-    fallbackStarted=true
-    val retryStep=org.json.JSONObject(step.toString())
-     .put("coordinateOnly",false)
-     .put("monitor",true)
-     .put("_semanticFallbackAttempted",true)
-    statusLabel?.text="فشلت الإحداثيات الأصلية — إعادة اكتشاف الهدف بالاسم أو الصورة"
-    dispatchCoordinateTapSequence(steps,index,retryStep){success->
-     if(success)saveStepStrategy(strategyKey,"live_bounds")
      onComplete(success)
     }
     return
