@@ -2533,8 +2533,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
       }else{
        waitForUiSettled(beforeTap,true,null,350L,{
-        clearStepStrategy(strategyKey)
-         pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة؛ ستُجرّب طريقة بديلة في التكرار التالي")
+        if(step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0)
+         saveStepStrategy(strategyKey,"coordinates")
+        else clearStepStrategy(strategyKey)
+        pauseAiStepForConfirmation(steps,index,description,"لم يظهر أثر لطريقة التعرف الحالية — ستُجرّب الإحداثيات في التكرار التالي")
        }){
         if(aiPlanRunning)runAiStep(steps,index+1)
        }
