@@ -2476,9 +2476,21 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       if(success){
        saveStepStrategy(strategyKey,"coordinates")
        statusLabel?.text="نجحت الإحداثيات — حفظ الطريقة لهذه الخطوة في التكرارات القادمة"
-       waitForUiSettled(beforeTap,true,null,350L,{
+       val retryCoordinateTap:()->Unit={
+        val retryBefore=aiWindowSignature()
+        statusLabel?.text="الصفحة لا تطابق النتيجة المحفوظة — إعادة النقرة بالإحداثيات مرة واحدة"
+        dispatchCoordinateTapSequence(steps,index,coordinateStep){retried->
+         if(!aiPlanRunning)return@dispatchCoordinateTapSequence
+         if(retried)waitForUiSettled(retryBefore,true,null,350L,{
+          clearStepStrategy(strategyKey)
+          pauseAiStepForConfirmation(steps,index,description,"بعد إعادة النقرة لم تظهر الصفحة المحفوظة؛ راجع الخطوة")
+         }){if(aiPlanRunning)runAiStep(steps,index+1)}
+         else pauseAiStepForConfirmation(steps,index,description,"فشلت إعادة النقرة بالإحداثيات")
+        }
+       }
+       waitForUiSettled(beforeTap,true,retryCoordinateTap,350L,{
         clearStepStrategy(strategyKey)
-         pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات لكن لم يصل حدث يؤكد نتيجة الشاشة؛ ستُجرّب طريقة بديلة في التكرار التالي")
+        pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات لكن لم تظهر نتيجة الصفحة المحفوظة بعد إعادة المحاولة")
        }){if(aiPlanRunning)runAiStep(steps,index+1)}
       }else{
        clearStepStrategy(strategyKey)
@@ -5070,6 +5082,8 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   val baseline=aiStepEventBaseline
   var previousSignature=signatureBefore
   var stablePolls=0
+  var profileRetryUsed=false
+  val expectedProfileAfter=savedScreenProfileTransition(aiCurrentStepIndex)?.optString("after").orEmpty()
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
@@ -5098,12 +5112,13 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     if(currentSignature==previousSignature)stablePolls++ else {stablePolls=0;previousSignature=currentSignature}
     val elapsed=android.os.SystemClock.elapsedRealtime()-startedAt
     val eventSeen=aiStepUiEventCount>baseline
+    val profileMatch=expectedProfileAfter.isBlank() || screenProfileSimilarity(expectedProfileAfter,currentSignature)>=0.42f
     // Android Settings/SystemUI may change windows without reliable accessibility
     // events. Treat a stable system settings window as sufficient confirmation.
     val systemSettingsVisible=isSystemSettingsForeground()
     // AI screen-stability verification retains its original adaptive timing.
     val adaptiveFloor=(aiAdaptiveDelayMs.coerceIn(220L,1800L)/getAiSpeedFactor()).toLong().coerceAtLeast(90L)
-    if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen || systemSettingsVisible)){
+    if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen || systemSettingsVisible) && profileMatch){
      aiLastUiLatencyMs=elapsed
      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.55+elapsed*0.45).toLong().coerceIn(220L,2200L)
      saveAppAdaptiveDelay(packageAtVerificationStart,elapsed)
@@ -5116,7 +5131,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     }
     // Coordinate taps often intentionally leave the screen unchanged. Gesture dispatch
     // is sufficient evidence to continue after a learned safety interval; do not call it failure.
-    if(!requireScreenChange && elapsed>=adaptiveFloor+180L){
+    if(!requireScreenChange && elapsed>=adaptiveFloor+180L && profileMatch){
      if(eventSeen){
       aiLastUiLatencyMs=elapsed
       aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.7+elapsed*0.3).toLong().coerceIn(220L,1800L)
@@ -5131,7 +5146,15 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      return
     }
     if(elapsed>=8000L){
-     statusLabel?.text="لم أستطع تأكيد نتيجة الخطوة — لن أعيد النقرة تلقائيًا لتجنب التكرار"
+     if(!profileMatch && retryAction!=null && !profileRetryUsed){
+      profileRetryUsed=true
+      statusLabel?.text="الصفحة الحالية مختلفة عن المرجع المحفوظ — تجربة النقرة بالإحداثيات مرة واحدة"
+      retryAction.invoke()
+      return
+     }
+     if(!profileMatch){
+      statusLabel?.text="لم تظهر الصفحة المحفوظة بعد المحاولة — إيقاف هذه الخطوة للمراجعة"
+     }else statusLabel?.text="لم أستطع تأكيد نتيجة الخطوة — لن أعيد النقرة تلقائيًا لتجنب التكرار"
      recordAiStepVerification("unconfirmed","انتهت مهلة التأكد دون تغير شاشة أو حدث موثوق؛ تم إيقاف التقدم للمراجعة")
      onTimeout()
      return
