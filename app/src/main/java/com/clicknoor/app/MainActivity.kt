@@ -2422,8 +2422,22 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
 
         val repeatCounts = readPathRepeatCounts()
-        val runHistorySnapshot = sharedPreferencesSnapshot(getSharedPreferences("clicknoor_run_history", MODE_PRIVATE))
-        val issueSnapshot = sharedPreferencesSnapshot(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE))
+        // Export only records belonging to this route; never leak another route's
+        // run history or issue details into a single-route backup.
+        fun routeOnlySnapshot(preferencesName: String, arrayKey: String): JSONObject {
+            val snapshot = sharedPreferencesSnapshot(getSharedPreferences(preferencesName, MODE_PRIVATE))
+            val source = try { JSONArray(snapshot.optString(arrayKey, "[]")) } catch (_: Exception) { JSONArray() }
+            val filtered = JSONArray()
+            for (i in 0 until source.length()) {
+                val item = source.optJSONObject(i) ?: continue
+                val route = item.optString("routeName").ifBlank { item.optString("pathName") }
+                if (route == name) filtered.put(JSONObject(item.toString()))
+            }
+            snapshot.put(arrayKey, filtered.toString())
+            return snapshot
+        }
+        val runHistorySnapshot = routeOnlySnapshot("clicknoor_run_history", "history")
+        val issueSnapshot = routeOnlySnapshot("clicknoor_ai_issues", "issues")
         val payload = JSONObject()
             .put("format", "clicknoor-path-v2-full")
             .put("schemaVersion", 2)
