@@ -637,6 +637,22 @@ class MainActivity : Activity() {
             text = "السرعة التلقائية الذكية: يضبط ClickNoor الفواصل بنفسه حسب استجابة التطبيق والهاتف."
             setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
         }
+        val savedSearchInterval = learning.getInt("aiSearchIntervalMs", 180).coerceIn(60, 2000)
+        val searchIntervalLabel = TextView(this).apply {
+            text = "فاصل فحص البحث: ${savedSearchInterval} مللي ثانية"
+            setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
+        }
+        val searchInterval = SeekBar(this).apply {
+            max = 194
+            progress = (savedSearchInterval - 60) / 10
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    searchIntervalLabel.text = "فاصل فحص البحث: ${60 + progress * 10} مللي ثانية"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
         val retryWholeCycle = CheckBox(this).apply {
             text = "إعادة التكرار الحالي من أوله مرة واحدة إذا فشلت أي خطوة"
             setTextColor(white)
@@ -669,6 +685,10 @@ class MainActivity : Activity() {
             addView(space(8))
             addView(speedLabel, full())
             addView(speed, full())
+            addView(space(8))
+            addView(searchIntervalLabel, full())
+            addView(searchInterval, full())
+            addView(note("الفاصل الأقل يعني فحصًا أسرع. يظل ClickNoor يرفع الفاصل تلقائيًا عند ضغط الذاكرة أو المعالج أو الحرارة."))
             addView(note("50% أبطأ، و100% السرعة العادية، و200% أسرع. يؤثر هذا الإعداد على الفواصل بين النقرات فقط، ولا يغيّر مدة الضغط المطوّل أو السحب أو الانتظار اليدوي المحدد لكل خطوة."))
             addView(note("عند فشل خطوة لا تملك بدائل، أو فشل تنفيذ البدائل، يعيد ClickNoor نفس التكرار من البداية مرة واحدة فقط مع الحفاظ على رقم الملف الحالي. إذا فشل مرة ثانية يخرج للرئيسية ويتجاوز هذا التكرار."))
             addView(autoSpeedInfo, full())
@@ -686,6 +706,7 @@ class MainActivity : Activity() {
                         } else {
                             learning.edit().putInt("repeatCount", value)
                                 .putInt("playbackSpeedPercent", speed.progress + 50)
+                                .putInt("aiSearchIntervalMs", 60 + searchInterval.progress * 10)
                                 .putBoolean("retryWholeCycleOnFailure", retryWholeCycle.isChecked).apply()
                             dialog.dismiss()
                         }
@@ -2002,7 +2023,16 @@ class MainActivity : Activity() {
         val word = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         word.hint = "مثال: متابعة"
         val searchWord = editField(step.optString("searchWord"), InputType.TYPE_CLASS_TEXT).apply {
-            hint = "اكتب الكلمة أو العبارة التي سيبحث عنها"
+            hint = "اكتب الكلمة أو اسم العنصر أو معرّف الزر"
+        }
+        val searchMode = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            val wordId = View.generateViewId()
+            val elementId = View.generateViewId()
+            tag = Pair(wordId, elementId)
+            addView(RadioButton(this@MainActivity).apply { id = wordId; text = "البحث عن كلمة أو عبارة ظاهرة"; setTextColor(white) })
+            addView(RadioButton(this@MainActivity).apply { id = elementId; text = "البحث عن عنصر أو زر بالاسم/الوصف/المعرّف"; setTextColor(white) })
+            check(if (step.optString("searchMode", "word") == "element") elementId else wordId)
         }
         val stopWhenFound = CheckBox(this).apply {
             text = "إذا ظهرت الكلمة: أوقف باقي الخطوات وارجع للرئيسية"
@@ -2054,6 +2084,7 @@ class MainActivity : Activity() {
                 .put("fallbackRestartCycleOnSuccess", restartCycleAfterFallback.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("searchWord", searchWord.text.toString().trim())
+                .put("searchMode", if (searchMode.checkedRadioButtonId == (searchMode.tag as Pair<*, *>).second) "element" else "word")
                 .put("stopWhenFound", stopWhenFound.isChecked)
                 .put("autoScrollSearch", true)
                 .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
@@ -2126,8 +2157,10 @@ class MainActivity : Activity() {
             }
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا دون حذفها من المسار."))
             if (step.optString("type") == "word_search") {
-                addView(fieldLabel("الكلمة التي سيبحث عنها التطبيق"))
+                addView(fieldLabel("الكلمة أو اسم العنصر الذي سيبحث عنه التطبيق"))
                 addView(searchWord)
+                addView(searchMode)
+                addView(note("البحث عن العنصر يعتمد على النص أو وصف إمكانية الوصول أو معرّف العنصر الذي يتيحه التطبيق؛ الأيقونات التي لا توفر أي وصف لا يمكن تمييزها بالاسم."))
                 addView(stopWhenFound)
                 addView(note("إذا كانت العلامة مفعلة، يتوقف المسار عند العثور على الكلمة. إذا أزلت العلامة، يتوقف المسار فقط بعد التأكد من عدم وجودها. إذا لم يتحقق شرط التوقف، يكمل الخطوات التالية."))
                 addView(note("يبدأ البحث من أعلى القائمة بالتمرير للخلف، ثم يفحصها حتى نهايتها بالتمرير التلقائي. لا يعتمد على ظهور الكلمة في الجزء الحالي فقط."))
