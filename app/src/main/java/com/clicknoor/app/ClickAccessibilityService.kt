@@ -2468,7 +2468,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       statusLabel?.text=if(!pageTextSeen)
        "اسم الزر غير واضح — انتظار ظهور محتوى الصفحة ثم استخدام الإحداثيات"
        else "محتوى الصفحة ظهر — التحقق من استقراره قبل النقر بالإحداثيات"
-      h.postDelayed(this,(90L/getAiSpeedFactor()).toLong().coerceAtLeast(55L))
+      h.postDelayed(this,(90L/getAiSpeedFactor()).toLong().coerceAtLeast(if(isDeviceUnderPressure())90L else 35L))
       return
      }
      coordinateAttempted=true
@@ -3545,8 +3545,8 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   return (factor*userPlaybackSpeedFactor()).coerceIn(0.5f,12.0f)
  }
  private fun getAiSpeedFactor():Float{
-  // Run recognition and screen verification faster on healthy devices; back off under memory, power, or thermal pressure.
-  return if(isDeviceUnderPressure())1.0f else 1.6f
+  // Fast automatic page-change/stability sampling on healthy devices; automatically back off when the phone is under memory, power, or thermal pressure.
+  return if(isDeviceUnderPressure())1.0f else 2.4f
  }
  private fun estimateAiStepDurationMs(step:org.json.JSONObject):Long{
   val taps=step.optInt("tapCount",1).coerceIn(1,20)
