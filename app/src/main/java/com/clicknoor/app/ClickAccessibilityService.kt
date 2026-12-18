@@ -2340,14 +2340,17 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var unchangedNumberedPolls=0
    var numberedScrollForward=true
    var numberedDirectionReversed=false
-   val genericLabels=setOf("متعرف عليها","click without text","recognized by image","نقرة بدون نص","ضغط بدون نص","بدون نص","بدون اسم","tap","click","unknown","image")
-   val hasSemanticLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
-    .map{step.optString(it).trim()}.any{it.isNotBlank() && it.lowercase() !in genericLabels}
-   val coordinateFallback=!hasSemanticLabel && step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
+   val strategyKey=stepStrategyKey(step,index)
+   val preferredStrategy=preferredStepStrategy(strategyKey)
+   val semanticLabels=targetLabelsForStep(step)
+   val hasSemanticLabel=semanticLabels.isNotEmpty()
+   val coordinateFallback=(!hasSemanticLabel || preferredStrategy=="coordinates") &&
+    step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
+   var coordinateAttempted=false
    var previousPageSignature=beforeTap
    var stablePagePolls=0
    var pageTextSeen=false
-   val coverLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel").map{step.optString(it).trim()}.firstOrNull{it.isNotBlank() && it.lowercase() !in genericLabels}.orEmpty()
+   val coverLabel=semanticLabels.firstOrNull().orEmpty()
    val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
@@ -2364,6 +2367,29 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     // Every missing target gets the same bounded 7-second wait, including
     // steps explicitly marked to wait. On timeout, record the issue and request its screenshot.
     if(android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
+     val savedX=step.optDouble("x",-1.0).toFloat()
+     val savedY=step.optDouble("y",-1.0).toFloat()
+     if(!coordinateAttempted && savedX>=0f && savedY>=0f && pageTextSeen && stablePagePolls>=2){
+      coordinateAttempted=true
+      statusLabel?.text="الاسم غير ظاهر أو غير موثوق — تجربة الإحداثيات المسجلة للخطوة "+(index+1)
+      val coordinateStep=org.json.JSONObject(step.toString()).put("coordinateOnly",true).put("monitor",false)
+      dispatchCoordinateTapSequence(steps,index,coordinateStep){success->
+       if(!aiPlanRunning)return@dispatchCoordinateTapSequence
+       if(success){
+        saveStepStrategy(strategyKey,"coordinates")
+        statusLabel?.text="نجحت الإحداثيات الاحتياطية — حفظها لهذه الخطوة في التكرارات القادمة"
+        waitForUiSettled(beforeTap,true,null,350L,{
+         pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات الاحتياطية لكن لم يصل حدث يؤكد نتيجة الشاشة")
+        }){if(aiPlanRunning)runAiStep(steps,index+1)}
+       }else{
+        clearStepStrategy(strategyKey)
+        if(waitForTarget && !numberedFileSearch && coverLabel.isNotBlank())
+         deferMissingAiTarget(steps,index,step,coverLabel,description)
+        else skipMissingTargetCycle(steps,index,description,coverLabel.ifBlank{description})
+       }
+      }
+      return
+     }
      if(waitForTarget && !numberedFileSearch && coverLabel.isNotBlank()){
       deferMissingAiTarget(steps,index,step,coverLabel,description)
       return
@@ -2423,21 +2449,42 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      return
     }
     val currentPageSignature=aiWindowSignature()
-    if(coordinateFallback){
-     // Unknown controls are stored and replayed by their recorded coordinates,
-     // but only after actual page text is visible and the accessibility tree
-     // has stopped changing. Never tap a loading skeleton or an empty window.
+    if(coordinateFallback && !coordinateAttempted){
+     // Unclear/absent labels and a previously successful coordinate strategy
+     // use the saved touch point, but only after real page text has loaded/stabilized.
      val hasPageText=hasLoadedPageText()
      if(hasPageText)pageTextSeen=true
      if(pageTextSeen && currentPageSignature.isNotBlank() && currentPageSignature==previousPageSignature) stablePagePolls++
      else {stablePagePolls=0;previousPageSignature=currentPageSignature}
      if(!pageTextSeen || stablePagePolls<2){
       statusLabel?.text=if(!pageTextSeen)
-       "العنصر غير معروف — انتظار ظهور كتابة الصفحة بعد التحميل"
-       else "ظهرت كتابة الصفحة — انتظار استقرارها لحظيًا ثم النقر بالإحداثيات"
+       "اسم الزر غير واضح — انتظار ظهور محتوى الصفحة ثم استخدام الإحداثيات"
+       else "محتوى الصفحة ظهر — التحقق من استقراره قبل النقر بالإحداثيات"
       h.postDelayed(this,(90L/getAiSpeedFactor()).toLong().coerceAtLeast(55L))
       return
      }
+     coordinateAttempted=true
+     val coordinateStep=org.json.JSONObject(step.toString()).put("coordinateOnly",true).put("monitor",false)
+     statusLabel?.text="تنفيذ الإحداثيات المسجلة — الاسم غير موثوق أو الطريقة المحفوظة هي الإحداثيات"
+     dispatchCoordinateTapSequence(steps,index,coordinateStep){success->
+      if(!aiPlanRunning)return@dispatchCoordinateTapSequence
+      if(success){
+       saveStepStrategy(strategyKey,"coordinates")
+       statusLabel?.text="نجحت الإحداثيات — حفظ الطريقة لهذه الخطوة في التكرارات القادمة"
+       waitForUiSettled(beforeTap,true,null,350L,{
+        pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات لكن لم يصل حدث يؤكد نتيجة الشاشة")
+       }){if(aiPlanRunning)runAiStep(steps,index+1)}
+      }else{
+       clearStepStrategy(strategyKey)
+       if(semanticLabels.isNotEmpty()){
+        statusLabel?.text="الإحداثيات لم تنجح — العودة لتجربة التعرف على العنصر باسمه"
+        h.post{if(aiPlanRunning)poll.run()}
+       }else{
+        skipFailedAiStep(steps,index,description,"فشل تنفيذ الإحداثيات المسجلة ولم يوجد اسم موثوق لتجربة بديل آخر")
+       }
+      }
+     }
+     return
     }
     aiStepEventBaseline=aiStepUiEventCount
     aiStepLastEventType=""
@@ -2463,8 +2510,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      }
      return
     }
-    if(performAiTap(step)){
-     statusLabel?.text="تم العثور على الهدف وتنفيذ النقرة — فحص استجابة الشاشة"
+    val usedStrategy=performAiTapWithStrategy(step,strategyKey)
+    if(usedStrategy!=null){
+     statusLabel?.text=when(usedStrategy){
+      "semantic"->"تم التعرف على الزر باسمه الحقيقي — حفظ طريقة التنفيذ لهذه الخطوة"
+      "live_bounds"->"تم العثور على موضع الزر الحالي — حفظ طريقة النقر لهذه الخطوة"
+      else->"تم تنفيذ الخطوة بالطريقة المحفوظة"
+     }
      val appIconLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
       .map{step.optString(it).trim()}.firstOrNull{it.isNotBlank() && it.lowercase() !in genericLabels}.orEmpty()
      val continueAfterTap:()->Unit={
@@ -2486,7 +2538,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       continueAfterTap()
      }
     }else{
-     statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
+     statusLabel?.text=if(semanticLabels.isEmpty())"لا يوجد اسم موثوق للهدف — سيتم الاعتماد على الإحداثيات المسجلة" else "أبحث عن الهدف بالاسم الحقيقي قبل تجربة الإحداثيات: "+description
      // AI target recognition keeps its normal cadence; speed applies to actions only.
      val aiFactor=getAiSpeedFactor()
       val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else (aiAdaptiveDelayMs.coerceIn(100L,420L)/aiFactor).toLong().coerceAtLeast(55L)
