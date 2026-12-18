@@ -2599,6 +2599,18 @@ class MainActivity : Activity() {
 
         val libraryMetadata = parsed?.optJSONObject("libraryMetadata")
         if (libraryMetadata != null) {
+            restorePreferenceSnapshot(
+                library,
+                libraryMetadata,
+                setOf("paths", "screenProfiles", "learningBackups", "pathRepeatCounts")
+            )
+            val importedRepeatCounts = try { JSONObject(libraryMetadata.optString("pathRepeatCounts", "{}")) } catch (_: Exception) { JSONObject() }
+            if (parsed?.has("routeRepeatCount") == true) importedRepeatCounts.put(name, parsed.optInt("routeRepeatCount", 1).coerceIn(1, 100000))
+            if (importedRepeatCounts.length() > 0) {
+                val mergedRepeatCounts = readPathRepeatCounts()
+                importedRepeatCounts.opt(name)?.let { mergedRepeatCounts.put(name, it) }
+                library.edit().putString("pathRepeatCounts", mergedRepeatCounts.toString()).apply()
+            }
             val profileSnapshot = libraryMetadata.optJSONObject("screenProfiles")
             if (profileSnapshot != null) {
                 val mergedProfiles = try { JSONObject(library.getString("screenProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
@@ -2635,7 +2647,8 @@ class MainActivity : Activity() {
                 learning,
                 learningMetadata,
                 setOf("steps", "stepCount", "activeSavedPath", "repeatCount", "currentStepNumber",
-                    "interruptedRunPending", "lastFailedStepIndex", "lastFailedReason")
+                    "interruptedRunPending", "lastFailedStepIndex", "lastFailedReason",
+                    "pendingLearningRuns", "approvedLearningProfiles")
             )
             val importedPending = learningMetadata.optJSONArray("pendingLearningRuns")
             if (importedPending != null) {
