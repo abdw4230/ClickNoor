@@ -2860,9 +2860,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val bounds=android.graphics.Rect()
   node.getBoundsInScreen(bounds)
   if(!bounds.contains(x,y)) return null
-  val actionable=insideActionable || node.isClickable || node.isLongClickable
-  // Inspect the deepest child first so a nearby heading or container label is
-  // never mistaken for the actual button that received the touch.
+  // Ignore full-screen/root and full-width navigation containers: they often
+  // expose the app/activity title rather than the control under the finger.
+  val screen=resources.displayMetrics
+  val screenArea=(screen.widthPixels.toLong()*screen.heightPixels.toLong()).coerceAtLeast(1L)
+  val nodeArea=(bounds.width().toLong()*bounds.height().toLong()).coerceAtLeast(0L)
+  val boundedActionable=(node.isClickable || node.isLongClickable) &&
+   nodeArea<=screenArea*30L/100L &&
+   bounds.width()<=screen.widthPixels*0.82f &&
+   bounds.height()<=screen.heightPixels*0.45f
+  val actionable=insideActionable || boundedActionable
+  // Prefer the deepest label inside the smallest actionable control. A
+  // screen-sized clickable parent must not lend its identity to all children.
   for(i in node.childCount-1 downTo 0){
    val child=node.getChild(i)?:continue
    val found=try{findLabelAtPoint(child,x,y,actionable)}finally{child.recycle()}
@@ -2871,7 +2880,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val label=node.text?.toString().orEmpty().ifBlank{node.contentDescription?.toString().orEmpty()}.trim()
   return if(actionable && isReliableTargetLabel(label)) label else null
  }
- private fun appendAiLearnedStep(x:Float,y:Float,label:String,tapCount:Int=1,tapIntervalMs:Long=1000L):Int {
+  private fun appendAiLearnedStep(x:Float,y:Float,label:String,tapCount:Int=1,tapIntervalMs:Long=1000L):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val monitor=prefs.getBoolean("monitorNextStep",true)
