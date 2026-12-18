@@ -2773,8 +2773,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }finally{root.recycle()}
  }
  private fun hasLoadedPageText():Boolean{
-  val root=rootInActiveWindow?:return false
+  val ocrPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val ocrAt=ocrPrefs.getLong("ocr_last_at",0L)
+  val freshOcr=if(ocrPrefs.getBoolean("ocr_enabled",false) && android.os.SystemClock.elapsedRealtime()-ocrAt<=3500L)
+   ocrPrefs.getString("ocr_last_text","").orEmpty() else ""
   val loadingWords=listOf("loading","please wait","جار التحميل","جاري التحميل","يرجى الانتظار","تحميل...")
+  if(freshOcr.length>=2 && loadingWords.none{freshOcr.contains(it,true)})return true
+  val root=rootInActiveWindow?:return false
   fun scan(node:AccessibilityNodeInfo,depth:Int):Boolean{
    if(depth>20)return false
    if(node.isVisibleToUser){
@@ -4796,9 +4801,15 @@ notifyMovedRepeatedPathButton(step,index)
   return true
  }
  private fun aiWindowSignature():String {
-  val root=rootInActiveWindow?:return ""
   val out=StringBuilder()
-  try{collectAiSignature(root,out,0)}finally{root.recycle()}
+  val root=rootInActiveWindow
+  if(root!=null)try{collectAiSignature(root,out,0)}finally{root.recycle()}
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val ocrAt=prefs.getLong("ocr_last_at",0L)
+  if(prefs.getBoolean("ocr_enabled",false) && android.os.SystemClock.elapsedRealtime()-ocrAt<=3500L){
+   val graphicText=prefs.getString("ocr_last_text","").orEmpty()
+   if(graphicText.isNotBlank())out.append("OCR:").append(graphicText.take(6000))
+  }
   return out.toString()
  }
  private fun collectAiSignature(node:AccessibilityNodeInfo,out:StringBuilder,depth:Int){
