@@ -3576,7 +3576,7 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
    when{down in 1..999->0.55f;down in 1000..4999->0.8f;else->1.0f}
   }catch(_:Exception){0.8f}
   // Faster polling never bypasses the target/page-ready gate.
-  (2.4f*configured*deviceFactor*networkFactor).coerceIn(0.35f,9.6f)
+  return (2.4f*configured*deviceFactor*networkFactor).coerceIn(0.35f,9.6f)
  }
  private fun estimateAiStepDurationMs(step:org.json.JSONObject):Long{
   val taps=step.optInt("tapCount",1).coerceIn(1,20)
