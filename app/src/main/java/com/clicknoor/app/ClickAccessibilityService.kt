@@ -5430,11 +5430,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      packageName=="com.android.settings" || packageName=="com.android.systemui" ||
      packageName=="com.android.launcher" || packageName.startsWith("com.android.launcher") ||
      packageName.startsWith("com.google.android.apps.nexuslauncher")) return false
-  // Do not treat the INTERNET permission alone as proof that the current step needs
-  // a connection. Only keep the route network-aware after validated connectivity
-  // was observed for this foreground app; subsequent loss is handled by the wait gate.
-  return aiInternetAppInPath &&
-   try{packageManager.checkPermission(android.Manifest.permission.INTERNET,packageName)==android.content.pm.PackageManager.PERMISSION_GRANTED}catch(_:Exception){false}
+  return try{packageManager.checkPermission(android.Manifest.permission.INTERNET,packageName)==android.content.pm.PackageManager.PERMISSION_GRANTED}catch(_:Exception){false}
  }
  private fun isAirplaneModeOn():Boolean {
   return try{Settings.Global.getInt(contentResolver,Settings.Global.AIRPLANE_MODE_ON,0)==1}catch(_:Exception){false}
