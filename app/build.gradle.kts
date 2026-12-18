@@ -24,20 +24,22 @@ android {
         jvmTarget = "17"
     }
 
-    // Produce a complete, unshrunk installable APK for testing.
-    // The release variant is signed with the standard debug key so it can
-    // be installed directly; this is not a Play Store production signature.
+    // Keep debug convenient for testing; optimize the user-facing release APK.
+    // The release variant uses the debug key for direct testing, not Play Store publication.
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.getByName("debug")
         }
     }
 }
 
 dependencies {
-    implementation("org.opencv:opencv:4.10.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
