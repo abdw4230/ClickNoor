@@ -1711,8 +1711,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  }
  private fun updateAiStepTouchPassage(path:Path?,point:Pair<Float,Float>?){
   val wm=aiStepTouchGuardManager ?: return
-  val width=resources.displayMetrics.widthPixels.coerceAtLeast(1)
-  val height=resources.displayMetrics.heightPixels.coerceAtLeast(1)
+  val width=realScreenMetrics().widthPixels.coerceAtLeast(1)
+  val height=realScreenMetrics().heightPixels.coerceAtLeast(1)
   val allowed=buildAiTouchPassage(path,point,width,height)
   aiStepTouchGuardAllowedRegion=allowed
   val bounds=android.graphics.Rect()
@@ -2030,8 +2030,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   if(raw.isEmpty()){skipFailedAiStep(steps,index,description,"خطوة السحب لا تحتوي على مسار صالح");return}
   val width=step.optInt("screenWidth",0);val height=step.optInt("screenHeight",0)
-  val sx=if(width>0)resources.displayMetrics.widthPixels.toFloat()/width else 1f
-  val sy=if(height>0)resources.displayMetrics.heightPixels.toFloat()/height else 1f
+  val sx=if(width>0)realScreenMetrics().widthPixels.toFloat()/width else 1f
+  val sy=if(height>0)realScreenMetrics().heightPixels.toFloat()/height else 1f
   val points=raw.map{it.first*sx to it.second*sy}
   val centerX=points.map{it.first}.average().toFloat()
   val centerY=points.map{it.second}.average().toFloat()
@@ -2831,8 +2831,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         val newStep=if(isSwipe){
          org.json.JSONObject().put("type","touch").put("durationMs",duration)
           .put("points",capturedPoints.joinToString(";"){"${it.first},${it.second}"})
-          .put("screenWidth",resources.displayMetrics.widthPixels)
-          .put("screenHeight",resources.displayMetrics.heightPixels)
+          .put("screenWidth",realScreenMetrics().widthPixels)
+          .put("screenHeight",realScreenMetrics().heightPixels)
           .put("text",if(targetLabel.isNotBlank())targetLabel else "سحب مسجل")
           .put("targetLabel",targetLabel)
           .put("monitor",prefs.getBoolean("monitorNextStep",true))
@@ -2958,7 +2958,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   return commitPathStep(org.json.JSONObject().put("type","tap").put("monitor",monitor).put("coordinateOnly",!monitor)
    .put("x",x.toDouble()).put("y",y.toDouble())
-   .put("screenWidth",resources.displayMetrics.widthPixels).put("screenHeight",resources.displayMetrics.heightPixels)
+   .put("screenWidth",realScreenMetrics().widthPixels).put("screenHeight",realScreenMetrics().heightPixels)
    .put("text",label).put("targetLabel",label).put("tapCount",count).put("tapIntervalMs",interval)
    .put("recordedAt",System.currentTimeMillis()),steps)
  }
@@ -4956,8 +4956,8 @@ notifyMovedRepeatedPathButton(step,index)
     }
     val recordedWidth=step.optInt("screenWidth",0)
     val recordedHeight=step.optInt("screenHeight",0)
-    val currentWidth=resources.displayMetrics.widthPixels
-    val currentHeight=resources.displayMetrics.heightPixels
+    val currentWidth=realScreenMetrics().widthPixels
+    val currentHeight=realScreenMetrics().heightPixels
     val scaleX=if(recordedWidth>0)currentWidth.toFloat()/recordedWidth else 1f
     val scaleY=if(recordedHeight>0)currentHeight.toFloat()/recordedHeight else 1f
     val points=rawPoints.map{(px,py)->(px*scaleX) to (py*scaleY)}
@@ -5335,8 +5335,8 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   val hasCoordinates=x.isFinite() && y.isFinite()
   result.put("available",hasCoordinates || hasPointPath)
   if(hasCoordinates)result.put("x",x).put("y",y)
-  result.put("screenWidth",step.optInt("screenWidth",resources.displayMetrics.widthPixels))
-   .put("screenHeight",step.optInt("screenHeight",resources.displayMetrics.heightPixels))
+  result.put("screenWidth",step.optInt("screenWidth",realScreenMetrics().widthPixels))
+   .put("screenHeight",step.optInt("screenHeight",realScreenMetrics().heightPixels))
    .put("gestureType",step.optString("type","tap"))
    .put("durationMs",step.optLong("durationMs",step.optLong("longPressMs",0L)))
   val points=step.optJSONArray("points")
