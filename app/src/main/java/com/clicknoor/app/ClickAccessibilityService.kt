@@ -5354,8 +5354,9 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   if(!fallback.optBoolean("available",false))return
   if(fallback.has("x") && fallback.has("y")){
    step.put("x",fallback.optDouble("x")).put("y",fallback.optDouble("y"))
-   step.put("screenWidth",fallback.optInt("screenWidth",resources.displayMetrics.widthPixels))
-    .put("screenHeight",fallback.optInt("screenHeight",resources.displayMetrics.heightPixels))
+   val screen=realScreenMetrics()
+   step.put("screenWidth",fallback.optInt("screenWidth",screen.widthPixels))
+    .put("screenHeight",fallback.optInt("screenHeight",screen.heightPixels))
   }
   if(!step.has("points") && fallback.has("points"))step.put("points",JSONArray(fallback.optJSONArray("points")?.toString() ?: "[]"))
   if(!step.has("points") && fallback.has("pointsRaw"))step.put("points",fallback.optString("pointsRaw"))
