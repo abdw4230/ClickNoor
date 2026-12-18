@@ -2046,8 +2046,16 @@ class MainActivity : Activity() {
         val ocrHelpButton = android.widget.Button(this).apply {
             animateButtonColors(this, cyan)
             isAllCaps = false
-            text = if (learning.getBoolean("ocr_enabled", false)) "إعادة تفعيل قارئ الكلمات داخل الصور" else "تفعيل قراءة الكلمات داخل الصور والرسومات (OCR)"
-            setOnClickListener { requestScreenCaptureForOcr() }
+            text = if (learning.getBoolean("ocr_enabled", false)) "إيقاف قارئ الكلمات داخل الصور" else "تفعيل قراءة الكلمات داخل الصور والرسومات (OCR)"
+            setOnClickListener {
+                if (learning.getBoolean("ocr_enabled", false)) {
+                    stopService(Intent(this@MainActivity, ScreenCaptureService::class.java))
+                    text = "تفعيل قراءة الكلمات داخل الصور والرسومات (OCR)"
+                    Toast.makeText(this@MainActivity, "تم إيقاف OCR؛ البحث العادي ما زال يعمل", Toast.LENGTH_LONG).show()
+                } else {
+                    requestScreenCaptureForOcr()
+                }
+            }
         }
         val stopWhenFound = CheckBox(this).apply {
             text = "إذا ظهرت الكلمة: أوقف باقي الخطوات وارجع للرئيسية"
