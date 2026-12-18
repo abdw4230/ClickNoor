@@ -2828,7 +2828,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   fun targetFound():Boolean{
    return if(step.optString("searchMode","word")=="element")
     currentBoundsCenter(word)!=null
-   else targetFound()
+   else screenContainsWord(word)
   }
   var phase="to_top"
   var previousSignature=""
