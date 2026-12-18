@@ -650,21 +650,39 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = learning.getBoolean("retryWholeCycleOnFailure", false)
         }
-        val savedSpeed = learning.getInt("playbackSpeedPercent", 100).coerceIn(50, 200)
+        val savedSpeed = learning.getInt("playbackSpeedPercent", 100).coerceIn(50, 400)
         val speedLabel = TextView(this).apply {
-            text = "سرعة الفواصل بين النقرات: $savedSpeed%"
-            setTextColor(Color.rgb(100, 220, 235))
-            gravity = Gravity.CENTER
+            text = "سرعة تنفيذ اللمسات: $savedSpeed%"
+            setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
         }
         val speed = SeekBar(this).apply {
-            max = 150
-            progress = savedSpeed - 50
+            max = 350; progress = savedSpeed - 50
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    speedLabel.text = "سرعة الفواصل بين النقرات: ${progress + 50}%"
+                    speedLabel.text = "سرعة تنفيذ اللمسات: ${progress + 50}%"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        val savedGap = learning.getInt("playbackGapPercent", 100).coerceIn(25, 400)
+        val gapLabel = TextView(this).apply { text = "سرعة الفواصل والانتقالات: ${savedGap}%"; setTextColor(Color.rgb(100,220,235)); gravity=Gravity.CENTER }
+        val gapSpeed = SeekBar(this).apply {
+            max=375; progress=savedGap-25
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){gapLabel.text="سرعة الفواصل والانتقالات: ${progress+25}%"}
+                override fun onStartTrackingTouch(seekBar:SeekBar?){}
+                override fun onStopTrackingTouch(seekBar:SeekBar?){}
+            })
+        }
+        val savedInspection = learning.getInt("aiInspectionSpeedPercent",100).coerceIn(50,400)
+        val inspectionLabel = TextView(this).apply { text="سرعة فحص ظهور الهدف واستقرار الصفحة: ${savedInspection}%"; setTextColor(Color.rgb(100,220,235)); gravity=Gravity.CENTER }
+        val inspectionSpeed = SeekBar(this).apply {
+            max=350; progress=savedInspection-50
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){inspectionLabel.text="سرعة فحص ظهور الهدف واستقرار الصفحة: ${progress+50}%"}
+                override fun onStartTrackingTouch(seekBar:SeekBar?){}
+                override fun onStopTrackingTouch(seekBar:SeekBar?){}
             })
         }
         val box = LinearLayout(this).apply {
@@ -677,14 +695,18 @@ class MainActivity : Activity() {
             addView(space(8))
             addView(speedLabel, full())
             addView(speed, full())
+            addView(gapLabel, full())
+            addView(gapSpeed, full())
+            addView(inspectionLabel, full())
+            addView(inspectionSpeed, full())
             addView(space(8))
             addView(searchIntervalLabel, full())
             addView(searchInterval, full())
             addView(note("الفاصل الأقل يعني فحصًا أسرع. يظل ClickNoor يرفع الفاصل تلقائيًا عند ضغط الذاكرة أو المعالج أو الحرارة."))
-            addView(note("50% أبطأ، و100% السرعة العادية، و200% أسرع. يؤثر هذا الإعداد على الفواصل بين النقرات فقط، ولا يغيّر مدة الضغط المطوّل أو السحب أو الانتظار اليدوي المحدد لكل خطوة."))
+            addView(note("يمكن رفع سرعة التنفيذ والفواصل والفحص حتى 400%. رفع السرعة لا يلغي انتظار ظهور الهدف أو تحميل الصفحة وثباتها؛ النقر لا يحدث قبل تحقق الشروط."))
             addView(note("عند فشل خطوة لا تملك بدائل، أو فشل تنفيذ البدائل، يعيد ClickNoor نفس التكرار من البداية مرة واحدة فقط مع الحفاظ على رقم الملف الحالي. إذا فشل مرة ثانية يخرج للرئيسية ويتجاوز هذا التكرار."))
             addView(autoSpeedInfo, full())
-            addView(note("يتسارع تلقائيًا عندما تستجيب الشاشة بسرعة، ويهدأ عند بطء الهاتف أو التطبيق. لا يغيّر مدة الضغط أو السحب، ولا يسرّع تحليل الذكاء أو التحقق من الهدف."))
+            addView(note("السرعة التلقائية تراقب ضغط الذاكرة ووضع توفير الطاقة وحرارة الهاتف وسرعة الشبكة، وتخفّض الحمل عند الضعف حتى لو اخترت أقصى سرعة. مدد الضغط والسحب والانتظار اليدوي لا تتغير."))
         }
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("السرعة والتكرار").setView(box)
@@ -698,6 +720,8 @@ class MainActivity : Activity() {
                         } else {
                             learning.edit().putInt("repeatCount", value)
                                 .putInt("playbackSpeedPercent", speed.progress + 50)
+                                .putInt("playbackGapPercent", gapSpeed.progress + 25)
+                                .putInt("aiInspectionSpeedPercent", inspectionSpeed.progress + 50)
                                 .putInt("aiSearchIntervalMs", 60 + searchInterval.progress * 10)
                                 .putBoolean("retryWholeCycleOnFailure", retryWholeCycle.isChecked).apply()
                             dialog.dismiss()
