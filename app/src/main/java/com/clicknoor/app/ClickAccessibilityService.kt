@@ -2387,7 +2387,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       skipFailedAiStep(steps,index,description,"فشل تنفيذ اللمسة بالإحداثيات المسجلة بعد إعادة المحاولة")
       return@dispatchCoordinateTapSequence
      }
-     waitForUiSettled(beforeCoordinateTap,true,null,350L,{
+     waitForUiSettled(beforeCoordinateTap,false,null,350L,{
       pauseAiStepForConfirmation(steps,index,description,"تم إرسال اللمسة بالإحداثيات لكن لم يظهر تأكيد واضح لتغيّر الشاشة")
      }){
       if(aiPlanRunning)runAiStep(steps,index+1)
