@@ -1459,6 +1459,24 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(tabs, android.view.ViewGroup.LayoutParams(-2, dp(48)))
         })
+        val addSearchStep = action("＋ إضافة خطوة البحث عن كلمة أو عنصر", cyan) {
+            val updated = JSONArray()
+            for (i in 0 until source.length()) updated.put(source.get(i))
+            updated.put(JSONObject()
+                .put("type", "word_search")
+                .put("text", "البحث عن كلمة أو عنصر")
+                .put("searchWord", "")
+                .put("autoScrollSearch", true)
+                .put("stopWhenFound", true)
+                .put("enabled", true)
+                .put("fallbackEnabled", false)
+                .put("fallbackSteps", JSONArray()))
+            saveEditedSteps(updated, savedName)
+            editorDialog.dismiss()
+            Toast.makeText(this, "أُضيفت خطوة البحث في نهاية المسار؛ اكتب الكلمة من تعديلها", Toast.LENGTH_LONG).show()
+            showStepEditor(savedName)
+        }
+        dialogContent.addView(addSearchStep, LinearLayout.LayoutParams(-1, dp(48)))
         dialogContent.addView(list, LinearLayout.LayoutParams(-1, dp(300)))
 
         var selectedCategory = "الجميع"
