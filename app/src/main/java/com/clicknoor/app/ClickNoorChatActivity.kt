@@ -178,6 +178,26 @@ class ClickNoorChatActivity : Activity() {
    if(pending==null)return "لا يوجد مسار مكتمل بنجاح لحفظ صفحاته بعد. شغّل المسار حتى يكتمل كله دون تعثر، ثم اكتب: احفظ هذه."
    val route=pending.optString("routeName").ifBlank{learning.getString("activeSavedPath","").orEmpty()}
    if(route.isBlank())return "المسار غير محفوظ باسم. احفظ المسار أولاً باسم، ثم شغّله بنجاح واكتب: احفظ هذه."
+   if(!learning.getBoolean("confirmSaveScreenProfile",false)){
+    learning.edit().putBoolean("confirmSaveScreenProfile",true).apply()
+    val transitions=pending.optJSONArray("transitions")?:JSONArray()
+    val lines=ArrayList<String>()
+    for(i in 0 until transitions.length()){
+     val t=transitions.optJSONObject(i)?:continue
+     val kind=when(t.optString("changeType")){
+      "page_changed"->"تغيرت الصفحة بالكامل/محتواها"
+      "positions_only"->"الصفحة لم تتغير؛ تغيرت أماكن العناصر فقط"
+      else->"لم يظهر تغير واضح في عناصر الصفحة أو أماكنها"
+     }
+     lines.add("الخطوة "+(t.optInt("stepIndex")+1)+": "+kind+
+      " (ظهر "+t.optInt("addedCount")+"، اختفى "+t.optInt("removedCount")+"، تحرك "+t.optInt("movedCount")+")")
+     val details=t.optJSONArray("changeDetails")?:JSONArray()
+     for(j in 0 until minOf(details.length(),4))lines.add("  - "+details.optString(j))
+    }
+    val report=if(lines.isEmpty())"لم تُسجل تفاصيل كافية للمقارنة." else lines.joinToString("\\n")
+    return "مراجعة ما قبل الحفظ للمسار «"+route+"»:\\n"+report+"\\n\\nلو التقرير مناسب اكتب «احفظ هذه» مرة ثانية لتثبيت المرجع."
+   }
+   learning.edit().putBoolean("confirmSaveScreenProfile",false).apply()
    val profiles=try{JSONObject(library.getString("screenProfiles","{}"))}catch(_:Exception){JSONObject()}
    profiles.put(route,pending)
    library.edit().putString("screenProfiles",profiles.toString()).apply()
