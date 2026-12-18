@@ -4363,7 +4363,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
     if(aiPlanFailedCycles.isEmpty() && aiRouteScreenObservations.length()>0){
      val learning=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
      val profile=org.json.JSONObject().put("routeName",learning.getString("activeSavedPath","").orEmpty())
-      .put("stepCount",steps.length()).put("createdAt",System.currentTimeMillis())
+      .put("stepCount",steps.length()).put("stepsHash",steps.toString().hashCode()).put("createdAt",System.currentTimeMillis())
       .put("transitions",aiRouteScreenObservations)
      learning.edit().putString("lastSuccessfulRouteScreenProfile",profile.toString()).apply()
     }
@@ -5008,6 +5008,8 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
    val profiles=org.json.JSONObject(library.getString("screenProfiles","{}").orEmpty())
    val profile=profiles.optJSONObject(route)?:return null
+   val currentSteps=org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("steps","[]").orEmpty())
+   if(profile.optInt("stepsHash",Int.MIN_VALUE)!=currentSteps.toString().hashCode())return null
    val transitions=profile.optJSONArray("transitions")?:return null
    (0 until transitions.length()).mapNotNull{transitions.optJSONObject(it)}
     .lastOrNull{it.optInt("stepIndex",-1)==stepIndex}
@@ -5083,7 +5085,9 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   var previousSignature=signatureBefore
   var stablePolls=0
   var profileRetryUsed=false
-  val expectedProfileAfter=savedScreenProfileTransition(aiCurrentStepIndex)?.optString("after").orEmpty()
+  val expectedTransition=savedScreenProfileTransition(aiCurrentStepIndex)
+  val expectedProfileAfter=expectedTransition?.optString("after").orEmpty()
+  val expectedProfilePackage=expectedTransition?.optString("package").orEmpty()
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
@@ -5112,7 +5116,17 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     if(currentSignature==previousSignature)stablePolls++ else {stablePolls=0;previousSignature=currentSignature}
     val elapsed=android.os.SystemClock.elapsedRealtime()-startedAt
     val eventSeen=aiStepUiEventCount>baseline
-    val profileMatch=expectedProfileAfter.isBlank() || screenProfileSimilarity(expectedProfileAfter,currentSignature)>=0.42f
+    val packageMatch=expectedProfilePackage.isBlank() || expectedProfilePackage==currentForegroundPackageName()
+    val profileMatch=expectedProfileAfter.isBlank() || (packageMatch && screenProfileSimilarity(expectedProfileAfter,currentSignature)>=0.60f)
+    // A learned, matching page is a positive readiness signal: avoid the old multi-poll wait.
+    if(expectedProfileAfter.isNotBlank() && profileMatch && currentSignature.isNotBlank() && elapsed>=55L){
+     aiLastUiLatencyMs=elapsed
+     statusLabel?.text="الصفحة تطابق المرجع المحفوظ — متابعة فورية بالسرعة المحددة"
+     recordAiRouteScreenTransition(signatureBefore,currentSignature)
+     recordAiStepVerification("profile_match","تطابقت نصوص وعناصر وأماكن الصفحة مع المرجع المحفوظ")
+     onReady()
+     return
+    }
     // Android Settings/SystemUI may change windows without reliable accessibility
     // events. Treat a stable system settings window as sufficient confirmation.
     val systemSettingsVisible=isSystemSettingsForeground()
