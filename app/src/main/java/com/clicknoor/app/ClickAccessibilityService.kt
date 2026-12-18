@@ -4719,8 +4719,9 @@ notifyMovedRepeatedPathButton(step,index)
       if(step.optBoolean("monitor",true) && !step.optBoolean("coordinateOnly",false))
        saveStepStrategy(gestureStrategyKey,if(matchedGestureCenter!=null)"live_bounds" else "coordinates")
       if(aiPlanRunning)waitForUiSettled(signatureBefore,true,null,250L,{
-       clearStepStrategy(gestureStrategyKey)
-       pauseAiStepForConfirmation(steps,index,text,"اكتملت حركة اللمس لكن لم يصل حدث يؤكد أثرها؛ ستُجرّب طريقة بديلة في التكرار التالي")
+       if(preferredStepStrategy(gestureStrategyKey)=="coordinates")clearStepStrategy(gestureStrategyKey)
+       else saveStepStrategy(gestureStrategyKey,"coordinates")
+       pauseAiStepForConfirmation(steps,index,text,"لم يظهر أثر طريقة تنفيذ السحب — ستُجرّب طريقة بديلة في التكرار التالي")
       }){if(aiPlanRunning)runAiStep(steps,index+1)}
      }
      override fun onCancelled(g:GestureDescription?){
@@ -4752,8 +4753,10 @@ notifyMovedRepeatedPathButton(step,index)
      dispatchCoordinateTapSequence(steps,index,numberedStep){success->
       if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
       else if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
-       clearStepStrategy(stepStrategyKey(numberedStep,index))
-       pauseAiStepForConfirmation(steps,index,text,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة؛ ستُجرّب طريقة بديلة في التكرار التالي")
+       val longPressStrategyKey=stepStrategyKey(numberedStep,index)
+       if(preferredStepStrategy(longPressStrategyKey)=="coordinates")clearStepStrategy(longPressStrategyKey)
+       else saveStepStrategy(longPressStrategyKey,"coordinates")
+       pauseAiStepForConfirmation(steps,index,text,"لم يظهر أثر طريقة تنفيذ النقرة — ستُجرّب طريقة بديلة في التكرار التالي")
       }){
        if(aiPlanRunning)runAiStep(steps,index+1)
       }
