@@ -3705,12 +3705,8 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
    pending.put(snapshot)
    val trimmed=org.json.JSONArray()
    for(i in (pending.length()-50).coerceAtLeast(0) until pending.length())trimmed.put(pending.getJSONObject(i))
-   prefs.edit().putString("pendingLearningRuns",trimmed.toString())
-    .putString("lastSuccessfulRouteScreenProfile",org.json.JSONObject()
-     .put("routeName",routeName).put("stepCount",steps.length())
-     .put("stepsHash",steps.toString().hashCode()).put("createdAt",now)
-     .put("transitions",org.json.JSONArray(aiRouteScreenObservations.toString())).toString())
-    .apply()
+   // Keep observations pending until the user approves them from the home screen.
+   prefs.edit().putString("pendingLearningRuns",trimmed.toString()).apply()
   }catch(_:Exception){}
  }
  private fun finishAiRunTracking(){
