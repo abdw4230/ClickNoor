@@ -4995,10 +4995,15 @@ notifyMovedRepeatedPathButton(step,index)
   if(depth>9 || out.length>7000)return
   if(node.isVisibleToUser){
    val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim()
-   if(label.isNotEmpty() || node.isClickable || node.isEditable){
+   if(label.isNotEmpty() || node.isClickable || node.isLongClickable || node.isEditable){
     val b=android.graphics.Rect();node.getBoundsInScreen(b)
-    out.append(node.className).append(':').append(label.take(90)).append('@')
-     .append(b.left).append(',').append(b.top).append(',').append(b.right).append(',').append(b.bottom).append(';')
+    val safeLabel=label.replace("|"," ").replace(";"," ").replace("@"," ").replace("\\n"," ").take(90)
+    val viewId=try{node.viewIdResourceName.orEmpty()}catch(_:Exception){""}
+    val flags=(if(node.isClickable)"C" else "-")+(if(node.isLongClickable)"L" else "-")+
+     (if(node.isEditable)"E" else "-")+(if(node.isEnabled)"+" else "-")
+    out.append(node.className).append('|').append(viewId).append('|').append(flags).append('|')
+     .append(safeLabel).append('@').append(b.left).append(',').append(b.top).append(',')
+     .append(b.right).append(',').append(b.bottom).append(';')
    }
   }
   for(i in 0 until node.childCount){
@@ -5067,9 +5072,20 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    val item=aiRouteScreenObservations.optJSONObject(i)?:continue
    if(item.optInt("cycle")!=cycle || item.optInt("stepIndex")!=step)next.put(item)
   }
+  val stepData=aiActiveSteps?.optJSONObject(step)
+  val pageReference=org.json.JSONObject()
+   .put("kind","page").put("package",currentForegroundPackageName())
+   .put("beforeSignature",before.take(6500)).put("afterSignature",after.take(6500))
+   .put("beforeHash",before.hashCode()).put("afterHash",after.hashCode())
+   .put("changeType",change.optString("changeType"))
+  val targetReference=buildAiTargetReference(stepData,before)
+  val coordinateFallback=buildAiCoordinateFallback(stepData)
   next.put(org.json.JSONObject().put("cycle",cycle).put("stepIndex",step)
-   .put("before",before.take(3500)).put("after",after.take(3500))
+   .put("before",before.take(6500)).put("after",after.take(6500))
    .put("package",currentForegroundPackageName())
+   .put("pageReference",pageReference)
+   .put("targetReference",targetReference)
+   .put("coordinateFallback",coordinateFallback)
    .put("changeType",change.optString("changeType"))
    .put("pageChanged",change.optBoolean("pageChanged"))
    .put("positionsOnly",change.optBoolean("positionsOnly"))
@@ -5078,6 +5094,40 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    .put("movedCount",change.optInt("movedCount")).put("changeDetails",change.optJSONArray("details")))
   while(next.length()>220)next.remove(0)
   aiRouteScreenObservations=next
+ }
+ private fun buildAiTargetReference(step:org.json.JSONObject?,signature:String):org.json.JSONObject{
+  val label=step?.optString("targetLabel").orEmpty().ifBlank{step?.optString("text").orEmpty()}
+  val normalized=label.replace("|"," ").replace(";"," ").replace("@"," ").replace("\\n"," ").trim()
+  val matched=if(normalized.isBlank())null else signature.split(';').firstOrNull{part->
+   val identity=part.substringBefore('@')
+   identity.endsWith("|"+normalized)
+  }
+  val identity=matched?.substringBefore('@').orEmpty()
+  val bounds=matched?.substringAfter('@').orEmpty()
+  val fields=identity.split('|')
+  return org.json.JSONObject()
+   .put("kind","element")
+   .put("label",label.take(180))
+   .put("className",fields.getOrNull(0).orEmpty())
+   .put("viewIdResourceName",fields.getOrNull(1).orEmpty())
+   .put("capabilities",fields.getOrNull(2).orEmpty())
+   .put("bounds",bounds)
+   .put("matchedInBeforePage",matched!=null)
+   .put("matchStrategy",if(fields.getOrNull(1).orEmpty().isNotBlank())"view_id_then_label" else "label_class_bounds")
+ }
+ private fun buildAiCoordinateFallback(step:org.json.JSONObject?):org.json.JSONObject{
+  val result=org.json.JSONObject().put("kind","coordinates").put("available",step!=null)
+  if(step==null)return result
+  result.put("x",step.optDouble("x",Double.NaN))
+   .put("y",step.optDouble("y",Double.NaN))
+   .put("screenWidth",step.optInt("screenWidth",resources.displayMetrics.widthPixels))
+   .put("screenHeight",step.optInt("screenHeight",resources.displayMetrics.heightPixels))
+   .put("gestureType",step.optString("type","tap"))
+   .put("durationMs",step.optLong("durationMs",step.optLong("longPressMs",0L)))
+  val points=step.optJSONArray("points")
+  if(points!=null)result.put("points",JSONArray(points.toString()))
+  else if(step.has("points"))result.put("pointsRaw",step.optString("points"))
+  return result
  }
  private fun savedScreenProfileTransition(stepIndex:Int):org.json.JSONObject?{
   return try{
