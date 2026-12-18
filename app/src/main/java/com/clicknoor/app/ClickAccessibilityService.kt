@@ -1585,9 +1585,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val normalizedY=centerY.toFloat()/metrics.heightPixels.coerceAtLeast(1)
   val kind=if(safeDuration>=500L && points.size<=3) "hold" else if(points.size>3) "swipe_or_drag" else "tap"
   val fingerprint="anchor="+centerX+","+centerY+";norm="+String.format(java.util.Locale.US,"%.5f",normalizedX)+","+String.format(java.util.Locale.US,"%.5f",normalizedY)+";display="+metrics.widthPixels+","+metrics.heightPixels+";bounds="+minX.toInt()+","+minY.toInt()+","+maxX.toInt()+","+maxY.toInt()+";kind="+kind
-  appendRecordedEvent("TOUCH|$safeDuration|$encodedPoints|$eventId|"+(if(semanticLabel.isNotBlank())"semantic:$semanticLabel" else "coordinate_only")+"|$eventTime|$fingerprint")
+  val recordedLine="TOUCH|$safeDuration|$encodedPoints|$eventId|"+(if(semanticLabel.isNotBlank())"semantic:$semanticLabel" else "coordinate_only")+"|$eventTime|$fingerprint"
   // Remove the full-screen accessibility overlay before injecting the gesture.
-  // Otherwise the synthetic touch may be routed back to the overlay instead of the app.
+  // Persist the event only after Android confirms that the relayed touch completed;
+  // cancelled/rejected gestures must never become phantom replay steps.
   val root=relayWindow
   val wm=relayManager
   val params=relayParams
@@ -1603,12 +1604,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   val accepted=dispatchGesture(gesture,object:GestureResultCallback(){
    override fun onCompleted(gestureDescription:GestureDescription?){
+    appendRecordedEvent(recordedLine)
     restoreTouchOverlay()
-    
    }
-   override fun onCancelled(gestureDescription:GestureDescription?){ restoreTouchOverlay() }
+   override fun onCancelled(gestureDescription:GestureDescription?){
+    restoreTouchOverlay()
+    h.post { android.widget.Toast.makeText(this@ClickAccessibilityService,"لم يؤكد Android تنفيذ اللمسة؛ لم تُضف إلى التسجيل",android.widget.Toast.LENGTH_SHORT).show() }
+   }
   },h)
-  if(!accepted) restoreTouchOverlay()
+  if(!accepted){
+   restoreTouchOverlay()
+   android.widget.Toast.makeText(this,"تعذر تمرير اللمسة؛ لم تُحفظ كخطوة",android.widget.Toast.LENGTH_SHORT).show()
+  }
  }
 
  private fun buildAiTouchPassage(path:Path?,point:Pair<Float,Float>?,width:Int,height:Int):Region?{
