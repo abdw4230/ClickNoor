@@ -227,12 +227,12 @@ class ScreenCaptureService : Service() {
             }
             val api = TessBaseAPI()
             if (!api.init(base.absolutePath, "ara+eng")) {
-                api.end()
+                api.recycle()
                 throw IllegalStateException("تعذر تهيئة محرك العربية والإنجليزية")
             }
-            api.setPageSegMode(TessBaseAPI.PageSegMode.AUTO)
+            api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
             api.setVariable("preserve_interword_spaces", "1")
-            tess?.end()
+            tess?.recycle()
             tess = api
             getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
                 .putString("ocr_status", "قارئ العربية والإنجليزية جاهز")
@@ -279,7 +279,7 @@ class ScreenCaptureService : Service() {
         try { projection?.unregisterCallback(projectionCallback) } catch (_: Exception) {}
         try { projection?.stop() } catch (_: Exception) {}
         projection = null
-        try { tess?.end() } catch (_: Exception) {}
+        try { tess?.recycle() } catch (_: Exception) {}
         tess = null
         try { worker?.quitSafely() } catch (_: Exception) {}
         worker = null
