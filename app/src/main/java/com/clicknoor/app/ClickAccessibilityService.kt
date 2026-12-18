@@ -2331,19 +2331,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val monitor=step.optBoolean("monitor",true)
    val waitForTarget=step.optBoolean("waitForTarget",false)
    val strategyKey=stepStrategyKey(step,index)
-   if(!monitor && !waitForTarget){
-    statusLabel?.text="الخطوة "+(index+1)+": الرصد متوقف — محاولة فورية دون انتظار الاسم"
-    if(performAiTapWithHiddenMenu(step,strategyKey)){
-     h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
-    }else{
-     skipFailedAiStep(steps,index,description,"الرصد متوقف ولم يكن الهدف ظاهرًا لحظة المحاولة؛ لم يتم الانتظار")
-    }
-    return
-   }
+   // Coordinate-only disables target-name matching, never page-load readiness checks.
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
    val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
-   val targetWaitTimeout=if(numberedFileSearch)120000L else 7000L
+   val targetWaitTimeout=if(numberedFileSearch)120000L else if(coordinateFallback)30000L else 15000L
    var lastNumberedScrollAt=0L
    var lastNumberedSignature=""
    var unchangedNumberedPolls=0
@@ -2352,7 +2344,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val preferredStrategy=preferredStepStrategy(strategyKey)
    val semanticLabels=targetLabelsForStep(step)
    val hasSemanticLabel=semanticLabels.isNotEmpty()
-   val coordinateFallback=(!hasSemanticLabel || preferredStrategy=="coordinates") &&
+   val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") &&
     step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
    var coordinateAttempted=false
    var previousPageSignature=beforeTap
@@ -2464,11 +2456,16 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(coordinateFallback && !coordinateAttempted){
      // Unclear/absent labels and a previously successful coordinate strategy
      // use the saved touch point, but only after real page text has loaded/stabilized.
-     if(!pageTextSeen || stablePagePolls<2){
-      statusLabel?.text=if(!pageTextSeen)
-       "اسم الزر غير واضح — انتظار ظهور محتوى الصفحة ثم استخدام الإحداثيات"
-       else "محتوى الصفحة ظهر — التحقق من استقراره قبل النقر بالإحداثيات"
-      h.postDelayed(this,(90L/getAiSpeedFactor()).toLong().coerceAtLeast(if(isDeviceUnderPressure())90L else 35L))
+     val pageAge=android.os.SystemClock.elapsedRealtime()-started
+     val pageChanged=currentPageSignature.isNotBlank() && currentPageSignature!=beforeTap
+     val pageReady=(pageTextSeen || pageChanged) && stablePagePolls>=3 && pageAge>=650L
+     val stableExistingPage=!pageTextSeen && !pageChanged && currentPageSignature.isNotBlank() && stablePagePolls>=5 && pageAge>=1200L
+     if(!pageReady && !stableExistingPage){
+      statusLabel?.text=when{
+       !pageTextSeen && !pageChanged->"انتظار تحميل الصفحة وظهور محتواها قبل النقر بالإحداثيات"
+       else->"الصفحة ظهرت — قياس ثباتها قبل النقر بالإحداثيات"
+      }
+      h.postDelayed(this,(90L/getAiSpeedFactor()).toLong().coerceAtLeast(if(isDeviceUnderPressure())120L else 45L))
       return
      }
      coordinateAttempted=true
