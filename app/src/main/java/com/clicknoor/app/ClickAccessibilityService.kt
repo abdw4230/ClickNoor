@@ -2382,7 +2382,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         saveStepStrategy(strategyKey,"coordinates")
         statusLabel?.text="نجحت الإحداثيات الاحتياطية — حفظها لهذه الخطوة في التكرارات القادمة"
         waitForUiSettled(beforeTap,true,null,350L,{
-         pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات الاحتياطية لكن لم يصل حدث يؤكد نتيجة الشاشة")
+         clearStepStrategy(strategyKey)
+         pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات الاحتياطية لكن لم يصل حدث يؤكد نتيجة الشاشة؛ ستُجرّب طريقة بديلة في التكرار التالي")
         }){if(aiPlanRunning)runAiStep(steps,index+1)}
        }else{
         clearStepStrategy(strategyKey)
@@ -2474,7 +2475,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        saveStepStrategy(strategyKey,"coordinates")
        statusLabel?.text="نجحت الإحداثيات — حفظ الطريقة لهذه الخطوة في التكرارات القادمة"
        waitForUiSettled(beforeTap,true,null,350L,{
-        pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات لكن لم يصل حدث يؤكد نتيجة الشاشة")
+        clearStepStrategy(strategyKey)
+         pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات لكن لم يصل حدث يؤكد نتيجة الشاشة؛ ستُجرّب طريقة بديلة في التكرار التالي")
        }){if(aiPlanRunning)runAiStep(steps,index+1)}
       }else{
        clearStepStrategy(strategyKey)
@@ -2526,7 +2528,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
       }else{
        waitForUiSettled(beforeTap,true,null,350L,{
-        pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة")
+        clearStepStrategy(strategyKey)
+         pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقرة لكن لم يصل حدث يؤكد نتيجة الشاشة؛ ستُجرّب طريقة بديلة في التكرار التالي")
        }){
         if(aiPlanRunning)runAiStep(steps,index+1)
        }
