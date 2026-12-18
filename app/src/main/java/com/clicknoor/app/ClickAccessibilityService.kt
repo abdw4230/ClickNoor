@@ -70,7 +70,7 @@ class ClickAccessibilityService: AccessibilityService() {
   statusLabel?.text="تم إيقاف ClickNoor مركزيًا بواسطة المدير — حاجز اللمس مرفوع"
   android.widget.Toast.makeText(this,"تم إيقاف ClickNoor عن بُعد بواسطة المدير",android.widget.Toast.LENGTH_LONG).show()
  }
- private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; private var aiPlanRunning=false; private var aiRouteScreenshotPendingId=""; private var aiRouteScreenshotPendingIndex=-1; private var aiRouteScreenshotTimeout:Runnable?=null; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiFallbackExecutionSteps:org.json.JSONArray?=null; private var aiFallbackParentSteps:org.json.JSONArray?=null; private var aiFallbackResumeIndex=-1; private val aiFallbackFailedIndexes=HashSet<Int>(); private var aiFallbackLastStartedIndex=-1; private val aiCycleRetryAttempts=HashMap<Int,Int>(); private val aiCycleFirstFailureDetails=HashMap<Int,String>(); private val aiFallbackRestartedCycles=HashSet<Int>(); private var aiLearningMode=false; private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiEstimateAdaptiveMs=380L; private var aiEstimateUiMs=380L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiGenericTargetWaitKey=""; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; private var aiPlanRunning=false; private var aiRouteScreenshotPendingId=""; private var aiRouteScreenshotPendingIndex=-1; private var aiRouteScreenshotTimeout:Runnable?=null; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanTimer:Runnable?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiFallbackExecutionSteps:org.json.JSONArray?=null; private var aiFallbackParentSteps:org.json.JSONArray?=null; private var aiFallbackResumeIndex=-1; private val aiFallbackFailedIndexes=HashSet<Int>(); private var aiFallbackLastStartedIndex=-1; private val aiCycleRetryAttempts=HashMap<Int,Int>(); private val aiCycleFirstFailureDetails=HashMap<Int,String>(); private val aiFallbackRestartedCycles=HashSet<Int>(); private var aiLearningMode=false; private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiEstimateAdaptiveMs=380L; private var aiEstimateUiMs=380L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiGenericTargetWaitKey=""; private var aiDeferredTargetSteps:org.json.JSONArray?=null; private var aiDeferredTargetStep:org.json.JSONObject?=null; private var aiDeferredTargetIndex=-1; private var aiDeferredTargetReady=false; private var aiDeferredTargetWatcher:Runnable?=null; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
  private var aiFloatingMenuHiddenForRun=false
  private var temporarilyRemovedFloatingOverlay:View?=null
@@ -2308,6 +2308,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     // Every missing target gets the same bounded 7-second wait, including
     // steps explicitly marked to wait. On timeout, record the issue and request its screenshot.
     if(android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
+     if(waitForTarget && !numberedFileSearch && coverLabel.isNotBlank()){
+      deferMissingAiTarget(steps,index,step,coverLabel,description)
+      return
+     }
      skipMissingTargetCycle(steps,index,description,coverLabel.ifBlank{description})
      return
     }
@@ -3170,6 +3174,32 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   h.postDelayed({if(aiPlanRunning)runAiStep(parent,resume)},250L)
   return true
  }
+private fun deferMissingAiTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,label:String,description:String){
+  aiDeferredTargetSteps=steps
+  aiDeferredTargetStep=try{org.json.JSONObject(step.toString())}catch(_:Exception){step}
+  aiDeferredTargetIndex=index
+  aiDeferredTargetReady=false
+  statusLabel?.text="الهدف لم يظهر خلال المهلة — تخطي مؤقت للخطوة "+(index+1)+" ومتابعة المسار، مع استمرار البحث عنه"
+  startDeferredAiTargetWatcher(steps,label.ifBlank{description})
+  h.post{if(aiPlanRunning)runAiStep(steps,index+1)}
+ }
+ private fun startDeferredAiTargetWatcher(steps:org.json.JSONArray,label:String){
+  aiDeferredTargetWatcher?.let{h.removeCallbacks(it)}
+  val watcher=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning || aiDeferredTargetSteps!==steps || aiDeferredTargetStep==null)return
+    if(aiManualTouchActive || aiPlanPaused || aiPlanPauseRequested){h.postDelayed(this,300L);return}
+    if(findAiVisualTargetCenter(label)!=null){
+     aiDeferredTargetReady=true
+     statusLabel?.text="الهدف المؤجل ظهر — سيتم النقر عليه عند أول نقطة آمنة ثم متابعة المسار"
+     return
+    }
+    h.postDelayed(this,350L)
+   }
+  }
+  aiDeferredTargetWatcher=watcher
+  h.postDelayed(watcher,350L)
+ }
 private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
   val reason="لم يظهر الهدف خلال 7 ثوانٍ بعد البحث والانتظار"
   if(aiFallbackExecutionSteps===steps){skipFailedAiStep(steps,stepIndex,description,reason);return}
@@ -3959,6 +3989,34 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  if(aiDeferredTargetReady && aiDeferredTargetSteps===steps){
+   val deferred=aiDeferredTargetStep
+   val deferredIndex=aiDeferredTargetIndex
+   val label=deferred?.optString("targetLabel").orEmpty()
+    .ifBlank{deferred?.optString("text").orEmpty()}
+    .ifBlank{deferred?.optString("contentDescription").orEmpty()}
+   val center=findAiVisualTargetCenter(label)
+   if(deferred!=null && center!=null){
+    aiDeferredTargetReady=false
+    aiDeferredTargetSteps=null;aiDeferredTargetStep=null;aiDeferredTargetIndex=-1
+    aiDeferredTargetWatcher?.let{h.removeCallbacks(it)};aiDeferredTargetWatcher=null
+    val delayedStep=org.json.JSONObject(deferred.toString())
+     .put("x",center.first.toDouble()).put("y",center.second.toDouble())
+     .put("coordinateOnly",true).put("monitor",false)
+    statusLabel?.text="ظهر الهدف المؤجل — تنفيذ الخطوة رقم "+(deferredIndex+1)+" ثم استكمال المسار من موضعه الحالي"
+    dispatchCoordinateTapSequence(steps,deferredIndex,delayedStep){success->
+     if(aiPlanRunning){
+      if(!success)recordAiStepVerification("unconfirmed","ظهر الهدف المؤجل لكن تعذر تنفيذ الخطوة رقم "+(deferredIndex+1))
+      else recordAiStepVerification("confirmed","تم تنفيذ الهدف المؤجل بعد ظهوره")
+      runAiStep(steps,index)
+     }
+    }
+    return
+   }else{
+    aiDeferredTargetReady=false
+    startDeferredAiTargetWatcher(steps,label)
+   }
+  }
   if(finishMissingTargetFallbackIfNeeded(steps,index))return
   if(aiFallbackExecutionSteps!==steps && steps.optJSONObject(index)?.optBoolean("fallbackOnly",false)==true){
    statusLabel?.text="تخطي خطوة مخصصة للبديل — تنفيذ المسار الأساسي"
