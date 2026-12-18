@@ -1781,10 +1781,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var best:AccessibilityNodeInfo?=null
    var bestScore=-1
    var visited=0
+   val nodeLimit=if(isDeviceUnderPressure())550 else 1100
    for(root in roots){
     val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
     queue.add(AccessibilityNodeInfo.obtain(root))
-    while(queue.isNotEmpty() && visited<1400){
+    while(queue.isNotEmpty() && visited<nodeLimit){
      val node=queue.removeFirst();visited++
      if(node.isVisibleToUser && node.isEnabled){
       val text=node.text?.toString().orEmpty().trim()
@@ -1797,6 +1798,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      }
      for(i in 0 until node.childCount){node.getChild(i)?.let{queue.add(it)}}
      node.recycle()
+     if(bestScore>=100){while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){};break}
     }
     while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
     if(bestScore>=100)break
@@ -2317,7 +2319,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }
     if(numberedFileSearch){
      val now=android.os.SystemClock.elapsedRealtime()
-     if(now-lastNumberedScrollAt>=190L){
+     if(now-lastNumberedScrollAt>=140L){
       val visibleRange=visibleNumberedFileRange(step)
       val signature=visibleRange?.let{"${it.first}:${it.second}"} ?: aiWindowSignature()
       if(signature==lastNumberedSignature)unchangedNumberedPolls++ else {unchangedNumberedPolls=0;lastNumberedSignature=signature}
@@ -2379,7 +2381,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       statusLabel?.text=if(!pageTextSeen)
        "العنصر غير معروف — انتظار ظهور كتابة الصفحة بعد التحميل"
        else "ظهرت كتابة الصفحة — انتظار استقرارها لحظيًا ثم النقر بالإحداثيات"
-      h.postDelayed(this,90L)
+      h.postDelayed(this,(90L/getAiSpeedFactor()).toLong().coerceAtLeast(55L))
       return
      }
     }
@@ -2390,7 +2392,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      val currentCenter=findAiVisualTargetCenter(coverLabel)
      if(currentCenter==null){
       statusLabel?.text="اسم الملف لم يظهر بعد — متابعة البحث دون نقر"
-      h.postDelayed(this,100L)
+      h.postDelayed(this,(100L/getAiSpeedFactor()).toLong().coerceAtLeast(60L))
       return
      }
      // Move the saved touch to the file's CURRENT bounds while preserving
@@ -2433,7 +2435,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      statusLabel?.text="أبحث عن الهدف على الشاشة قبل النقر: "+description
      // AI target recognition keeps its normal cadence; speed applies to actions only.
      val aiFactor=getAiSpeedFactor()
-      val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else (aiAdaptiveDelayMs.coerceIn(120L,500L)/aiFactor).toLong().coerceAtLeast(45L)
+      val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else (aiAdaptiveDelayMs.coerceIn(100L,420L)/aiFactor).toLong().coerceAtLeast(55L)
      h.postDelayed(this,retryDelay)
     }
    }
@@ -3406,8 +3408,8 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   return (factor*userPlaybackSpeedFactor()).coerceIn(0.5f,12.0f)
  }
  private fun getAiSpeedFactor():Float{
-  // Recognition, target detection and screen verification are never speed-scaled.
-  return 1.0f
+  // Run recognition and screen verification faster on healthy devices; back off under memory, power, or thermal pressure.
+  return if(isDeviceUnderPressure())1.0f else 1.6f
  }
  private fun estimateAiStepDurationMs(step:org.json.JSONObject):Long{
   val taps=step.optInt("tapCount",1).coerceIn(1,20)
@@ -3650,10 +3652,11 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
    var best:Pair<Float,Float>?=null
    var bestScore=-1
    var visited=0
+   val nodeLimit=if(isDeviceUnderPressure())650 else 1250
    for(root in roots){
     val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
     queue.add(AccessibilityNodeInfo.obtain(root))
-    while(queue.isNotEmpty() && visited<1800){
+    while(queue.isNotEmpty() && visited<nodeLimit){
      val node=queue.removeFirst();visited++
      if(node.isVisibleToUser && node.isEnabled){
       val textValue=node.text?.toString()?.trim().orEmpty()
@@ -3692,6 +3695,7 @@ private fun currentBoundsCenter(label:String):Pair<Float,Float>?{
      }
      for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
      node.recycle()
+     if(bestScore>=120){while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){};break}
     }
     while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
     if(bestScore>=120)break
