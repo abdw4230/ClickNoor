@@ -2444,6 +2444,9 @@ class MainActivity : Activity() {
                     step.put("coordinateOnly", false).put("monitor", true)
                 }
                 saveEditedSteps(steps, savedName)
+                if (learning.getBoolean("manualAlternativePending", false)) {
+                    sendBroadcast(Intent(ClickAccessibilityService.AI_RESUME).setPackage(packageName))
+                }
                 Toast.makeText(this, "تم تغيير طريقة تنفيذ الخطوة. سيُعاد المسار من نفس الخطوة.", Toast.LENGTH_LONG).show()
                 dialog.dismiss()
             }
