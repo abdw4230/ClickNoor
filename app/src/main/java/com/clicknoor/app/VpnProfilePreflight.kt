@@ -1,120 +1,167 @@
 package com.clicknoor.app
 
 import android.content.Context
+import android.net.VpnService
+import com.wireguard.android.backend.GoBackend
+import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
-import java.net.InetAddress
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.KeyStore
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
+import java.util.Locale
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/**
- * Lightweight bounded preflight only: decrypt/parse imported profiles and resolve
- * configured endpoint hostnames. It never brings up or switches a VPN tunnel.
- */
+/** Bounded real-tunnel quality check, run once before route playback. */
 object VpnProfilePreflight {
     private const val PREFS = "clicknoor_vpn_preflight"
     private const val KEY_ALIAS = "clicknoor_vpn_profiles_v1"
     private const val MAX_SCAN_MINUTES = 14L
-    private const val DNS_TIMEOUT_MS = 2500L
+    private const val TIMEOUT_MS = 12000
+    private const val SAMPLE_BYTES = 262144
+
+    private val tunnel = object : Tunnel {
+        override fun getName(): String = "clicknoor"
+        override fun onStateChange(newState: Tunnel.State) { }
+    }
 
     fun run(context: Context, onComplete: (() -> Unit)? = null) {
+        val app = context.applicationContext
         Thread({
-            val results = JSONArray()
-            val validNames = ArrayList<String>()
-            val dir = File(context.filesDir, "vpn-profiles")
-            val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".wgenc") }
-                ?.sortedBy { it.name }.orEmpty()
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val dir = File(app.filesDir, "vpn-profiles")
+            val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".wgenc") }?.sortedBy { it.name }.orEmpty()
             val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(MAX_SCAN_MINUTES)
-            val dnsExecutor = Executors.newCachedThreadPool { task ->
-                Thread(task, "ClickNoor-VPN-DNS").apply { isDaemon = true }
-            }
-            var scanned = 0
-            var scanTimedOut = false
+            val results = JSONArray()
+            val ready = ArrayList<String>()
+            val previous = prefs.getString("active_profile_name", null)
+            var backend: GoBackend? = null
+            val permission = VpnService.prepare(app) == null
+            var timedOut = false
             try {
-                for (file in files) {
-                    if (System.nanoTime() >= deadline) {
-                        scanTimedOut = true
-                        break
-                    }
-                    val row = JSONObject().put("file", file.name)
+                if (permission && files.isNotEmpty()) backend = GoBackend(app)
+                for ((index, file) in files.withIndex()) {
+                    if (System.nanoTime() >= deadline) { timedOut = true; break }
+                    val row = JSONObject().put("file", file.name).put("index", index + 1)
                     try {
-                        val raw = decrypt(context, file)
+                        val raw = decrypt(app, file)
                         val config = Config.parse(ByteArrayInputStream(raw))
                         require(config.peers.isNotEmpty()) { "لا يوجد Peer" }
                         val routes = config.peers.flatMap { peer -> peer.allowedIps.map { it.toString() } }.toSet()
                         require("0.0.0.0/0" in routes && "::/0" in routes) { "المسار الكامل غير متوفر" }
-
                         val text = String(raw, Charsets.UTF_8)
-                        val endpoints = Regex("(?im)^\\s*Endpoint\\s*=\\s*(\\[[^]]+\\]|[^\\s#]+)")
-                            .findAll(text).map { it.groupValues[1].trim() }.distinct().toList()
+                        val endpoints = Regex("(?im)^\\s*Endpoint\\s*=\\s*(\\[[^]]+\\]|[^\\s#]+)").findAll(text).map { it.groupValues[1] }.toList()
                         require(endpoints.isNotEmpty()) { "لا يوجد Endpoint" }
-
-                        var resolved = 0
-                        val endpointSummary = JSONArray()
+                        var dnsOk = false
                         for (endpoint in endpoints) {
-                            val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
-                            if (remainingMs <= 0L) {
-                                scanTimedOut = true
-                                break
-                            }
-                            val host = if (endpoint.startsWith("[")) endpoint.substringAfter("[").substringBefore("]")
-                                else endpoint.substringBeforeLast(":", endpoint)
-                            val future = dnsExecutor.submit(Callable {
-                                InetAddress.getAllByName(host).map { it.hostAddress }.distinct()
-                            })
-                            val addresses = try {
-                                future.get(minOf(DNS_TIMEOUT_MS, remainingMs).coerceAtLeast(1L), TimeUnit.MILLISECONDS)
-                            } catch (_: TimeoutException) {
-                                future.cancel(true)
-                                emptyList()
-                            } catch (_: Exception) {
-                                emptyList()
-                            }
-                            if (addresses.isNotEmpty()) resolved++
-                            endpointSummary.put(JSONObject().put("endpoint", endpoint)
-                                .put("resolved", addresses.isNotEmpty()).put("addressCount", addresses.size))
+                            try {
+                                val host = if (endpoint.startsWith("[")) endpoint.substringAfter("[").substringBefore("]") else endpoint.substringBeforeLast(":", endpoint)
+                                if (java.net.InetAddress.getAllByName(host).isNotEmpty()) dnsOk = true
+                            } catch (_: Exception) { }
                         }
-                        row.put("configValid", true)
-                            .put("endpointResolved", resolved > 0)
-                            .put("endpoints", endpointSummary)
-                            .put("preflight", if (resolved > 0) "ready" else "dns_unresolved")
-                        if (resolved > 0) validNames.add(file.name)
+                        row.put("configValid", true).put("endpointResolved", dnsOk)
+                        if (backend == null) {
+                            row.put("status", "config_only_permission_missing")
+                            if (dnsOk) ready.add(file.name)
+                        } else {
+                            try {
+                                try { backend.setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) { }
+                                backend.setState(tunnel, Tunnel.State.UP, config)
+                                val start = System.nanoTime()
+                                val ip = fetchPublicIpv4()
+                                val latency = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+                                val speed = measureDownloadMbps()
+                                row.put("tunnelConnected", true).put("publicIpv4", ip)
+                                    .put("latencyMs", latency).put("downloadMbps", speed).put("status", "ready")
+                                ready.add(file.name)
+                            } catch (e: Exception) {
+                                row.put("tunnelConnected", false).put("status", "tunnel_failed")
+                                    .put("error", e.message ?: e.javaClass.simpleName)
+                                try { backend.setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) { }
+                            }
+                        }
                     } catch (e: Exception) {
-                        row.put("configValid", false)
-                            .put("preflight", "invalid")
+                        row.put("configValid", false).put("status", "invalid")
                             .put("error", e.message ?: e.javaClass.simpleName)
                     }
                     results.put(row)
-                    scanned++
-                    if (scanTimedOut) break
                 }
-
-                val payload = JSONObject()
-                    .put("completedAt", System.currentTimeMillis())
-                    .put("profileCount", files.size)
-                    .put("scannedCount", scanned)
-                    .put("scanTimedOut", scanTimedOut)
-                    .put("readyFiles", JSONArray(validNames))
-                    .put("results", results)
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                    .putString("last_result", payload.toString())
-                    .putLong("completed_at", System.currentTimeMillis())
-                    .apply()
+            } catch (_: Exception) {
             } finally {
-                dnsExecutor.shutdownNow()
-                onComplete?.invoke()
+                try {
+                    val restore = previous?.let { name -> files.firstOrNull { it.name == name } }
+                    if (backend != null && restore != null && permission) {
+                        backend.setState(tunnel, Tunnel.State.UP, Config.parse(ByteArrayInputStream(decrypt(app, restore))))
+                    } else if (backend != null) backend.setState(tunnel, Tunnel.State.DOWN, null)
+                } catch (_: Exception) {
+                    try { backend?.setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) { }
+                }
+                val report = JSONObject().put("completedAt", System.currentTimeMillis())
+                    .put("profileCount", files.size).put("testedCount", results.length())
+                    .put("scanTimedOut", timedOut).put("tunnelPermission", permission)
+                    .put("readyFiles", JSONArray(ready)).put("results", results)
+                prefs.edit().putString("last_result", report.toString())
+                    .putString("last_server_quality_report", formatReport(results, files.size, timedOut))
+                    .putLong("completed_at", System.currentTimeMillis())
+                    .putLong("last_server_quality_at", System.currentTimeMillis()).apply()
+                try { onComplete?.invoke() } catch (_: Exception) { }
             }
-        }, "ClickNoor-VPN-Preflight").apply { isDaemon = true }.start()
+        }, "ClickNoor-VPN-Quality-Preflight").apply { isDaemon = true }.start()
+    }
+
+    private fun fetchPublicIpv4(): String {
+        val c = URL("https://api.ipify.org").openConnection() as HttpURLConnection
+        c.connectTimeout = TIMEOUT_MS
+        c.readTimeout = TIMEOUT_MS
+        return try {
+            c.inputStream.bufferedReader().use { it.readText().trim() }
+                .also { require(it.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}"))) { "استجابة IP غير صالحة" } }
+        } finally { c.disconnect() }
+    }
+
+    private fun measureDownloadMbps(): Double {
+        val c = URL("https://speed.cloudflare.com/__down?bytes=" + SAMPLE_BYTES).openConnection() as HttpURLConnection
+        c.connectTimeout = TIMEOUT_MS
+        c.readTimeout = TIMEOUT_MS
+        return try {
+            val start = System.nanoTime()
+            var total = 0L
+            c.inputStream.use { input ->
+                val buffer = ByteArray(16384)
+                while (total < SAMPLE_BYTES) {
+                    val n = input.read(buffer)
+                    if (n <= 0) break
+                    total += n
+                }
+            }
+            require(total > 0) { "لم يتم تنزيل عينة قياس" }
+            val seconds = (System.nanoTime() - start).coerceAtLeast(1L) / 1_000_000_000.0
+            total * 8.0 / seconds / 1_000_000.0
+        } finally { c.disconnect() }
+    }
+
+    private fun formatReport(rows: JSONArray, total: Int, timedOut: Boolean): String = buildString {
+        append("فحص جودة VPN قبل تشغيل المسارات\\n")
+        append("تم اختبار " + rows.length() + " من " + total)
+        if (timedOut) append(" — انتهت المهلة")
+        append("\\n")
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            append((i + 1).toString() + ") " + row.optString("file").removeSuffix(".wgenc") + ": ")
+            if (row.optBoolean("tunnelConnected")) {
+                append("متصل | " + row.optString("publicIpv4") + " | " + row.optLong("latencyMs") + " ms | ")
+                append(String.format(Locale.US, "%.2f Mbps", row.optDouble("downloadMbps")))
+            } else append(row.optString("status") + " " + row.optString("error"))
+            append("\\n")
+        }
+        append("السرعة تقديرية بعينة تنزيل صغيرة.")
     }
 
     fun preferredOrder(context: Context, fileNames: List<String>): List<String> {
@@ -122,8 +169,8 @@ object VpnProfilePreflight {
         val completed = prefs.getLong("completed_at", 0L)
         if (completed == 0L || System.currentTimeMillis() - completed > 30 * 60 * 1000L) return fileNames
         val ready = try {
-            val array = JSONObject(prefs.getString("last_result", "{}").orEmpty()).optJSONArray("readyFiles")
-            (0 until (array?.length() ?: 0)).mapNotNull { array?.optString(it)?.takeIf(String::isNotBlank) }
+            val a = JSONObject(prefs.getString("last_result", "{}").orEmpty()).optJSONArray("readyFiles")
+            (0 until (a?.length() ?: 0)).mapNotNull { a?.optString(it)?.takeIf(String::isNotBlank) }
         } catch (_: Exception) { emptyList() }
         return ready.filter { it in fileNames } + fileNames.filter { it !in ready }
     }
