@@ -1924,12 +1924,21 @@ class MainActivity : Activity() {
         val value = editField((step.optLong("preDelayMs", 0L) / 1000.0).toString().trimEnd('0').trimEnd('.'),
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL).apply { hint = "0 = بدون انتظار إضافي" }
         val increment = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, listOf("×1", "×2", "×5")).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-            setSelection(when (step.optInt("preDelayStep", 1)) { 2 -> 1; 5 -> 2; else -> 0 })
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, listOf("×0.1", "×1", "×2", "×5")).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            val savedIncrement = step.optInt("preDelayIncrementMs", -1)
+            setSelection(when {
+                savedIncrement == 100 -> 0
+                savedIncrement == 1000 -> 1
+                savedIncrement == 2000 -> 2
+                savedIncrement == 5000 -> 3
+                step.optInt("preDelayStep", 1) == 2 -> 2
+                step.optInt("preDelayStep", 1) == 5 -> 3
+                else -> 1
+            })
         }
         fun adjust(direction: Int) {
             val current = value.text.toString().toDoubleOrNull() ?: 0.0
-            val amount = when (increment.selectedItemPosition) { 1 -> 2.0; 2 -> 5.0; else -> 1.0 }
+            val amount = when (increment.selectedItemPosition) { 0 -> 0.1; 2 -> 2.0; 3 -> 5.0; else -> 1.0 }
             val next = (current + direction * amount).coerceIn(0.0, 120.0)
             value.setText(if (next % 1.0 == 0.0) next.toInt().toString() else next.toString())
             value.setSelection(value.text.length)
@@ -1953,7 +1962,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("انتظار قبل تنفيذ هذه الخطوة بالثواني (0 إلى 120)"))
             addView(row)
             addView(incrementRow)
-            addView(note("اختر ×1 أو ×2 أو ×5 أسفل زري + و− لتحديد مقدار كل ضغطة. الانتظار خاص بهذه الخطوة ولا يتأثر بسرعة التشغيل."))
+            addView(note("اختر ×0.1 أو ×1 أو ×2 أو ×5 لتحديد مقدار كل ضغطة. الانتظار خاص بهذه الخطوة ولا يتأثر بسرعة التشغيل."))
         }
         return container to value
     }
@@ -2090,7 +2099,8 @@ class MainActivity : Activity() {
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 60000L))
                     .put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
-                    .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 1 -> 2; 2 -> 5; else -> 1 })
+                    .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 2 -> 2; 3 -> 5; else -> 1 })
+                    .put("preDelayIncrementMs", listOf(100, 1000, 2000, 5000)[(preDelayEditor.first.tag as Spinner).selectedItemPosition.coerceIn(0, 3)])
                     .put("enabled", stepEnabled.isChecked)
                     .put("waitForTarget", waitForTarget.isChecked && !coordinatesOnly)
                     .put("verifyAppExit", verifyAppExit.isChecked)
@@ -2569,7 +2579,8 @@ class MainActivity : Activity() {
         var conditionDialogRef: AlertDialog? = null
         val saveCondition: () -> Unit = {
             step.put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
-                .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 1 -> 2; 2 -> 5; else -> 1 })
+                .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 2 -> 2; 3 -> 5; else -> 1 })
+                    .put("preDelayIncrementMs", listOf(100, 1000, 2000, 5000)[(preDelayEditor.first.tag as Spinner).selectedItemPosition.coerceIn(0, 3)])
                 .put("enabled", stepEnabled.isChecked)
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("waitForTarget", waitForTarget.isChecked)
