@@ -133,6 +133,7 @@ class VpnHubActivity : Activity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         startActivityForResult(intent, requestImport)
     }
@@ -149,25 +150,41 @@ class VpnHubActivity : Activity() {
         }
         if (resultCode != RESULT_OK || data?.data == null) return
         if (requestCode == requestImport) {
-            try {
-                val bytes = contentResolver.openInputStream(data.data!!)?.use { it.readBytes() }
-                    ?: throw IllegalArgumentException("تعذر قراءة الملف")
-                val parsed = Config.parse(ByteArrayInputStream(bytes))
-                if (parsed.peers.isEmpty()) throw IllegalArgumentException("ملف WireGuard لا يحتوي على Peer")
-                val routes = parsed.peers.flatMap { peer -> peer.allowedIps.map { it.toString() } }.toSet()
-                if ("0.0.0.0/0" !in routes || "::/0" !in routes) {
-                    throw IllegalArgumentException("هذا الملف لا يوجّه IPv4 وIPv6 بالكامل عبر VPN؛ رفضناه لتجنب تسرب عنوان خارج النفق")
-                }
-                val display = (data.data!!.lastPathSegment ?: "server").substringAfterLast('/').substringAfterLast(':')
-                    .replace(Regex("[^A-Za-z0-9_.-]"), "_").take(28).ifBlank { "server" }
-                val target = File(profilesDir, "${System.currentTimeMillis()}_${display}.wgenc")
-                encryptToFile(target, bytes)
-                Toast.makeText(this, "تم حفظ إعداد الخادم بشكل مشفر", Toast.LENGTH_LONG).show()
-                refreshProfiles()
-            } catch (e: Exception) {
-                Toast.makeText(this, "ملف غير صالح أو غير مدعوم: ${e.message ?: "خطأ"}", Toast.LENGTH_LONG).show()
+            val selectedUris = mutableListOf<Uri>()
+            data.clipData?.let { clip ->
+                for (index in 0 until clip.itemCount) selectedUris.add(clip.getItemAt(index).uri)
             }
+            if (selectedUris.isEmpty()) data.data?.let { selectedUris.add(it) }
+            var imported = 0
+            val errors = mutableListOf<String>()
+            selectedUris.distinct().forEachIndexed { index, uri ->
+                try {
+                    importProfile(uri)
+                    imported++
+                } catch (e: Exception) {
+                    errors.add("${index + 1}: ${e.message ?: "ملف غير صالح"}")
+                }
+            }
+            val summary = if (imported > 0) "تم استيراد $imported ملف WireGuard وحفظه مشفرًا." else "لم يتم استيراد أي ملف صالح."
+            val details = if (errors.isEmpty()) "" else "\nتعذر استيراد: " + errors.joinToString("؛ ")
+            Toast.makeText(this, summary + details, Toast.LENGTH_LONG).show()
+            refreshProfiles()
         }
+    }
+
+    private fun importProfile(uri: Uri) {
+        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IllegalArgumentException("تعذر قراءة الملف")
+        val parsed = Config.parse(ByteArrayInputStream(bytes))
+        if (parsed.peers.isEmpty()) throw IllegalArgumentException("ملف WireGuard لا يحتوي على Peer")
+        val routes = parsed.peers.flatMap { peer -> peer.allowedIps.map { it.toString() } }.toSet()
+        if ("0.0.0.0/0" !in routes || "::/0" !in routes) {
+            throw IllegalArgumentException("المسار الكامل لـ IPv4 وIPv6 غير موجود")
+        }
+        val display = (uri.lastPathSegment ?: "server").substringAfterLast('/').substringAfterLast(':')
+            .replace(Regex("[^A-Za-z0-9_.-]"), "_").take(28).ifBlank { "server" }
+        val target = File(profilesDir, "${System.currentTimeMillis()}_${display}.wgenc")
+        encryptToFile(target, bytes)
     }
 
     private fun refreshProfiles() {
