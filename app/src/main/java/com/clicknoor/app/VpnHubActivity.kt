@@ -51,6 +51,14 @@ class VpnHubActivity : Activity() {
     }
     private val profilesDir by lazy { File(filesDir, "vpn-profiles").apply { mkdirs() } }
 
+    private fun setActiveProfile(name: String?) {
+        activeProfileName = name
+        getSharedPreferences("clicknoor_vpn_preflight", MODE_PRIVATE).edit().apply {
+            if (name.isNullOrBlank()) remove("active_profile_name")
+            else putString("active_profile_name", name)
+        }.apply()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
@@ -252,7 +260,7 @@ class VpnHubActivity : Activity() {
                 val routes = config.peers.flatMap { peer -> peer.allowedIps.map { it.toString() } }.toSet()
                 require("0.0.0.0/0" in routes && "::/0" in routes) { "ملف الخادم لا يوفر مسار IPv4 وIPv6 كاملًا" }
                 backend.setState(tunnel, Tunnel.State.UP, config)
-                activeProfileName = fileName
+                setActiveProfile(fileName)
                 runOnUiThread {
                     status.text = "تم تشغيل نفق WireGuard — جارٍ فحص عنوان الخروج…"
                     refreshProfiles()
@@ -308,7 +316,7 @@ class VpnHubActivity : Activity() {
                         }
                     }
                     require(!ip.isNullOrBlank()) { probeError?.message ?: "تعذر التحقق من عنوان الخروج" }
-                    activeProfileName = file.name
+                    setActiveProfile(file.name)
                     connected = true
                     runOnUiThread {
                         status.text = "اتصال تلقائي ناجح عبر: " + file.name.removeSuffix(".wgenc") + "\nعنوان IPv4 العام المرصود: " + ip
@@ -321,7 +329,7 @@ class VpnHubActivity : Activity() {
                 }
             }
             if (!connected) {
-                activeProfileName = null
+                setActiveProfile(null)
                 runOnUiThread {
                     status.text = "لم يتم العثور على خادم يعمل. آخر خطأ: " + lastError
                     refreshProfiles()
@@ -378,7 +386,7 @@ class VpnHubActivity : Activity() {
                         require("0.0.0.0/0" in routes && "::/0" in routes) { "المسار الكامل غير متوفر" }
                         try { backend.setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) { }
                         backend.setState(tunnel, Tunnel.State.UP, config)
-                        activeProfileName = file.name
+                        setActiveProfile(file.name)
 
                         var ip: String? = null
                         var latency: Long? = null
@@ -411,13 +419,13 @@ class VpnHubActivity : Activity() {
                     if (restore != null) {
                         val raw = decryptFile(restore)
                         backend.setState(tunnel, Tunnel.State.UP, Config.parse(ByteArrayInputStream(raw)))
-                        activeProfileName = restore.name
+                        setActiveProfile(restore.name)
                     } else {
                         backend.setState(tunnel, Tunnel.State.DOWN, null)
-                        activeProfileName = null
+                        setActiveProfile(null)
                     }
                 } catch (_: Exception) {
-                    activeProfileName = null
+                    setActiveProfile(null)
                     try { backend.setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) { }
                 }
                 runningServerTest = false
@@ -510,7 +518,7 @@ class VpnHubActivity : Activity() {
         Thread {
             try {
                 backend.setState(tunnel, Tunnel.State.DOWN, null)
-                activeProfileName = null
+                setActiveProfile(null)
                 runOnUiThread {
                     status.text = "حالة الاتصال: غير متصل"
                     refreshProfiles()
