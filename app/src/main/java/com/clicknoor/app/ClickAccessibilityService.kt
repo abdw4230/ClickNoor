@@ -2421,6 +2421,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var stablePagePolls=0
    var pageTextSeen=false
    val coverLabel=semanticLabels.firstOrNull().orEmpty()
+   val coverWaitEnabled=!forceRecordedCoordinates && (semanticLabels.isNotEmpty() || step.optBoolean("waitForCoverToPass",false))
    val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
@@ -2439,6 +2440,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
      val savedX=step.optDouble("x",-1.0).toFloat()
      val savedY=step.optDouble("y",-1.0).toFloat()
+     if(coverWaitEnabled && !isTargetUncoveredByHigherWindow(coverLabel,savedX,savedY)){
+      statusLabel?.text="الشريط أو الطبقة ما زالت تغطي «"+coverLabel+"» — لن أستخدم الإحداثيات القديمة، أنتظر انكشاف المرجع"
+      h.postDelayed(this,35L)
+      return
+     }
      // Explicit wait-for-target means defer this step and continue the route.
      // Never fire stale coordinates just because the target did not appear yet.
      if(waitForTarget && !numberedFileSearch && coverLabel.isNotBlank()){
@@ -2530,7 +2536,6 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(handleTransientOverlay(steps,index))return
     // Last-millisecond cover check: do not send the tap if another banner appeared
     // after the initial wait. Poll quickly so the tap follows the banner's disappearance.
-    val coverWaitEnabled=!forceRecordedCoordinates && (semanticLabels.isNotEmpty() || step.optBoolean("waitForCoverToPass",false))
     if(coverWaitEnabled &&
        !isTargetUncoveredByHigherWindow(coverLabel,step.optDouble("x",-1.0).toFloat(),step.optDouble("y",-1.0).toFloat())){
      statusLabel?.text="الهدف «"+coverLabel+"» لم يصبح مكشوفًا بالكامل بعد — انتظار مرور الشريط ثم النقر على نفس المرجع"
@@ -3973,8 +3978,10 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   // Unknown accessibility/window geometry is NOT proof that the cover has passed.
   val savedReference=savedScreenProfileTransition(aiCurrentStepIndex)?.optJSONObject("targetReference")
   val savedId=savedReference?.optString("viewIdResourceName").orEmpty()
-  val center=if(label.isNotBlank())currentBoundsCenter(label,savedId)
-   else if(x>=0f && y>=0f)x to y else null
+  val liveCenter=if(label.isNotBlank())currentBoundsCenter(label,savedId) else null
+  // Saved coordinates are used here only to test whether a cover blocks the recorded target;
+  // they are never used as the click location while a named target is expected.
+  val center=liveCenter?:if(x>=0f && y>=0f)x to y else null
   if(center==null)return false
   val visibleWindows=try{getWindows()}catch(_:Exception){null}?:return false
   if(visibleWindows.isEmpty())return false
