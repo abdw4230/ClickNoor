@@ -1820,11 +1820,10 @@ class MainActivity : Activity() {
         val targetLabel = editField(step.optString("targetLabel").ifBlank { step.optString("text") }, InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
         val waitForCover = CheckBox(this).apply {
-            text = "انتظار مرور أي شريط أو طبقة تغطي المرجع قبل النقر (مفعّل تلقائيًا)"
+            text = "انتظار مرور الشريط أو الطبقة التي تغطي الهدف قبل النقر"
             setTextColor(white)
-            isChecked = !step.optBoolean("coordinateOnly", false) &&
-                (step.optString("targetLabel").isNotBlank() || step.optString("text").isNotBlank())
-            isEnabled = false
+            isChecked = step.optBoolean("waitForCoverToPass", false)
+            isEnabled = true
         }
         val coordinateOnly = CheckBox(this).apply {
             text = "منع الرصد عن هذه الخطوة — نفّذها بالإحداثيات المحفوظة فقط"
@@ -1896,7 +1895,7 @@ class MainActivity : Activity() {
                     .put("numberedStart", firstParts?.third ?: 0)
                     .put("numberedEnd", lastParts?.third ?: 0)
                     .put("numberedWidth", if (numberedFileByCycle.isChecked) Regex("[0-9]+(?!.*[0-9])").find(firstFile)?.value?.length ?: 1 else 1)
-                    .put("waitForCoverToPass", !coordinatesOnly && learnedLabel.isNotBlank())
+                    .put("waitForCoverToPass", waitForCover.isChecked && !coordinatesOnly)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
                     steps.put(index, step)
