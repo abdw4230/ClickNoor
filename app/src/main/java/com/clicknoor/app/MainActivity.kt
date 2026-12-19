@@ -1202,6 +1202,24 @@ class MainActivity : Activity() {
                 val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = shape(Color.rgb(34, 48, 76), 12, Color.argb(80, 160, 190, 230)) }
                 card.addView(TextView(this).apply { text = route; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
                 card.addView(TextView(this).apply { text = details; textSize = 11f; setTextColor(Color.rgb(210, 220, 238)) })
+                val deleteRecord = Button(this).apply {
+                    text = "حذف هذا السجل"
+                    isAllCaps = false
+                    setOnClickListener {
+                        val latest = try { JSONArray(learning.getString("pendingLearningRuns", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+                        val filtered = JSONArray()
+                        val recordId = item.optString("id")
+                        for (entryIndex in 0 until latest.length()) {
+                            val entry = latest.optJSONObject(entryIndex) ?: continue
+                            val sameRecord = if (recordId.isNotBlank()) entry.optString("id") == recordId else entry.toString() == item.toString()
+                            if (!sameRecord) filtered.put(entry)
+                        }
+                        learning.edit().putString("pendingLearningRuns", filtered.toString()).apply()
+                        content.removeView(card)
+                        Toast.makeText(this@MainActivity, "تم حذف سجل التشغيل من «حفظ هذه»", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                card.addView(deleteRecord, full())
                 content.addView(card, full()); content.addView(space(7))
             }
         }
@@ -1216,13 +1234,27 @@ class MainActivity : Activity() {
                 val backups = try { JSONArray(library.getString("learningBackups", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
                 var applied = 0
                 val retained = JSONArray()
+                val currentPending = try { JSONArray(learning.getString("pendingLearningRuns", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+                if (currentPending.length() == 0) {
+                    Toast.makeText(this, "لا توجد سجلات متبقية للاعتماد", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss(); render(); return@setOnClickListener
+                }
                 val approvedProfiles = try { JSONObject(learning.getString("approvedLearningProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-                for (i in 0 until pending.length()) {
-                    val snapshot = pending.optJSONObject(i) ?: continue
+                for (i in 0 until currentPending.length()) {
+                    val snapshot = currentPending.optJSONObject(i) ?: continue
                     val name = snapshot.optString("routeName").ifBlank { learning.getString("activeSavedPath", "").orEmpty() }
                     val oldSteps = paths.optJSONArray(name)
                     val observed = snapshot.optJSONArray("steps")
-                    if (oldSteps == null || observed == null) { retained.put(snapshot); continue }
+                    val completeRun = snapshot.optString("result") == "complete_success" &&
+                        snapshot.optBoolean("completeFromStart", false) &&
+                        snapshot.optInt("startIndex", -1) == 0 &&
+                        snapshot.optInt("lastStepIndex", -1) == (oldSteps?.length() ?: -1) - 1 &&
+                        snapshot.optInt("stepCount", -1) == (oldSteps?.length() ?: -2) &&
+                        observed != null && observed.length() == (oldSteps?.length() ?: -3) &&
+                        snapshot.optInt("plannedCycles", 0) > 0 &&
+                        snapshot.optInt("cyclesCompleted", -1) == snapshot.optInt("plannedCycles", 0) &&
+                        snapshot.optInt("failedCycles", -1) == 0
+                    if (oldSteps == null || observed == null || !completeRun) { retained.put(snapshot); continue }
                     backups.put(JSONObject().put("routeName", name).put("savedAt", System.currentTimeMillis()).put("steps", JSONArray(oldSteps.toString())))
                     val merged = JSONArray()
                     for (j in 0 until oldSteps.length()) {
