@@ -59,24 +59,30 @@ object VpnProfilePreflight {
                         val text = String(raw, Charsets.UTF_8)
                         val endpoints = Regex("(?im)^\\s*Endpoint\\s*=\\s*(\\[[^]]+\\]|[^\\s#]+)").findAll(text).map { it.groupValues[1] }.toList()
                         require(endpoints.isNotEmpty()) { "لا يوجد Endpoint" }
-                        var dnsOk = false
-                        for (endpoint in endpoints) {
-                            try {
-                                val host = if (endpoint.startsWith("[")) endpoint.substringAfter("[").substringBefore("]") else endpoint.substringBeforeLast(":", endpoint)
-                                if (java.net.InetAddress.getAllByName(host).isNotEmpty()) dnsOk = true
-                            } catch (_: Exception) { }
-                        }
-                        row.put("configValid", true).put("endpointResolved", dnsOk)
+                        row.put("configValid", true)
                         if (backend == null) {
                             row.put("status", "config_only_permission_missing")
-                            if (dnsOk) ready.add(file.name)
+                            // No tunnel test is possible without VPN permission; do not mark this profile speed-tested.
                         } else {
                             try {
                                 try { backend.setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) { }
                                 backend.setState(tunnel, Tunnel.State.UP, config)
-                                val start = System.nanoTime()
-                                val ip = fetchPublicIpv4()
-                                val latency = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+                                var ip: String? = null
+                                var latency = 0L
+                                var lastError: Exception? = null
+                                repeat(3) {
+                                    if (ip == null) {
+                                        try {
+                                            val start = System.nanoTime()
+                                            ip = fetchPublicIpv4()
+                                            latency = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+                                        } catch (e: Exception) {
+                                            lastError = e
+                                            Thread.sleep(700L)
+                                        }
+                                    }
+                                }
+                                if (ip == null) throw IllegalStateException(lastError?.message ?: "تعذر التحقق من النفق")
                                 val speed = measureDownloadMbps()
                                 row.put("tunnelConnected", true).put("publicIpv4", ip)
                                     .put("latencyMs", latency).put("downloadMbps", speed).put("status", "ready")
