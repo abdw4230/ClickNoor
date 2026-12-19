@@ -80,6 +80,7 @@ class MainActivity : Activity() {
         if (!requireLogin()) return
         upgradeSavedRoutesForSemanticPlayback()
         render()
+        handleFailedStepEditorIntent(intent)
         if (!learning.getBoolean("features_intro_seen", false)) {
             learning.edit().putBoolean("features_intro_seen", true).apply()
             window.decorView.post { showFeaturesDialog(firstLaunch = true) }
@@ -90,6 +91,28 @@ class MainActivity : Activity() {
         super.onResume()
         if (!requireLogin()) return
         render()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent == null) return
+        setIntent(intent)
+        handleFailedStepEditorIntent(intent)
+    }
+
+    private fun handleFailedStepEditorIntent(source: Intent?) {
+        if (source?.getBooleanExtra("clicknoor_open_failed_step_editor", false) != true) return
+        val index = source.getIntExtra("clicknoor_failed_step_index", -1)
+        val raw = source.getStringExtra("clicknoor_failed_steps").orEmpty()
+        val savedPath = source.getStringExtra("clicknoor_failed_saved_path").orEmpty().ifBlank { null }
+        val steps = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        if (index !in 0 until steps.length()) return
+        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length())
+            .putInt("failedStepEditorIndex", index).putBoolean("manualAlternativePending", true).apply()
+        window.decorView.post {
+            openStepEditorAt(steps, index, savedPath)
+            source.removeExtra("clicknoor_open_failed_step_editor")
+        }
     }
 
     private fun accessibilityEnabled(): Boolean {
@@ -2399,34 +2422,32 @@ class MainActivity : Activity() {
     }
 
     // Manual alternatives are captured only from the selected step's editor, never from a failure popup.
-    private fun showManualAlternativeEditorPicker(steps: JSONArray, index: Int, savedName: String?, saveCurrent: () -> Unit) {
-        val choices = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير")
+    private fun showExecutionModePicker(steps: JSONArray, index: Int, savedName: String?) {
+        if (index !in 0 until steps.length()) return
+        val step = steps.optJSONObject(index) ?: return
+        val labels = mutableListOf("الطريقة الأصلية: التعرف على الهدف", "التنفيذ بالإحداثيات المحفوظة")
+        val modes = mutableListOf("smart", "coordinates")
+        if (step.optJSONObject("manualAlternative") != null) {
+            labels.add("استخدام البديل اليدوي المحفوظ مسبقًا")
+            modes.add("manual")
+        }
+        val current = step.optString("executionMode", "smart")
+        val selected = modes.indexOf(current).coerceAtLeast(0)
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("تحديد بديل يدوي للخطوة " + (index + 1))
-            .setMessage("اختر نوع الحركة، ثم نفّذها بنفسك على الشاشة. ستُجرّب مرة واحدة، وبعد تأكيد نجاحها تُحفظ كبديل دائم لهذه الخطوة دون حذف الأصل.")
-            .setItems(choices) { _, choice ->
-                saveCurrent()
-                learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length())
-                    .putInt("manualAlternativeStepIndex", index)
-                    .putBoolean("manualAlternativePending", true)
-                    .putBoolean("pendingManualAlternativeCapture", true)
-                    .putInt("pendingManualAlternativeStepIndex", index)
-                    .putBoolean("pendingLongPress", choice == 1)
-                    .putBoolean("pendingManualSwipe", choice == 2)
-                    .putBoolean("pendingReplacement", false)
-                    .putString("pendingReplacementGesture", if (choice == 2) "swipe" else if (choice == 1) "long" else "tap")
-                    .putInt("pendingMultiTapCount", 1).putLong("pendingMultiTapIntervalMs", 1000L)
-                    .putString("replaceSavedPath", savedName ?: "")
-                    .apply()
-                sendBroadcast(Intent(ClickAccessibilityService.AI_SELECT_TAP).setPackage(packageName)
-                    .putExtra("prompt", when (choice) {
-                        1 -> "اضغط مطولًا لتحديد البديل لهذه الخطوة"
-                        2 -> "اسحب لتحديد البديل لهذه الخطوة"
-                        else -> "انقر لتحديد البديل لهذه الخطوة"
-                    })
-                    .putExtra("longPress", choice == 1).putExtra("replacement", false))
-                Toast.makeText(this, "نفّذ البديل على الشاشة. بعد التجربة أكّد نجاحه لحفظه لهذه الخطوة.", Toast.LENGTH_LONG).show()
-            }.setNegativeButton("إلغاء", null).show()
+            .setTitle("تغيير طريقة تنفيذ الخطوة " + (index + 1))
+            .setMessage("اختر طريقة أخرى دون تسجيل نقرة أو حركة جديدة. لن تُحذف بيانات الخطوة الأصلية.")
+            .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, which ->
+                step.put("executionMode", modes[which])
+                if (modes[which] == "coordinates") {
+                    step.put("coordinateOnly", true).put("monitor", false)
+                } else if (modes[which] == "smart") {
+                    step.put("coordinateOnly", false).put("monitor", true)
+                }
+                saveEditedSteps(steps, savedName)
+                Toast.makeText(this, "تم تغيير طريقة تنفيذ الخطوة. سيُعاد المسار من نفس الخطوة.", Toast.LENGTH_LONG).show()
+                dialog.dismiss()
+            }
+            .setNegativeButton("إلغاء", null).show()
     }
 
     private fun editStepCondition(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
