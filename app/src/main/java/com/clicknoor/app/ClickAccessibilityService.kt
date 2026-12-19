@@ -3935,7 +3935,71 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
    manager.notify(7300+cycle%1000,notification)
   }catch(_:Exception){}
  }
- private fun isPointCoveredByProgressNode(x:Float,y:Float):Boolean{
+ private fun currentTargetBounds(label:String,preferredViewId:String=""):android.graphics.Rect?{
+  if(label.isBlank() && preferredViewId.isBlank())return null
+  val roots=ArrayList<AccessibilityNodeInfo>()
+  try{
+   rootInActiveWindow?.let{roots.add(it)}
+   for(window in windows){
+    val candidate=try{window.root}catch(_:Exception){null}?:continue
+    if(roots.none{it.windowId==candidate.windowId})roots.add(candidate) else candidate.recycle()
+   }
+   var best:android.graphics.Rect?=null
+   var bestScore=-1
+   var visited=0
+   val nodeLimit=if(isDeviceUnderPressure())650 else 1250
+   for(root in roots){
+    val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
+    queue.add(AccessibilityNodeInfo.obtain(root))
+    while(queue.isNotEmpty() && visited<nodeLimit){
+     val node=queue.removeFirst();visited++
+     try{
+      if(node.isVisibleToUser && node.isEnabled){
+       val textValue=node.text?.toString()?.trim().orEmpty()
+       val desc=node.contentDescription?.toString()?.trim().orEmpty()
+       val id=node.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
+       val exact=targetLabelEquals(textValue,label)||targetLabelEquals(desc,label)||targetLabelEquals(id,label)
+       val partial=targetLabelContains(textValue,label)||targetLabelContains(desc,label)||targetLabelContains(id,label)
+       val idIdentityMatch=preferredViewId.isNotBlank() && node.viewIdResourceName==preferredViewId
+       val idMatch=idIdentityMatch && (label.isBlank() || exact || partial)
+       val score=when{
+        idMatch&&node.isClickable->150
+        idMatch->135
+        exact&&node.isClickable->120
+        exact->100
+        partial&&node.isClickable->80
+        partial->60
+        else->-1
+       }
+       if(score>bestScore){
+        val target=if(node.isClickable)AccessibilityNodeInfo.obtain(node) else {
+         var parent=node.parent
+         var depth=0
+         while(parent!=null && !parent.isClickable && depth++<5){
+          val next=parent.parent
+          parent.recycle()
+          parent=next
+         }
+         parent
+        }
+        val bounds=android.graphics.Rect()
+        (target?:node).getBoundsInScreen(bounds)
+        target?.recycle()
+        if(!bounds.isEmpty){best=android.graphics.Rect(bounds);bestScore=score}
+       }
+      }
+      for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
+     }finally{node.recycle()}
+     if(bestScore>=120){while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){};break}
+    }
+    while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
+    if(bestScore>=120)break
+   }
+   return best
+  }catch(_:Exception){return null}
+  finally{roots.forEach{try{it.recycle()}catch(_:Exception){}}}
+ }
+ private fun isPointCoveredByProgressNode(targetBounds:android.graphics.Rect):Boolean{
   val roots=ArrayList<AccessibilityNodeInfo>()
   try{
    rootInActiveWindow?.let{roots.add(it)}
@@ -3953,7 +4017,7 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
       if(node.isVisibleToUser){
        val bounds=android.graphics.Rect()
        node.getBoundsInScreen(bounds)
-       if(bounds.contains(x.toInt(),y.toInt())){
+       if(android.graphics.Rect.intersects(bounds,targetBounds)){
         val cls=node.className?.toString().orEmpty()
         val label=(node.text?.toString().orEmpty()+" "+node.contentDescription?.toString().orEmpty()).lowercase(java.util.Locale.ROOT)
         val progressClass=cls.contains("ProgressBar",true) ||
@@ -3978,11 +4042,11 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   // Unknown accessibility/window geometry is NOT proof that the cover has passed.
   val savedReference=savedScreenProfileTransition(aiCurrentStepIndex)?.optJSONObject("targetReference")
   val savedId=savedReference?.optString("viewIdResourceName").orEmpty()
-  val liveCenter=if(label.isNotBlank())currentBoundsCenter(label,savedId) else null
+  val liveBounds=if(label.isNotBlank())currentTargetBounds(label,savedId) else null
   // Saved coordinates are used here only to test whether a cover blocks the recorded target;
   // they are never used as the click location while a named target is expected.
-  val center=liveCenter?:if(x>=0f && y>=0f)x to y else null
-  if(center==null)return false
+  val targetBounds=liveBounds?:if(x>=0f && y>=0f)android.graphics.Rect(x.toInt()-2,y.toInt()-2,x.toInt()+3,y.toInt()+3) else null
+  if(targetBounds==null || targetBounds.isEmpty)return false
   val visibleWindows=try{getWindows()}catch(_:Exception){null}?:return false
   if(visibleWindows.isEmpty())return false
   try{
@@ -3997,10 +4061,10 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
     if(window.id==activeWindowId || window.layer<=activeLayer)return@any false
     val bounds=android.graphics.Rect()
     window.getBoundsInScreen(bounds)
-    !bounds.isEmpty && bounds.contains(center.first.toInt(),center.second.toInt())
+    !bounds.isEmpty && android.graphics.Rect.intersects(bounds,targetBounds)
    }
     if(coveredByWindow)return false
-    if(isPointCoveredByProgressNode(center.first,center.second))return false
+    if(isPointCoveredByProgressNode(targetBounds))return false
     return true
    }finally{try{activeRoot?.recycle()}catch(_:Exception){}}
   }finally{visibleWindows.forEach{try{it.recycle()}catch(_:Exception){}}}
