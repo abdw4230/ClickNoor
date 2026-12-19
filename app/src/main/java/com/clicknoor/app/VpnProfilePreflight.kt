@@ -82,7 +82,7 @@ object VpnProfilePreflight {
         val completed = prefs.getLong("completed_at", 0L)
         if (completed == 0L || System.currentTimeMillis() - completed > 30 * 60 * 1000L) return fileNames
         val ready = try {
-            val array = JSONArray(prefs.getString("last_result", "{}").orEmpty()).optJSONArray("readyFiles")
+            val array = JSONObject(prefs.getString("last_result", "{}").orEmpty()).optJSONArray("readyFiles")
             (0 until (array?.length() ?: 0)).mapNotNull { array?.optString(it)?.takeIf(String::isNotBlank) }
         } catch (_: Exception) { emptyList() }
         return ready.filter { it in fileNames } + fileNames.filter { it !in ready }
