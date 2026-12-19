@@ -4436,6 +4436,41 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
    }
   }.start()
  }
+ private fun captureChangedNumericIdAfterStep(
+  steps:org.json.JSONArray,index:Int,previousClip:String,onDone:()->Unit
+ ){
+  val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+  var checks=0
+  val poll=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning){onDone();return}
+    checks++
+    val current=try{
+     if(clipboard.hasPrimaryClip() && clipboard.primaryClip!=null)
+      clipboard.primaryClip!!.getItemAt(0).coerceToText(this@ClickAccessibilityService)?.toString().orEmpty().trim()
+     else ""
+    }catch(_:Exception){""}
+    val numeric=Regex("(?<![0-9])[0-9]{2,}(?![0-9])").find(current)?.value.orEmpty()
+    if(numeric.isNotBlank() && current!=previousClip){
+     val step=steps.optJSONObject(index)
+     step?.put("lastCapturedNumericId",numeric)
+      ?.put("lastCapturedNumericIdAt",System.currentTimeMillis())
+     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+     prefs.edit().putString("lastCapturedNumericId",numeric)
+      .putInt("lastCapturedNumericIdStep",index+1).apply()
+     persistAiLearningSteps(steps)
+     statusLabel?.text="تم التقاط المعرّف الرقمي الجديد من الحافظة: "+numeric
+     onDone()
+    }else if(checks<8){
+     h.postDelayed(this,180L)
+    }else{
+     statusLabel?.text="لم يتغير محتوى الحافظة إلى معرّف رقمي بعد هذه النقرة"
+     onDone()
+    }
+   }
+  }
+  h.postDelayed(poll,120L)
+ }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
   if(aiDeferredTargetReady && aiDeferredTargetSteps===steps){
@@ -5023,16 +5058,25 @@ notifyMovedRepeatedPathButton(step,index)
     val monitor=numberedStep.optBoolean("monitor",true)
     val tapCount=numberedStep.optInt("tapCount",1).coerceIn(1,20)
     if(forceRecordedCoordinates || tapCount>1 || numberedStep.optLong("longPressMs",0L)>0L){
+     val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+     val previousClip=try{if(clipboard.hasPrimaryClip())clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty() else ""}catch(_:Exception){""}
      statusLabel?.text=if(forceRecordedCoordinates)"تنفيذ هذه الخطوة بالإحداثيات الأصلية المحفوظة — متابعة حالة الصفحة قبل وبعد" else "تنفيذ "+tapCount+" نقرات متتالية"
      dispatchCoordinateTapSequence(steps,index,numberedStep){success->
       if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
-      else if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
-       val longPressStrategyKey=stepStrategyKey(numberedStep,index)
-       if(preferredStepStrategy(longPressStrategyKey)=="coordinates")clearStepStrategy(longPressStrategyKey)
-       else saveStepStrategy(longPressStrategyKey,"coordinates")
-       pauseAiStepForConfirmation(steps,index,text,"لم يظهر أثر طريقة تنفيذ النقرة — ستُجرّب طريقة بديلة في التكرار التالي")
-      }){
-       if(aiPlanRunning)runAiStep(steps,index+1)
+      else if(aiPlanRunning){
+       val continueAfterCapture={
+        if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
+         val longPressStrategyKey=stepStrategyKey(numberedStep,index)
+         if(preferredStepStrategy(longPressStrategyKey)=="coordinates")clearStepStrategy(longPressStrategyKey)
+         else saveStepStrategy(longPressStrategyKey,"coordinates")
+         pauseAiStepForConfirmation(steps,index,text,"لم يظهر أثر طريقة تنفيذ النقرة — ستُجرّب طريقة بديلة في التكرار التالي")
+        }){
+         if(aiPlanRunning)runAiStep(steps,index+1)
+        }
+       }
+       if(numberedStep.optBoolean("captureNumericId",false))
+        captureChangedNumericIdAfterStep(steps,index,previousClip,continueAfterCapture)
+       else continueAfterCapture()
       }
      }
      return
