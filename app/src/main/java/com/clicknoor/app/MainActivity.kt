@@ -1817,7 +1817,7 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("verifyAppExit", false)
         }
-        val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
+        val targetLabel = editField(step.optString("targetLabel").ifBlank { step.optString("text") }, InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
         val waitForCover = CheckBox(this).apply {
             text = "انتظار مرور أي شريط أو طبقة تغطي المرجع قبل النقر (مفعّل تلقائيًا)"
