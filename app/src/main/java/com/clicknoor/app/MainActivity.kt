@@ -1455,7 +1455,7 @@ class MainActivity : Activity() {
                         snapshot.optInt("plannedCycles", 0) > 0 &&
                         snapshot.optInt("cyclesCompleted", -1) == snapshot.optInt("plannedCycles", 0) &&
                         snapshot.optInt("failedCycles", -1) == 0
-                    if (name.isBlank() || oldSteps == null || oldSteps.length() != snapshotStepCount || observed == null || !completeRun) {
+                    if (name.isBlank() || oldSteps == null || (oldSteps.length() != snapshotStepCount && userSelectedName.isBlank()) || observed == null || !completeRun) {
                         retained.put(snapshot)
                         continue
                     }
