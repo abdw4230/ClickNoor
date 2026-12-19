@@ -2521,6 +2521,54 @@ class MainActivity : Activity() {
             }.show()
     }
 
+
+    private fun pickExistingFallbackSteps(steps: JSONArray, index: Int, savedName: String?, onSaved: (JSONArray) -> Unit) {
+        if (index !in 0 until steps.length()) return
+        val owner = steps.optJSONObject(index) ?: return
+        val existing = owner.optJSONArray("fallbackSteps") ?: JSONArray()
+        val candidates = (0 until steps.length()).filter { it != index && steps.optJSONObject(it)?.optBoolean("conditionalOnly", false) != true }
+        val labels = candidates.map { sourceIndex ->
+            val candidate = steps.optJSONObject(sourceIndex) ?: JSONObject()
+            val label = listOf("targetLabel", "text", "contentDescription", "recognizedImageName", "imageLabel")
+                .map { candidate.optString(it).trim() }.firstOrNull { it.isNotBlank() }
+                ?: candidate.optString("type", "خطوة")
+            "الخطوة " + (sourceIndex + 1) + ": " + label
+        }
+        val selected = BooleanArray(candidates.size) { pos ->
+            (0 until existing.length()).any { existing.optJSONObject(it)?.optInt("_sourceStepIndex", -1) == candidates[pos] }
+        }
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("خطوات إضافية عند عدم ظهور الهدف")
+            .setMultiChoiceItems(labels.toTypedArray(), selected) { _, which, checked -> selected[which] = checked }
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ الخطوات") { _, _ ->
+                val chosen = JSONArray()
+                candidates.forEachIndexed { pos, sourceIndex ->
+                    if (selected[pos]) {
+                        val original = steps.optJSONObject(sourceIndex) ?: JSONObject()
+                        val copy = JSONObject(original.toString()).put("_sourceStepIndex", sourceIndex)
+                        chosen.put(copy)
+                        original.put("conditionalOnly", true).put("_conditionalOwnerIndex", index)
+                        steps.put(sourceIndex, original)
+                    }
+                }
+                for (oldPos in 0 until existing.length()) {
+                    val oldIndex = existing.optJSONObject(oldPos)?.optInt("_sourceStepIndex", -1) ?: -1
+                    if (oldIndex in 0 until steps.length() &&
+                        (0 until chosen.length()).none { chosen.optJSONObject(it)?.optInt("_sourceStepIndex", -1) == oldIndex }) {
+                        val old = steps.optJSONObject(oldIndex)
+                        if (old?.optInt("_conditionalOwnerIndex", -1) == index) {
+                            old.remove("conditionalOnly"); old.remove("_conditionalOwnerIndex")
+                            steps.put(oldIndex, old)
+                        }
+                    }
+                }
+                onSaved(chosen)
+                saveEditedSteps(steps, savedName)
+                Toast.makeText(this, "تم ربط " + chosen.length() + " خطوة بالبدائل لهذه الخطوة فقط", Toast.LENGTH_LONG).show()
+            }.show()
+    }
+
     private fun startSearchBranchCapture(steps: JSONArray, index: Int, savedName: String?, branch: String) {
         if (index !in 0 until steps.length()) return
         val prefs = learning.edit()
@@ -2718,6 +2766,23 @@ class MainActivity : Activity() {
             })
             addView(preDelayEditor.first)
             addView(stepEnabled)
+            addView(fieldLabel("الخطوات البديلة عند عدم ظهور هدف هذه الخطوة"))
+            addView(android.widget.Button(this@MainActivity).apply {
+                animateButtonColors(this, Color.rgb(65, 125, 190)); isAllCaps = false
+                text = "اختيار خطوات إضافية من المسار (" + fallbackSteps.length() + ")"
+                setOnClickListener {
+                    saveCondition()
+                    pickExistingFallbackSteps(steps, index, savedName) { chosen ->
+                        fallbackSteps = chosen
+                        step.put("fallbackSteps", chosen).put("fallbackEnabled", chosen.length() > 0)
+                        saveEditedSteps(steps, savedName)
+                        conditionDialogRef?.dismiss()
+                        editStepCondition(steps, index, step, savedName)
+                    }
+                }
+            })
+            addView(restartCycleAfterFallback)
+            addView(note("الخطوات المختارة هنا تُستبعد تلقائيًا من المسار الأساسي، ولا تُنفذ إلا إذا لم يظهر هدف هذه الخطوة."))
             if (step.optString("type") == "paste") {
                 addView(fieldLabel("مصدر النص الذي سيتم لصقه"))
                 addView(pasteSource)
