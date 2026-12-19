@@ -1897,13 +1897,44 @@ class MainActivity : Activity() {
         )
     }
 
+    private fun buildPreDelayEditor(step: JSONObject): Pair<LinearLayout, EditText> {
+        val value = editField((step.optLong("preDelayMs", 0L) / 1000.0).toString().trimEnd('0').trimEnd('.'),
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL).apply { hint = "0 = بدون انتظار إضافي" }
+        val increment = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, listOf("×1", "×2", "×5")).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            setSelection(when (step.optInt("preDelayStep", 1)) { 2 -> 1; 5 -> 2; else -> 0 })
+        }
+        fun adjust(direction: Int) {
+            val current = value.text.toString().toDoubleOrNull() ?: 0.0
+            val amount = when (increment.selectedItemPosition) { 1 -> 2.0; 2 -> 5.0; else -> 1.0 }
+            val next = (current + direction * amount).coerceIn(0.0, 120.0)
+            value.setText(if (next % 1.0 == 0.0) next.toInt().toString() else next.toString())
+            value.setSelection(value.text.length)
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(android.widget.Button(this@MainActivity).apply { text = "−"; isAllCaps = false; setOnClickListener { adjust(-1) } }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            addView(value, LinearLayout.LayoutParams(0, dp(46), 1f))
+            addView(android.widget.Button(this@MainActivity).apply { text = "+"; isAllCaps = false; setOnClickListener { adjust(1) } }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            addView(increment, LinearLayout.LayoutParams(dp(76), dp(46)))
+        }
+        val container = LinearLayout(this).apply {
+            tag = increment
+            orientation = LinearLayout.VERTICAL
+            addView(fieldLabel("انتظار قبل تنفيذ هذه الخطوة بالثواني (0 إلى 120)"))
+            addView(row)
+            addView(note("اختر ×1 أو ×2 أو ×5 لتحديد مقدار كل ضغطة على + أو −. الانتظار خاص بهذه الخطوة ولا يتأثر بسرعة التشغيل."))
+        }
+        return container to value
+    }
     private fun editTapStep(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
         val x = editField(step.optDouble("x", 0.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val y = editField(step.optDouble("y", 0.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val count = editField(step.optInt("tapCount", 1).toString(), InputType.TYPE_CLASS_NUMBER)
         val hold = editField(step.optLong("longPressMs", 0L).toString(), InputType.TYPE_CLASS_NUMBER)
-        val preDelaySeconds = editField((step.optLong("preDelayMs", 0L) / 1000.0).toString().trimEnd('0').trimEnd('.'), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        preDelaySeconds.hint = "0 = بدون انتظار إضافي"
+        val preDelayEditor = buildPreDelayEditor(step)
+        val preDelaySeconds = preDelayEditor.second
         val stepEnabled = CheckBox(this).apply {
             text = "✓ تفعيل هذه الخطوة عند تشغيل المسار"
             setTextColor(white)
@@ -2030,6 +2061,7 @@ class MainActivity : Activity() {
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 60000L))
                     .put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
+                    .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 1 -> 2; 2 -> 5; else -> 1 })
                     .put("enabled", stepEnabled.isChecked)
                     .put("waitForTarget", waitForTarget.isChecked && !coordinatesOnly)
                     .put("verifyAppExit", verifyAppExit.isChecked)
@@ -2112,8 +2144,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("موضع Y")); addView(y)
             addView(fieldLabel("عدد الضغطات")); addView(count)
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
-            addView(fieldLabel("انتظار قبل تنفيذ هذه النقرة بالثواني (0 إلى 120)")); addView(preDelaySeconds)
-            addView(note("هذا الانتظار خاص بهذه الخطوة فقط ويُنفذ قبلها كل مرة، ولا يعتمد على المساعد أو الفاصل العام."))
+            addView(preDelayEditor.first)
             addView(stepEnabled)
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(waitForTarget)
@@ -2357,6 +2388,8 @@ class MainActivity : Activity() {
     }
 
     private fun editStepCondition(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
+        val preDelayEditor = buildPreDelayEditor(step)
+        val preDelaySeconds = preDelayEditor.second
         val word = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         word.hint = "مثال: متابعة"
         val searchWord = editField(step.optString("searchWord"), InputType.TYPE_CLASS_TEXT).apply {
@@ -2413,7 +2446,9 @@ class MainActivity : Activity() {
         }
         var conditionDialogRef: AlertDialog? = null
         val saveCondition: () -> Unit = {
-            step.put("enabled", stepEnabled.isChecked)
+            step.put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
+                .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 1 -> 2; 2 -> 5; else -> 1 })
+                .put("enabled", stepEnabled.isChecked)
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("waitForTarget", waitForTarget.isChecked)
                 .put("fallbackEnabled", fallbackSteps.length() > 0)
@@ -2486,6 +2521,7 @@ class MainActivity : Activity() {
                         }.show()
                 }
             })
+            addView(preDelayEditor.first)
             addView(stepEnabled)
             if (step.optString("type") == "paste") {
                 addView(fieldLabel("مصدر النص الذي سيتم لصقه"))
