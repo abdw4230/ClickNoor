@@ -21,7 +21,7 @@ object VpnProfilePreflight {
     private const val PREFS = "clicknoor_vpn_preflight"
     private const val KEY_ALIAS = "clicknoor_vpn_profiles_v1"
 
-    fun run(context: Context) {
+    fun run(context: Context, onComplete: (() -> Unit)? = null) {
         Thread {
             val results = JSONArray()
             val validNames = ArrayList<String>()
@@ -74,6 +74,7 @@ object VpnProfilePreflight {
                 .putString("last_result", payload.toString())
                 .putLong("completed_at", System.currentTimeMillis())
                 .apply()
+            onComplete?.invoke()
         }.start()
     }
 
