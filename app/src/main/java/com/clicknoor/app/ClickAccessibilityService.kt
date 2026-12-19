@@ -2439,6 +2439,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
      val savedX=step.optDouble("x",-1.0).toFloat()
      val savedY=step.optDouble("y",-1.0).toFloat()
+     // Explicit wait-for-target means defer this step and continue the route.
+     // Never fire stale coordinates just because the target did not appear yet.
+     if(waitForTarget && !numberedFileSearch && coverLabel.isNotBlank()){
+      deferMissingAiTarget(steps,index,step,coverLabel,description)
+      return
+     }
      // After the normal target-wait window, a wrong/unavailable label must not block valid saved coordinates.
      if(!coordinateAttempted && savedX>=0f && savedY>=0f){
       coordinateAttempted=true
@@ -3009,6 +3015,41 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    containsInEditable(root,0)
   }finally{root.recycle()}
  }
+ private fun isPageLoadingOverlayVisible():Boolean{
+  val roots=ArrayList<AccessibilityNodeInfo>()
+  try{
+   rootInActiveWindow?.let{roots.add(AccessibilityNodeInfo.obtain(it))}
+   if(android.os.Build.VERSION.SDK_INT>=21){
+    for(window in windows){
+     val root=try{window.root}catch(_:Exception){null}?:continue
+     roots.add(root)
+    }
+   }
+   fun scan(node:AccessibilityNodeInfo,depth:Int):Boolean{
+    if(depth>18 || !node.isVisibleToUser)return false
+    val cls=node.className?.toString().orEmpty()
+    val label=(node.contentDescription?.toString().orEmpty()+" "+node.text?.toString().orEmpty()).trim().lowercase(java.util.Locale.ROOT)
+    val bounds=android.graphics.Rect()
+    node.getBoundsInScreen(bounds)
+    val progressClass=cls.contains("ProgressBar",true) ||
+     cls.contains("CircularProgressIndicator",true) ||
+     cls.contains("ContentLoadingProgressBar",true)
+    val loadingLabel=listOf("loading","please wait","جار التحميل","جاري التحميل","يرجى الانتظار")
+     .any{label.contains(it)}
+    if(!bounds.isEmpty && ((progressClass && bounds.width()>=dp(8) && bounds.height()>=dp(8)) || loadingLabel))return true
+    for(i in 0 until node.childCount){
+     val child=node.getChild(i)?:continue
+     val found=try{scan(child,depth+1)}finally{child.recycle()}
+     if(found)return true
+    }
+    return false
+   }
+   return roots.any{root->try{scan(root,0)}finally{root.recycle()}}
+  }catch(_:Exception){
+   roots.forEach{try{it.recycle()}catch(_:Exception){}}
+   return false
+  }
+ }
  private fun hasLoadedPageText():Boolean{
   val loadingWords=listOf("loading","please wait","جار التحميل","جاري التحميل","يرجى الانتظار","تحميل...")
   val root=rootInActiveWindow?:return false
@@ -3452,9 +3493,15 @@ private fun deferMissingAiTarget(steps:org.json.JSONArray,index:Int,step:org.jso
    override fun run(){
     if(!aiPlanRunning || aiDeferredTargetSteps!==steps || aiDeferredTargetStep==null)return
     if(aiManualTouchActive || aiPlanPaused || aiPlanPauseRequested){h.postDelayed(this,300L);return}
-    if(findAiVisualTargetCenter(label)!=null){
+    val deferred=aiDeferredTargetStep
+    val savedViewId=deferred?.optString("viewIdResourceName").orEmpty()
+     .ifBlank{deferred?.optString("viewId").orEmpty()}
+    if(currentBoundsCenter(label,savedViewId)!=null){
      aiDeferredTargetReady=true
      statusLabel?.text="الهدف المؤجل ظهر — سيتم النقر عليه عند أول نقطة آمنة ثم متابعة المسار"
+     if(aiCurrentStepIndex>=steps.length()){
+      h.post{if(aiPlanRunning && aiDeferredTargetReady)runAiStep(steps,steps.length())}
+     }
      return
     }
     h.postDelayed(this,350L)
@@ -3806,7 +3853,12 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
     .put("createdAt",now)
     .put("startedAt",start)
     .put("durationMs",(now-start).coerceAtLeast(0L))
-    .put("cyclesCompleted",1)
+    .put("cyclesCompleted",aiPlanCyclesDone)
+    .put("plannedCycles",aiPlanCycles)
+    .put("failedCycles",aiPlanFailedCycles.size)
+    .put("startIndex",aiPlanStartIndex)
+    .put("lastStepIndex",steps.length()-1)
+    .put("completeFromStart",aiPlanStartIndex==0 && aiPlanCyclesDone==aiPlanCycles && aiPlanFailedCycles.isEmpty())
     .put("cycleNumber",aiPlanCyclesDone.coerceAtLeast(1))
     .put("steps",org.json.JSONArray(steps.toString()))
     .put("transitions",org.json.JSONArray(aiRouteScreenObservations.toString()))
@@ -4488,7 +4540,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
    val label=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
     .map{deferred?.optString(it).orEmpty().trim()}
     .firstOrNull{it.isNotBlank()}.orEmpty()
-   val center=findAiVisualTargetCenter(label)
+   val savedViewId=deferred?.optString("viewIdResourceName").orEmpty()
+    .ifBlank{deferred?.optString("viewId").orEmpty()}
+   val center=if(label.isNotBlank())currentBoundsCenter(label,savedViewId) else null
    if(deferred!=null && center!=null){
     aiDeferredTargetReady=false
     aiDeferredTargetSteps=null;aiDeferredTargetStep=null;aiDeferredTargetIndex=-1
@@ -4629,6 +4683,11 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
    .putInt("interruptedRunStartIndex",aiPlanStartIndex)
    .putBoolean("interruptedRunPending",true).apply()
   if(index>=steps.length()){
+   if(aiDeferredTargetSteps===steps && aiDeferredTargetStep!=null){
+    statusLabel?.text="انتهت بقية الخطوات — ما زلت أنتظر الهدف المؤجل قبل اعتبار التكرار مكتملًا"
+    if(aiDeferredTargetReady)h.post{if(aiPlanRunning)runAiStep(steps,steps.length())}
+    return
+   }
    val completedCycle=aiPlanCyclesDone+1
    recordAiCycleIssue(completedCycle,steps.length()-1,"اكتمال التكرار",
     "اكتملت جميع خطوات التكرار بنجاح"+if((aiCycleRetryAttempts[completedCycle]?:0)>0)" بعد إعادة المحاولة من أول المسار" else "",
@@ -4637,11 +4696,14 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
    aiCycleFirstFailureDetails.remove(completedCycle)
    aiFallbackRestartedCycles.remove(completedCycle)
    aiPlanCyclesDone++
-   // Save each completed cycle independently; one failed repetition must not
-   // discard observations from repetitions that completed successfully.
-   persistSuccessfulLearningSnapshot(steps)
    aiCurrentStepIndex=aiPlanStartIndex
    if(aiPlanCyclesDone>=aiPlanCycles){
+    if(aiPlanStartIndex==0 && aiPlanFailedCycles.isEmpty()){
+     persistSuccessfulLearningSnapshot(steps)
+    }else{
+     getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+      .putString("pendingLearningRuns","[]").apply()
+    }
     getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
      .putBoolean("confirmSaveScreenProfile",false).apply()
     clearDeferredAiTarget()
@@ -5507,6 +5569,9 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   var previousSignature=signatureBefore
   var stablePolls=0
   var profileRetryUsed=false
+  var loadingIndicatorSeen=false
+  var loadingClearPolls=0
+  val loadingWaitStartedAt=android.os.SystemClock.elapsedRealtime()
   val expectedTransition=savedScreenProfileTransition(aiCurrentStepIndex)
   val expectedProfileBefore=expectedTransition?.optString("before").orEmpty()
   val expectedProfileAfter=expectedTransition?.optString("after").orEmpty()
@@ -5533,6 +5598,23 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      val current=aiWindowSignature()
      if((aiInternetAppInPath || isInternetDependentForeground() || isOfflineConnectionScreen(current)) && !isSystemSettingsForeground()){
       waitForNetworkRecovery()
+      return
+     }
+    }
+    val loadingVisible=isPageLoadingOverlayVisible()
+    if(loadingVisible){
+     loadingIndicatorSeen=true
+     loadingClearPolls=0
+     if(android.os.SystemClock.elapsedRealtime()-loadingWaitStartedAt<12000L){
+      statusLabel?.text="الصفحة مفتوحة لكن مؤشر التحميل ما زال ظاهرًا — انتظار اختفائه قبل النقرة التالية"
+      h.postDelayed(this,180L)
+      return
+     }
+    }else if(loadingIndicatorSeen && loadingClearPolls<2){
+     loadingClearPolls++
+     if(loadingClearPolls<2){
+      statusLabel?.text="اختفى مؤشر التحميل — التأكد من استقرار الصفحة"
+      h.postDelayed(this,180L)
       return
      }
     }
