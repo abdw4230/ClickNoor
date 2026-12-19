@@ -1,7 +1,7 @@
 package com.clicknoor.app
 
 import android.app.Activity
-import android.app.VpnService
+import android.net.VpnService
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
