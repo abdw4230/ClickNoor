@@ -632,13 +632,13 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = learning.getBoolean("retryWholeCycleOnFailure", false)
         }
-        val savedSpeed = learning.getInt("playbackSpeedPercent", 100).coerceIn(50, 150)
+        val savedSpeed = learning.getInt("playbackSpeedPercent", 100).coerceIn(50, 250)
         val speedLabel = TextView(this).apply {
             text = "سرعة المسار الموحدة: $savedSpeed%"
             setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
         }
         val speed = SeekBar(this).apply {
-            max = 100
+            max = 200
             progress = savedSpeed - 50
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -658,7 +658,7 @@ class MainActivity : Activity() {
             addView(space(10))
             addView(speedLabel, full())
             addView(speed, full())
-            addView(note("شريط واحد يتحكم في الفواصل بين اللمسات والخطوات فقط. السرعة الأعلى لا تختصر تحميل الصفحة أو انتظار ظهور الهدف أو استقرار الشاشة."))
+            addView(note("السرعة من 50% إلى 250% وتتحكم في الفواصل بين الأفعال فقط. لا تختصر البحث عن المرجع أو التحقق من موضعه الحالي أو انتظار تحميل الصفحة وظهور الهدف."))
             addView(note("يختار ClickNoor توقيت النقرة بحذر حسب استجابة التطبيق؛ وإذا كان الهاتف مضغوطًا أو الصفحة بطيئة يخفض السرعة تلقائيًا. لا تتغير مدة الضغط المطول أو السحب أو الانتظار اليدوي."))
             addView(note("عند فشل خطوة لا تملك بدائل، أو فشل تنفيذ البدائل، يعيد ClickNoor نفس التكرار من البداية مرة واحدة فقط."))
         }
@@ -1358,7 +1358,7 @@ class MainActivity : Activity() {
                     library.edit().putString("paths", paths.toString()).putString("learningBackups", keep.toString()).apply()
                     learning.edit().putString("approvedLearningProfiles", approvedProfiles.toString())
                         .putString("pendingLearningRuns", retained.toString())
-                        .putInt("playbackSpeedPercent", 150).apply()
+                        .putInt("playbackSpeedPercent", 200).apply()
                     Toast.makeText(this, "تم اعتماد $applied تحديث مع الاحتفاظ بالإعدادات القديمة والنسخ الاحتياطية", Toast.LENGTH_LONG).show()
                 } else Toast.makeText(this, "لا توجد تحديثات لمسارات محفوظة مطابقة؛ بقيت البيانات للمراجعة", Toast.LENGTH_LONG).show()
                 dialog.dismiss(); render()
