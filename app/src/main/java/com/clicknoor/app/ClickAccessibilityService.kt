@@ -4069,9 +4069,11 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
       val textValue=node.text?.toString()?.trim().orEmpty()
       val desc=node.contentDescription?.toString()?.trim().orEmpty()
       val id=node.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
-      val idMatch=preferredViewId.isNotBlank() && node.viewIdResourceName==preferredViewId
       val exact=targetLabelEquals(textValue,label)||targetLabelEquals(desc,label)||targetLabelEquals(id,label)
       val partial=targetLabelContains(textValue,label)||targetLabelContains(desc,label)||targetLabelContains(id,label)
+      val idIdentityMatch=preferredViewId.isNotBlank() && node.viewIdResourceName==preferredViewId
+      // A matching resource ID cannot override a conflicting exact text reference.
+      val idMatch=idIdentityMatch && (label.isBlank() || exact || partial)
       val score=when{
        idMatch&&node.isClickable->150
        idMatch->135
