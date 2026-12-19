@@ -3741,6 +3741,10 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   // offline waits and local/system screens keep their own readiness rules.
   val pressure=isDeviceUnderPressure()
   val deviceFactor=if(pressure)0.55f else 1.0f
+  val selectedPercent=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   .getInt("playbackSpeedPercent",100).coerceIn(50,250)
+  // Slider affects inspection cadence moderately; it never scales the explicit pre-step wait.
+  val inspectionFactor=(1.0f+(selectedPercent-100)/250.0f).coerceIn(0.8f,1.6f)
   val networkFactor=if(isInternetDependentForeground()){
    try{
     val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -3761,7 +3765,7 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
     }
    }catch(_:Exception){0.8f}
   }else 1.0f
-  return (1.8f*deviceFactor*networkFactor).coerceIn(0.35f,2.5f)
+  return (1.8f*inspectionFactor*deviceFactor*networkFactor).coerceIn(0.35f,2.8f)
  }
  private fun estimateAiStepDurationMs(step:org.json.JSONObject):Long{
   val taps=step.optInt("tapCount",1).coerceIn(1,20)
