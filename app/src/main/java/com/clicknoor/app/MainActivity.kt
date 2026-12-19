@@ -278,6 +278,25 @@ class MainActivity : Activity() {
         parent.addView(note("ClickNoor لا يستخدم تسجيل الشاشة أو التقاط الصور. يعتمد تنفيذ الخطوات على بيانات اللمس والإحداثيات وخدمات إمكانية الوصول المفعّلة."))
     }
 
+    // Opens the official Tor VPN companion. Android permits only one active VPN
+    // per user/profile, so ClickNoor must not try to start a second VPN itself.
+    private fun openTorVpnCompanion() {
+        val launch = packageManager.getLaunchIntentForPackage("org.torproject.vpn")
+        if (launch != null) {
+            startActivity(launch)
+            Toast.makeText(this, "افتح Tor VPN واتصل أولًا؛ سيظل ClickNoor يعمل بعد الرجوع", Toast.LENGTH_LONG).show()
+        } else {
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("Tor VPN غير مثبت")
+                .setMessage("هذا اتصال خصوصية رسمي كمرافق مؤقت، وليس VPN مدمجًا داخل ClickNoor. نزّله من موقع Tor الرسمي، ثم ارجع إلى ClickNoor. إصدار Tor VPN الحالي تجريبي وقد يسرّب معلومات؛ لا تعتمد عليه للأنشطة الحساسة.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("فتح موقع Tor الرسمي") { _, _ ->
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://download.torproject.org/tor-vpn-for-android/")))
+                }
+                .show()
+        }
+    }
+
     private fun buildHomePage(parent: LinearLayout) {
         buildHeader(parent)
         parent.addView(title("لوحة التحكم"), LinearLayout.LayoutParams(-1, dp(28)))
@@ -348,6 +367,7 @@ class MainActivity : Activity() {
             Triple((if (overlayGuardEnabled) "◉" else "○") to (if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف"), Color.rgb(22, 125, 116), {
                 learning.edit().putBoolean("overlayGuardEnabled", !learning.getBoolean("overlayGuardEnabled", true)).apply(); render()
             }),
+            Triple("🧅" to "Tor VPN للخصوصية", Color.rgb(95, 70, 155), { openTorVpnCompanion() }),
             Triple("⚙" to "إعدادات إضافية", panel2, { showCompactAdvancedSettings() }),
             Triple("■" to "إيقاف التنفيذ", Color.rgb(178, 55, 77), {
                 sendBroadcast(Intent(ClickAccessibilityService.STOP).setPackage(packageName))
