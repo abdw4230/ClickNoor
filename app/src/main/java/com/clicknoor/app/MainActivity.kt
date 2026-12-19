@@ -1196,13 +1196,19 @@ class MainActivity : Activity() {
                         else -> "التغيير غير محدد"
                     }
                     val referenceDetails = buildList {
-                        if (target.isNotBlank()) add("النص الدقيق: $target")
+                        if (target.isNotBlank()) add("النص المرجعي كما سُجل: $target")
+                        targetRef.optString("normalizedLabel").takeIf { it.isNotBlank() }?.let { add("صيغة المطابقة المساعدة: $it") }
+                        targetRef.optString("matchedLabel").takeIf { it.isNotBlank() }?.let { add("النص الذي طابقه النظام وقت التسجيل: $it") }
                         targetRef.optString("className").takeIf { it.isNotBlank() }?.let { add("نوع العنصر: $it") }
-                        targetRef.optString("viewIdResourceName").takeIf { it.isNotBlank() }?.let { add("معرّف العنصر: $it") }
+                        targetRef.optString("viewIdResourceName").takeIf { it.isNotBlank() }?.let { add("معرّف العنصر الكامل: $it") }
                         targetRef.optString("capabilities").takeIf { it.isNotBlank() }?.let { add("قدرات العنصر: $it") }
-                        targetRef.optString("bounds").takeIf { it.isNotBlank() }?.let { add("حدود العنصر: $it") }
+                        targetRef.optString("bounds").takeIf { it.isNotBlank() }?.let { add("حدود العنصر المسجلة: $it") }
                         targetRef.optString("matchStrategy").takeIf { it.isNotBlank() }?.let { add("طريقة المطابقة: $it") }
+                        targetRef.optString("packageName").takeIf { it.isNotBlank() }?.let { add("حزمة التطبيق: $it") }
                         pageRef.optString("package").takeIf { it.isNotBlank() }?.let { add("التطبيق: $it") }
+                        if (pageRef.has("beforeHash") || pageRef.has("afterHash")) {
+                            add("بصمة الشاشة قبل/بعد: ${pageRef.optString("beforeHash")} / ${pageRef.optString("afterHash")}")
+                        }
                         if (coordinateRef.optBoolean("available", false)) {
                             add("إحداثيات احتياطية: ${coordinateRef.optString("x")}, ${coordinateRef.optString("y")} على شاشة ${coordinateRef.optInt("screenWidth")}×${coordinateRef.optInt("screenHeight")}")
                             add("نوع اللمسة: ${coordinateRef.optString("gestureType")} • المدة: ${coordinateRef.optLong("durationMs")}ms")
