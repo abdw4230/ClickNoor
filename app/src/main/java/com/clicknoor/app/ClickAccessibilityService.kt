@@ -3642,6 +3642,8 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
    val steps=org.json.JSONArray(raw)
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   // Keep the exact route being executed as the active editable snapshot so a manually captured alternative is saved back to this route.
+   learningPrefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
    if(learningPrefs.getString("activeSavedPath","").orEmpty().isBlank()){
     val libraryPrefs=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
     val savedPaths=try{org.json.JSONObject(libraryPrefs.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
