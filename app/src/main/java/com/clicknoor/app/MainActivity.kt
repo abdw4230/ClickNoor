@@ -2463,6 +2463,64 @@ class MainActivity : Activity() {
             .setNegativeButton("إلغاء", null).show()
     }
 
+
+    private fun pickExistingSearchBranchSteps(steps: JSONArray, index: Int, savedName: String?, branch: String) {
+        if (index !in 0 until steps.length() || branch !in setOf("found", "missing")) return
+        val owner = steps.optJSONObject(index) ?: return
+        val key = if (branch == "found") "searchBranchFound" else "searchBranchMissing"
+        val existing = owner.optJSONArray(key) ?: JSONArray()
+        val candidates = (0 until steps.length()).filter { it != index && !steps.optJSONObject(it).let { item -> item?.optBoolean("conditionalOnly", false) == true && item.optInt("_conditionalOwnerIndex", -1) == index } }
+        val labels = candidates.map { sourceIndex ->
+            val candidate = steps.optJSONObject(sourceIndex) ?: JSONObject()
+            val label = listOf("targetLabel", "text", "contentDescription", "recognizedImageName", "imageLabel")
+                .map { candidate.optString(it).trim() }.firstOrNull { it.isNotBlank() }
+                ?: candidate.optString("type", "خطوة")
+            "الخطوة " + (sourceIndex + 1) + ": " + label
+        }
+        val selected = BooleanArray(candidates.size) { pos ->
+            (0 until existing.length()).any { existing.optJSONObject(it)?.optInt("_sourceStepIndex", -1) == candidates[pos] }
+        }
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle(if (branch == "found") "اختيار خطوات موجودة عند ظهور الهدف" else "اختيار خطوات موجودة عند عدم ظهور الهدف")
+            .setMultiChoiceItems(labels.toTypedArray(), selected) { _, which, checked -> selected[which] = checked }
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ الاختيار") { _, _ ->
+                val otherKey = if (branch == "found") "searchBranchMissing" else "searchBranchFound"
+                val other = owner.optJSONArray(otherKey) ?: JSONArray()
+                val chosen = JSONArray()
+                candidates.forEachIndexed { pos, sourceIndex ->
+                    if (selected[pos]) {
+                        val original = steps.optJSONObject(sourceIndex) ?: JSONObject()
+                        val copy = JSONObject(original.toString())
+                        copy.put("_sourceStepIndex", sourceIndex)
+                        copy.put("conditionalOnly", true)
+                        copy.put("_conditionalOwnerIndex", index)
+                        copy.put("_conditionalBranch", branch)
+                        chosen.put(copy)
+                        original.put("conditionalOnly", true).put("_conditionalOwnerIndex", index)
+                        steps.put(sourceIndex, original)
+                    }
+                }
+                // Keep a step conditional if another search branch still references it.
+                for (oldPos in 0 until existing.length()) {
+                    val oldIndex = existing.optJSONObject(oldPos)?.optInt("_sourceStepIndex", -1) ?: -1
+                    val stillUsed = (0 until other.length()).any { other.optJSONObject(it)?.optInt("_sourceStepIndex", -1) == oldIndex } ||
+                        (0 until chosen.length()).any { chosen.optJSONObject(it)?.optInt("_sourceStepIndex", -1) == oldIndex }
+                    if (!stillUsed && oldIndex in 0 until steps.length()) {
+                        val old = steps.optJSONObject(oldIndex)
+                        if (old?.optInt("_conditionalOwnerIndex", -1) == index) {
+                            old.remove("conditionalOnly"); old.remove("_conditionalOwnerIndex")
+                            steps.put(oldIndex, old)
+                        }
+                    }
+                }
+                owner.put(key, chosen)
+                steps.put(index, owner)
+                saveEditedSteps(steps, savedName)
+                Toast.makeText(this, "تم ربط " + chosen.length() + " خطوة بالفرع الشرطي فقط", Toast.LENGTH_LONG).show()
+            }.show()
+    }
+
     private fun startSearchBranchCapture(steps: JSONArray, index: Int, savedName: String?, branch: String) {
         if (index !in 0 until steps.length()) return
         val prefs = learning.edit()
@@ -2680,6 +2738,16 @@ class MainActivity : Activity() {
                     animateButtonColors(this, cyan); isAllCaps = false
                     text = "＋ إضافة خطوة عند عدم ظهور الهدف (" + missingBranch.length() + ")"
                     setOnClickListener { saveCondition(); conditionDialogRef?.dismiss(); startSearchBranchCapture(steps, index, savedName, "missing") }
+                })
+                addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this, Color.rgb(65, 125, 190)); isAllCaps = false
+                    text = "اختيار خطوات من المسار عند ظهور الهدف"
+                    setOnClickListener { saveCondition(); pickExistingSearchBranchSteps(steps, index, savedName, "found") }
+                })
+                addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this, Color.rgb(65, 125, 190)); isAllCaps = false
+                    text = "اختيار خطوات من المسار عند عدم ظهور الهدف"
+                    setOnClickListener { saveCondition(); pickExistingSearchBranchSteps(steps, index, savedName, "missing") }
                 })
                 addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this, Color.rgb(190, 48, 76)); isAllCaps = false
