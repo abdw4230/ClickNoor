@@ -4573,6 +4573,13 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   // Free accounts get one route run with at most five executed steps.
   // Stop at the first boundary after that allowance, before dispatching step 6
   // or starting another repeat, and leave the upgrade card above other apps.
+  if(index>=steps.length()){
+   aiCurrentStepIndex=index
+   if(aiDeferredTargetSteps===steps && aiDeferredTargetStep!=null && !aiDeferredTargetReady){
+    statusLabel?.text="انتهت بقية الخطوات — انتظار الهدف المؤجل قبل إنهاء المسار"
+    return
+   }
+  }
   if(!hasActivePaidSubscription() && (index>=5 || index>=steps.length() || aiPlanCyclesDone>0)){
    clearDeferredAiTarget()
    aiPlanRunning=false
