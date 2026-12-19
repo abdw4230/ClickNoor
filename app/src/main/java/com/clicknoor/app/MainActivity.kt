@@ -1274,6 +1274,111 @@ class MainActivity : Activity() {
                 content.addView(card, full()); content.addView(space(7))
             }
         }
+        // Previously approved records are listed separately so they can be removed later.
+        val savedApprovals = try { JSONObject(learning.getString("approvedLearningProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val approvalCards = mutableListOf<Triple<String, Long, JSONObject>>()
+        val approvalKeys = savedApprovals.keys()
+        while (approvalKeys.hasNext()) {
+            val routeName = approvalKeys.next()
+            val routeApprovals = savedApprovals.optJSONArray(routeName) ?: continue
+            for (approvalIndex in routeApprovals.length() - 1 downTo 0) {
+                val approval = routeApprovals.optJSONObject(approvalIndex) ?: continue
+                approvalCards.add(Triple(routeName, approval.optLong("createdAt"), JSONObject(approval.toString())))
+            }
+        }
+        content.addView(title("الاعتمادات المحفوظة"))
+        if (approvalCards.isEmpty()) {
+            content.addView(note("لا توجد اعتمادات محفوظة حاليًا."))
+        } else {
+            content.addView(note("يمكنك حذف أي اعتماد محفوظ. حذف أحدث اعتماد للمسار يعيد نسخة المسار السابقة إذا كانت النسخة الاحتياطية متاحة."))
+            for ((routeName, approvalCreatedAt, approval) in approvalCards) {
+                val approvalDate = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(approvalCreatedAt))
+                val approvalCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = shape(Color.rgb(28, 58, 66), 12, Color.argb(90, 100, 210, 190))
+                }
+                approvalCard.addView(TextView(this).apply {
+                    text = routeName
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE)
+                })
+                approvalCard.addView(TextView(this).apply {
+                    text = "اعتماد محفوظ • ${approval.optInt("stepCount")} خطوة • $approvalDate"
+                    textSize = 12f
+                    setTextColor(Color.rgb(224, 241, 238))
+                })
+                val deleteApproval = Button(this).apply {
+                    text = "حذف هذا الاعتماد"
+                    isAllCaps = false
+                    setOnClickListener {
+                        val latestApproved = try { JSONObject(learning.getString("approvedLearningProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                        val routeItems = latestApproved.optJSONArray(routeName) ?: JSONArray()
+                        val filteredApprovals = JSONArray()
+                        var removedIndex = -1
+                        for (i in 0 until routeItems.length()) {
+                            val entry = routeItems.optJSONObject(i) ?: continue
+                            val sameApproval = entry.optLong("createdAt") == approvalCreatedAt &&
+                                entry.optString("result") == approval.optString("result") &&
+                                entry.optJSONArray("transitions")?.toString() == approval.optJSONArray("transitions")?.toString()
+                            if (sameApproval && removedIndex < 0) removedIndex = i
+                            else filteredApprovals.put(JSONObject(entry.toString()))
+                        }
+                        if (removedIndex < 0) {
+                            Toast.makeText(this@MainActivity, "هذا الاعتماد لم يعد موجودًا", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        val deletingLatest = removedIndex == routeItems.length() - 1
+                        if (filteredApprovals.length() > 0) latestApproved.put(routeName, filteredApprovals)
+                        else latestApproved.remove(routeName)
+
+                        val libraryEditor = library.edit()
+                        if (deletingLatest) {
+                            val executableProfiles = try { JSONObject(library.getString("screenProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                            val activeProfile = executableProfiles.optJSONObject(routeName)
+                            if (activeProfile != null && activeProfile.optLong("createdAt") == approvalCreatedAt) {
+                                executableProfiles.remove(routeName)
+                                libraryEditor.putString("screenProfiles", executableProfiles.toString())
+
+                                val allBackups = try { JSONArray(library.getString("learningBackups", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+                                var restoreIndex = -1
+                                var newestSavedAt = Long.MIN_VALUE
+                                for (i in 0 until allBackups.length()) {
+                                    val backup = allBackups.optJSONObject(i) ?: continue
+                                    if (backup.optString("routeName") == routeName && backup.optLong("savedAt") >= newestSavedAt) {
+                                        newestSavedAt = backup.optLong("savedAt")
+                                        restoreIndex = i
+                                    }
+                                }
+                                if (restoreIndex >= 0) {
+                                    val backup = allBackups.optJSONObject(restoreIndex)
+                                    val restoredSteps = backup?.optJSONArray("steps")
+                                    if (restoredSteps != null) {
+                                        val allPaths = readLibrary()
+                                        allPaths.put(routeName, JSONArray(restoredSteps.toString()))
+                                        libraryEditor.putString("paths", allPaths.toString())
+                                    }
+                                    allBackups.remove(restoreIndex)
+                                    libraryEditor.putString("learningBackups", allBackups.toString())
+                                }
+                                val lastProfile = try { JSONObject(learning.getString("lastSuccessfulRouteScreenProfile", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                                if (lastProfile.optLong("createdAt") == approvalCreatedAt) {
+                                    learning.edit().remove("lastSuccessfulRouteScreenProfile").apply()
+                                }
+                            }
+                        }
+                        libraryEditor.apply()
+                        learning.edit().putString("approvedLearningProfiles", latestApproved.toString()).apply()
+                        content.removeView(approvalCard)
+                        Toast.makeText(this@MainActivity, "تم حذف الاعتماد المحفوظ للمسار: $routeName", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                approvalCard.addView(deleteApproval, full())
+                content.addView(approvalCard, full())
+                content.addView(space(7))
+            }
+        }
         val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("حفظ هذه").setView(ScrollView(this).apply { addView(content) })
             .setNegativeButton("إغلاق", null).setNeutralButton("اعتماد التحديثات", null).create()
