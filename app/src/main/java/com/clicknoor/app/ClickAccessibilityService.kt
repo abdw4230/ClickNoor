@@ -3042,7 +3042,35 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    containsInEditable(root,0)
   }finally{root.recycle()}
  }
-private fun hasLoadedPageText():Boolean{
+private fun isPageLoadingOverlayVisible():Boolean{
+   val root=try{rootInActiveWindow}catch(_:Exception){null}?:return false
+   fun scan(node:AccessibilityNodeInfo,depth:Int):Boolean{
+    if(depth>18 || !node.isVisibleToUser)return false
+    val cls=node.className?.toString().orEmpty()
+    val text=(node.contentDescription?.toString().orEmpty()+" "+node.text?.toString().orEmpty())
+     .trim().lowercase(java.util.Locale.ROOT)
+    val bounds=android.graphics.Rect()
+    node.getBoundsInScreen(bounds)
+    val explicitLoading=listOf("loading","please wait","جار التحميل","جاري التحميل","يرجى الانتظار")
+     .any{textValue->text==textValue || text.startsWith(textValue+" ") || text.startsWith(textValue+"...")}
+    val isSeekBar=cls.contains("SeekBar",true)
+    val isProgress= !isSeekBar && (
+     cls.contains("CircularProgressIndicator",true) ||
+     (cls.contains("ProgressBar",true) && node.rangeInfo==null)
+    )
+    // Only genuine loading indicators in the active app window count.
+    if(!bounds.isEmpty && bounds.width()>=dp(16) && bounds.height()>=dp(16) &&
+       (explicitLoading || isProgress))return true
+    for(i in 0 until node.childCount){
+     val child=node.getChild(i)?:continue
+     val found=try{scan(child,depth+1)}finally{child.recycle()}
+     if(found)return true
+    }
+    return false
+   }
+   return try{scan(root,0)}finally{root.recycle()}
+  }
+  private fun hasLoadedPageText():Boolean{
   val loadingWords=listOf("loading","please wait","جار التحميل","جاري التحميل","يرجى الانتظار","تحميل...")
   val root=rootInActiveWindow?:return false
   fun scan(node:AccessibilityNodeInfo,depth:Int):Boolean{
@@ -3486,6 +3514,11 @@ private fun deferMissingAiTarget(steps:org.json.JSONArray,index:Int,step:org.jso
    override fun run(){
     if(!aiPlanRunning || aiDeferredTargetSteps!==steps || aiDeferredTargetStep==null)return
     if(aiManualTouchActive || aiPlanPaused || aiPlanPauseRequested){h.postDelayed(this,300L);return}
+    if(isPageLoadingOverlayVisible()){
+     statusLabel?.text="يوجد مؤشر تحميل فعلي — انتظار اختفائه قبل تنفيذ النقرة المؤجلة"
+     h.postDelayed(this,350L)
+     return
+    }
     val deferred=aiDeferredTargetStep
     val savedViewId=deferred?.optString("viewIdResourceName").orEmpty()
      .ifBlank{deferred?.optString("viewId").orEmpty()}
@@ -5663,6 +5696,9 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   var previousSignature=signatureBefore
   var stablePolls=0
   var profileRetryUsed=false
+   var loadingIndicatorSeen=false
+   var loadingClearPolls=0
+   val loadingWaitStartedAt=android.os.SystemClock.elapsedRealtime()
   val expectedTransition=savedScreenProfileTransition(aiCurrentStepIndex)
   val expectedProfileBefore=expectedTransition?.optString("before").orEmpty()
   val expectedProfileAfter=expectedTransition?.optString("after").orEmpty()
@@ -5693,6 +5729,23 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      }
     }
     val currentSignature=aiWindowSignature()
+    val loadingVisible=isPageLoadingOverlayVisible()
+    if(loadingVisible){
+     loadingIndicatorSeen=true
+     loadingClearPolls=0
+     if(android.os.SystemClock.elapsedRealtime()-loadingWaitStartedAt<12000L){
+      statusLabel?.text="مؤشر تحميل فعلي ظاهر — انتظار اختفائه قبل متابعة الخطوة"
+      h.postDelayed(this,180L)
+      return
+     }
+    }else if(loadingIndicatorSeen && loadingClearPolls<2){
+     loadingClearPolls++
+     if(loadingClearPolls<2){
+      statusLabel?.text="اختفى مؤشر التحميل الفعلي — تأكيد سريع ثم متابعة"
+      h.postDelayed(this,120L)
+      return
+     }
+    }
     val signatureChanged=signatureBefore.isNotBlank() && currentSignature.isNotBlank() && currentSignature!=signatureBefore
     if(currentSignature==previousSignature)stablePolls++ else {stablePolls=0;previousSignature=currentSignature}
     val elapsed=android.os.SystemClock.elapsedRealtime()-startedAt
