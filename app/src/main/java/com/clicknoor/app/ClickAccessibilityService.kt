@@ -3155,8 +3155,11 @@ private fun isPageLoadingOverlayVisible():Boolean{
    if(branch.length()==0){h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L);return}
    val expanded=org.json.JSONArray()
    for(i in 0..index)expanded.put(steps.get(i))
-   for(i in 0 until branch.length())expanded.put(org.json.JSONObject(branch.getJSONObject(i).toString()))
-   for(i in index+1 until steps.length())expanded.put(steps.get(i))
+   for(i in 0 until branch.length())expanded.put(org.json.JSONObject(branch.getJSONObject(i).toString()).put("_searchBranchOwnerIndex",index))
+   for(i in index+1 until steps.length()){
+    val existing=steps.optJSONObject(i)
+    if(existing?.optInt("_searchBranchOwnerIndex",-1)!=index)expanded.put(steps.get(i))
+   }
    aiActiveSteps=expanded
    statusLabel?.text=if(found) "تم العثور على الهدف — تنفيذ فرعه الشرطي" else "لم يظهر الهدف — تنفيذ فرعه الشرطي"
    h.postDelayed({if(aiPlanRunning)runAiStep(expanded,index+1)},180L)
