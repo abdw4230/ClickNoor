@@ -35,6 +35,12 @@ class ClickAccessibilityService: AccessibilityService() {
  companion object { const val START="com.clicknoor.START"; const val STOP="com.clicknoor.STOP"; const val REC_START="com.clicknoor.REC_START"; const val REC_STOP="com.clicknoor.REC_STOP"; const val REC_PLAY="com.clicknoor.REC_PLAY"; const val SHOW_CONTROLS="com.clicknoor.SHOW_CONTROLS"; const val REC_IMAGE_SAVED="com.clicknoor.REC_IMAGE_SAVED"; const val AI_GET_CONTEXT="com.clicknoor.AI_GET_CONTEXT"; const val AI_CONTEXT_RESULT="com.clicknoor.AI_CONTEXT_RESULT"; const val AI_EXECUTE="com.clicknoor.AI_EXECUTE"; const val AI_SELECT_TAP="com.clicknoor.AI_SELECT_TAP"; const val AI_TAP_RESULT="com.clicknoor.AI_TAP_RESULT"; const val AI_LEARNING_START="com.clicknoor.AI_LEARNING_START"; const val AI_PAUSE="com.clicknoor.AI_PAUSE"; const val AI_RESUME="com.clicknoor.AI_RESUME"; const val AI_ISSUE_IMAGE_SAVED="com.clicknoor.ISSUE_IMAGE_SAVED" }
  private val h=Handler(Looper.getMainLooper());
  private var floatingOverlayRequested=false
+ private var aiPreflightPending=false
+ private var aiPreflightTimeout:Runnable?=null
+ private var aiPreflightRawSteps=""
+ private var aiPreflightCycles=1
+ private var aiPreflightStartIndex=0
+ private var aiPreflightStartCycle=1
  private val floatingOverlayWatch=object:Runnable{
   override fun run(){
    if(!floatingOverlayRequested)return
@@ -81,7 +87,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private var freePlanCardManager:WindowManager?=null
  private var freePlanCardPricesLoaded=false
 
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingLearningRuns","[]").apply();val rawSteps=i.getStringExtra("steps").orEmpty();visualPermissionPromptPending=false;executeAiPlan(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=getSharedStepsForPlayback();aiActiveSteps=steps;if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingLearningRuns","[]").apply();val rawSteps=i.getStringExtra("steps").orEmpty();visualPermissionPromptPending=false;beginAiPreflight(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=getSharedStepsForPlayback();aiActiveSteps=steps;if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=aiAdaptiveDelayMs.coerceIn(220L,1600L)
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
@@ -3681,7 +3687,43 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    statusLabel?.text="العودة للرئيسية — بدء التكرار "+(aiPlanCyclesDone+1)
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
   }
-private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
+private fun beginAiPreflight(raw:String,repeatCount:Int,startIndex:Int,startCycle:Int){
+  if(aiPreflightPending)return
+  aiPreflightPending=true
+  aiPreflightRawSteps=raw
+  aiPreflightCycles=repeatCount
+  aiPreflightStartIndex=startIndex
+  aiPreflightStartCycle=startCycle
+  statusLabel?.text="انتظر، جاري التحقق والفحص"
+  countdownLabel?.text="الفحص قبل التشغيل — الحد الأقصى 15 دقيقة"
+  android.widget.Toast.makeText(this,"انتظر، جاري التحقق والفحص قبل تشغيل المسارات. سيبدأ التشغيل خلال 15 دقيقة كحد أقصى.",android.widget.Toast.LENGTH_LONG).show()
+  val timeout=Runnable{finishAiPreflight(true)}
+  aiPreflightTimeout=timeout
+  h.postDelayed(timeout,15L*60L*1000L)
+  try{
+   VpnProfilePreflight.run(this){
+    h.post{finishAiPreflight(false)}
+   }
+  }catch(_:Exception){
+   finishAiPreflight(false)
+  }
+ }
+ private fun finishAiPreflight(timedOut:Boolean){
+  if(!aiPreflightPending)return
+  aiPreflightPending=false
+  aiPreflightTimeout?.let{h.removeCallbacks(it)}
+  aiPreflightTimeout=null
+  val raw=aiPreflightRawSteps
+  val cycles=aiPreflightCycles
+  val startIndex=aiPreflightStartIndex
+  val startCycle=aiPreflightStartCycle
+  aiPreflightRawSteps=""
+  statusLabel?.text=if(timedOut)"انتهت مهلة الفحص — بدء تشغيل المسار" else "اكتمل الفحص — بدء تشغيل المسار"
+  countdownLabel?.text=if(timedOut)"بدء التشغيل بعد بلوغ الحد الأقصى للفحص" else "العودة إلى الشاشة الرئيسية"
+  try{performGlobalAction(GLOBAL_ACTION_HOME)}catch(_:Exception){}
+  h.postDelayed({executeAiPlan(raw,cycles,startIndex,startCycle)},900L)
+ }
+ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
   try{
    val steps=org.json.JSONArray(raw)
    if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
