@@ -2421,7 +2421,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var stablePagePolls=0
    var pageTextSeen=false
    val coverLabel=semanticLabels.firstOrNull().orEmpty()
-   val coverWaitEnabled=!forceRecordedCoordinates && (semanticLabels.isNotEmpty() || step.optBoolean("waitForCoverToPass",false))
+   val coverWaitEnabled=!forceRecordedCoordinates && step.optBoolean("waitForCoverToPass",false)
    val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
