@@ -2476,6 +2476,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         }){if(aiPlanRunning)runAiStep(steps,index+1)}
        }else{
         clearStepStrategy(strategyKey)
+        // Third safe method: hit-test the CURRENT matched element bounds and ask its
+        // clickable accessibility node to perform the action. Never use the old point.
+        val exactNodeRetry=liveTargetCenter!=null &&
+         isTargetUncoveredByHigherWindow(coverLabel,liveTargetCenter.first,liveTargetCenter.second) &&
+         performCoordinateNodeClick(liveTargetCenter.first,liveTargetCenter.second)
+        if(exactNodeRetry){
+         statusLabel?.text="نجح بديل النقر الثالث على العنصر المطابق نفسه — باستخدام معرّف العنصر وموضعه الحالي"
+         waitForUiSettled(beforeTap,true,null,350L,{
+          pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقر عبر عقدة العنصر لكن لم يظهر تأكيد النتيجة")
+         }){if(aiPlanRunning)runAiStep(steps,index+1)}
+         return@dispatchCoordinateTapSequence
+        }
         // Last distinct fallback: if coordinate gestures and the exact-point
         // node action failed, retry a single monitored tap through ACTION_CLICK
         // using the saved label. Never turn long-press or multi-tap into one click.
