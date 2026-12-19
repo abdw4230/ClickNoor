@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.net.VpnService
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -53,6 +54,14 @@ class VpnHubActivity : Activity() {
         refreshProfiles()
     }
 
+    private fun openProvider(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(this, "تعذر فتح صفحة المزود", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -69,6 +78,17 @@ class VpnHubActivity : Activity() {
         root.addView(label("محرك WireGuard يعمل داخل التطبيق. أضف ملفات إعدادات حقيقية من مزود VPN؛ كل ملف يمثل خادمًا/عنوان خروج حسب إعداد المزود."))
         status = label("حالة الاتصال: غير متصل")
         root.addView(status)
+        root.addView(label("مصادر مزودي VPN"))
+        root.addView(action("Proton VPN — مجاني مع حساب (ملفات WireGuard)") {
+            openProvider("https://account.protonvpn.com/downloads")
+        })
+        root.addView(action("Windscribe — ملفات WireGuard تتطلب خطة مدفوعة") {
+            openProvider("https://windscribe.com/myaccount/config-generator#wireguard")
+        })
+        root.addView(action("طريقة إنشاء ملف Proton WireGuard") {
+            openProvider("https://protonvpn.com/support/wireguard-configurations")
+        })
+        root.addView(label("بعد تنزيل ملف .conf من مزودك، اضغط إضافة خادم لاستيراده. الخطة المجانية لدى Proton تحدد الخوادم المتاحة؛ لا يوجد ضمان لعدد ثابت من عناوين IP. Windscribe يشترط خطة مدفوعة لملفات الإعداد اليدوي."))
         root.addView(action("＋ إضافة خادم WireGuard (.conf)") { chooseProfile() })
         root.addView(action("إيقاف اتصال VPN") { disconnect() })
         root.addView(action("إعادة فحص عنوان الخروج") { verifyExitIp() })
