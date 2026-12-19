@@ -102,6 +102,8 @@ class VpnHubActivity : Activity() {
         })
         root.addView(label("المجاني فقط: Proton هو المصدر المؤكد هنا لتنزيل ملف WireGuard يدويًا ضمن الخطة المجانية. بقية الخدمات لها خطط مجانية، لكن لا نعرضها كخوادم قابلة للاستيراد إلا إذا وفرت ملف .conf مجانيًا صالحًا. Cloudflare WARP يستخدم تطبيق/بروتوكولًا خاصًا ولا يمكن إضافته إلى مستورد WireGuard الحالي. لا توجد عناوين IP أو خوادم مجانية جاهزة مضافة تلقائيًا."));
         root.addView(action("＋ إضافة خادم WireGuard (.conf)") { chooseProfile() })
+        root.addView(action("اتصال تلقائي بأول خادم يعمل") { connectFirstHealthyProfile() })
+        root.addView(label("الاتصال التلقائي يجرب ملفاتك المستوردة بالتتابع عند فشل الخادم، ويتوقف عند أول اتصال تم التحقق منه. لا يبدّل عنوان IP مع كل مسار ولا يضمن عددًا معينًا من عناوين الخروج؛ العنوان تحدده شبكة المزود."))
         root.addView(action("إيقاف اتصال VPN") { disconnect() })
         root.addView(action("إعادة فحص عنوان الخروج") { verifyExitIp() })
         root.addView(label("الخوادم المحفوظة"))
@@ -148,13 +150,17 @@ class VpnHubActivity : Activity() {
             else Toast.makeText(this, "لم يتم منح إذن VPN", Toast.LENGTH_SHORT).show()
             return
         }
-        if (resultCode != RESULT_OK || data?.data == null) return
+        if (resultCode != RESULT_OK || data == null) return
         if (requestCode == requestImport) {
             val selectedUris = mutableListOf<Uri>()
             data.clipData?.let { clip ->
                 for (index in 0 until clip.itemCount) selectedUris.add(clip.getItemAt(index).uri)
             }
             if (selectedUris.isEmpty()) data.data?.let { selectedUris.add(it) }
+            if (selectedUris.isEmpty()) {
+                Toast.makeText(this, "لم يتم اختيار أي ملف", Toast.LENGTH_SHORT).show()
+                return
+            }
             var imported = 0
             val errors = mutableListOf<String>()
             selectedUris.distinct().forEachIndexed { index, uri ->
@@ -246,6 +252,70 @@ class VpnHubActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    /** Tries imported profiles in order and stops at the first tunnel with a verified public IPv4. */
+    private fun connectFirstHealthyProfile() {
+        val files = profilesDir.listFiles()?.filter { it.isFile && it.name.endsWith(".wgenc") }?.sortedBy { it.name } ?: emptyList()
+        if (files.isEmpty()) {
+            Toast.makeText(this, "استورد ملفات VPN مجانية صالحة أولًا", Toast.LENGTH_LONG).show()
+            return
+        }
+        status.text = "جارٍ تجربة الخوادم المحفوظة بالتتابع…"
+        Thread {
+            var lastError = "لم ينجح أي خادم"
+            var connected = false
+            for (file in files) {
+                try {
+                    val raw = decryptFile(file)
+                    val config = Config.parse(ByteArrayInputStream(raw))
+                    val routes = config.peers.flatMap { peer -> peer.allowedIps.map { it.toString() } }.toSet()
+                    require("0.0.0.0/0" in routes && "::/0" in routes) { "المسار الكامل لـ IPv4 وIPv6 غير موجود" }
+                    try { backend.setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) { }
+                    backend.setState(tunnel, Tunnel.State.UP, config)
+                    var ip: String? = null
+                    var probeError: Exception? = null
+                    for (attempt in 0 until 3) {
+                        try {
+                            ip = fetchPublicIpv4()
+                            if (!ip.isNullOrBlank()) break
+                        } catch (e: Exception) {
+                            probeError = e
+                            Thread.sleep(1800)
+                        }
+                    }
+                    require(!ip.isNullOrBlank()) { probeError?.message ?: "تعذر التحقق من عنوان الخروج" }
+                    activeProfileName = file.name
+                    connected = true
+                    runOnUiThread {
+                        status.text = "اتصال تلقائي ناجح عبر: " + file.name.removeSuffix(".wgenc") + "\nعنوان IPv4 العام المرصود: " + ip
+                        refreshProfiles()
+                    }
+                    break
+                } catch (e: Exception) {
+                    lastError = e.message ?: e.javaClass.simpleName
+                    try { backend.setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) { }
+                }
+            }
+            if (!connected) {
+                activeProfileName = null
+                runOnUiThread {
+                    status.text = "لم يتم العثور على خادم يعمل. آخر خطأ: " + lastError
+                    refreshProfiles()
+                }
+            }
+        }.start()
+    }
+
+    private fun fetchPublicIpv4(): String {
+        val client = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+        val request = Request.Builder().url("https://api.ipify.org").get().build()
+        return client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("فشل التحقق من IP (HTTP " + response.code + ")")
+            val value = response.body?.string()?.trim().orEmpty()
+            require(value.matches(Regex("^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$"))) { "استجابة عنوان IP غير صالحة" }
+            value
+        }
     }
 
     private fun verifyExitIp() {
