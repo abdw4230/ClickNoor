@@ -1209,11 +1209,11 @@ class MainActivity : Activity() {
                         }
                     }
                     transitionLines.add("الخطوة ${transition.optInt("stepIndex") + 1}: $change" +
-                        if (referenceDetails.isNotEmpty()) "\\n  " + referenceDetails.joinToString(" • ") else " • لا توجد تفاصيل مرجع كافية")
+                        if (referenceDetails.isNotEmpty()) "\n  " + referenceDetails.joinToString(" • ") else " • لا توجد تفاصيل مرجع كافية")
                 }
                 val references = "مراجع الصفحة: $pageRefs • مراجع العناصر: $elementRefs • بدائل الإحداثيات: $coordinateRefs"
                 val details = "الخطوات: ${item.optInt("stepCount")} • التكرارات: ${item.optInt("cyclesCompleted")}\nالمدة: ${item.optLong("durationMs") / 1000} ثانية\n$references\nتفاصيل المرجع لكل خطوة:\n" +
-                    transitionLines.joinToString("\\n") + "\\n$date"
+                    transitionLines.joinToString("\n") + "\n$date"
                 val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = shape(Color.rgb(34, 48, 76), 12, Color.argb(80, 160, 190, 230)) }
                 card.addView(TextView(this).apply { text = route; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
                 card.addView(TextView(this).apply { text = details; textSize = 12f; setTextColor(Color.rgb(232, 239, 250)); setTextIsSelectable(true) })
