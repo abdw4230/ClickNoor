@@ -276,6 +276,7 @@ class MainActivity : Activity() {
             isFocusable = true
             setOnClickListener {
                 val beginNewRoute = {
+                    learning.edit().putString("pendingLearningRuns", "[]").apply()
                     sendBroadcast(Intent(ClickAccessibilityService.AI_LEARNING_START).setPackage(packageName))
                     Toast.makeText(this@MainActivity, "بدأ مسار جديد — القائمة العائمة جاهزة لتسجيل الخطوات", Toast.LENGTH_SHORT).show()
                 }
@@ -626,64 +627,25 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             background = shape(panel2, 10)
         }
-        val autoSpeedInfo = TextView(this).apply {
-            text = "السرعة التلقائية الذكية: يضبط ClickNoor الفواصل بنفسه حسب استجابة التطبيق والهاتف."
-            setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
-        }
-        val savedSearchInterval = learning.getInt("aiSearchIntervalMs", 180).coerceIn(60, 2000)
-        val searchIntervalLabel = TextView(this).apply {
-            text = "فاصل فحص البحث: ${savedSearchInterval} مللي ثانية"
-            setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
-        }
-        val searchInterval = SeekBar(this).apply {
-            max = 194
-            progress = (savedSearchInterval - 60) / 10
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    searchIntervalLabel.text = "فاصل فحص البحث: ${60 + progress * 10} مللي ثانية"
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-            })
-        }
         val retryWholeCycle = CheckBox(this).apply {
             text = "إعادة التكرار الحالي من أوله مرة واحدة إذا فشلت أي خطوة"
             setTextColor(white)
             isChecked = learning.getBoolean("retryWholeCycleOnFailure", false)
         }
-        val savedSpeed = learning.getInt("playbackSpeedPercent", 100).coerceIn(50, 400)
+        val savedSpeed = learning.getInt("playbackSpeedPercent", 100).coerceIn(50, 150)
         val speedLabel = TextView(this).apply {
-            text = "سرعة تنفيذ اللمسات: $savedSpeed%"
+            text = "سرعة المسار الموحدة: $savedSpeed%"
             setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
         }
         val speed = SeekBar(this).apply {
-            max = 350; progress = savedSpeed - 50
+            max = 100
+            progress = savedSpeed - 50
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    speedLabel.text = "سرعة تنفيذ اللمسات: ${progress + 50}%"
+                    speedLabel.text = "سرعة المسار الموحدة: ${progress + 50}%"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-            })
-        }
-        val savedGap = learning.getInt("playbackGapPercent", 100).coerceIn(25, 400)
-        val gapLabel = TextView(this).apply { text = "سرعة الفواصل والانتقالات: ${savedGap}%"; setTextColor(Color.rgb(100,220,235)); gravity=Gravity.CENTER }
-        val gapSpeed = SeekBar(this).apply {
-            max=375; progress=savedGap-25
-            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-                override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){gapLabel.text="سرعة الفواصل والانتقالات: ${progress+25}%"}
-                override fun onStartTrackingTouch(seekBar:SeekBar?){}
-                override fun onStopTrackingTouch(seekBar:SeekBar?){}
-            })
-        }
-        val savedInspection = learning.getInt("aiInspectionSpeedPercent",100).coerceIn(50,400)
-        val inspectionLabel = TextView(this).apply { text="سرعة فحص ظهور الهدف واستقرار الصفحة: ${savedInspection}%"; setTextColor(Color.rgb(100,220,235)); gravity=Gravity.CENTER }
-        val inspectionSpeed = SeekBar(this).apply {
-            max=350; progress=savedInspection-50
-            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-                override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){inspectionLabel.text="سرعة فحص ظهور الهدف واستقرار الصفحة: ${progress+50}%"}
-                override fun onStartTrackingTouch(seekBar:SeekBar?){}
-                override fun onStopTrackingTouch(seekBar:SeekBar?){}
             })
         }
         val box = LinearLayout(this).apply {
@@ -693,38 +655,28 @@ class MainActivity : Activity() {
             addView(count, LinearLayout.LayoutParams(-1, dp(46)))
             addView(space(8))
             addView(retryWholeCycle)
-            addView(space(8))
+            addView(space(10))
             addView(speedLabel, full())
             addView(speed, full())
-            addView(gapLabel, full())
-            addView(gapSpeed, full())
-            addView(inspectionLabel, full())
-            addView(inspectionSpeed, full())
-            addView(space(8))
-            addView(searchIntervalLabel, full())
-            addView(searchInterval, full())
-            addView(note("الفاصل الأقل يعني فحصًا أسرع. يظل ClickNoor يرفع الفاصل تلقائيًا عند ضغط الذاكرة أو المعالج أو الحرارة."))
-            addView(note("يمكن رفع سرعة التنفيذ والفواصل والفحص حتى 400%. رفع السرعة لا يلغي انتظار ظهور الهدف أو تحميل الصفحة وثباتها؛ النقر لا يحدث قبل تحقق الشروط."))
-            addView(note("عند فشل خطوة لا تملك بدائل، أو فشل تنفيذ البدائل، يعيد ClickNoor نفس التكرار من البداية مرة واحدة فقط مع الحفاظ على رقم الملف الحالي. إذا فشل مرة ثانية يخرج للرئيسية ويتجاوز هذا التكرار."))
-            addView(autoSpeedInfo, full())
-            addView(note("السرعة التلقائية تراقب ضغط الذاكرة ووضع توفير الطاقة وحرارة الهاتف وسرعة الشبكة، وتخفّض الحمل عند الضعف حتى لو اخترت أقصى سرعة. مدد الضغط والسحب والانتظار اليدوي لا تتغير."))
+            addView(note("شريط واحد يتحكم في الفواصل بين اللمسات والخطوات فقط. السرعة الأعلى لا تختصر تحميل الصفحة أو انتظار ظهور الهدف أو استقرار الشاشة."))
+            addView(note("يختار ClickNoor توقيت النقرة بحذر حسب استجابة التطبيق؛ وإذا كان الهاتف مضغوطًا أو الصفحة بطيئة يخفض السرعة تلقائيًا. لا تتغير مدة الضغط المطول أو السحب أو الانتظار اليدوي."))
+            addView(note("عند فشل خطوة لا تملك بدائل، أو فشل تنفيذ البدائل، يعيد ClickNoor نفس التكرار من البداية مرة واحدة فقط."))
         }
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("السرعة والتكرار").setView(box)
             .setNegativeButton("إغلاق", null)
-            .setPositiveButton("حفظ العدد", null).create().also { dialog ->
+            .setPositiveButton("حفظ", null).create().also { dialog ->
                 dialog.setOnShowListener {
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val value = count.text.toString().toIntOrNull()
                         if (value == null || value !in 1..100000) {
                             Toast.makeText(this, "أدخل عددًا من 1 إلى 100000", Toast.LENGTH_SHORT).show()
                         } else {
-                            learning.edit().putInt("repeatCount", value)
+                            learning.edit()
+                                .putInt("repeatCount", value)
                                 .putInt("playbackSpeedPercent", speed.progress + 50)
-                                .putInt("playbackGapPercent", gapSpeed.progress + 25)
-                                .putInt("aiInspectionSpeedPercent", inspectionSpeed.progress + 50)
-                                .putInt("aiSearchIntervalMs", 60 + searchInterval.progress * 10)
-                                .putBoolean("retryWholeCycleOnFailure", retryWholeCycle.isChecked).apply()
+                                .putBoolean("retryWholeCycleOnFailure", retryWholeCycle.isChecked)
+                                .apply()
                             dialog.dismiss()
                         }
                     }
@@ -1217,10 +1169,10 @@ class MainActivity : Activity() {
         val pending = try { JSONArray(learning.getString("pendingLearningRuns", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(14)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
         content.addView(title("مراجعة تحديثات المسارات"))
-        content.addView(note("يجمع التطبيق تفاصيل التشغيلات الناجحة تلقائيًا. لا يتغير المسار المحفوظ حتى تعتمد التحديث."))
+        content.addView(note("يعرض هذا القسم أحدث تشغيل ناجح فقط. بدء تشغيل جديد يمسح مسودة التشغيل السابق؛ لن يتغير المسار المحفوظ إلا بعد مراجعتك والضغط على اعتماد التحديث."))
         if (pending.length() == 0) content.addView(note("لا توجد تشغيلات ناجحة جديدة بانتظار المراجعة."))
         else {
-            content.addView(note("تشغيلات ناجحة بانتظار المراجعة: ${pending.length()}"))
+            content.addView(note("أحدث تشغيل بانتظار المراجعة: ${pending.length()}"))
             for (i in pending.length() - 1 downTo 0) {
                 val item = pending.optJSONObject(i) ?: continue
                 val route = item.optString("routeName", "المسار الحالي")
