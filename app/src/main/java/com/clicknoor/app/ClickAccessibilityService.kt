@@ -3169,16 +3169,18 @@ private fun isPageLoadingOverlayVisible():Boolean{
      return
     }
     root.recycle()
-    if(targetFound()){
-     val stopWhenFound=step.optBoolean("stopWhenFound",true)
-     statusLabel?.text="تم العثور على «"+word+"»"
-     if(stopWhenFound){
-      stopAiRouteForWordSearch("الكلمة «"+word+"» موجودة — العودة للرئيسية")
-     }else{
-      h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
+     val stopMode=step.optString("searchStopMode").ifBlank {
+      if(step.optBoolean("stopWhenFound",true)) "found" else "missing"
      }
-     return
-    }
+     if(targetFound()){
+      statusLabel?.text="تم العثور على «"+word+"»"
+      if(stopMode=="found"){
+       stopAiRouteForWordSearch("الكلمة «"+word+"» موجودة — العودة للرئيسية")
+      }else{
+       h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
+      }
+      return
+     }
     val now=android.os.SystemClock.elapsedRealtime()
     if(now-lastScrollAt<pollInterval()){
      h.postDelayed(this,pollInterval())
@@ -3212,9 +3214,8 @@ private fun isPageLoadingOverlayVisible():Boolean{
     // At the bottom, two unchanged tree signatures confirm that forward
     // scrolling no longer reveals new content. Only then can absence be judged.
     if(unchangedCount>=2){
-     val stopWhenFound=step.optBoolean("stopWhenFound",true)
      statusLabel?.text="انتهى فحص القائمة — لم يتم العثور على «"+word+"»"
-     if(!stopWhenFound){
+     if(stopMode=="missing"){
       stopAiRouteForWordSearch("الكلمة «"+word+"» غير موجودة — العودة للرئيسية")
      }else{
       h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
@@ -3224,8 +3225,7 @@ private fun isPageLoadingOverlayVisible():Boolean{
     val moved=scrollForward()
     lastScrollAt=now
     if(!moved){
-     val stopWhenFound=step.optBoolean("stopWhenFound",true)
-     if(!stopWhenFound){
+     if(stopMode=="missing"){
       stopAiRouteForWordSearch("الكلمة «"+word+"» غير موجودة — العودة للرئيسية")
      }else{
       statusLabel?.text="الكلمة غير موجودة — استكمال باقي الخطوات"
