@@ -1217,8 +1217,38 @@ class MainActivity : Activity() {
                     transitionLines.add("الخطوة ${transition.optInt("stepIndex") + 1}: $change" +
                         if (referenceDetails.isNotEmpty()) "\n  " + referenceDetails.joinToString(" • ") else " • لا توجد تفاصيل مرجع كافية")
                 }
+                val observedSteps = item.optJSONArray("steps") ?: JSONArray()
+                val stepReferenceLines = mutableListOf<String>()
+                val totalReferenceSteps = maxOf(item.optInt("stepCount"), observedSteps.length())
+                for (stepIndex in 0 until totalReferenceSteps) {
+                    val observed = observedSteps.optJSONObject(stepIndex) ?: JSONObject()
+                    var stepTransition: JSONObject? = null
+                    for (t in 0 until transitions.length()) {
+                        val candidate = transitions.optJSONObject(t) ?: continue
+                        if (candidate.optInt("stepIndex", -1) == stepIndex) stepTransition = candidate
+                    }
+                    val targetRef = stepTransition?.optJSONObject("targetReference") ?: JSONObject()
+                    val label = observed.optString("targetLabel").ifBlank { observed.optString("text") }
+                        .ifBlank { targetRef.optString("exactLabel").ifBlank { targetRef.optString("label") } }
+                    val viewId = observed.optString("viewIdResourceName").ifBlank { observed.optString("viewId") }
+                        .ifBlank { targetRef.optString("viewIdResourceName") }
+                    val type = observed.optString("type").ifBlank { "نوع غير محدد" }
+                    val x = observed.optString("x")
+                    val y = observed.optString("y")
+                    val touch = when {
+                        observed.optLong("longPressMs", 0L) > 0L -> "ضغط مطوّل ${observed.optLong("longPressMs")}ms"
+                        observed.optInt("tapCount", 1) > 1 -> "${observed.optInt("tapCount")} نقرات"
+                        else -> "نقرة/لمسة"
+                    }
+                    stepReferenceLines.add("الخطوة ${stepIndex + 1} • $type • $touch" +
+                        if (label.isNotBlank()) "\n  المرجع: $label" else "\n  المرجع النصي: غير متوفر")
+                    if (viewId.isNotBlank()) stepReferenceLines.add("  معرّف العنصر: $viewId")
+                    if (x.isNotBlank() && y.isNotBlank()) stepReferenceLines.add("  موضع التسجيل الاحتياطي: $x, $y")
+                    targetRef.optString("bounds").takeIf { it.isNotBlank() }?.let { stepReferenceLines.add("  حدود العنصر وقت التعلم: $it") }
+                }
                 val references = "مراجع الصفحة: $pageRefs • مراجع العناصر: $elementRefs • بدائل الإحداثيات: $coordinateRefs"
-                val details = "الخطوات: ${item.optInt("stepCount")} • التكرارات: ${item.optInt("cyclesCompleted")}\nالمدة: ${item.optLong("durationMs") / 1000} ثانية\n$references\nتفاصيل المرجع لكل خطوة:\n" +
+                val details = "الخطوات: ${item.optInt("stepCount")} • التكرارات: ${item.optInt("cyclesCompleted")}\nالمدة: ${item.optLong("durationMs") / 1000} ثانية\n$references\nكل مراجع الخطوات (دون اختصار):\n" +
+                    stepReferenceLines.joinToString("\n") + "\nتفاصيل تغيّر الشاشة والمطابقة:\n" +
                     transitionLines.joinToString("\n") + "\n$date"
                 val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = shape(Color.rgb(34, 48, 76), 12, Color.argb(80, 160, 190, 230)) }
                 card.addView(TextView(this).apply { text = route; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
