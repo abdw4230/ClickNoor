@@ -3044,7 +3044,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }
     return false
    }
-   return roots.any{root->try{scan(root,0)}finally{root.recycle()}}
+   var found=false
+   for(root in roots){
+    val matched=try{scan(root,0)}finally{root.recycle()}
+    if(matched)found=true
+   }
+   return found
   }catch(_:Exception){
    roots.forEach{try{it.recycle()}catch(_:Exception){}}
    return false
