@@ -2879,6 +2879,26 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
           .put("tapCount",if(replacement)1 else requestedCount).put("tapIntervalMs",requestedInterval)
           .put("longPressMs",if(longPress)heldMs else 0L).put("recordedAt",System.currentTimeMillis())
         }
+        val branchCaptureIndex=prefs.getInt("searchBranchCaptureIndex",-1)
+        val branchCaptureMode=prefs.getString("searchBranchCaptureMode","").orEmpty()
+        if(branchCaptureIndex in 0 until steps.length() && branchCaptureMode in setOf("found","missing")){
+         val searchStep=steps.optJSONObject(branchCaptureIndex)
+         if(searchStep!=null){
+          val key=if(branchCaptureMode=="found") "searchBranchFound" else "searchBranchMissing"
+          val branchSteps=searchStep.optJSONArray(key)?:org.json.JSONArray()
+          branchSteps.put(newStep)
+          searchStep.put(key,branchSteps)
+          steps.put(branchCaptureIndex,searchStep)
+          persistAiLearningSteps(steps)
+         }
+         prefs.edit().remove("searchBranchCaptureIndex").remove("searchBranchCaptureMode")
+          .putBoolean("pendingLongPress",false).putBoolean("pendingManualSwipe",false)
+          .putBoolean("pendingReplacement",false).putString("pendingReplacementGesture","tap").apply()
+         val branchName=if(branchCaptureMode=="found") "ظهور الهدف" else "عدم ظهور الهدف"
+         sendBroadcast(Intent(AI_TAP_RESULT).setPackage(packageName).putExtra("message","تمت إضافة الخطوة إلى فرع "+branchName+" فقط"))
+         android.widget.Toast.makeText(this@ClickAccessibilityService,"تم حفظ الخطوة داخل الفرع الشرطي فقط، ولن تعمل في المسار الأساسي",android.widget.Toast.LENGTH_LONG).show()
+         return
+        }
         val manualAlternativeIndex=prefs.getInt("pendingManualAlternativeStepIndex",-1)
         if(prefs.getBoolean("pendingManualAlternativeCapture",false) && manualAlternativeIndex in 0 until steps.length()){
          prefs.edit().putString("pendingManualAlternativeData",newStep.toString())
@@ -3130,6 +3150,17 @@ private fun isPageLoadingOverlayVisible():Boolean{
   },220L)
  }
  private fun runWordSearchStep(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,word:String){
+  fun continueWithSearchBranch(found:Boolean){
+   val branch=step.optJSONArray(if(found) "searchBranchFound" else "searchBranchMissing")?:org.json.JSONArray()
+   if(branch.length()==0){h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L);return}
+   val expanded=org.json.JSONArray()
+   for(i in 0..index)expanded.put(steps.get(i))
+   for(i in 0 until branch.length())expanded.put(org.json.JSONObject(branch.getJSONObject(i).toString()))
+   for(i in index+1 until steps.length())expanded.put(steps.get(i))
+   aiActiveSteps=expanded
+   statusLabel?.text=if(found) "تم العثور على الهدف — تنفيذ فرعه الشرطي" else "لم يظهر الهدف — تنفيذ فرعه الشرطي"
+   h.postDelayed({if(aiPlanRunning)runAiStep(expanded,index+1)},180L)
+  }
   val started=android.os.SystemClock.elapsedRealtime()
   val maxSearchMs=120000L
   val configuredInterval=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -3177,7 +3208,7 @@ private fun isPageLoadingOverlayVisible():Boolean{
       if(stopMode=="found"){
        stopAiRouteForWordSearch("الكلمة «"+word+"» موجودة — العودة للرئيسية")
       }else{
-       h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
+       continueWithSearchBranch(true)
       }
       return
      }
@@ -3218,7 +3249,7 @@ private fun isPageLoadingOverlayVisible():Boolean{
      if(stopMode=="missing"){
       stopAiRouteForWordSearch("الكلمة «"+word+"» غير موجودة — العودة للرئيسية")
      }else{
-      h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
+      continueWithSearchBranch(false)
      }
      return
     }
@@ -3229,7 +3260,7 @@ private fun isPageLoadingOverlayVisible():Boolean{
       stopAiRouteForWordSearch("الكلمة «"+word+"» غير موجودة — العودة للرئيسية")
      }else{
       statusLabel?.text="الكلمة غير موجودة — استكمال باقي الخطوات"
-      h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},250L)
+      continueWithSearchBranch(false)
      }
      return
     }
