@@ -2470,10 +2470,35 @@ class MainActivity : Activity() {
             addView(RadioButton(this@MainActivity).apply { id = elementId; text = "البحث عن عنصر أو زر بالاسم/الوصف/المعرّف"; setTextColor(white) })
             check(if (step.optString("searchMode", "word") == "element") elementId else wordId)
         }
-        val stopWhenFound = CheckBox(this).apply {
-            text = "إذا ظهرت الكلمة: أوقف باقي الخطوات وارجع للرئيسية"
-            setTextColor(white)
-            isChecked = step.optBoolean("stopWhenFound", true)
+        val searchStopMode = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            val foundId = View.generateViewId()
+            val missingId = View.generateViewId()
+            val neverId = View.generateViewId()
+            tag = listOf(foundId, missingId, neverId)
+            addView(RadioButton(this@MainActivity).apply {
+                id = foundId
+                text = "أوقف المسار إذا ظهرت الكلمة"
+                setTextColor(white)
+            })
+            addView(RadioButton(this@MainActivity).apply {
+                id = missingId
+                text = "أوقف المسار إذا لم تظهر الكلمة"
+                setTextColor(white)
+            })
+            addView(RadioButton(this@MainActivity).apply {
+                id = neverId
+                text = "إلغاء الشرطين — أكمل المسار سواء ظهرت أم لا"
+                setTextColor(white)
+            })
+            val mode = step.optString("searchStopMode").ifBlank {
+                if (step.optBoolean("stopWhenFound", true)) "found" else "missing"
+            }
+            check(when (mode) {
+                "missing" -> missingId
+                "never" -> neverId
+                else -> foundId
+            })
         }
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
@@ -2523,7 +2548,12 @@ class MainActivity : Activity() {
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("searchWord", searchWord.text.toString().trim())
                 .put("searchMode", if (searchMode.checkedRadioButtonId == (searchMode.tag as Pair<*, *>).second) "element" else "word")
-                .put("stopWhenFound", stopWhenFound.isChecked)
+                .put("searchStopMode", when (searchStopMode.checkedRadioButtonId) {
+                    (searchStopMode.tag as List<*>)[1] as Int -> "missing"
+                    (searchStopMode.tag as List<*>)[2] as Int -> "never"
+                    else -> "found"
+                })
+                .put("stopWhenFound", searchStopMode.checkedRadioButtonId == (searchStopMode.tag as List<*>)[0])
                 .put("autoScrollSearch", true)
                 .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
             steps.put(index, step)
@@ -2599,8 +2629,9 @@ class MainActivity : Activity() {
                 addView(fieldLabel("الكلمة أو اسم العنصر الذي سيبحث عنه التطبيق"))
                 addView(searchWord)
                 addView(searchMode)
-                addView(stopWhenFound)
-                addView(note("إذا كانت العلامة مفعلة، يتوقف المسار عند العثور على الكلمة. إذا أزلت العلامة، يتوقف المسار فقط بعد التأكد من عدم وجودها. إذا لم يتحقق شرط التوقف، يكمل الخطوات التالية."))
+                addView(fieldLabel("متى يتوقف المسار بعد اكتمال البحث؟"))
+                addView(searchStopMode)
+                addView(note("اختر الإيقاف عند ظهور الكلمة، أو عند عدم ظهورها، أو ألغِ الشرطين ليكمل المسار في الحالتين."))
                 addView(note("يبدأ البحث من أعلى القائمة بالتمرير للخلف، ثم يفحصها حتى نهايتها بالتمرير التلقائي. لا يعتمد على ظهور الكلمة في الجزء الحالي فقط."))
             }
             addView(android.widget.Button(this@MainActivity).apply {
