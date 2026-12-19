@@ -1167,6 +1167,8 @@ class MainActivity : Activity() {
     }
     private fun showLearningReviewDialog() {
         val pending = try { JSONArray(learning.getString("pendingLearningRuns", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        val selectedRouteBySnapshot = mutableMapOf<String, String>()
+        val savedRouteNames = readLibrary().keys().asSequence().toList().sorted()
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(14)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
         content.addView(title("مراجعة تحديثات المسارات"))
         content.addView(note("يعرض هذا القسم أحدث تشغيل ناجح فقط. بدء تشغيل جديد يمسح مسودة التشغيل السابق؛ لن يتغير المسار المحفوظ إلا بعد مراجعتك والضغط على اعتماد التحديث."))
@@ -1253,6 +1255,22 @@ class MainActivity : Activity() {
                 val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = shape(Color.rgb(34, 48, 76), 12, Color.argb(80, 160, 190, 230)) }
                 card.addView(TextView(this).apply { text = route; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
                 card.addView(TextView(this).apply { text = details; textSize = 12f; setTextColor(Color.rgb(232, 239, 250)); setTextIsSelectable(true) })
+                val snapshotKey = item.optString("id").ifBlank { "snapshot_" + item.optLong("createdAt") + "_" + i }
+                if (savedRouteNames.isNotEmpty()) {
+                    card.addView(note("اختر المسار المحفوظ الذي تريد تطبيق هذا التحديث عليه:"))
+                    val routePicker = Spinner(this).apply {
+                        adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, savedRouteNames).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                        val active = learning.getString("activeSavedPath", "").orEmpty()
+                        val preferred = when { route in savedRouteNames -> route; active in savedRouteNames -> active; else -> savedRouteNames.first() }
+                        setSelection(savedRouteNames.indexOf(preferred).coerceAtLeast(0))
+                    }
+                    selectedRouteBySnapshot[snapshotKey] = routePicker.selectedItem?.toString().orEmpty()
+                    routePicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                        override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { selectedRouteBySnapshot.remove(snapshotKey) }
+                        override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { selectedRouteBySnapshot[snapshotKey] = savedRouteNames.getOrNull(position).orEmpty() }
+                    }
+                    card.addView(routePicker, full())
+                } else card.addView(note("لا توجد مسارات محفوظة حاليًا. احفظ مسارًا أولًا ثم ارجع لاعتماد التحديث."))
                 val deleteRecord = Button(this).apply {
                     text = "حذف هذا السجل"
                     isAllCaps = false
@@ -1401,9 +1419,11 @@ class MainActivity : Activity() {
                     val snapshotName = snapshot.optString("routeName").trim()
                     val activeName = learning.getString("activeSavedPath", "").orEmpty().trim()
                     val observed = snapshot.optJSONArray("steps")
-                    // Older successful snapshots can contain the generic fallback name
-                    // "المسار الحالي". Resolve that to the actually selected saved route.
+                    val snapshotKey = snapshot.optString("id").ifBlank { "snapshot_" + snapshot.optLong("createdAt") + "_" + i }
+                    val userSelectedName = selectedRouteBySnapshot[snapshotKey].orEmpty().trim()
+                    // User-selected destination takes priority over inferred route identity.
                     var name = when {
+                        userSelectedName.isNotBlank() && paths.has(userSelectedName) -> userSelectedName
                         snapshotName.isNotBlank() && snapshotName != "المسار الحالي" && paths.has(snapshotName) -> snapshotName
                         activeName.isNotBlank() && paths.has(activeName) -> activeName
                         else -> ""
@@ -1493,7 +1513,7 @@ class MainActivity : Activity() {
                         .putString("pendingLearningRuns", retained.toString())
                         .putInt("playbackSpeedPercent", 200).apply()
                     Toast.makeText(this, "تم اعتماد $applied تحديث مع الاحتفاظ بالإعدادات القديمة والنسخ الاحتياطية", Toast.LENGTH_LONG).show()
-                } else Toast.makeText(this, "لا توجد تحديثات لمسارات محفوظة مطابقة؛ بقيت البيانات للمراجعة", Toast.LENGTH_LONG).show()
+                } else Toast.makeText(this, if (savedRouteNames.isEmpty()) "لا توجد مسارات محفوظة. احفظ مسارًا أولًا ثم ارجع لاعتماد التحديث." else "لم يتم اعتماد أي تحديث: راجع اختيار المسار وشروط اكتمال التشغيل؛ بقيت السجلات كما هي.", Toast.LENGTH_LONG).show()
                 dialog.dismiss(); render()
             }
         }
