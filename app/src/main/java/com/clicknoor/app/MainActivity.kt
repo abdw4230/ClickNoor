@@ -2173,6 +2173,14 @@ class MainActivity : Activity() {
             }
             addView(fieldLabel("$targetNameCaption (يمكنك تغييره بالكتابة)")); targetLabel.isEnabled = true; addView(targetLabel)
             addView(note("يمكنك مسح الاسم الملتقط وكتابة الاسم الصحيح بنفسك. ينطبق هذا الاسم على النقرة العادية والمتعددة والمطوّلة، ولا يغيّر عدد الضغطات أو مدتها أو إحداثياتها. الاسم المكتوب هو الذي سيستخدمه التعرف على الهدف عند تشغيل المسار؛ وللتنفيذ بالإحداثيات فقط فعّل منع الرصد."))
+            addView(android.widget.Button(this@MainActivity).apply {
+                animateButtonColors(this, cyan)
+                text = if (step.has("manualAlternative")) "تعديل البديل اليدوي المحفوظ" else "＋ تحديد بديل يدوي لهذه النقرة"
+                isAllCaps = false
+                setOnClickListener {
+                    if (saveTapEdits()) showManualAlternativeEditorPicker(steps, index, savedName) { saveTapEdits() }
+                }
+            })
             addView(waitForCover)
             addView(captureNumericId)
             addView(coordinateOnly)
@@ -2390,6 +2398,36 @@ class MainActivity : Activity() {
             }.setNegativeButton("إلغاء", null).show()
     }
 
+    private fun showManualAlternativeEditorPicker(steps: JSONArray, index: Int, savedName: String?, saveCurrent: () -> Unit) {
+        val choices = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير")
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("تحديد بديل يدوي للخطوة " + (index + 1))
+            .setMessage("اختر نوع الحركة، ثم نفّذها بنفسك على الشاشة. ستُجرّب مرة واحدة، وبعد تأكيد نجاحها تُحفظ كبديل دائم لهذه الخطوة دون حذف الأصل.")
+            .setItems(choices) { _, choice ->
+                saveCurrent()
+                learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length())
+                    .putInt("manualAlternativeStepIndex", index)
+                    .putBoolean("manualAlternativePending", true)
+                    .putBoolean("pendingManualAlternativeCapture", true)
+                    .putInt("pendingManualAlternativeStepIndex", index)
+                    .putBoolean("pendingLongPress", choice == 1)
+                    .putBoolean("pendingManualSwipe", choice == 2)
+                    .putBoolean("pendingReplacement", false)
+                    .putString("pendingReplacementGesture", if (choice == 2) "swipe" else if (choice == 1) "long" else "tap")
+                    .putInt("pendingMultiTapCount", 1).putLong("pendingMultiTapIntervalMs", 1000L)
+                    .putString("replaceSavedPath", savedName ?: "")
+                    .apply()
+                sendBroadcast(Intent(ClickAccessibilityService.AI_SELECT_TAP).setPackage(packageName)
+                    .putExtra("prompt", when (choice) {
+                        1 -> "اضغط مطولًا لتحديد البديل لهذه الخطوة"
+                        2 -> "اسحب لتحديد البديل لهذه الخطوة"
+                        else -> "انقر لتحديد البديل لهذه الخطوة"
+                    })
+                    .putExtra("longPress", choice == 1).putExtra("replacement", false))
+                Toast.makeText(this, "نفّذ البديل على الشاشة. بعد التجربة أكّد نجاحه لحفظه لهذه الخطوة.", Toast.LENGTH_LONG).show()
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
     private fun editStepCondition(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
         val preDelayEditor = buildPreDelayEditor(step)
         val preDelaySeconds = preDelayEditor.second
@@ -2540,6 +2578,12 @@ class MainActivity : Activity() {
                 addView(note("إذا كانت العلامة مفعلة، يتوقف المسار عند العثور على الكلمة. إذا أزلت العلامة، يتوقف المسار فقط بعد التأكد من عدم وجودها. إذا لم يتحقق شرط التوقف، يكمل الخطوات التالية."))
                 addView(note("يبدأ البحث من أعلى القائمة بالتمرير للخلف، ثم يفحصها حتى نهايتها بالتمرير التلقائي. لا يعتمد على ظهور الكلمة في الجزء الحالي فقط."))
             }
+            addView(android.widget.Button(this@MainActivity).apply {
+                animateButtonColors(this, cyan)
+                text = if (step.has("manualAlternative")) "تعديل البديل اليدوي المحفوظ" else "＋ تحديد بديل يدوي لهذه الخطوة"
+                isAllCaps = false
+                setOnClickListener { saveCondition(); showManualAlternativeEditorPicker(steps, index, savedName) { saveCondition() } }
+            })
             addView(waitForTarget)
             addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه الخطوة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
             addView(note("عند فشل هذه الخطوة سيتوقف المسار لتحدد أنت بديلًا يدويًا. بعد تأكيد نجاحه يُحفظ لهذه الخطوة فقط."))
