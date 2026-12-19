@@ -3061,8 +3061,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val pollInterval:()->Long={
    // Search the current accessibility tree more frequently while the device is responsive.
    // Slow down under memory/thermal pressure; this never shortens the overall search timeout.
-   if(isDeviceUnderPressure())220L
-   else (configuredInterval.toLong()/getAiSpeedFactor()).toLong().coerceIn(70L,180L)
+   (configuredInterval.toLong()/getAiSpeedFactor()).toLong()
+    .coerceIn(if(isDeviceUnderPressure())150L else 55L, if(isDeviceUnderPressure())320L else 240L)
   }
   fun targetFound():Boolean{
    return if(step.optString("searchMode","word")=="element")
@@ -3663,12 +3663,32 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   return userPlaybackSpeedFactor().coerceIn(0.5f,1.5f)
  }
  private fun getAiSpeedFactor():Float{
-  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  // Inspection cadence is automatic and independent from the user's action-speed slider.
-  // Network bandwidth does not determine local accessibility-tree inspection speed.
-  // Keep a conservative ceiling; thermal/memory pressure reduces inspection frequency.
+  // Automatic inspection cadence is separate from the user's action-speed slider.
+  // Network quality is relevant only while checking an internet-dependent app;
+  // offline waits and local/system screens keep their own readiness rules.
   val pressure=isDeviceUnderPressure()
-  return if(pressure)1.0f else 3.0f
+  val deviceFactor=if(pressure)0.55f else 1.0f
+  val networkFactor=if(isInternetDependentForeground()){
+   try{
+    val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val network=cm.activeNetwork
+    val caps=if(network!=null)cm.getNetworkCapabilities(network) else null
+    if(caps==null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)){
+     0.65f
+    }else{
+     val down=caps.linkDownstreamBandwidthKbps
+     when{
+      down<=0->0.85f
+      down<256->0.65f
+      down<1000->0.85f
+      down<5000->1.0f
+      down<20000->1.2f
+      else->1.35f
+     }
+    }
+   }catch(_:Exception){0.8f}
+  }else 1.0f
+  return (1.8f*deviceFactor*networkFactor).coerceIn(0.35f,2.5f)
  }
  private fun estimateAiStepDurationMs(step:org.json.JSONObject):Long{
   val taps=step.optInt("tapCount",1).coerceIn(1,20)
