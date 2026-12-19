@@ -81,7 +81,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private var freePlanCardManager:WindowManager?=null
  private var freePlanCardPricesLoaded=false
 
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){val rawSteps=i.getStringExtra("steps").orEmpty();visualPermissionPromptPending=false;executeAiPlan(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=aiActiveSteps?:getSharedStepsForPlayback();if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingLearningRuns","[]").apply();val rawSteps=i.getStringExtra("steps").orEmpty();visualPermissionPromptPending=false;executeAiPlan(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=aiActiveSteps?:getSharedStepsForPlayback();if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=aiAdaptiveDelayMs.coerceIn(220L,1600L)
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
@@ -3646,23 +3646,19 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   }catch(_:Exception){}
  }
  private fun adaptiveExecutionGapMs():Long{
-  val learned=appAdaptiveDelay(currentForegroundPackageName()).coerceIn(180L,1800L)
-  val percent=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("playbackGapPercent",100).coerceIn(25,400)
-  val pressure=isDeviceUnderPressure()
-  return (learned/(percent/100f)).toLong().coerceIn(if(pressure)650L else 35L,5000L)
+  // Learned per-app response time is the safety baseline; the single user slider is applied later.
+  val learned=appAdaptiveDelay(currentForegroundPackageName()).coerceIn(220L,2200L)
+  return if(isDeviceUnderPressure()) learned.coerceAtLeast(900L) else learned
  }
  private fun userPlaybackSpeedFactor():Float{
   val percent=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getInt("playbackSpeedPercent",100).coerceIn(50,400)
+   .getInt("playbackSpeedPercent",100).coerceIn(50,150)
   return percent/100f
  }
  private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
-  // Automatically adapt to measured UI response, then apply the user's global interval multiplier.
-  val observedMs=appAdaptiveDelay(currentForegroundPackageName()).coerceIn(220L,2200L)
-  var factor=(1100f/observedMs.toFloat()).coerceIn(1.0f,8.0f)
-  if(isDeviceUnderPressure())factor=1.0f
-  if(aiWaitingForInternet || aiManualTouchActive)factor=1.0f
-  return (factor*userPlaybackSpeedFactor()).coerceIn(0.5f,12.0f)
+  // Only action cadence is adjustable. Page loading, target discovery and stability waits never use this factor.
+  if(isDeviceUnderPressure() || aiWaitingForInternet || aiManualTouchActive)return 1.0f
+  return userPlaybackSpeedFactor().coerceIn(0.5f,1.5f)
  }
  private fun getAiSpeedFactor():Float{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -3802,12 +3798,9 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
     .put("adaptiveDelayMs",aiAdaptiveDelayMs)
     .put("uiLatencyMs",aiLastUiLatencyMs)
     .put("result","complete_success")
-   val pending=try{org.json.JSONArray(prefs.getString("pendingLearningRuns","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-   pending.put(snapshot)
-   val trimmed=org.json.JSONArray()
-   for(i in (pending.length()-50).coerceAtLeast(0) until pending.length())trimmed.put(pending.getJSONObject(i))
-   // Keep observations pending until the user approves them from the home screen.
-   prefs.edit().putString("pendingLearningRuns",trimmed.toString()).apply()
+   // The review queue is intentionally a single slot: only the latest successful run is eligible for approval.
+   val pending=org.json.JSONArray().put(snapshot)
+   prefs.edit().putString("pendingLearningRuns",pending.toString()).apply()
   }catch(_:Exception){}
  }
  private fun finishAiRunTracking(status:String="completed"){
@@ -4138,7 +4131,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   }
   val count=step.optInt("tapCount",1).coerceIn(1,20)
   val speedFactor=getStepSpeedFactor(step)
-  val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(35L)
+  val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(100L)
   val targetWaitStartedAt=android.os.SystemClock.elapsedRealtime()
   val targetWaitTimeout=7000L
   var completed=0
@@ -4553,7 +4546,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   // Keep the AI adaptive step cadence unchanged by the action-speed setting.
   val pacingStep=steps.optJSONObject(index)
   // Execution pacing is selected automatically from measured screen response; AI recognition keeps its own cadence.
-  val autoGap=(adaptiveExecutionGapMs().coerceIn(180L,2200L)/getStepSpeedFactor(pacingStep)).toLong().coerceAtLeast(35L)
+  val autoGap=(adaptiveExecutionGapMs().coerceIn(220L,2200L)/getStepSpeedFactor(pacingStep)).toLong().coerceAtLeast(120L)
   val elapsed=now-aiLastStepStartedAt
   if(aiLastStepStartedAt>0L && autoGap>elapsed){
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},autoGap-elapsed)
