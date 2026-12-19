@@ -2858,7 +2858,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         val requestedCount=prefs.getInt("pendingMultiTapCount",1).coerceIn(1,20)
         val requestedInterval=prefs.getLong("pendingMultiTapIntervalMs",1000L).coerceIn(100L,60000L)
         val replacementIndex=prefs.getInt("replaceStepIndex",-1)
-        val savedPath=prefs.getString("replaceSavedPath","").orEmpty()
+        val savedPath=prefs.getString("replaceSavedPath",prefs.getString("activeSavedPath","")).orEmpty()
         val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
         val newStep=if(isSwipe){
          org.json.JSONObject().put("type","touch").put("durationMs",duration)
