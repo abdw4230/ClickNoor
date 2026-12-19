@@ -1917,14 +1917,20 @@ class MainActivity : Activity() {
             addView(android.widget.Button(this@MainActivity).apply { text = "−"; isAllCaps = false; setOnClickListener { adjust(-1) } }, LinearLayout.LayoutParams(dp(44), dp(44)))
             addView(value, LinearLayout.LayoutParams(0, dp(46), 1f))
             addView(android.widget.Button(this@MainActivity).apply { text = "+"; isAllCaps = false; setOnClickListener { adjust(1) } }, LinearLayout.LayoutParams(dp(44), dp(44)))
-            addView(increment, LinearLayout.LayoutParams(dp(76), dp(46)))
+        }
+        val incrementRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(TextView(this@MainActivity).apply { text = "مقدار الزيادة:"; setTextColor(white); textSize = 12f }, LinearLayout.LayoutParams(-2, dp(42)))
+            addView(increment, LinearLayout.LayoutParams(dp(88), dp(42)))
         }
         val container = LinearLayout(this).apply {
             tag = increment
             orientation = LinearLayout.VERTICAL
             addView(fieldLabel("انتظار قبل تنفيذ هذه الخطوة بالثواني (0 إلى 120)"))
             addView(row)
-            addView(note("اختر ×1 أو ×2 أو ×5 لتحديد مقدار كل ضغطة على + أو −. الانتظار خاص بهذه الخطوة ولا يتأثر بسرعة التشغيل."))
+            addView(incrementRow)
+            addView(note("اختر ×1 أو ×2 أو ×5 أسفل زري + و− لتحديد مقدار كل ضغطة. الانتظار خاص بهذه الخطوة ولا يتأثر بسرعة التشغيل."))
         }
         return container to value
     }
