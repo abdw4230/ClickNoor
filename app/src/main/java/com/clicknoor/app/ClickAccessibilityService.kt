@@ -3499,6 +3499,11 @@ private fun deferMissingAiTarget(steps:org.json.JSONArray,index:Int,step:org.jso
    override fun run(){
     if(!aiPlanRunning || aiDeferredTargetSteps!==steps || aiDeferredTargetStep==null)return
     if(aiManualTouchActive || aiPlanPaused || aiPlanPauseRequested){h.postDelayed(this,300L);return}
+    if(isPageLoadingOverlayVisible()){
+     statusLabel?.text="الهدف موجود أو لم يظهر بعد — انتظار اختفاء مؤشر التحميل قبل تنفيذ النقرة المؤجلة"
+     h.postDelayed(this,350L)
+     return
+    }
     val deferred=aiDeferredTargetStep
     val savedViewId=deferred?.optString("viewIdResourceName").orEmpty()
      .ifBlank{deferred?.optString("viewId").orEmpty()}
