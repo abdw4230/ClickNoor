@@ -3739,13 +3739,13 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
  }
  private fun userPlaybackSpeedFactor():Float{
   val percent=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getInt("playbackSpeedPercent",100).coerceIn(50,150)
+   .getInt("playbackSpeedPercent",100).coerceIn(50,250)
   return percent/100f
  }
  private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
   // Only action cadence is adjustable. Page loading, target discovery and stability waits never use this factor.
   if(isDeviceUnderPressure() || aiWaitingForInternet || aiManualTouchActive)return 1.0f
-  return userPlaybackSpeedFactor().coerceIn(0.5f,1.5f)
+  return userPlaybackSpeedFactor().coerceIn(0.5f,2.5f)
  }
  private fun getAiSpeedFactor():Float{
   // Automatic inspection cadence is separate from the user's action-speed slider.
