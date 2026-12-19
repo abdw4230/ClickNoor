@@ -4697,11 +4697,6 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
    }
   }
   if(finishMissingTargetFallbackIfNeeded(steps,index))return
-  if(aiFallbackExecutionSteps!==steps && steps.optJSONObject(index)?.optBoolean("fallbackOnly",false)==true){
-   statusLabel?.text="تخطي خطوة مخصصة للبديل — تنفيذ المسار الأساسي"
-   h.post{if(aiPlanRunning)runAiStep(steps,index+1)}
-   return
-  }
   // Free accounts get one route run with at most five executed steps.
   // Stop at the first boundary after that allowance, before dispatching step 6
   // or starting another repeat, and leave the upgrade card above other apps.
