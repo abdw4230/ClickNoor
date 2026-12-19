@@ -2398,6 +2398,7 @@ class MainActivity : Activity() {
             }.setNegativeButton("إلغاء", null).show()
     }
 
+    // Manual alternatives are captured only from the selected step's editor, never from a failure popup.
     private fun showManualAlternativeEditorPicker(steps: JSONArray, index: Int, savedName: String?, saveCurrent: () -> Unit) {
         val choices = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير")
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
