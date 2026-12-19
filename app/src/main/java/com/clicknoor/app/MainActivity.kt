@@ -1398,19 +1398,47 @@ class MainActivity : Activity() {
                 val approvedProfiles = try { JSONObject(learning.getString("approvedLearningProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
                 for (i in 0 until currentPending.length()) {
                     val snapshot = currentPending.optJSONObject(i) ?: continue
-                    val name = snapshot.optString("routeName").ifBlank { learning.getString("activeSavedPath", "").orEmpty() }
-                    val oldSteps = paths.optJSONArray(name)
+                    val snapshotName = snapshot.optString("routeName").trim()
+                    val activeName = learning.getString("activeSavedPath", "").orEmpty().trim()
                     val observed = snapshot.optJSONArray("steps")
+                    // Older successful snapshots can contain the generic fallback name
+                    // "المسار الحالي". Resolve that to the actually selected saved route.
+                    var name = when {
+                        snapshotName.isNotBlank() && snapshotName != "المسار الحالي" && paths.has(snapshotName) -> snapshotName
+                        activeName.isNotBlank() && paths.has(activeName) -> activeName
+                        else -> ""
+                    }
+                    // If the active route name was lost, use an exact saved-step match;
+                    // never guess from step count alone or apply learning to another route.
+                    if (name.isBlank() && observed != null) {
+                        val keys = paths.keys()
+                        var exactMatch = ""
+                        var ambiguous = false
+                        while (keys.hasNext()) {
+                            val candidate = keys.next()
+                            val candidateSteps = paths.optJSONArray(candidate) ?: continue
+                            if (candidateSteps.toString() == observed.toString()) {
+                                if (exactMatch.isNotBlank()) { ambiguous = true; break }
+                                exactMatch = candidate
+                            }
+                        }
+                        if (!ambiguous) name = exactMatch
+                    }
+                    val oldSteps = paths.optJSONArray(name)
+                    val snapshotStepCount = snapshot.optInt("stepCount", -1)
                     val completeRun = snapshot.optString("result") == "complete_success" &&
                         snapshot.optBoolean("completeFromStart", false) &&
                         snapshot.optInt("startIndex", -1) == 0 &&
-                        snapshot.optInt("lastStepIndex", -1) == (oldSteps?.length() ?: -1) - 1 &&
-                        snapshot.optInt("stepCount", -1) == (oldSteps?.length() ?: -2) &&
-                        observed != null && observed.length() == (oldSteps?.length() ?: -3) &&
+                        snapshotStepCount > 0 &&
+                        snapshot.optInt("lastStepIndex", -1) == snapshotStepCount - 1 &&
+                        observed != null && observed.length() == snapshotStepCount &&
                         snapshot.optInt("plannedCycles", 0) > 0 &&
                         snapshot.optInt("cyclesCompleted", -1) == snapshot.optInt("plannedCycles", 0) &&
                         snapshot.optInt("failedCycles", -1) == 0
-                    if (oldSteps == null || observed == null || !completeRun) { retained.put(snapshot); continue }
+                    if (name.isBlank() || oldSteps == null || oldSteps.length() != snapshotStepCount || observed == null || !completeRun) {
+                        retained.put(snapshot)
+                        continue
+                    }
                     backups.put(JSONObject().put("routeName", name).put("savedAt", System.currentTimeMillis()).put("steps", JSONArray(oldSteps.toString())))
                     val merged = JSONArray()
                     for (j in 0 until oldSteps.length()) {
