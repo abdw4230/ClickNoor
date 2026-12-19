@@ -104,7 +104,7 @@ class VpnHubActivity : Activity() {
         root.addView(label("المجاني فقط: Proton هو المصدر المؤكد هنا لتنزيل ملف WireGuard يدويًا ضمن الخطة المجانية. بقية الخدمات لها خطط مجانية، لكن لا نعرضها كخوادم قابلة للاستيراد إلا إذا وفرت ملف .conf مجانيًا صالحًا. Cloudflare WARP يستخدم تطبيق/بروتوكولًا خاصًا ولا يمكن إضافته إلى مستورد WireGuard الحالي. لا توجد عناوين IP أو خوادم مجانية جاهزة مضافة تلقائيًا."));
         root.addView(action("＋ إضافة خادم WireGuard (.conf)") { chooseProfile() })
         root.addView(action("اتصال تلقائي بأول خادم يعمل") { connectFirstHealthyProfile() })
-        root.addView(label("الاتصال التلقائي يجرب ملفاتك المستوردة بالتتابع عند فشل الخادم، ويتوقف عند أول اتصال تم التحقق منه. لا يبدّل عنوان IP مع كل مسار ولا يضمن عددًا معينًا من عناوين الخروج؛ العنوان تحدده شبكة المزود."))
+        root.addView(label("أثناء تشغيل المسار، يفحص ClickNoor إعدادات الخوادم المحفوظة في الخلفية ويجهز ترتيب الخوادم المرشحة للمسار التالي دون قطع اتصال VPN الحالي. الفحص المسبق يتحقق من الملف وDNS فقط؛ اختبار النفق وعنوان الخروج يتم عند التبديل الفعلي."))
         root.addView(action("إيقاف اتصال VPN") { disconnect() })
         root.addView(action("إعادة فحص عنوان الخروج") { verifyExitIp() })
         root.addView(label("الخوادم المحفوظة"))
@@ -181,6 +181,7 @@ class VpnHubActivity : Activity() {
             val details = if (errors.isEmpty()) "" else "\nتعذر استيراد: " + errors.joinToString("؛ ")
             Toast.makeText(this, summary + details, Toast.LENGTH_LONG).show()
             refreshProfiles()
+            VpnProfilePreflight.run(this)
         }
     }
 
@@ -262,7 +263,10 @@ class VpnHubActivity : Activity() {
 
     /** Tries imported profiles in order and stops at the first tunnel with a verified public IPv4. */
     private fun connectFirstHealthyProfile() {
-        val files = profilesDir.listFiles()?.filter { it.isFile && it.name.endsWith(".wgenc") }?.sortedBy { it.name } ?: emptyList()
+        val storedFiles = profilesDir.listFiles()?.filter { it.isFile && it.name.endsWith(".wgenc") }?.sortedBy { it.name } ?: emptyList()
+        val preferredNames = VpnProfilePreflight.preferredOrder(this, storedFiles.map { it.name })
+        val byName = storedFiles.associateBy { it.name }
+        val files = preferredNames.mapNotNull { byName[it] }
         if (files.isEmpty()) {
             Toast.makeText(this, "استورد ملفات VPN مجانية صالحة أولًا", Toast.LENGTH_LONG).show()
             return
