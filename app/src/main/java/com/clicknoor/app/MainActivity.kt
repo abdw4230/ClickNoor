@@ -1793,6 +1793,11 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = !step.optBoolean("monitor", true) || step.optBoolean("coordinateOnly", false)
         }
+        val captureNumericId = CheckBox(this).apply {
+            text = "التقاط المعرّف الرقمي المتغير بعد هذه النقرة وحفظه"
+            setTextColor(white)
+            isChecked = step.optBoolean("captureNumericId", false)
+        }
         val numberedFileByCycle = CheckBox(this).apply {
             text = "تغيير رقم الملف تلقائيًا حسب رقم التكرار"
             setTextColor(white)
@@ -1844,6 +1849,7 @@ class MainActivity : Activity() {
                     .put("targetLabel", learnedLabel)
                     .put("monitor", !coordinatesOnly)
                     .put("coordinateOnly", coordinatesOnly)
+                    .put("captureNumericId", captureNumericId.isChecked)
                     .put("numberedFileByCycle", numberedFileByCycle.isChecked)
                     .put("numberedFirstName", if (numberedFileByCycle.isChecked) firstFile else "")
                     .put("numberedLastName", if (numberedFileByCycle.isChecked) lastFile else "")
@@ -1944,6 +1950,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("$targetNameCaption (يمكنك تغييره بالكتابة)")); targetLabel.isEnabled = true; addView(targetLabel)
             addView(note("يمكنك مسح الاسم الملتقط وكتابة الاسم الصحيح بنفسك. ينطبق هذا الاسم على النقرة العادية والمتعددة والمطوّلة، ولا يغيّر عدد الضغطات أو مدتها أو إحداثياتها. الاسم المكتوب هو الذي سيستخدمه التعرف على الهدف عند تشغيل المسار؛ وللتنفيذ بالإحداثيات فقط فعّل منع الرصد."))
             addView(waitForCover)
+            addView(captureNumericId)
             addView(coordinateOnly)
             addView(note("عند تفعيل منع الرصد، لن يبحث التطبيق عن الكلمة أو يحاول نقل النقرة إلى مكان العنصر؛ سينفّذ X وY المحفوظين مباشرة. يتوقف انتظار ظهور الكلمة/مرور الغطاء لهذه الخطوة."))
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة (اتركه فارغًا لإلغاء الشرط)")); addView(skipWord)
