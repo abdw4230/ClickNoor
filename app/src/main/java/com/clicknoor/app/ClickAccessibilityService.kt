@@ -3205,7 +3205,9 @@ private fun isPageLoadingOverlayVisible():Boolean{
      }
      if(targetFound()){
       statusLabel?.text="تم العثور على «"+word+"»"
-      if(stopMode=="found"){
+      if(step.optJSONArray("searchBranchFound")?.length()?.let{it>0}==true){
+       continueWithSearchBranch(true)
+      }else if(stopMode=="found"){
        stopAiRouteForWordSearch("الكلمة «"+word+"» موجودة — العودة للرئيسية")
       }else{
        continueWithSearchBranch(true)
@@ -3246,7 +3248,9 @@ private fun isPageLoadingOverlayVisible():Boolean{
     // scrolling no longer reveals new content. Only then can absence be judged.
     if(unchangedCount>=2){
      statusLabel?.text="انتهى فحص القائمة — لم يتم العثور على «"+word+"»"
-     if(stopMode=="missing"){
+     if(step.optJSONArray("searchBranchMissing")?.length()?.let{it>0}==true){
+      continueWithSearchBranch(false)
+     }else if(stopMode=="missing"){
       stopAiRouteForWordSearch("الكلمة «"+word+"» غير موجودة — العودة للرئيسية")
      }else{
       continueWithSearchBranch(false)
@@ -3256,7 +3260,9 @@ private fun isPageLoadingOverlayVisible():Boolean{
     val moved=scrollForward()
     lastScrollAt=now
     if(!moved){
-     if(stopMode=="missing"){
+     if(step.optJSONArray("searchBranchMissing")?.length()?.let{it>0}==true){
+      continueWithSearchBranch(false)
+     }else if(stopMode=="missing"){
       stopAiRouteForWordSearch("الكلمة «"+word+"» غير موجودة — العودة للرئيسية")
      }else{
       statusLabel?.text="الكلمة غير موجودة — استكمال باقي الخطوات"
