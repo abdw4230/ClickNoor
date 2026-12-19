@@ -367,7 +367,7 @@ class MainActivity : Activity() {
             Triple((if (overlayGuardEnabled) "◉" else "○") to (if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف"), Color.rgb(22, 125, 116), {
                 learning.edit().putBoolean("overlayGuardEnabled", !learning.getBoolean("overlayGuardEnabled", true)).apply(); render()
             }),
-            Triple("🧅" to "Tor VPN للخصوصية", Color.rgb(95, 70, 155), { openTorVpnCompanion() }),
+            Triple("🛡" to "VPN مدمج وخوادم متعددة", Color.rgb(54, 91, 171), { startActivity(Intent(this, VpnHubActivity::class.java)) }),
             Triple("⚙" to "إعدادات إضافية", panel2, { showCompactAdvancedSettings() }),
             Triple("■" to "إيقاف التنفيذ", Color.rgb(178, 55, 77), {
                 sendBroadcast(Intent(ClickAccessibilityService.STOP).setPackage(packageName))
