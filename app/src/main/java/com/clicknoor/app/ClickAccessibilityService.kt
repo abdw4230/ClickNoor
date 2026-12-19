@@ -3980,19 +3980,22 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
   if(visibleWindows.isEmpty())return false
   try{
    val activeRoot=rootInActiveWindow
-   val activeWindow=if(activeRoot!=null)visibleWindows.firstOrNull{it.id==activeRoot.windowId}
-    else visibleWindows.firstOrNull{it.isActive}
-   val activeLayer=activeWindow?.layer?:visibleWindows.firstOrNull{it.isActive}?.layer?:return false
-   val activeWindowId=activeWindow?.id?:visibleWindows.firstOrNull{it.isActive}?.id?:-1
+   try{
+    val activeWindow=if(activeRoot!=null)visibleWindows.firstOrNull{it.id==activeRoot.windowId}
+     else visibleWindows.firstOrNull{it.isActive}
+    val fallbackWindow=activeWindow?:visibleWindows.minByOrNull{it.layer}
+    val activeLayer=fallbackWindow?.layer?:return false
+    val activeWindowId=activeWindow?.id?:fallbackWindow?.id?:-1
    val coveredByWindow=visibleWindows.any{window->
     if(window.id==activeWindowId || window.layer<=activeLayer)return@any false
     val bounds=android.graphics.Rect()
     window.getBoundsInScreen(bounds)
     !bounds.isEmpty && bounds.contains(center.first.toInt(),center.second.toInt())
    }
-   if(coveredByWindow)return false
-   if(isPointCoveredByProgressNode(center.first,center.second))return false
-   return true
+    if(coveredByWindow)return false
+    if(isPointCoveredByProgressNode(center.first,center.second))return false
+    return true
+   }finally{try{activeRoot?.recycle()}catch(_:Exception){}}
   }finally{visibleWindows.forEach{try{it.recycle()}catch(_:Exception){}}}
  }
  private fun waitForCoverToPass(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject){
@@ -4029,10 +4032,9 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
      statusLabel?.text="الشريط يغطي الهدف — فحص متكرر سريع"
     }
     if(android.os.SystemClock.elapsedRealtime()-started>=20000L){
-     pauseAiStepForConfirmation(steps,index,step.optString("text"),"تعذر التحقق من زوال الغطاء خلال 20 ثانية؛ تم الاحتفاظ بالخطوة دون تخطيها")
-    }else{
-     h.postDelayed(this,20L)
+     statusLabel?.text="ما زال المرجع «"+label+"» تحت الغطاء — سيستمر الانتظار دون إسقاط الخطوة"
     }
+    h.postDelayed(this,35L)
    }
   }
   h.post(checker)
