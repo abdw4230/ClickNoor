@@ -3042,47 +3042,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    containsInEditable(root,0)
   }finally{root.recycle()}
  }
- private fun isPageLoadingOverlayVisible():Boolean{
-  val roots=ArrayList<AccessibilityNodeInfo>()
-  try{
-   rootInActiveWindow?.let{roots.add(AccessibilityNodeInfo.obtain(it))}
-   if(android.os.Build.VERSION.SDK_INT>=21){
-    for(window in windows){
-     val root=try{window.root}catch(_:Exception){null}?:continue
-     roots.add(root)
-    }
-   }
-   fun scan(node:AccessibilityNodeInfo,depth:Int):Boolean{
-    if(depth>18 || !node.isVisibleToUser)return false
-    val cls=node.className?.toString().orEmpty()
-    val label=(node.contentDescription?.toString().orEmpty()+" "+node.text?.toString().orEmpty()).trim().lowercase(java.util.Locale.ROOT)
-    val bounds=android.graphics.Rect()
-    node.getBoundsInScreen(bounds)
-    val progressClass=cls.contains("ProgressBar",true) ||
-     cls.contains("CircularProgressIndicator",true) ||
-     cls.contains("ContentLoadingProgressBar",true)
-    val loadingLabel=listOf("loading","please wait","جار التحميل","جاري التحميل","يرجى الانتظار")
-     .any{label.contains(it)}
-    if(!bounds.isEmpty && ((progressClass && bounds.width()>=dp(8) && bounds.height()>=dp(8)) || loadingLabel))return true
-    for(i in 0 until node.childCount){
-     val child=node.getChild(i)?:continue
-     val found=try{scan(child,depth+1)}finally{child.recycle()}
-     if(found)return true
-    }
-    return false
-   }
-   var found=false
-   for(root in roots){
-    val matched=try{scan(root,0)}finally{root.recycle()}
-    if(matched)found=true
-   }
-   return found
-  }catch(_:Exception){
-   roots.forEach{try{it.recycle()}catch(_:Exception){}}
-   return false
-  }
- }
- private fun hasLoadedPageText():Boolean{
+private fun hasLoadedPageText():Boolean{
   val loadingWords=listOf("loading","please wait","جار التحميل","جاري التحميل","يرجى الانتظار","تحميل...")
   val root=rootInActiveWindow?:return false
   fun scan(node:AccessibilityNodeInfo,depth:Int):Boolean{
@@ -3526,11 +3486,6 @@ private fun deferMissingAiTarget(steps:org.json.JSONArray,index:Int,step:org.jso
    override fun run(){
     if(!aiPlanRunning || aiDeferredTargetSteps!==steps || aiDeferredTargetStep==null)return
     if(aiManualTouchActive || aiPlanPaused || aiPlanPauseRequested){h.postDelayed(this,300L);return}
-    if(isPageLoadingOverlayVisible()){
-     statusLabel?.text="الهدف موجود أو لم يظهر بعد — انتظار اختفاء مؤشر التحميل قبل تنفيذ النقرة المؤجلة"
-     h.postDelayed(this,350L)
-     return
-    }
     val deferred=aiDeferredTargetStep
     val savedViewId=deferred?.optString("viewIdResourceName").orEmpty()
      .ifBlank{deferred?.optString("viewId").orEmpty()}
@@ -5708,9 +5663,6 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   var previousSignature=signatureBefore
   var stablePolls=0
   var profileRetryUsed=false
-  var loadingIndicatorSeen=false
-  var loadingClearPolls=0
-  val loadingWaitStartedAt=android.os.SystemClock.elapsedRealtime()
   val expectedTransition=savedScreenProfileTransition(aiCurrentStepIndex)
   val expectedProfileBefore=expectedTransition?.optString("before").orEmpty()
   val expectedProfileAfter=expectedTransition?.optString("after").orEmpty()
@@ -5737,23 +5689,6 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      val current=aiWindowSignature()
      if((aiInternetAppInPath || isInternetDependentForeground() || isOfflineConnectionScreen(current)) && !isSystemSettingsForeground()){
       waitForNetworkRecovery()
-      return
-     }
-    }
-    val loadingVisible=isPageLoadingOverlayVisible()
-    if(loadingVisible){
-     loadingIndicatorSeen=true
-     loadingClearPolls=0
-     if(android.os.SystemClock.elapsedRealtime()-loadingWaitStartedAt<12000L){
-      statusLabel?.text="الصفحة مفتوحة لكن مؤشر التحميل ما زال ظاهرًا — انتظار اختفائه قبل النقرة التالية"
-      h.postDelayed(this,180L)
-      return
-     }
-    }else if(loadingIndicatorSeen && loadingClearPolls<2){
-     loadingClearPolls++
-     if(loadingClearPolls<2){
-      statusLabel?.text="اختفى مؤشر التحميل — التأكد من استقرار الصفحة"
-      h.postDelayed(this,180L)
       return
      }
     }
