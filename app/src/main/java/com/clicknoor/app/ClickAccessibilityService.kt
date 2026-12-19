@@ -2879,6 +2879,15 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
           .put("tapCount",if(replacement)1 else requestedCount).put("tapIntervalMs",requestedInterval)
           .put("longPressMs",if(longPress)heldMs else 0L).put("recordedAt",System.currentTimeMillis())
         }
+        val manualAlternativeIndex=prefs.getInt("pendingManualAlternativeStepIndex",-1)
+        if(prefs.getBoolean("pendingManualAlternativeCapture",false) && manualAlternativeIndex in 0 until steps.length()){
+         prefs.edit().putString("pendingManualAlternativeData",newStep.toString())
+          .putBoolean("pendingManualAlternativeCapture",false)
+          .putBoolean("pendingLongPress",false).putBoolean("pendingManualSwipe",false)
+          .putBoolean("pendingReplacement",false).putString("pendingReplacementGesture","tap").apply()
+         confirmManualAlternativeCapture(steps,manualAlternativeIndex,newStep)
+         return
+        }
         val inserting=prefs.getInt("insertStepIndex",-1)>=0
         val stepCount=if(replacement || longPress || isSwipe){
          commitPathStep(newStep,steps)
@@ -2896,6 +2905,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         android.widget.Toast.makeText(this@ClickAccessibilityService,"تم تنفيذ النقرة. ما الخطوة التالية؟",android.widget.Toast.LENGTH_LONG).show()
        }
        override fun onCancelled(g:GestureDescription?){
+        val manualIndex=prefs.getInt("pendingManualAlternativeStepIndex",-1)
+        if(prefs.getBoolean("pendingManualAlternativeCapture",false) && manualIndex>=0){
+         prefs.edit().putBoolean("pendingManualAlternativeCapture",false).apply()
+         requestManualAlternative(steps,manualIndex,"الخطوة "+(manualIndex+1),"تعذر تنفيذ البديل الذي حددته؛ حاول تحديده مرة أخرى")
+        }
         val message="تعذر تنفيذ النقرة. حاول تحديد المكان مرة أخرى."
         getSharedPreferences("clicknoor_ai",MODE_PRIVATE).edit().putString("lastInteractiveResult",message).apply()
         sendBroadcast(Intent(AI_TAP_RESULT).setPackage(packageName).putExtra("message",message))
@@ -3546,9 +3560,7 @@ private fun clearDeferredAiTarget(){
  }
 private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
   val reason="لم يظهر الهدف خلال 7 ثوانٍ بعد البحث والانتظار"
-  if(aiFallbackExecutionSteps===steps){skipFailedAiStep(steps,stepIndex,description,reason);return}
-  if(startMissingTargetFallback(steps,stepIndex,steps.optJSONObject(stepIndex),description,reason))return
-  advanceAiPastFailedCycle(steps,stepIndex,targetName.ifBlank{description},reason+"؛ لم يتم إعداد خطوات بديلة، تم تخطي دورة المسار بالكامل والانتقال للتكرار التالي")
+  skipFailedAiStep(steps,stepIndex,targetName.ifBlank{description},reason)
  }
   private fun advanceAiPastFailedCycle(steps:org.json.JSONArray,stepIndex:Int,labelInput:String,reason:String){
    if(!aiPlanRunning)return
@@ -4851,7 +4863,17 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
    h.postDelayed({runAiStep(steps,aiPlanStartIndex)},700L)
    return
   }
-  val step=steps.optJSONObject(index)?:run{skipFailedAiStep(steps,index,"خطوة غير قابلة للقراءة","بيانات الخطوة تالفة أو غير مكتملة؛ تم إيقاف المسار عندها دون تخطيها");return}
+  val storedStep=steps.optJSONObject(index)?:run{skipFailedAiStep(steps,index,"خطوة غير قابلة للقراءة","بيانات الخطوة تالفة أو غير مكتملة؛ تم إيقاف المسار عندها دون تخطيها");return}
+  val manualAlternative=storedStep.optJSONObject("manualAlternative")
+  val step=if(manualAlternative!=null){
+   org.json.JSONObject(storedStep.toString()).apply{
+    val keys=manualAlternative.keys()
+    while(keys.hasNext()){
+     val key=keys.next()
+     if(key !in setOf("preDelayMs","preDelayStep","enabled","manualAlternative"))put(key,manualAlternative.get(key))
+    }
+   }
+  }else storedStep
   if(!step.optBoolean("enabled",true)){
    statusLabel?.text="الخطوة "+(index+1)+" معطلة بعلامة الصح — تخطي دون تنفيذ"
    aiStepTimingKey=""
@@ -5457,13 +5479,72 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     if(aiFallbackExecutionSteps===steps){
      aiFallbackFailedIndexes.add(stepIndex)
      recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,description.ifBlank{"الخطوة البديلة "+(stepIndex+1)},reason,null,"fallback_failed")
-     statusLabel?.text="فشلت خطوة بديلة رقم "+(stepIndex+1)+" — تجربة الخطوة الإضافية التالية"
-     runAiStep(steps,stepIndex+1)
+     requestManualAlternative(steps,stepIndex,description,reason)
      return
     }
-    if(startMissingTargetFallback(steps,stepIndex,steps.optJSONObject(stepIndex),description,reason))return
-    advanceAiPastFailedCycle(steps,stepIndex,description.ifBlank{"الخطوة "+(stepIndex+1)},reason+"؛ تم تسجيل المشكلة وتخطي دورة المسار والانتقال للتكرار التالي")
+    requestManualAlternative(steps,stepIndex,description,reason)
    }
+ private fun requestManualAlternative(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
+  if(!aiPlanRunning || stepIndex !in 0 until steps.length())return
+  aiPlanPaused=true
+  aiPlanPauseRequested=false
+  aiPausedAtIndex=stepIndex
+  stopAiStepTouchGuard()
+  releaseInternetWaitScreen()
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  prefs.edit().putInt("manualAlternativeStepIndex",stepIndex)
+   .putString("manualAlternativeReason",reason).putBoolean("manualAlternativePending",true).apply()
+  statusLabel?.text="الخطوة "+(stepIndex+1)+" تعثرت — اختر بديلًا يدويًا"
+  countdownLabel?.text="المسار متوقف عند نفس الخطوة حتى تحدد البديل"
+  val choices=arrayOf("نقرة عادية","ضغطة مطولة","سحب يدوي")
+  val dialog=ThemedFloatingAlertBuilder(this)
+   .setTitle("اختر بديلًا يدويًا للخطوة "+(stepIndex+1))
+   .setMessage((description.ifBlank{"الخطوة "+(stepIndex+1)})+"\n\nسبب التعثر: "+reason+"\n\nلن يجرب ClickNoor أي بديل تلقائيًا. اختر الحركة التي ستنفذها بنفسك.")
+   .setItems(choices){_,which->
+    prefs.edit().putBoolean("pendingManualAlternativeCapture",true)
+     .putInt("pendingManualAlternativeStepIndex",stepIndex)
+     .putBoolean("pendingLongPress",which==1)
+     .putBoolean("pendingManualSwipe",which==2)
+     .putBoolean("pendingReplacement",false)
+     .putString("pendingReplacementGesture",if(which==2)"swipe" else if(which==1)"long" else "tap")
+     .putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
+    statusLabel?.text="حدد البديل بنفسك على الشاشة — سيتم اختباره مرة واحدة"
+    startAiTapSelection(when(which){1->"اضغط مطولًا على البديل الصحيح";2->"اسحب بنفسك مسار الحركة البديلة";else->"انقر بنفسك على موضع البديل الصحيح"})
+   }
+   .setNegativeButton("إيقاف المسار",null)
+   .create()
+  try{dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)}catch(_:Exception){}
+  dialog.show()
+ }
+ private fun confirmManualAlternativeCapture(steps:org.json.JSONArray,stepIndex:Int,alternative:org.json.JSONObject){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val dialog=ThemedFloatingAlertBuilder(this)
+   .setTitle("هل نجح البديل؟")
+   .setMessage("تم تنفيذ الحركة التي حددتها مرة واحدة. إذا نفذت المطلوب بالفعل، احفظها كبديل دائم لهذه الخطوة. لن يتم تغيير الخطوة الأصلية.")
+   .setPositiveButton("نعم، احفظ البديل دائمًا"){_,_->
+    val current=steps.optJSONObject(stepIndex)
+    if(current==null){requestManualAlternative(steps,stepIndex,"الخطوة "+(stepIndex+1),"تعذر استعادة الخطوة الأصلية");return@setPositiveButton}
+    current.put("manualAlternative",org.json.JSONObject(alternative.toString()))
+     .put("manualAlternativeSavedAt",System.currentTimeMillis())
+    persistAiLearningSteps(steps)
+    prefs.edit().remove("manualAlternativeStepIndex").remove("manualAlternativeReason")
+     .remove("manualAlternativePending").remove("pendingManualAlternativeCapture")
+     .remove("pendingManualAlternativeStepIndex").remove("pendingManualAlternativeData").apply()
+    aiPlanPaused=false;aiPlanPauseRequested=false
+    aiFallbackExecutionSteps=null;aiFallbackParentSteps=null;aiFallbackResumeIndex=-1
+    aiFallbackFailedIndexes.clear();aiFallbackLastStartedIndex=-1
+    aiCycleFailureKey=""
+    statusLabel?.text="تم حفظ البديل لهذه الخطوة — متابعة المسار"
+    runAiStep(steps,stepIndex+1)
+   }
+   .setNegativeButton("لا، اختر بديلًا آخر"){_,_->
+    requestManualAlternative(steps,stepIndex,steps.optJSONObject(stepIndex)?.optString("text").orEmpty(),"البديل الذي جربته لم ينجح")
+   }
+   .setNeutralButton("اترك المسار متوقفًا",null)
+   .create()
+  try{dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)}catch(_:Exception){}
+  dialog.show()
+ }
   private fun skipFailedAiCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
   // Compatibility wrapper: a failed step must never skip the rest of its cycle.
   skipFailedAiStep(steps,stepIndex,description,reason)
