@@ -2530,9 +2530,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(handleTransientOverlay(steps,index))return
     // Last-millisecond cover check: do not send the tap if another banner appeared
     // after the initial wait. Poll quickly so the tap follows the banner's disappearance.
-    if(step.optBoolean("waitForCoverToPass",false) &&
+    val coverWaitEnabled=!forceRecordedCoordinates && (semanticLabels.isNotEmpty() || step.optBoolean("waitForCoverToPass",false))
+    if(coverWaitEnabled &&
        !isTargetUncoveredByHigherWindow(coverLabel,step.optDouble("x",-1.0).toFloat(),step.optDouble("y",-1.0).toFloat())){
-     statusLabel?.text="غطاء ظهر من جديد — إعادة الفحص السريع"
+     statusLabel?.text="الهدف «"+coverLabel+"» لم يصبح مكشوفًا بالكامل بعد — انتظار مرور الشريط ثم النقر على نفس المرجع"
      h.postDelayed(this,25L)
      return
     }
@@ -3929,54 +3930,70 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
    manager.notify(7300+cycle%1000,notification)
   }catch(_:Exception){}
  }
- private fun isTargetUncoveredByHigherWindow(label:String,x:Float=-1f,y:Float=-1f):Boolean{
-  // Accessibility can briefly return no active root while an app redraws.
-  // That is an unknown snapshot, not proof that a cover is still present.
-  val root=rootInActiveWindow
-  val targetBounds=android.graphics.Rect()
-  var found=false
+ private fun isPointCoveredByProgressNode(x:Float,y:Float):Boolean{
+  val roots=ArrayList<AccessibilityNodeInfo>()
   try{
-   if(label.isNotBlank() && root!=null){
-    val matches=try{root.findAccessibilityNodeInfosByText(label)}catch(_:Exception){null}
-    try{
-     val node=matches?.firstOrNull{it.isVisibleToUser&&it.isEnabled}
-     if(node!=null){
-      node.getBoundsInScreen(targetBounds)
-      found=!targetBounds.isEmpty
-     }
-    }finally{matches?.forEach{try{it.recycle()}catch(_:Exception){}}}
+   rootInActiveWindow?.let{roots.add(it)}
+   for(window in windows){
+    val candidate=try{window.root}catch(_:Exception){null}?:continue
+    if(roots.none{it.windowId==candidate.windowId})roots.add(candidate) else candidate.recycle()
    }
-   // Prefer the live text bounds, but retain saved coordinates when the
-   // target is temporarily absent from the accessibility tree.
-   if(!found && x>=0f && y>=0f){
-    targetBounds.set(x.toInt()-2,y.toInt()-2,x.toInt()+3,y.toInt()+3)
-    found=true
-   }
-   // No usable target geometry means the window test is inconclusive.
-   // Let the normal target finder decide whether a semantic/coordinate tap is possible.
-   if(!found)return true
-   val cx=targetBounds.centerX()
-   val cy=targetBounds.centerY()
-   val visibleWindows=try{getWindows()}catch(_:Exception){null}
-   // A temporarily unavailable window snapshot must not trap playback forever.
-   if(visibleWindows.isNullOrEmpty())return true
-   try{
-    val activeWindow=if(root!=null)visibleWindows.firstOrNull{it.id==root.windowId} else null
-    val activeLayer=activeWindow?.layer
-     ?:visibleWindows.firstOrNull{it.isActive}?.layer
-     // If Android omitted the active-window flag during a redraw, use the
-     // lowest visible layer as the foreground baseline rather than "covered".
-     ?:visibleWindows.minOfOrNull{it.layer}
-     ?:return true
-    val activeWindowId=activeWindow?.id ?: visibleWindows.firstOrNull{it.isActive}?.id ?: -1
-    return visibleWindows.none{window->
-     if(window.id==activeWindowId || window.layer<=activeLayer)return@none false
-     val bounds=android.graphics.Rect()
-     window.getBoundsInScreen(bounds)
-     !bounds.isEmpty && bounds.contains(cx,cy)
+   var covered=false
+   for(root in roots){
+    val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
+    queue.add(AccessibilityNodeInfo.obtain(root))
+    while(queue.isNotEmpty()){
+     val node=queue.removeFirst()
+     try{
+      if(node.isVisibleToUser){
+       val bounds=android.graphics.Rect()
+       node.getBoundsInScreen(bounds)
+       if(bounds.contains(x.toInt(),y.toInt())){
+        val cls=node.className?.toString().orEmpty()
+        val label=(node.text?.toString().orEmpty()+" "+node.contentDescription?.toString().orEmpty()).lowercase(java.util.Locale.ROOT)
+        val progressClass=cls.contains("ProgressBar",true) ||
+         cls.contains("ProgressIndicator",true) || cls.contains("Shimmer",true) ||
+         cls.contains("Skeleton",true) || cls.contains("LoadingOverlay",true)
+        val progressLabel=listOf("loading","please wait","جار التحميل","جاري التحميل","يرجى الانتظار")
+         .any{label.contains(it)}
+        if(progressClass || progressLabel){covered=true;break}
+       }
+      }
+      for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
+     }catch(_:Exception){}finally{node.recycle()}
     }
-   }finally{visibleWindows.forEach{try{it.recycle()}catch(_:Exception){}}}
-  }finally{try{root?.recycle()}catch(_:Exception){}}
+    while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
+    if(covered)break
+   }
+   return covered
+  }catch(_:Exception){return false}
+  finally{roots.forEach{try{it.recycle()}catch(_:Exception){}}}
+ }
+ private fun isTargetUncoveredByHigherWindow(label:String,x:Float=-1f,y:Float=-1f):Boolean{
+  // Unknown accessibility/window geometry is NOT proof that the cover has passed.
+  val savedReference=savedScreenProfileTransition(aiCurrentStepIndex)?.optJSONObject("targetReference")
+  val savedId=savedReference?.optString("viewIdResourceName").orEmpty()
+  val center=if(label.isNotBlank())currentBoundsCenter(label,savedId)
+   else if(x>=0f && y>=0f)x to y else null
+  if(center==null)return false
+  val visibleWindows=try{getWindows()}catch(_:Exception){null}?:return false
+  if(visibleWindows.isEmpty())return false
+  try{
+   val activeRoot=rootInActiveWindow
+   val activeWindow=if(activeRoot!=null)visibleWindows.firstOrNull{it.id==activeRoot.windowId}
+    else visibleWindows.firstOrNull{it.isActive}
+   val activeLayer=activeWindow?.layer?:visibleWindows.firstOrNull{it.isActive}?.layer?:return false
+   val activeWindowId=activeWindow?.id?:visibleWindows.firstOrNull{it.isActive}?.id?:-1
+   val coveredByWindow=visibleWindows.any{window->
+    if(window.id==activeWindowId || window.layer<=activeLayer)return@any false
+    val bounds=android.graphics.Rect()
+    window.getBoundsInScreen(bounds)
+    !bounds.isEmpty && bounds.contains(center.first.toInt(),center.second.toInt())
+   }
+   if(coveredByWindow)return false
+   if(isPointCoveredByProgressNode(center.first,center.second))return false
+   return true
+  }finally{visibleWindows.forEach{try{it.recycle()}catch(_:Exception){}}}
  }
  private fun waitForCoverToPass(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject){
   val label=listOf(step.optString("targetLabel"),step.optString("text"),step.optString("contentDescription"))
@@ -5453,12 +5470,16 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   return org.json.JSONObject()
    .put("kind","element")
    .put("label",label.take(180))
+   .put("exactLabel",label.take(500))
+   .put("normalizedLabel",normalizeTargetLabel(label).take(500))
+   .put("matchedLabel",fields.getOrNull(3).orEmpty())
    .put("className",fields.getOrNull(0).orEmpty())
    .put("viewIdResourceName",fields.getOrNull(1).orEmpty())
    .put("capabilities",fields.getOrNull(2).orEmpty())
+   .put("packageName",currentForegroundPackageName())
    .put("bounds",bounds)
    .put("matchedInBeforePage",matched!=null)
-   .put("matchStrategy",if(fields.getOrNull(1).orEmpty().isNotBlank())"view_id_then_label" else "label_class_bounds")
+   .put("matchStrategy",if(fields.getOrNull(1).orEmpty().isNotBlank())"exact_view_id_then_exact_label" else "exact_label_class_bounds")
  }
  private fun buildAiCoordinateFallback(step:org.json.JSONObject?):org.json.JSONObject{
   val result=org.json.JSONObject().put("kind","coordinates").put("available",false)
