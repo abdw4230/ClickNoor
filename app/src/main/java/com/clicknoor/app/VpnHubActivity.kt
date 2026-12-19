@@ -78,38 +78,29 @@ class VpnHubActivity : Activity() {
         root.addView(label("محرك WireGuard يعمل داخل التطبيق. أضف ملفات إعدادات حقيقية من مزود VPN؛ كل ملف يمثل خادمًا/عنوان خروج حسب إعداد المزود."))
         status = label("حالة الاتصال: غير متصل")
         root.addView(status)
-        root.addView(label("مصادر مزودي VPN"))
-        root.addView(action("Proton VPN — مجاني مع حساب (ملفات WireGuard)") {
+        root.addView(label("مزودو VPN المجانيون"))
+        root.addView(action("Proton VPN Free — تنزيل ملف WireGuard") {
             openProvider("https://account.protonvpn.com/downloads")
         })
-        root.addView(action("Windscribe — ملفات WireGuard تتطلب خطة مدفوعة") {
-            openProvider("https://windscribe.com/myaccount/config-generator#wireguard")
-        })
-        root.addView(action("طريقة إنشاء ملف Proton WireGuard") {
+        root.addView(action("شرح إنشاء ملف Proton WireGuard المجاني") {
             openProvider("https://protonvpn.com/support/wireguard-configurations")
         })
-        root.addView(action("hide.me — إعدادات WireGuard من حساب المزود") {
+        root.addView(action("Windscribe Free — التطبيق المجاني (لا يوجد ملف يدوي مجاني مضمون)") {
+            openProvider("https://windscribe.com/")
+        })
+        root.addView(action("hide.me Free — التطبيق المجاني؛ تحقق من دعم التصدير قبل الاستيراد") {
             openProvider("https://hide.me/en/")
         })
-        root.addView(action("PrivadoVPN — ملفات WireGuard من لوحة الحساب (Premium)") {
+        root.addView(action("PrivadoVPN Free — التطبيق المجاني؛ إعداد WireGuard اليدوي قد يتطلب Premium") {
             openProvider("https://privadovpn.com/")
         })
-        root.addView(action("Mullvad — مولّد ملفات WireGuard (مدفوع)") {
-            openProvider("https://mullvad.net/en/account/#/wireguard-config")
+        root.addView(action("Cloudflare WARP — مجاني، لكنه ليس ملف WireGuard للاستيراد") {
+            openProvider("https://1.1.1.1/")
         })
-        root.addView(action("IVPN — إعداد WireGuard من الحساب (مدفوع)") {
-            openProvider("https://www.ivpn.net/account/")
+        root.addView(action("Hotspot Shield Basic — خيار مجاني عبر تطبيق المزود، وليس ملف WireGuard") {
+            openProvider("https://www.hotspotshield.com/")
         })
-        root.addView(action("AzireVPN — مولّد WireGuard (اشتراك)") {
-            openProvider("https://www.azirevpn.com/")
-        })
-        root.addView(action("AirVPN — مولّد إعدادات WireGuard (اشتراك)") {
-            openProvider("https://airvpn.org/")
-        })
-        root.addView(action("Surfshark — الإعداد اليدوي WireGuard (اشتراك)") {
-            openProvider("https://my.surfshark.com/vpn/manual-setup")
-        })
-        root.addView(label("بعد تنزيل ملف .conf صالح من حساب المزود، اضغط إضافة خادم لاستيراده. Proton يوفر خطة مجانية لكن اختيار الخوادم والتبديل فيها محدود. Windscribe وPrivadoVPN يتطلبان خطة مدفوعة لملفات الإعداد اليدوي. hide.me قد يتطلب تفعيل WireGuard/صلاحية إعدادات الحساب. Mullvad وIVPN وAzireVPN وAirVPN وSurfshark خدمات مدفوعة. إضافة المزود لا تنشئ خوادم تلقائيًا ولا تضمن عددًا معينًا من عناوين IP؛ كل عنوان خروج يجب أن يأتي من خادم حقيقي وملف صالح."))
+        root.addView(label("المجاني فقط: Proton هو المصدر المؤكد هنا لتنزيل ملف WireGuard يدويًا ضمن الخطة المجانية. بقية الخدمات لها خطط مجانية، لكن لا نعرضها كخوادم قابلة للاستيراد إلا إذا وفرت ملف .conf مجانيًا صالحًا. Cloudflare WARP يستخدم تطبيق/بروتوكولًا خاصًا ولا يمكن إضافته إلى مستورد WireGuard الحالي. لا توجد عناوين IP أو خوادم مجانية جاهزة مضافة تلقائيًا."));
         root.addView(action("＋ إضافة خادم WireGuard (.conf)") { chooseProfile() })
         root.addView(action("إيقاف اتصال VPN") { disconnect() })
         root.addView(action("إعادة فحص عنوان الخروج") { verifyExitIp() })
