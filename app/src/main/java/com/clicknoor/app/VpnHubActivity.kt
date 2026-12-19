@@ -104,6 +104,7 @@ class VpnHubActivity : Activity() {
         root.addView(label("المجاني فقط: Proton هو المصدر المؤكد هنا لتنزيل ملف WireGuard يدويًا ضمن الخطة المجانية. بقية الخدمات لها خطط مجانية، لكن لا نعرضها كخوادم قابلة للاستيراد إلا إذا وفرت ملف .conf مجانيًا صالحًا. Cloudflare WARP يستخدم تطبيق/بروتوكولًا خاصًا ولا يمكن إضافته إلى مستورد WireGuard الحالي. لا توجد عناوين IP أو خوادم مجانية جاهزة مضافة تلقائيًا."));
         root.addView(action("＋ إضافة خادم WireGuard (.conf)") { chooseProfile() })
         root.addView(action("اتصال تلقائي بأول خادم يعمل") { connectFirstHealthyProfile() })
+        root.addView(action("فحص فعلي وسريع لكل الخوادم") { testAllProfiles() })
         root.addView(label("أثناء تشغيل المسار، يفحص ClickNoor إعدادات الخوادم المحفوظة في الخلفية ويجهز ترتيب الخوادم المرشحة للمسار التالي دون قطع اتصال VPN الحالي. الفحص المسبق يتحقق من الملف وDNS فقط؛ اختبار النفق وعنوان الخروج يتم عند التبديل الفعلي."))
         root.addView(action("إيقاف اتصال VPN") { disconnect() })
         root.addView(action("إعادة فحص عنوان الخروج") { verifyExitIp() })
@@ -322,6 +323,153 @@ class VpnHubActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    /**
+     * User-invoked sequential quality test. Each imported profile is connected one at a time,
+     * measured, then the previously active profile is restored. This is a pre-run diagnostic,
+     * not per-route IP rotation.
+     */
+    @Volatile private var runningServerTest = false
+
+    private data class ServerTestResult(
+        val name: String,
+        val ip: String?,
+        val latencyMs: Long?,
+        val downloadMbps: Double?,
+        val error: String?
+    )
+
+    private fun testAllProfiles() {
+        if (runningServerTest) {
+            Toast.makeText(this, "اختبار الخوادم يعمل بالفعل", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val files = profilesDir.listFiles()?.filter { it.isFile && it.name.endsWith(".wgenc") }?.sortedBy { it.name }.orEmpty()
+        if (files.isEmpty()) {
+            Toast.makeText(this, "استورد ملفات WireGuard أولًا", Toast.LENGTH_LONG).show()
+            return
+        }
+        val consent = VpnService.prepare(this)
+        if (consent != null) {
+            Toast.makeText(this, "اسمح باتصال VPN أولًا، ثم اضغط فحص الخوادم", Toast.LENGTH_LONG).show()
+            startActivityForResult(consent, requestVpnConsent)
+            return
+        }
+        val previous = activeProfileName
+        runningServerTest = true
+        status.text = "بدأ الفحص الفعلي: سيتم اختبار كل خادم بالتتابع وقد ينقطع الإنترنت لحظيًا أثناء التبديل."
+        Thread {
+            val results = mutableListOf<ServerTestResult>()
+            try {
+                files.forEachIndexed { index, file ->
+                    runOnUiThread { status.text = "اختبار الخادم ${index + 1}/${files.size}: ${file.name.removeSuffix(".wgenc")}" }
+                    try {
+                        val raw = decryptFile(file)
+                        val config = Config.parse(ByteArrayInputStream(raw))
+                        val routes = config.peers.flatMap { peer -> peer.allowedIps.map { it.toString() } }.toSet()
+                        require("0.0.0.0/0" in routes && "::/0" in routes) { "المسار الكامل غير متوفر" }
+                        try { backend.setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) { }
+                        backend.setState(tunnel, Tunnel.State.UP, config)
+                        activeProfileName = file.name
+
+                        var ip: String? = null
+                        var latency: Long? = null
+                        var lastError: String? = null
+                        // Brief real tunnel readiness check, with bounded retries.
+                        repeat(3) {
+                            if (ip == null) {
+                                try {
+                                    val started = System.nanoTime()
+                                    ip = fetchPublicIpv4()
+                                    latency = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+                                } catch (e: Exception) {
+                                    lastError = e.message ?: "تعذر الوصول"
+                                    Thread.sleep(900)
+                                }
+                            }
+                        }
+                        if (ip == null) throw IllegalStateException(lastError ?: "لم يستجب الخادم")
+                        val speed = measureSmallDownloadMbps()
+                        results.add(ServerTestResult(file.name, ip, latency, speed, null))
+                    } catch (e: Exception) {
+                        results.add(ServerTestResult(file.name, null, null, null, e.message ?: e.javaClass.simpleName))
+                        try { backend.setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) { }
+                    }
+                }
+            } finally {
+                // Restore the user's previous VPN choice; otherwise leave VPN disconnected.
+                try {
+                    val restore = previous?.let { name -> files.firstOrNull { it.name == name } }
+                    if (restore != null) {
+                        val raw = decryptFile(restore)
+                        backend.setState(tunnel, Tunnel.State.UP, Config.parse(ByteArrayInputStream(raw)))
+                        activeProfileName = restore.name
+                    } else {
+                        backend.setState(tunnel, Tunnel.State.DOWN, null)
+                        activeProfileName = null
+                    }
+                } catch (_: Exception) {
+                    activeProfileName = null
+                    try { backend.setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) { }
+                }
+                runningServerTest = false
+                val uniqueIps = results.mapNotNull { it.ip }.distinct().size
+                val report = buildString {
+                    append("نتيجة فحص الخوادم\\n")
+                    append("تم اختبار: ${results.size} من ${files.size}\\n")
+                    append("عناوين الخروج العامة المختلفة المرصودة: $uniqueIps\\n\\n")
+                    results.forEachIndexed { i, row ->
+                        append("${i + 1}) ${row.name.removeSuffix(".wgenc")}\\n")
+                        if (row.ip != null) {
+                            append("IP: ${row.ip} | الاستجابة: ${row.latencyMs} ms")
+                            if (row.downloadMbps != null) append(" | تنزيل تقريبي: ${String.format(Locale.US, "%.2f", row.downloadMbps)} Mbps")
+                            append("\\n")
+                        } else append("فشل: ${row.error}\\n")
+                    }
+                    append("\\nالسرعة تقديرية بعينة تنزيل صغيرة وتتأثر بالشبكة ومزود القياس.")
+                }
+                getSharedPreferences("clicknoor_vpn_preflight", MODE_PRIVATE).edit()
+                    .putString("last_server_quality_report", report)
+                    .putLong("last_server_quality_at", System.currentTimeMillis()).apply()
+                runOnUiThread {
+                    status.text = "انتهى فحص الخوادم. تم رصد $uniqueIps عنوان خروج مختلف."
+                    refreshProfiles()
+                    AlertDialog.Builder(this)
+                        .setTitle("تقرير جودة الخوادم")
+                        .setMessage(report)
+                        .setPositiveButton("حسنًا", null)
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    /** Downloads at most 256 KiB over the active tunnel to estimate throughput without a large data charge. */
+    private fun measureSmallDownloadMbps(): Double {
+        val client = OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
+            .build()
+        val request = Request.Builder().url("https://speed.cloudflare.com/__down?bytes=262144").get().build()
+        val started = System.nanoTime()
+        var total = 0L
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("فشل اختبار التنزيل HTTP ${response.code}")
+            val stream = response.body?.byteStream() ?: throw IllegalStateException("استجابة التنزيل فارغة")
+            stream.use { input ->
+                val buffer = ByteArray(8192)
+                while (total < 262144L) {
+                    val count = input.read(buffer, 0, minOf(buffer.size.toLong(), 262144L - total).toInt())
+                    if (count <= 0) break
+                    total += count
+                }
+            }
+        }
+        if (total == 0L) throw IllegalStateException("لم تصل بيانات اختبار السرعة")
+        val seconds = (System.nanoTime() - started).coerceAtLeast(1L) / 1_000_000_000.0
+        return (total * 8.0 / seconds) / 1_000_000.0
     }
 
     private fun fetchPublicIpv4(): String {
