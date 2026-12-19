@@ -105,6 +105,13 @@ class VpnHubActivity : Activity() {
     @Deprecated("Uses platform document picker for API 24 compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == requestVpnConsent) {
+            val profile = pendingProfile
+            pendingProfile = null
+            if (resultCode == RESULT_OK && profile != null) connect(profile)
+            else Toast.makeText(this, "لم يتم منح إذن VPN", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (resultCode != RESULT_OK || data?.data == null) return
         if (requestCode == requestImport) {
             try {
@@ -112,6 +119,10 @@ class VpnHubActivity : Activity() {
                     ?: throw IllegalArgumentException("تعذر قراءة الملف")
                 val parsed = Config.parse(ByteArrayInputStream(bytes))
                 if (parsed.peers.isEmpty()) throw IllegalArgumentException("ملف WireGuard لا يحتوي على Peer")
+                val routes = parsed.peers.flatMap { peer -> peer.allowedIps.map { it.toString() } }.toSet()
+                if ("0.0.0.0/0" !in routes || "::/0" !in routes) {
+                    throw IllegalArgumentException("هذا الملف لا يوجّه IPv4 وIPv6 بالكامل عبر VPN؛ رفضناه لتجنب تسرب عنوان خارج النفق")
+                }
                 val display = (data.data!!.lastPathSegment ?: "server").substringAfterLast('/').substringAfterLast(':')
                     .replace(Regex("[^A-Za-z0-9_.-]"), "_").take(28).ifBlank { "server" }
                 val target = File(profilesDir, "${System.currentTimeMillis()}_${display}.wgenc")
@@ -121,11 +132,6 @@ class VpnHubActivity : Activity() {
             } catch (e: Exception) {
                 Toast.makeText(this, "ملف غير صالح أو غير مدعوم: ${e.message ?: "خطأ"}", Toast.LENGTH_LONG).show()
             }
-        } else if (requestCode == requestVpnConsent) {
-            val profile = pendingProfile
-            pendingProfile = null
-            if (profile != null && resultCode == RESULT_OK) connect(profile)
-            else Toast.makeText(this, "لم يتم منح إذن VPN", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -152,6 +158,8 @@ class VpnHubActivity : Activity() {
             try {
                 val raw = decryptFile(File(profilesDir, fileName))
                 val config = Config.parse(ByteArrayInputStream(raw))
+                val routes = config.peers.flatMap { peer -> peer.allowedIps.map { it.toString() } }.toSet()
+                require("0.0.0.0/0" in routes && "::/0" in routes) { "ملف الخادم لا يوفر مسار IPv4 وIPv6 كاملًا" }
                 backend.setState(tunnel, Tunnel.State.UP, config)
                 runOnUiThread { status.text = "تم تشغيل نفق WireGuard — جارٍ فحص عنوان الخروج…" }
                 verifyExitIp()
