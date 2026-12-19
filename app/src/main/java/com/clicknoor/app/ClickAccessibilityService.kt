@@ -2411,7 +2411,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var unchangedNumberedPolls=0
    var numberedScrollForward=true
    var numberedDirectionReversed=false
-   val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") &&
+   val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel) &&
     step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
    val learnedTransition=savedScreenProfileTransition(index)
    val learnedBeforeSignature=learnedTransition?.optString("before").orEmpty()
@@ -2453,9 +2453,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      }
      // After the normal target-wait window, a wrong/unavailable label must not block valid saved coordinates.
      if(!coordinateAttempted && savedX>=0f && savedY>=0f){
+      val savedViewId=step.optString("viewIdResourceName").ifBlank{step.optString("viewId")}
+       .ifBlank{savedScreenProfileTransition(index)?.optJSONObject("targetReference")?.optString("viewIdResourceName").orEmpty()}
+      val liveTargetCenter=if(semanticLabels.isNotEmpty())semanticLabels.mapNotNull{currentBoundsCenter(it,savedViewId)}.firstOrNull() else null
+      if(semanticLabels.isNotEmpty() && liveTargetCenter==null){
+       statusLabel?.text="المرجع «"+coverLabel+"» لم يظهر بعد — لن أستخدم موضعًا قديمًا، أواصل البحث عن الكلمة نفسها"
+       h.postDelayed(this,100L)
+       return
+      }
       coordinateAttempted=true
-      statusLabel?.text="الاسم غير ظاهر أو غير موثوق — تجربة الإحداثيات المسجلة للخطوة "+(index+1)
+      statusLabel?.text="طريقة النقر المباشر لم تنجح — تجربة لمسة إحداثية على موضع المرجع الحالي"
       val coordinateStep=org.json.JSONObject(step.toString()).put("coordinateOnly",true).put("monitor",false)
+      if(liveTargetCenter!=null)coordinateStep.put("x",liveTargetCenter.first.toDouble()).put("y",liveTargetCenter.second.toDouble())
       dispatchCoordinateTapSequence(steps,index,coordinateStep){success->
        if(!aiPlanRunning)return@dispatchCoordinateTapSequence
        if(success){
