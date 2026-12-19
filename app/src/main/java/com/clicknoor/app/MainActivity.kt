@@ -2198,10 +2198,10 @@ class MainActivity : Activity() {
             addView(note("يمكنك مسح الاسم الملتقط وكتابة الاسم الصحيح بنفسك. ينطبق هذا الاسم على النقرة العادية والمتعددة والمطوّلة، ولا يغيّر عدد الضغطات أو مدتها أو إحداثياتها. الاسم المكتوب هو الذي سيستخدمه التعرف على الهدف عند تشغيل المسار؛ وللتنفيذ بالإحداثيات فقط فعّل منع الرصد."))
             addView(android.widget.Button(this@MainActivity).apply {
                 animateButtonColors(this, cyan)
-                text = if (step.has("manualAlternative")) "تعديل البديل اليدوي المحفوظ" else "＋ تحديد بديل يدوي لهذه النقرة"
+                text = "تغيير طريقة تنفيذ هذه النقرة دون إعادة تسجيلها"
                 isAllCaps = false
                 setOnClickListener {
-                    if (saveTapEdits()) showManualAlternativeEditorPicker(steps, index, savedName) { saveTapEdits() }
+                    if (saveTapEdits()) showExecutionModePicker(steps, index, savedName)
                 }
             })
             addView(waitForCover)
@@ -2602,14 +2602,13 @@ class MainActivity : Activity() {
             }
             addView(android.widget.Button(this@MainActivity).apply {
                 animateButtonColors(this, cyan)
-                text = if (step.has("manualAlternative")) "تعديل البديل اليدوي المحفوظ" else "＋ تحديد بديل يدوي لهذه الخطوة"
+                text = "تغيير طريقة تنفيذ هذه الخطوة دون إعادة تسجيلها"
                 isAllCaps = false
-                setOnClickListener { saveCondition(); showManualAlternativeEditorPicker(steps, index, savedName) { saveCondition() } }
+                setOnClickListener { saveCondition(); showExecutionModePicker(steps, index, savedName) }
             })
             addView(waitForTarget)
             addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه الخطوة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
-            addView(note("عند فشل هذه الخطوة سيتوقف المسار لتحدد أنت بديلًا يدويًا. بعد تأكيد نجاحه يُحفظ لهذه الخطوة فقط."))
-            addView(note("عند فشل الخطوة يمكنك تسجيل بديل يدوي وتجربته، ثم حفظه لهذه الخطوة فقط."))
+            addView(note("إذا فشلت الخطوة يفتح تعديلها مباشرة لتغيير طريقة التنفيذ دون تسجيل الحركة من جديد."))
             if (step.optString("type") != "word_search") {
                 addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
                 addView(word)
