@@ -3059,8 +3059,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val configuredInterval=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getInt("aiSearchIntervalMs",180).coerceIn(60,2000)
   val pollInterval:()->Long={
-   val pressureMultiplier=if(isDeviceUnderPressure())2.5f else 1.0f
-   (configuredInterval*pressureMultiplier).toLong().coerceIn(60L,3000L)
+   // Search the current accessibility tree more frequently while the device is responsive.
+   // Slow down under memory/thermal pressure; this never shortens the overall search timeout.
+   if(isDeviceUnderPressure())220L
+   else (configuredInterval.toLong()/getAiSpeedFactor()).toLong().coerceIn(70L,180L)
   }
   fun targetFound():Boolean{
    return if(step.optString("searchMode","word")=="element")
@@ -3662,17 +3664,11 @@ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle
  }
  private fun getAiSpeedFactor():Float{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val configured=prefs.getInt("aiInspectionSpeedPercent",100).coerceIn(50,400)/100f
+  // Inspection cadence is automatic and independent from the user's action-speed slider.
+  // Network bandwidth does not determine local accessibility-tree inspection speed.
+  // Keep a conservative ceiling; thermal/memory pressure reduces inspection frequency.
   val pressure=isDeviceUnderPressure()
-  val deviceFactor=if(pressure)0.45f else 1.0f
-  val networkFactor=try{
-   val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-   val caps=cm.getNetworkCapabilities(cm.activeNetwork)
-   val down=caps?.linkDownstreamBandwidthKbps?:0
-   when{down in 1..999->0.55f;down in 1000..4999->0.8f;else->1.0f}
-  }catch(_:Exception){0.8f}
-  // Faster polling never bypasses the target/page-ready gate.
-  return (2.4f*configured*deviceFactor*networkFactor).coerceIn(0.35f,9.6f)
+  return if(pressure)1.0f else 3.0f
  }
  private fun estimateAiStepDurationMs(step:org.json.JSONObject):Long{
   val taps=step.optInt("tapCount",1).coerceIn(1,20)
@@ -5533,7 +5529,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     // wait briefly for an accessibility event; if none arrives, retry once.
     if(expectedProfileAfter.isNotBlank() && profileMatch && currentSignature.isNotBlank() && elapsed>=55L){
      if(learnedSamePage && !eventSeen && elapsed<500L){
-      h.postDelayed(this,(65L/getAiSpeedFactor()).toLong().coerceAtLeast(35L))
+      h.postDelayed(this,120L)
       return
      }
      if(learnedSamePage && !eventSeen && retryAction!=null && !profileRetryUsed){
@@ -5549,7 +5545,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      onReady()
      return
     }
-    val retryThreshold=(700L/getAiSpeedFactor()).toLong().coerceIn(160L,700L)
+    val retryThreshold=700L
     if(expectedProfileAfter.isNotBlank() && !learnedSamePage && profileBeforeMatch &&
        !profileMatch && !eventSeen && retryAction!=null && !profileRetryUsed && elapsed>=retryThreshold){
      profileRetryUsed=true
@@ -5561,7 +5557,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     // events. Treat a stable system settings window as sufficient confirmation.
     val systemSettingsVisible=isSystemSettingsForeground()
     // AI screen-stability verification retains its original adaptive timing.
-    val adaptiveFloor=(aiAdaptiveDelayMs.coerceIn(220L,1800L)/getAiSpeedFactor()).toLong().coerceAtLeast(90L)
+    val adaptiveFloor=aiAdaptiveDelayMs.coerceIn(220L,1800L)
     if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen || systemSettingsVisible) && profileMatch){
      aiLastUiLatencyMs=elapsed
      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.55+elapsed*0.45).toLong().coerceIn(220L,2200L)
@@ -5608,12 +5604,12 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      eventSeen->"وصل حدث من التطبيق — التحقق من استقرار الشاشة"
      else->"مراقبة استجابة الشاشة وتحديد وقت الخطوة التالية تلقائيًا"
     }
-    h.postDelayed(this,(150L/getAiSpeedFactor()).toLong().coerceAtLeast(45L))
+    h.postDelayed(this,150L)
    }
   }
   statusLabel?.text="تحليل استجابة الشاشة وتقدير زمن الخطوة تلقائيًا"
   // AI speed affects only analysis/re-detection polling, never gesture duration.
-  h.postDelayed(poll,(offlineDelay.coerceIn(100L,700L)/getAiSpeedFactor()).toLong().coerceAtLeast(45L))
+  h.postDelayed(poll,offlineDelay.coerceIn(100L,700L))
  }
  private fun isDeviceUnderPressure():Boolean{
   return try{
