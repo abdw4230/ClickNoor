@@ -3480,6 +3480,9 @@ private fun isPageLoadingOverlayVisible():Boolean{
    copy.remove("fallbackSteps")
    copy.remove("fallbackEnabled")
    copy.remove("fallbackOnly")
+   copy.remove("conditionalOnly")
+   copy.remove("_conditionalOwnerIndex")
+   copy.remove("_conditionalBranch")
    branch.put(copy)
   }
   if(branch.length()==0)return false
@@ -4783,6 +4786,13 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   // Set the active step before any delayed overlay/cover checks so every
   // step after the first remains eligible for the automatic cover watcher.
   aiCurrentStepIndex=index
+  val routeStep=steps.optJSONObject(index)
+  if(routeStep?.optBoolean("conditionalOnly", false) == true &&
+     !routeStep.has("_searchBranchOwnerIndex") && aiFallbackExecutionSteps !== steps){
+   statusLabel?.text="تخطي خطوة مرتبطة بفرع شرطي — انتظار تحقق شرطها"
+   h.post { if(aiPlanRunning) runAiStep(steps,index+1) }
+   return
+  }
   val activeStep=steps.optJSONObject(index)
   applySavedCoordinateFallback(activeStep,index)
   // Protect the screen throughout this step's waits and checks. Immediately
