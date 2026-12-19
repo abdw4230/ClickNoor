@@ -2526,7 +2526,8 @@ class MainActivity : Activity() {
         if (index !in 0 until steps.length()) return
         val owner = steps.optJSONObject(index) ?: return
         val existing = owner.optJSONArray("fallbackSteps") ?: JSONArray()
-        val candidates = (0 until steps.length()).filter { it != index && steps.optJSONObject(it)?.optBoolean("conditionalOnly", false) != true }
+        val currentlySelected = (0 until existing.length()).mapNotNull { existing.optJSONObject(it)?.optInt("_sourceStepIndex", -1) }.toSet()
+        val candidates = (0 until steps.length()).filter { it != index && (steps.optJSONObject(it)?.optBoolean("conditionalOnly", false) != true || it in currentlySelected) }
         val labels = candidates.map { sourceIndex ->
             val candidate = steps.optJSONObject(sourceIndex) ?: JSONObject()
             val label = listOf("targetLabel", "text", "contentDescription", "recognizedImageName", "imageLabel")
