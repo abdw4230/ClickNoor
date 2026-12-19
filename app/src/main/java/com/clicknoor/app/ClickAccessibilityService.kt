@@ -5057,7 +5057,7 @@ notifyMovedRepeatedPathButton(step,index)
     }
     val monitor=numberedStep.optBoolean("monitor",true)
     val tapCount=numberedStep.optInt("tapCount",1).coerceIn(1,20)
-    if(forceRecordedCoordinates || tapCount>1 || numberedStep.optLong("longPressMs",0L)>0L){
+    if(forceRecordedCoordinates || numberedStep.optBoolean("captureNumericId",false) || tapCount>1 || numberedStep.optLong("longPressMs",0L)>0L){
      val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
      val previousClip=try{if(clipboard.hasPrimaryClip())clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty() else ""}catch(_:Exception){""}
      statusLabel?.text=if(forceRecordedCoordinates)"تنفيذ هذه الخطوة بالإحداثيات الأصلية المحفوظة — متابعة حالة الصفحة قبل وبعد" else "تنفيذ "+tapCount+" نقرات متتالية"
