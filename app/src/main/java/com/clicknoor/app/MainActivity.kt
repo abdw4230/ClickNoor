@@ -2453,6 +2453,37 @@ class MainActivity : Activity() {
             .setNegativeButton("إلغاء", null).show()
     }
 
+    private fun startSearchBranchCapture(steps: JSONArray, index: Int, savedName: String?, branch: String) {
+        if (index !in 0 until steps.length()) return
+        val prefs = learning.edit()
+            .putString("steps", steps.toString())
+            .putInt("stepCount", steps.length())
+            .putInt("searchBranchCaptureIndex", index)
+            .putString("searchBranchCaptureMode", branch)
+            .putInt("replaceStepIndex", -1)
+            .putInt("insertStepIndex", -1)
+            .putString("replaceSavedPath", savedName ?: "")
+            .putBoolean("pendingReplacement", false)
+            .putBoolean("pendingManualSwipe", false)
+        prefs.apply()
+        val choices = arrayOf("نقرة عادية", "ضغطة مطولة", "سحب أو تمرير")
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle(if (branch == "found") "إضافة خطوة عند ظهور الهدف" else "إضافة خطوة عند عدم ظهور الهدف")
+            .setItems(choices) { _, choice ->
+                learning.edit().putBoolean("pendingLongPress", choice == 1)
+                    .putBoolean("pendingManualSwipe", choice == 2)
+                    .putString("pendingReplacementGesture", when (choice) { 1 -> "long"; 2 -> "swipe"; else -> "tap" })
+                    .putInt("pendingMultiTapCount", 1).putLong("pendingMultiTapIntervalMs", 1000L).apply()
+                sendBroadcast(Intent(ClickAccessibilityService.AI_SELECT_TAP).setPackage(packageName)
+                    .putExtra("prompt", when (choice) {
+                        1 -> "المس مطولًا لتسجيل خطوة الفرع الشرطي"
+                        2 -> "اسحب لتسجيل خطوة الفرع الشرطي"
+                        else -> "المس لتسجيل خطوة الفرع الشرطي"
+                    }).putExtra("longPress", choice == 1))
+                Toast.makeText(this, "سجّل الآن خطوة الفرع الشرطي. لن تُضاف إلى المسار الأساسي.", Toast.LENGTH_LONG).show()
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
     private fun editStepCondition(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
         val preDelayEditor = buildPreDelayEditor(step)
         val preDelaySeconds = preDelayEditor.second
@@ -2543,7 +2574,6 @@ class MainActivity : Activity() {
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("waitForTarget", waitForTarget.isChecked)
                 .put("fallbackEnabled", false)
-                .put("fallbackSteps", JSONArray())
                 .put("fallbackRestartCycleOnSuccess", false)
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("searchWord", searchWord.text.toString().trim())
@@ -2626,6 +2656,31 @@ class MainActivity : Activity() {
             }
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا دون حذفها من المسار."))
             if (step.optString("type") == "word_search") {
+                val foundBranch = step.optJSONArray("searchBranchFound") ?: JSONArray()
+                val missingBranch = step.optJSONArray("searchBranchMissing") ?: JSONArray()
+                addView(fieldLabel("الخطوات الإضافية الخاصة بنتيجة البحث"))
+                addView(note("يمكنك تسجيل خطوات منفصلة لكل نتيجة. ينفذ ClickNoor فرع ظهور الهدف فقط عند العثور عليه، أو فرع عدم الظهور فقط عند اكتمال البحث دون العثور عليه، ثم يعود إلى المسار الأساسي."))
+                addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this, cyan); isAllCaps = false
+                    text = "＋ إضافة خطوة عند ظهور الهدف (" + foundBranch.length() + ")"
+                    setOnClickListener { saveCondition(); conditionDialogRef?.dismiss(); startSearchBranchCapture(steps, index, savedName, "found") }
+                })
+                addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this, cyan); isAllCaps = false
+                    text = "＋ إضافة خطوة عند عدم ظهور الهدف (" + missingBranch.length() + ")"
+                    setOnClickListener { saveCondition(); conditionDialogRef?.dismiss(); startSearchBranchCapture(steps, index, savedName, "missing") }
+                })
+                addView(android.widget.Button(this@MainActivity).apply {
+                    animateButtonColors(this, Color.rgb(190, 48, 76)); isAllCaps = false
+                    text = "مسح خطوات الفرعين"
+                    setOnClickListener {
+                        step.put("searchBranchFound", JSONArray()).put("searchBranchMissing", JSONArray())
+                        saveCondition()
+                        Toast.makeText(this@MainActivity, "تم مسح الخطوات الإضافية للفرعين", Toast.LENGTH_SHORT).show()
+                        conditionDialogRef?.dismiss()
+                        openStepEditorAt(steps, index, savedName)
+                    }
+                })
                 addView(fieldLabel("الكلمة أو اسم العنصر الذي سيبحث عنه التطبيق"))
                 addView(searchWord)
                 addView(searchMode)
