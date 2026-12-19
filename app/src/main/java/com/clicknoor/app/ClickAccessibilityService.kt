@@ -2405,7 +2405,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val beforeTap=aiWindowSignature()
    val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
    // Keep semantic retries short when a captured label (often an app name) cannot be resolved; the original recorded point remains the fallback.
-   val targetWaitTimeout=if(numberedFileSearch)120000L else if((step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") && step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0)30000L else 3500L
+   val targetWaitTimeout=if(numberedFileSearch)120000L else if(waitForTarget)3500L else if((step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") && step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0)30000L else 3500L
    var lastNumberedScrollAt=0L
    var lastNumberedSignature=""
    var unchangedNumberedPolls=0
@@ -4207,7 +4207,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   val speedFactor=getStepSpeedFactor(step)
   val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(100L)
   val targetWaitStartedAt=android.os.SystemClock.elapsedRealtime()
-  val targetWaitTimeout=7000L
+  val targetWaitTimeout=if(step.optBoolean("waitForTarget",false))3500L else 7000L
   var completed=0
   var attempts=0
   var finished=false
