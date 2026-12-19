@@ -88,7 +88,28 @@ class VpnHubActivity : Activity() {
         root.addView(action("طريقة إنشاء ملف Proton WireGuard") {
             openProvider("https://protonvpn.com/support/wireguard-configurations")
         })
-        root.addView(label("بعد تنزيل ملف .conf من مزودك، اضغط إضافة خادم لاستيراده. الخطة المجانية لدى Proton تحدد الخوادم المتاحة؛ لا يوجد ضمان لعدد ثابت من عناوين IP. Windscribe يشترط خطة مدفوعة لملفات الإعداد اليدوي."))
+        root.addView(action("hide.me — إعدادات WireGuard من حساب المزود") {
+            openProvider("https://hide.me/en/")
+        })
+        root.addView(action("PrivadoVPN — ملفات WireGuard من لوحة الحساب (Premium)") {
+            openProvider("https://privadovpn.com/")
+        })
+        root.addView(action("Mullvad — مولّد ملفات WireGuard (مدفوع)") {
+            openProvider("https://mullvad.net/en/account/#/wireguard-config")
+        })
+        root.addView(action("IVPN — إعداد WireGuard من الحساب (مدفوع)") {
+            openProvider("https://www.ivpn.net/account/")
+        })
+        root.addView(action("AzireVPN — مولّد WireGuard (اشتراك)") {
+            openProvider("https://www.azirevpn.com/")
+        })
+        root.addView(action("AirVPN — مولّد إعدادات WireGuard (اشتراك)") {
+            openProvider("https://airvpn.org/")
+        })
+        root.addView(action("Surfshark — الإعداد اليدوي WireGuard (اشتراك)") {
+            openProvider("https://my.surfshark.com/vpn/manual-setup")
+        })
+        root.addView(label("بعد تنزيل ملف .conf صالح من حساب المزود، اضغط إضافة خادم لاستيراده. Proton يوفر خطة مجانية لكن اختيار الخوادم والتبديل فيها محدود. Windscribe وPrivadoVPN يتطلبان خطة مدفوعة لملفات الإعداد اليدوي. hide.me قد يتطلب تفعيل WireGuard/صلاحية إعدادات الحساب. Mullvad وIVPN وAzireVPN وAirVPN وSurfshark خدمات مدفوعة. إضافة المزود لا تنشئ خوادم تلقائيًا ولا تضمن عددًا معينًا من عناوين IP؛ كل عنوان خروج يجب أن يأتي من خادم حقيقي وملف صالح."))
         root.addView(action("＋ إضافة خادم WireGuard (.conf)") { chooseProfile() })
         root.addView(action("إيقاف اتصال VPN") { disconnect() })
         root.addView(action("إعادة فحص عنوان الخروج") { verifyExitIp() })
