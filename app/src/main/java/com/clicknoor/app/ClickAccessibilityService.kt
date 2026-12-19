@@ -4553,8 +4553,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
     statusLabel?.text="ظهر الهدف المؤجل — تنفيذ الخطوة رقم "+(deferredIndex+1)+" ثم استكمال المسار من موضعه الحالي"
     dispatchCoordinateTapSequence(steps,deferredIndex,delayedStep){success->
      if(aiPlanRunning){
-      if(!success)recordAiStepVerification("unconfirmed","ظهر الهدف المؤجل لكن تعذر تنفيذ الخطوة رقم "+(deferredIndex+1))
-      else recordAiStepVerification("confirmed","تم تنفيذ الهدف المؤجل بعد ظهوره")
+      if(!success){
+       recordAiStepVerification("unconfirmed","ظهر الهدف المؤجل لكن تعذر تنفيذ الخطوة رقم "+(deferredIndex+1))
+       val failedCycle=aiPlanCyclesDone+1
+       if(!aiPlanFailedCycles.contains(failedCycle))aiPlanFailedCycles.add(failedCycle)
+       recordAiCycleIssue(failedCycle,deferredIndex,label,"ظهر الهدف المؤجل لكن فشل تنفيذ اللمسة عند موضعه الحالي",deferred,"deferred_target_failed")
+      }else recordAiStepVerification("confirmed","تم تنفيذ الهدف المؤجل بعد ظهوره")
       runAiStep(steps,index)
      }
     }
