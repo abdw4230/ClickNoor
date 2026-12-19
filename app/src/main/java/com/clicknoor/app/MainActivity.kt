@@ -1768,13 +1768,53 @@ class MainActivity : Activity() {
             return
         }
         val initial = steps.optJSONObject(0)?.optLong("preDelayMs", 0L)?.div(1000.0)?.toString()?.trimEnd('0')?.trimEnd('.') ?: "0"
-        val seconds = editField(initial, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL).apply { hint = "الثواني (0 إلى 120)"; selectAll() }
+        val seconds = editField(initial, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL).apply {
+            hint = "الثواني (0 إلى 120)"
+            gravity = Gravity.CENTER
+            selectAll()
+        }
+        val increment = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, listOf("×0.1", "×1", "×2", "×5")).also {
+                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            // Bulk wait starts with the finest adjustment, ×0.1 second.
+            setSelection(0)
+        }
+        fun adjust(direction: Int) {
+            val current = seconds.text.toString().toDoubleOrNull() ?: 0.0
+            val amount = when (increment.selectedItemPosition) { 1 -> 1.0; 2 -> 2.0; 3 -> 5.0; else -> 0.1 }
+            val next = (current + direction * amount).coerceIn(0.0, 120.0)
+            seconds.setText(if (next % 1.0 == 0.0) next.toInt().toString() else String.format(java.util.Locale.US, "%.1f", next))
+            seconds.setSelection(seconds.text.length)
+        }
+        val adjustRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "−"; isAllCaps = false
+                setOnClickListener { adjust(-1) }
+            }, LinearLayout.LayoutParams(dp(48), dp(46)))
+            addView(seconds, LinearLayout.LayoutParams(0, dp(46), 1f))
+            addView(android.widget.Button(this@MainActivity).apply {
+                text = "+"; isAllCaps = false
+                setOnClickListener { adjust(1) }
+            }, LinearLayout.LayoutParams(dp(48), dp(46)))
+        }
+        val incrementRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(TextView(this@MainActivity).apply {
+                text = "مقدار الزيادة:"; setTextColor(white); textSize = 12f
+            }, LinearLayout.LayoutParams(-2, dp(42)))
+            addView(increment, LinearLayout.LayoutParams(dp(92), dp(42)))
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), 0)
             addView(fieldLabel("مدة الانتظار قبل كل خطوة ونقرة بالثواني"))
-            addView(seconds, full())
-            addView(note("سيتم تطبيق نفس المدة على جميع خطوات هذا المسار المحفوظ، واستبدال الانتظار السابق لكل خطوة. اكتب 0 لإلغاء الانتظار المخصص."))
+            addView(adjustRow, full())
+            addView(incrementRow, full())
+            addView(note("اختر ×0.1 أو ×1 أو ×2 أو ×5 لتحديد مقدار كل ضغطة. يبدأ الإعداد على ×0.1. سيتم استبدال الانتظار السابق وتطبيق المدة على كل خطوات المسار وفروعه الشرطية والبديلة. اكتب 0 لإلغاء الانتظار المخصص."))
         }
         val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("انتظار قبل كل خطوة ونقرة").setView(box).setNegativeButton("إلغاء", null)
@@ -1787,13 +1827,28 @@ class MainActivity : Activity() {
                     return@setOnClickListener
                 }
                 val delayMs = (value * 1000.0).toLong()
-                for (i in 0 until steps.length()) steps.optJSONObject(i)?.put("preDelayMs", delayMs)
+                val incrementMs = listOf(100, 1000, 2000, 5000)[increment.selectedItemPosition.coerceIn(0, 3)]
+                val incrementStep = listOf(1, 1, 2, 5)[increment.selectedItemPosition.coerceIn(0, 3)]
+                var updatedCount = 0
+                fun applyToSteps(items: JSONArray) {
+                    for (i in 0 until items.length()) {
+                        val item = items.optJSONObject(i) ?: continue
+                        item.put("preDelayMs", delayMs)
+                            .put("preDelayIncrementMs", incrementMs)
+                            .put("preDelayStep", incrementStep)
+                        updatedCount++
+                        listOf("fallbackSteps", "searchBranchFound", "searchBranchMissing").forEach { key ->
+                            item.optJSONArray(key)?.let { nested -> applyToSteps(nested) }
+                        }
+                    }
+                }
+                applyToSteps(steps)
                 all.put(name, steps)
                 library.edit().putString("paths", all.toString()).apply()
                 if (learning.getString("activeSavedPath", "").orEmpty() == name) {
                     learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
                 }
-                Toast.makeText(this, "تم تطبيق انتظار " + value + " ثانية قبل " + steps.length() + " خطوة/نقرة في المسار " + name, Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "تم تطبيق انتظار " + value + " ثانية قبل " + updatedCount + " خطوة/نقرة (بما فيها الفروع) في المسار " + name, Toast.LENGTH_LONG).show()
                 dialog.dismiss()
             }
         }
