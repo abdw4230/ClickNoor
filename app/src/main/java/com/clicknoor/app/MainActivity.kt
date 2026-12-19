@@ -1185,23 +1185,38 @@ class MainActivity : Activity() {
                     if (transition.optJSONObject("pageReference") != null) pageRefs++
                     if (transition.optJSONObject("targetReference") != null) elementRefs++
                     if (transition.optJSONObject("coordinateFallback")?.optBoolean("available", false) == true) coordinateRefs++
-                    if (transitionLines.size < 8) {
-                        val target = transition.optJSONObject("targetReference")?.optString("label").orEmpty()
-                        val change = when (transition.optString("changeType")) {
-                            "page_changed" -> "تغيرت الصفحة"
-                            "positions_only" -> "تغير موضع عناصر"
-                            "unchanged" -> "لم تتغير الصفحة"
-                            else -> "التغيير غير محدد"
-                        }
-                        transitionLines.add("خطوة ${transition.optInt("stepIndex") + 1}: $change" + if (target.isNotBlank()) " • $target" else "")
+                    val targetRef = transition.optJSONObject("targetReference") ?: JSONObject()
+                    val pageRef = transition.optJSONObject("pageReference") ?: JSONObject()
+                    val coordinateRef = transition.optJSONObject("coordinateFallback") ?: JSONObject()
+                    val target = targetRef.optString("exactLabel").ifBlank { targetRef.optString("label") }
+                    val change = when (transition.optString("changeType")) {
+                        "page_changed" -> "تغيرت الصفحة"
+                        "positions_only" -> "تغير موضع عناصر"
+                        "unchanged" -> "لم تتغير الصفحة"
+                        else -> "التغيير غير محدد"
                     }
+                    val referenceDetails = buildList {
+                        if (target.isNotBlank()) add("النص الدقيق: $target")
+                        targetRef.optString("className").takeIf { it.isNotBlank() }?.let { add("نوع العنصر: $it") }
+                        targetRef.optString("viewIdResourceName").takeIf { it.isNotBlank() }?.let { add("معرّف العنصر: $it") }
+                        targetRef.optString("capabilities").takeIf { it.isNotBlank() }?.let { add("قدرات العنصر: $it") }
+                        targetRef.optString("bounds").takeIf { it.isNotBlank() }?.let { add("حدود العنصر: $it") }
+                        targetRef.optString("matchStrategy").takeIf { it.isNotBlank() }?.let { add("طريقة المطابقة: $it") }
+                        pageRef.optString("package").takeIf { it.isNotBlank() }?.let { add("التطبيق: $it") }
+                        if (coordinateRef.optBoolean("available", false)) {
+                            add("إحداثيات احتياطية: ${coordinateRef.optString("x")}, ${coordinateRef.optString("y")} على شاشة ${coordinateRef.optInt("screenWidth")}×${coordinateRef.optInt("screenHeight")}")
+                            add("نوع اللمسة: ${coordinateRef.optString("gestureType")} • المدة: ${coordinateRef.optLong("durationMs")}ms")
+                        }
+                    }
+                    transitionLines.add("الخطوة ${transition.optInt("stepIndex") + 1}: $change" +
+                        if (referenceDetails.isNotEmpty()) "\\n  " + referenceDetails.joinToString(" • ") else " • لا توجد تفاصيل مرجع كافية")
                 }
-                val references = "مراجع الصفحة: $pageRefs • العناصر: $elementRefs • الإحداثيات الاحتياطية: $coordinateRefs"
-                val details = "الخطوات: ${item.optInt("stepCount")} • التكرارات: ${item.optInt("cyclesCompleted")}\nالمدة: ${item.optLong("durationMs") / 1000} ثانية\nتغيرات الشاشة: $references\n" +
+                val references = "مراجع الصفحة: $pageRefs • مراجع العناصر: $elementRefs • بدائل الإحداثيات: $coordinateRefs"
+                val details = "الخطوات: ${item.optInt("stepCount")} • التكرارات: ${item.optInt("cyclesCompleted")}\nالمدة: ${item.optLong("durationMs") / 1000} ثانية\n$references\nتفاصيل المرجع لكل خطوة:\n" +
                     transitionLines.joinToString("\\n") + "\\n$date"
                 val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = shape(Color.rgb(34, 48, 76), 12, Color.argb(80, 160, 190, 230)) }
                 card.addView(TextView(this).apply { text = route; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
-                card.addView(TextView(this).apply { text = details; textSize = 11f; setTextColor(Color.rgb(210, 220, 238)) })
+                card.addView(TextView(this).apply { text = details; textSize = 12f; setTextColor(Color.rgb(232, 239, 250)); setTextIsSelectable(true) })
                 val deleteRecord = Button(this).apply {
                     text = "حذف هذا السجل"
                     isAllCaps = false
@@ -1306,7 +1321,8 @@ class MainActivity : Activity() {
                     val keep = JSONArray(); for (i in (backups.length() - 30).coerceAtLeast(0) until backups.length()) keep.put(backups.getJSONObject(i))
                     library.edit().putString("paths", paths.toString()).putString("learningBackups", keep.toString()).apply()
                     learning.edit().putString("approvedLearningProfiles", approvedProfiles.toString())
-                        .putString("pendingLearningRuns", retained.toString()).apply()
+                        .putString("pendingLearningRuns", retained.toString())
+                        .putInt("playbackSpeedPercent", 150).apply()
                     Toast.makeText(this, "تم اعتماد $applied تحديث مع الاحتفاظ بالإعدادات القديمة والنسخ الاحتياطية", Toast.LENGTH_LONG).show()
                 } else Toast.makeText(this, "لا توجد تحديثات لمسارات محفوظة مطابقة؛ بقيت البيانات للمراجعة", Toast.LENGTH_LONG).show()
                 dialog.dismiss(); render()
@@ -1768,9 +1784,11 @@ class MainActivity : Activity() {
         val targetLabel = editField(step.optString("targetLabel"), InputType.TYPE_CLASS_TEXT)
         targetLabel.hint = "مثال: متابعة أو تسجيل الدخول"
         val waitForCover = CheckBox(this).apply {
-            text = "انتظر مرور الشريط المغطي على الكلمة ثم انقر عند ظهورها"
+            text = "انتظار مرور أي شريط أو طبقة تغطي المرجع قبل النقر (مفعّل تلقائيًا)"
             setTextColor(white)
-            isChecked = step.optBoolean("waitForCoverToPass", false)
+            isChecked = !step.optBoolean("coordinateOnly", false) &&
+                (step.optString("targetLabel").isNotBlank() || step.optString("text").isNotBlank())
+            isEnabled = false
         }
         val coordinateOnly = CheckBox(this).apply {
             text = "منع الرصد عن هذه الخطوة — نفّذها بالإحداثيات المحفوظة فقط"
@@ -1842,7 +1860,7 @@ class MainActivity : Activity() {
                     .put("numberedStart", firstParts?.third ?: 0)
                     .put("numberedEnd", lastParts?.third ?: 0)
                     .put("numberedWidth", if (numberedFileByCycle.isChecked) Regex("[0-9]+(?!.*[0-9])").find(firstFile)?.value?.length ?: 1 else 1)
-                    .put("waitForCoverToPass", waitForCover.isChecked && !coordinatesOnly)
+                    .put("waitForCoverToPass", !coordinatesOnly && learnedLabel.isNotBlank())
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
                     steps.put(index, step)
