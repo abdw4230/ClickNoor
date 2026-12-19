@@ -36,6 +36,7 @@ class VpnHubActivity : Activity() {
     private val requestImport = 4101
     private val requestVpnConsent = 4102
     private var pendingProfile: String? = null
+    private var pendingAutoConnect = false
     @Volatile private var activeProfileName: String? = null
     private lateinit var status: TextView
     private lateinit var profilesBox: LinearLayout
@@ -145,9 +146,14 @@ class VpnHubActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == requestVpnConsent) {
             val profile = pendingProfile
+            val autoConnect = pendingAutoConnect
             pendingProfile = null
-            if (resultCode == RESULT_OK && profile != null) connect(profile)
-            else Toast.makeText(this, "لم يتم منح إذن VPN", Toast.LENGTH_SHORT).show()
+            pendingAutoConnect = false
+            if (resultCode == RESULT_OK) {
+                if (autoConnect) connectFirstHealthyProfile()
+                else if (profile != null) connect(profile)
+                else Toast.makeText(this, "لم يتم تحديد خادم", Toast.LENGTH_SHORT).show()
+            } else Toast.makeText(this, "لم يتم منح إذن VPN", Toast.LENGTH_SHORT).show()
             return
         }
         if (resultCode != RESULT_OK || data == null) return
@@ -259,6 +265,13 @@ class VpnHubActivity : Activity() {
         val files = profilesDir.listFiles()?.filter { it.isFile && it.name.endsWith(".wgenc") }?.sortedBy { it.name } ?: emptyList()
         if (files.isEmpty()) {
             Toast.makeText(this, "استورد ملفات VPN مجانية صالحة أولًا", Toast.LENGTH_LONG).show()
+            return
+        }
+        val consent = VpnService.prepare(this)
+        if (consent != null) {
+            pendingProfile = null
+            pendingAutoConnect = true
+            startActivityForResult(consent, requestVpnConsent)
             return
         }
         status.text = "جارٍ تجربة الخوادم المحفوظة بالتتابع…"
