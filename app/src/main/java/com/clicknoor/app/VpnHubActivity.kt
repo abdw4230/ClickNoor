@@ -1,6 +1,7 @@
 package com.clicknoor.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.net.VpnService
 import android.content.Intent
 import android.os.Bundle
@@ -34,6 +35,7 @@ class VpnHubActivity : Activity() {
     private val requestImport = 4101
     private val requestVpnConsent = 4102
     private var pendingProfile: String? = null
+    @Volatile private var activeProfileName: String? = null
     private lateinit var status: TextView
     private lateinit var profilesBox: LinearLayout
     private val backend by lazy { GoBackend(applicationContext) }
@@ -69,6 +71,7 @@ class VpnHubActivity : Activity() {
         root.addView(status)
         root.addView(action("＋ إضافة خادم WireGuard (.conf)") { chooseProfile() })
         root.addView(action("إيقاف اتصال VPN") { disconnect() })
+        root.addView(action("إعادة فحص عنوان الخروج") { verifyExitIp() })
         root.addView(label("الخوادم المحفوظة"))
         profilesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(profilesBox, LinearLayout.LayoutParams(-1, -2))
@@ -141,7 +144,27 @@ class VpnHubActivity : Activity() {
         if (files.isEmpty()) profilesBox.addView(label("لا توجد خوادم بعد. استورد ملف WireGuard من مزود موثوق."))
         files.forEach { file ->
             val title = file.name.removeSuffix(".wgenc").substringAfter('_')
-            profilesBox.addView(action("اتصال بالخادم: $title") { requestConnect(file.name) })
+            val isActive = activeProfileName == file.name
+            profilesBox.addView(label((if (isActive) "● متصل حاليًا — " else "○ ") + title))
+            profilesBox.addView(action(if (isActive) "إعادة الاتصال بهذا الخادم" else "اتصال بهذا الخادم") {
+                requestConnect(file.name)
+            })
+            profilesBox.addView(action("حذف الخادم من ClickNoor") {
+                AlertDialog.Builder(this)
+                    .setTitle("حذف إعداد الخادم؟")
+                    .setMessage("سيتم حذف النسخة المشفرة من الهاتف. لن يؤثر ذلك على حسابك لدى مزود VPN.")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("حذف") { _, _ ->
+                        if (activeProfileName == file.name) disconnect()
+                        val deleted = file.delete()
+                        if (deleted) {
+                            Toast.makeText(this, "تم حذف إعداد الخادم", Toast.LENGTH_SHORT).show()
+                            refreshProfiles()
+                        } else {
+                            Toast.makeText(this, "تعذر حذف الملف", Toast.LENGTH_SHORT).show()
+                        }
+                    }.show()
+            })
         }
     }
 
@@ -161,7 +184,11 @@ class VpnHubActivity : Activity() {
                 val routes = config.peers.flatMap { peer -> peer.allowedIps.map { it.toString() } }.toSet()
                 require("0.0.0.0/0" in routes && "::/0" in routes) { "ملف الخادم لا يوفر مسار IPv4 وIPv6 كاملًا" }
                 backend.setState(tunnel, Tunnel.State.UP, config)
-                runOnUiThread { status.text = "تم تشغيل نفق WireGuard — جارٍ فحص عنوان الخروج…" }
+                activeProfileName = fileName
+                runOnUiThread {
+                    status.text = "تم تشغيل نفق WireGuard — جارٍ فحص عنوان الخروج…"
+                    refreshProfiles()
+                }
                 verifyExitIp()
             } catch (e: Exception) {
                 runOnUiThread {
@@ -192,7 +219,11 @@ class VpnHubActivity : Activity() {
         Thread {
             try {
                 backend.setState(tunnel, Tunnel.State.DOWN, null)
-                runOnUiThread { status.text = "حالة الاتصال: غير متصل" }
+                activeProfileName = null
+                runOnUiThread {
+                    status.text = "حالة الاتصال: غير متصل"
+                    refreshProfiles()
+                }
             } catch (e: Exception) {
                 runOnUiThread { status.text = "تعذر إيقاف الاتصال: ${e.message ?: "خطأ"}" }
             }
