@@ -2516,11 +2516,37 @@ class MainActivity : Activity() {
                 }
                 owner.put(key, chosen)
                 steps.put(index, owner)
+                refreshConditionalOnlyFlags(steps)
                 saveEditedSteps(steps, savedName)
                 Toast.makeText(this, "تم ربط " + chosen.length() + " خطوة بالفرع الشرطي فقط", Toast.LENGTH_LONG).show()
             }.show()
     }
 
+
+
+    private fun refreshConditionalOnlyFlags(steps: JSONArray) {
+        val referenced = mutableSetOf<Int>()
+        for (ownerIndex in 0 until steps.length()) {
+            val owner = steps.optJSONObject(ownerIndex) ?: continue
+            for (key in listOf("fallbackSteps", "searchBranchFound", "searchBranchMissing")) {
+                val branch = owner.optJSONArray(key) ?: continue
+                for (i in 0 until branch.length()) {
+                    val source = branch.optJSONObject(i)?.optInt("_sourceStepIndex", -1) ?: -1
+                    if (source in 0 until steps.length() && source != ownerIndex) referenced.add(source)
+                }
+            }
+        }
+        for (i in 0 until steps.length()) {
+            val item = steps.optJSONObject(i) ?: continue
+            if (i in referenced) item.put("conditionalOnly", true)
+            else {
+                item.remove("conditionalOnly")
+                item.remove("_conditionalOwnerIndex")
+                item.remove("_conditionalBranch")
+            }
+            steps.put(i, item)
+        }
+    }
 
     private fun pickExistingFallbackSteps(steps: JSONArray, index: Int, savedName: String?, onSaved: (JSONArray) -> Unit) {
         if (index !in 0 until steps.length()) return
@@ -2565,6 +2591,7 @@ class MainActivity : Activity() {
                     }
                 }
                 onSaved(chosen)
+                refreshConditionalOnlyFlags(steps)
                 saveEditedSteps(steps, savedName)
                 Toast.makeText(this, "تم ربط " + chosen.length() + " خطوة بالبدائل لهذه الخطوة فقط", Toast.LENGTH_LONG).show()
             }.show()
@@ -2820,6 +2847,7 @@ class MainActivity : Activity() {
                     text = "مسح خطوات الفرعين"
                     setOnClickListener {
                         step.put("searchBranchFound", JSONArray()).put("searchBranchMissing", JSONArray())
+                        refreshConditionalOnlyFlags(steps)
                         saveCondition()
                         Toast.makeText(this@MainActivity, "تم مسح الخطوات الإضافية للفرعين", Toast.LENGTH_SHORT).show()
                         conditionDialogRef?.dismiss()
