@@ -2907,8 +2907,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        override fun onCancelled(g:GestureDescription?){
         val manualIndex=prefs.getInt("pendingManualAlternativeStepIndex",-1)
         if(prefs.getBoolean("pendingManualAlternativeCapture",false) && manualIndex>=0){
+         val currentSteps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
          prefs.edit().putBoolean("pendingManualAlternativeCapture",false).apply()
-         requestManualAlternative(steps,manualIndex,"الخطوة "+(manualIndex+1),"تعذر تنفيذ البديل الذي حددته؛ حاول تحديده مرة أخرى")
+         requestManualAlternative(currentSteps,manualIndex,"الخطوة "+(manualIndex+1),"تعذر تنفيذ البديل الذي حددته")
         }
         val message="تعذر تنفيذ النقرة. حاول تحديد المكان مرة أخرى."
         getSharedPreferences("clicknoor_ai",MODE_PRIVATE).edit().putString("lastInteractiveResult",message).apply()
@@ -4861,16 +4862,19 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
    return
   }
   val storedStep=steps.optJSONObject(index)?:run{skipFailedAiStep(steps,index,"خطوة غير قابلة للقراءة","بيانات الخطوة تالفة أو غير مكتملة؛ تم إيقاف المسار عندها دون تخطيها");return}
-  val manualAlternative=storedStep.optJSONObject("manualAlternative")
-  val step=if(manualAlternative!=null){
-   org.json.JSONObject(storedStep.toString()).apply{
+  val executionMode=storedStep.optString("executionMode","smart")
+  val manualAlternative=if(executionMode=="manual")storedStep.optJSONObject("manualAlternative")else null
+  val step=when {
+   executionMode=="coordinates" -> org.json.JSONObject(storedStep.toString()).put("coordinateOnly",true).put("monitor",false)
+   manualAlternative!=null -> org.json.JSONObject(storedStep.toString()).apply{
     val keys=manualAlternative.keys()
     while(keys.hasNext()){
      val key=keys.next()
-     if(key !in setOf("preDelayMs","preDelayStep","enabled","manualAlternative"))put(key,manualAlternative.get(key))
+     if(key !in setOf("preDelayMs","preDelayStep","enabled","manualAlternative","executionMode"))put(key,manualAlternative.get(key))
     }
    }
-  }else storedStep
+   else -> storedStep
+  }
   if(!step.optBoolean("enabled",true)){
    statusLabel?.text="الخطوة "+(index+1)+" معطلة بعلامة الصح — تخطي دون تنفيذ"
    aiStepTimingKey=""
@@ -5493,9 +5497,21 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    .putInt("manualAlternativeStepIndex",stepIndex)
    .putString("manualAlternativeReason",reason).putBoolean("manualAlternativePending",true)
    .putBoolean("pendingManualAlternativeCapture",false).apply()
-  statusLabel?.text="الخطوة "+(stepIndex+1)+" تعثرت — افتح تعديل الخطوة لتحديد البديل"
-  countdownLabel?.text="المسار متوقف عند نفس الخطوة. افتح تعديل هذه الخطوة واختر «تحديد بديل يدوي»."
-  android.widget.Toast.makeText(this,"تعثرت الخطوة "+(stepIndex+1)+". افتح تعديل النقرة/الخطوة وحدد البديل يدويًا.",android.widget.Toast.LENGTH_LONG).show()
+  statusLabel?.text="الخطوة "+(stepIndex+1)+" تعثرت — اختر طريقة تنفيذ أخرى من تعديلها"
+  countdownLabel?.text="المسار متوقف عند الخطوة "+(stepIndex+1)+" حتى تغيّر طريقة تنفيذها وتحفظ التعديل."
+  val savedPath=prefs.getString("replaceSavedPath","").orEmpty()
+  try{
+   val editIntent=Intent(this,MainActivity::class.java).apply{
+    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    putExtra("clicknoor_open_failed_step_editor",true)
+    putExtra("clicknoor_failed_step_index",stepIndex)
+    putExtra("clicknoor_failed_steps",steps.toString())
+    putExtra("clicknoor_failed_saved_path",savedPath)
+   }
+   startActivity(editIntent)
+  }catch(e:Exception){
+   android.widget.Toast.makeText(this,"تعذّر فتح تعديل الخطوة تلقائيًا. افتح تعديل المسار للخطوة "+(stepIndex+1),android.widget.Toast.LENGTH_LONG).show()
+  }
  }
  private fun confirmManualAlternativeCapture(steps:org.json.JSONArray,stepIndex:Int,alternative:org.json.JSONObject){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
