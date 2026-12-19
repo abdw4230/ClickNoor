@@ -2071,9 +2071,9 @@ class MainActivity : Activity() {
                     .put("enabled", stepEnabled.isChecked)
                     .put("waitForTarget", waitForTarget.isChecked && !coordinatesOnly)
                     .put("verifyAppExit", verifyAppExit.isChecked)
-                    .put("fallbackEnabled", fallbackSteps.length() > 0)
-                    .put("fallbackSteps", fallbackSteps)
-                    .put("fallbackRestartCycleOnSuccess", restartCycleAfterFallback.isChecked)
+                    .put("fallbackEnabled", false)
+                    .put("fallbackSteps", JSONArray())
+                    .put("fallbackRestartCycleOnSuccess", false)
                     .put("targetLabel", learnedLabel)
                     .put("monitor", !coordinatesOnly)
                     .put("coordinateOnly", coordinatesOnly)
@@ -2156,10 +2156,7 @@ class MainActivity : Activity() {
             addView(waitForTarget)
             addView(verifyAppExit)
             addView(note("هذا الفحص يخص هذه الخطوة فقط، وهو متوقف افتراضيًا. فعّله فقط عند خطوة فتح أيقونة التطبيق التي تريد التأكد بعدها أن التطبيق لم يعد إلى شاشة الأيقونة."))
-            addView(fallbackPicker)
-            addView(restartCycleAfterFallback)
-            addView(note("هذا الخيار يعيد التكرار نفسه بعد نجاح البدائل مرة واحدة فقط، مع الاحتفاظ برقم الملف المرقم الحالي."))
-            addView(note("اختر الخطوات البديلة من المسار؛ سيتم تخصيصها للبديل فقط ولن تعمل في ترتيب المسار العادي. بعد تنفيذها يكمل ClickNoor من الخطوة التالية."))
+            addView(note("عند فشل هذه الخطوة سيتوقف المسار لتحدد أنت بديلًا يدويًا. بعد تجربته وتأكيد نجاحه يُحفظ لهذه الخطوة فقط، دون تشغيل خطوات بديلة تلقائيًا."))
             addView(numberedFileByCycle)
             addView(fieldLabel("اسم ملف البداية بالرقم الكامل")); addView(numberedFirstName)
             addView(fieldLabel("اسم ملف النهاية بالرقم الكامل")); addView(numberedLastName)
@@ -2457,9 +2454,9 @@ class MainActivity : Activity() {
                 .put("enabled", stepEnabled.isChecked)
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("waitForTarget", waitForTarget.isChecked)
-                .put("fallbackEnabled", fallbackSteps.length() > 0)
-                .put("fallbackSteps", fallbackSteps)
-                .put("fallbackRestartCycleOnSuccess", restartCycleAfterFallback.isChecked)
+                .put("fallbackEnabled", false)
+                .put("fallbackSteps", JSONArray())
+                .put("fallbackRestartCycleOnSuccess", false)
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("searchWord", searchWord.text.toString().trim())
                 .put("searchMode", if (searchMode.checkedRadioButtonId == (searchMode.tag as Pair<*, *>).second) "element" else "word")
@@ -2545,9 +2542,13 @@ class MainActivity : Activity() {
             }
             addView(waitForTarget)
             addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه الخطوة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
-            addView(restartCycleAfterFallback)
-            addView(note("بعد نجاح البدائل يمكن إعادة التكرار نفسه من البداية مرة واحدة، مع بقاء رقم الملف الحالي."))
+            addView(note("عند فشل هذه الخطوة سيتوقف المسار لتحدد أنت بديلًا يدويًا. بعد تأكيد نجاحه يُحفظ لهذه الخطوة فقط."))
             addView(android.widget.Button(this@MainActivity).apply {
+                isAllCaps = false
+                text = "إدارة البديل اليدوي المحفوظ"
+                isEnabled = false
+            })
+            if (false) android.widget.Button(this@MainActivity).apply {
                 animateButtonColors(this, cyan)
                 isAllCaps = false
                 text = "اختيار خطوات إضافية عند عدم العثور (" + fallbackSteps.length() + ")"
