@@ -2543,56 +2543,7 @@ class MainActivity : Activity() {
             addView(waitForTarget)
             addView(note("عند تفعيلها ينتظر ClickNoor ظهور الهدف تلقائيًا لهذه الخطوة فقط دون تسجيل خطأ بسبب عدم ظهوره مؤقتًا. عند إلغاء العلامة يبقى السلوك المعتاد."))
             addView(note("عند فشل هذه الخطوة سيتوقف المسار لتحدد أنت بديلًا يدويًا. بعد تأكيد نجاحه يُحفظ لهذه الخطوة فقط."))
-            addView(android.widget.Button(this@MainActivity).apply {
-                isAllCaps = false
-                text = "إدارة البديل اليدوي المحفوظ"
-                isEnabled = false
-            })
-            if (false) android.widget.Button(this@MainActivity).apply {
-                animateButtonColors(this, cyan)
-                isAllCaps = false
-                text = "اختيار خطوات إضافية عند عدم العثور (" + fallbackSteps.length() + ")"
-                setOnClickListener {
-                    saveCondition()
-                    val candidates = (0 until steps.length()).filter { it != index }
-                    val labels = candidates.map { sourceIndex ->
-                        val candidate = steps.optJSONObject(sourceIndex) ?: JSONObject()
-                        val label = listOf("targetLabel", "text", "contentDescription", "recognizedImageName")
-                            .map { candidate.optString(it).trim() }.firstOrNull { it.isNotBlank() }
-                            ?: candidate.optString("type", "خطوة")
-                        "الخطوة " + (sourceIndex + 1) + ": " + label
-                    }
-                    val selected = BooleanArray(candidates.size) { pos ->
-                        (0 until fallbackSteps.length()).any { fallbackSteps.optJSONObject(it)?.optInt("_sourceStepIndex", -1) == candidates[pos] }
-                    }
-                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
-                        .setTitle("خطوات بديلة عند غياب الهدف")
-                        .setMultiChoiceItems(labels.toTypedArray(), selected) { _, which, checked -> selected[which] = checked }
-                        .setNegativeButton("إلغاء", null)
-                        .setPositiveButton("حفظ الخطوات") { _, _ ->
-                            for (oldPos in 0 until fallbackSteps.length()) {
-                                val oldIndex = fallbackSteps.optJSONObject(oldPos)?.optInt("_sourceStepIndex", -1) ?: -1
-                                if (oldIndex in 0 until steps.length() && oldIndex != index) steps.optJSONObject(oldIndex)?.put("fallbackOnly", false)
-                            }
-                            val chosen = JSONArray()
-                            candidates.forEachIndexed { pos, sourceIndex ->
-                                if (selected[pos]) {
-                                    val original = steps.optJSONObject(sourceIndex) ?: JSONObject()
-                                    val copy = JSONObject(original.toString())
-                                    copy.put("_sourceStepIndex", sourceIndex)
-                                    chosen.put(copy)
-                                    original.put("fallbackOnly", true)
-                                }
-                            }
-                            fallbackSteps = chosen
-                            step.put("fallbackSteps", chosen).put("fallbackEnabled", chosen.length() > 0)
-                            steps.put(index, step)
-                            saveEditedSteps(steps, savedName)
-                            Toast.makeText(this@MainActivity, "تم حفظ " + chosen.length() + " خطوة بديلة", Toast.LENGTH_LONG).show()
-                        }.show()
-                }
-            })
-            addView(note("الخطوات المختارة مخصصة للبديل فقط؛ لن تُنفذ في المسار العادي، وبعد البديل يكمل التطبيق من الخطوة التالية."))
+            addView(note("عند فشل الخطوة يمكنك تسجيل بديل يدوي وتجربته، ثم حفظه لهذه الخطوة فقط."))
             if (step.optString("type") != "word_search") {
                 addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
                 addView(word)
