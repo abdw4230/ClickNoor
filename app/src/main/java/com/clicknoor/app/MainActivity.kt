@@ -1738,16 +1738,17 @@ class MainActivity : Activity() {
     }
 
     private fun showPathActions(name: String) {
-        val options = arrayOf("تحميل المسار الحالي", "تشغيل المسار", "تعديل نقرة داخله", "ترقيم الملفات من البداية إلى النهاية", "تحديد عدد مرات التكرار يدويًا", "تصدير إلى ملف", "حذف المسار")
+        val options = arrayOf("تحميل المسار الحالي", "تشغيل المسار", "تعديل نقرة داخله", "انتظار قبل كل خطوة ونقرة", "ترقيم الملفات من البداية إلى النهاية", "تحديد عدد مرات التكرار يدويًا", "تصدير إلى ملف", "حذف المسار")
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(name).setItems(options) { _, which ->
             when (which) {
                 0 -> loadPath(name)
                 1 -> { loadPath(name, false); runCurrentPath() }
                 2 -> showStepEditor(name)
-                3 -> editPathNumbering(name)
-                4 -> editPathRepeatCount(name)
-                5 -> exportPath(name)
-                6 -> ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setMessage("حذف المسار " + name + "؟")
+                3 -> editPathPreDelayForAllSteps(name)
+                4 -> editPathNumbering(name)
+                5 -> editPathRepeatCount(name)
+                6 -> exportPath(name)
+                7 -> ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setMessage("حذف المسار " + name + "؟")
                     .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ ->
                         val all = readLibrary(); all.remove(name)
                         val repeatCounts = readPathRepeatCounts(); repeatCounts.remove(name)
@@ -1757,6 +1758,46 @@ class MainActivity : Activity() {
                     }.show()
             }
         }.show()
+    }
+
+    private fun editPathPreDelayForAllSteps(name: String) {
+        val all = readLibrary()
+        val steps = all.optJSONArray(name) ?: JSONArray()
+        if (steps.length() == 0) {
+            Toast.makeText(this, "المسار لا يحتوي على خطوات", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val initial = steps.optJSONObject(0)?.optLong("preDelayMs", 0L)?.div(1000.0)?.toString()?.trimEnd('0')?.trimEnd('.') ?: "0"
+        val seconds = editField(initial, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL).apply { hint = "الثواني (0 إلى 120)"; selectAll() }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), 0)
+            addView(fieldLabel("مدة الانتظار قبل كل خطوة ونقرة بالثواني"))
+            addView(seconds, full())
+            addView(note("سيتم تطبيق نفس المدة على جميع خطوات هذا المسار المحفوظ، واستبدال الانتظار السابق لكل خطوة. اكتب 0 لإلغاء الانتظار المخصص."))
+        }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("انتظار قبل كل خطوة ونقرة").setView(box).setNegativeButton("إلغاء", null)
+            .setPositiveButton("تطبيق على كل الخطوات", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val value = seconds.text.toString().toDoubleOrNull()
+                if (value == null || !value.isFinite() || value !in 0.0..120.0) {
+                    Toast.makeText(this, "أدخل مدة صحيحة من 0 إلى 120 ثانية", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                val delayMs = (value * 1000.0).toLong()
+                for (i in 0 until steps.length()) steps.optJSONObject(i)?.put("preDelayMs", delayMs)
+                all.put(name, steps)
+                library.edit().putString("paths", all.toString()).apply()
+                if (learning.getString("activeSavedPath", "").orEmpty() == name) {
+                    learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+                }
+                Toast.makeText(this, "تم تطبيق انتظار " + value + " ثانية قبل " + steps.length() + " خطوة/نقرة في المسار " + name, Toast.LENGTH_LONG).show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun loadPath(name: String, notify: Boolean = true) {
