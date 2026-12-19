@@ -5489,29 +5489,13 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   stopAiStepTouchGuard()
   releaseInternetWaitScreen()
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  prefs.edit().putInt("manualAlternativeStepIndex",stepIndex)
-   .putString("manualAlternativeReason",reason).putBoolean("manualAlternativePending",true).apply()
-  statusLabel?.text="الخطوة "+(stepIndex+1)+" تعثرت — اختر بديلًا يدويًا"
-  countdownLabel?.text="المسار متوقف عند نفس الخطوة حتى تحدد البديل"
-  val choices=arrayOf("نقرة عادية","ضغطة مطولة","سحب يدوي")
-  val dialog=ThemedFloatingAlertBuilder(this)
-   .setTitle("اختر بديلًا يدويًا للخطوة "+(stepIndex+1))
-   .setMessage((description.ifBlank{"الخطوة "+(stepIndex+1)})+"\n\nسبب التعثر: "+reason+"\n\nلن يجرب ClickNoor أي بديل تلقائيًا. اختر الحركة التي ستنفذها بنفسك.")
-   .setItems(choices){_,which->
-    prefs.edit().putBoolean("pendingManualAlternativeCapture",true)
-     .putInt("pendingManualAlternativeStepIndex",stepIndex)
-     .putBoolean("pendingLongPress",which==1)
-     .putBoolean("pendingManualSwipe",which==2)
-     .putBoolean("pendingReplacement",false)
-     .putString("pendingReplacementGesture",if(which==2)"swipe" else if(which==1)"long" else "tap")
-     .putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L).apply()
-    statusLabel?.text="حدد البديل بنفسك على الشاشة — سيتم اختباره مرة واحدة"
-    startAiTapSelection(when(which){1->"اضغط مطولًا على البديل الصحيح";2->"اسحب بنفسك مسار الحركة البديلة";else->"انقر بنفسك على موضع البديل الصحيح"})
-   }
-   .setNegativeButton("إيقاف المسار",null)
-   .create()
-  try{dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)}catch(_:Exception){}
-  dialog.show()
+  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length())
+   .putInt("manualAlternativeStepIndex",stepIndex)
+   .putString("manualAlternativeReason",reason).putBoolean("manualAlternativePending",true)
+   .putBoolean("pendingManualAlternativeCapture",false).apply()
+  statusLabel?.text="الخطوة "+(stepIndex+1)+" تعثرت — افتح تعديل الخطوة لتحديد البديل"
+  countdownLabel?.text="المسار متوقف عند نفس الخطوة. افتح تعديل هذه الخطوة واختر «تحديد بديل يدوي»."
+  android.widget.Toast.makeText(this,"تعثرت الخطوة "+(stepIndex+1)+". افتح تعديل النقرة/الخطوة وحدد البديل يدويًا.",android.widget.Toast.LENGTH_LONG).show()
  }
  private fun confirmManualAlternativeCapture(steps:org.json.JSONArray,stepIndex:Int,alternative:org.json.JSONObject){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -5527,12 +5511,18 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     prefs.edit().remove("manualAlternativeStepIndex").remove("manualAlternativeReason")
      .remove("manualAlternativePending").remove("pendingManualAlternativeCapture")
      .remove("pendingManualAlternativeStepIndex").remove("pendingManualAlternativeData").apply()
-    aiPlanPaused=false;aiPlanPauseRequested=false
-    aiFallbackExecutionSteps=null;aiFallbackParentSteps=null;aiFallbackResumeIndex=-1
-    aiFallbackFailedIndexes.clear();aiFallbackLastStartedIndex=-1
-    aiCycleFailureKey=""
-    statusLabel?.text="تم حفظ البديل لهذه الخطوة — متابعة المسار"
-    runAiStep(steps,stepIndex+1)
+    val resumePausedRun=aiPlanRunning && aiPlanPaused
+    if(resumePausedRun){
+     aiPlanPaused=false;aiPlanPauseRequested=false
+     aiFallbackExecutionSteps=null;aiFallbackParentSteps=null;aiFallbackResumeIndex=-1
+     aiFallbackFailedIndexes.clear();aiFallbackLastStartedIndex=-1
+     aiCycleFailureKey=""
+     statusLabel?.text="تم حفظ البديل لهذه الخطوة — متابعة المسار"
+     runAiStep(steps,stepIndex+1)
+    }else{
+     statusLabel?.text="تم حفظ البديل اليدوي لهذه الخطوة دائمًا"
+     android.widget.Toast.makeText(this,"تم حفظ البديل لهذه الخطوة. سيُستخدم في التشغيلات القادمة.",android.widget.Toast.LENGTH_LONG).show()
+    }
    }
    .setNegativeButton("لا، اختر بديلًا آخر"){_,_->
     requestManualAlternative(steps,stepIndex,steps.optJSONObject(stepIndex)?.optString("text").orEmpty(),"البديل الذي جربته لم ينجح")
