@@ -1125,6 +1125,30 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
    })
   ))
   addTileRow(listOf(
+   Triple("🚫","حجب الإعلانات عبر DNS",{
+    val host="dns.adguard-dns.com"
+    val dialog=android.app.AlertDialog.Builder(this)
+     .setTitle("حجب الإعلانات مع VPN")
+     .setMessage("يمكن استخدام DNS مانع للإعلانات مع VPN خارجي إذا كان تطبيق الـVPN يسمح بتمرير DNS الخاص بأندرويد.\n\nعنوان DNS المقترح: $host\n\nانسخ العنوان ثم افتح إعدادات Private DNS واختر اسم مضيف موفر DNS الخاص. إذا كان الـVPN يفرض DNS خاصًا به أو يمنع DNS الخارجي، فعّل ميزة حجب الإعلانات/DNS داخل تطبيق الـVPN نفسه إن كانت متاحة.\n\nالحجب عبر DNS يقلل إعلانات كثيرة لكنه لا يحجب كل إعلان، ولا يزيل عادةً الإعلانات المدمجة داخل المحتوى.")
+     .setPositiveButton("فتح إعدادات DNS"){_,_->
+      try{startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
+      catch(_:Exception){try{startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}catch(_:Exception){}}
+     }
+     .setNeutralButton("نسخ عنوان DNS"){_,_->
+      try{
+       val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+       clipboard.setPrimaryClip(ClipData.newPlainText("Ad blocking DNS",host))
+       android.widget.Toast.makeText(this,"تم نسخ عنوان DNS: $host",android.widget.Toast.LENGTH_LONG).show()
+      }catch(_:Exception){
+       android.widget.Toast.makeText(this,"تعذر نسخ عنوان DNS",android.widget.Toast.LENGTH_SHORT).show()
+      }
+     }
+     .setNegativeButton("إلغاء",null)
+     .create()
+    dialog.show()
+   })
+  ))
+  addTileRow(listOf(
    Triple("−","تصغير الأزرار",{resizeFloatingMenu(-1)}),
    Triple("+","تكبير الأزرار",{resizeFloatingMenu(1)})
   ))
