@@ -4119,7 +4119,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    // strongly. Scores are comparable only within this app's own measured set.
    val latencyScore=(100.0-latency.coerceIn(0.0,1500.0)/15.0).coerceIn(0.0,100.0)
    val jitterScore=if(jitter.isNaN()||jitter<0.0)0.0 else (100.0-jitter.coerceIn(0.0,1000.0)/10.0).coerceIn(0.0,100.0)
-   val score=(latencyScore*0.45)+(jitterScore*0.20)+(stability*0.35)
+   val down=item.optDouble("downloadMbps",Double.NaN)
+   val up=item.optDouble("uploadMbps",Double.NaN)
+   val downScore=if(down.isNaN()||down<=0)0.0 else (kotlin.math.ln(1.0+down)/kotlin.math.ln(301.0)*100.0).coerceIn(0.0,100.0)
+   val upScore=if(up.isNaN()||up<=0)0.0 else (kotlin.math.ln(1.0+up)/kotlin.math.ln(101.0)*100.0).coerceIn(0.0,100.0)
+   val hasSpeed=down>0&&up>0
+   val score=if(hasSpeed)(latencyScore*0.32)+(jitterScore*0.14)+(stability*0.24)+(((downScore+upScore)/2.0)*0.30) else (latencyScore*0.45)+(jitterScore*0.20)+(stability*0.35)
    item.put("qualityScore",score).put("qualityMeasured",true)
    ranked.add(Triple(item.optString("country",key.substringAfter("|")),score,item))
   }
@@ -4222,6 +4227,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
   try{
    val baseSteps=org.json.JSONArray(raw)
+   val inferredCountrySegments=autoMarkVpnCountrySegments(baseSteps)
+   if(inferredCountrySegments>0)android.util.Log.i("ClickNoor","Auto-detected $inferredCountrySegments VPN country segments from recorded labels")
    if(baseSteps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    aiVpnBaseRouteSteps=org.json.JSONArray(baseSteps.toString())
@@ -5414,16 +5421,28 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
        val average=if(samples.isNotEmpty())samples.average() else -1.0
        val jitter=if(samples.size>1)samples.zipWithNext().map{ kotlin.math.abs(it.second-it.first).toDouble() }.average() else -1.0
        val stability=samples.size*100/3
+       val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+       val activeVpn=cm.allNetworks.firstOrNull{network->
+        val caps=cm.getNetworkCapabilities(network)
+        caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+       }
+       val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
+       val throughput=if(activeVpn!=null)measureVpnThroughput(activeVpn,token) else org.json.JSONObject().put("speedStatus","vpn_network_missing")
        h.post{
         val latest=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
         val record=latest.optJSONObject("$pkg|$countryName")?:org.json.JSONObject(baseResult.toString())
         record.put("latencyAverageMs",if(average>=0)average else org.json.JSONObject.NULL)
          .put("latencyJitterMs",if(jitter>=0)jitter else org.json.JSONObject.NULL)
          .put("probeSuccessPercent",stability).put("latencySamples",samples.size)
+        val speedKeys=throughput.keys()
+        while(speedKeys.hasNext()){val speedKey=speedKeys.next();record.put(speedKey,throughput.get(speedKey))}
         latest.put("$pkg|$countryName",record)
         prefs.edit().putString("externalVpnCountryPreflightResults",latest.toString()).apply()
         refreshExternalVpnCountryRanking(pkg)
-        statusLabel?.text=if(samples.isNotEmpty())"دولة "+countryName+": متوسط الاستجابة "+average.toLong()+" ms — ثبات القياس "+stability+"%" else "تعذر قياس استجابة دولة "+countryName+"؛ تم تسجيل تعذر القياس"
+        val down=throughput.optDouble("downloadMbps",0.0)
+        val up=throughput.optDouble("uploadMbps",0.0)
+        val speedText=if(down>0&&up>0)" • تنزيل "+String.format(java.util.Locale.US,"%.1f",down)+" Mbps / رفع "+String.format(java.util.Locale.US,"%.1f",up)+" Mbps" else " • السرعة: "+throughput.optString("speedStatus","غير متاحة")
+        statusLabel?.text=if(samples.isNotEmpty())"دولة "+countryName+": استجابة "+average.toLong()+" ms — ثبات "+stability+"%"+speedText else "تعذر قياس استجابة دولة "+countryName+speedText
         if(aiPlanRunning)runAiStep(steps,index)
        }
       }.start()
