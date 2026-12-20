@@ -335,13 +335,17 @@ class MainActivity : Activity() {
             }
             if (selected.length() == 0) { Toast.makeText(this, "اختر تطبيق VPN واحدًا على الأقل", Toast.LENGTH_LONG).show(); return false }
             val retained = JSONObject()
+            val oldCountries = prefs.getString("externalVpnTestedCountries", "").orEmpty()
+            val normalizedCountries = list.joinToString(", ")
             val keys = assignments.keys()
             while (keys.hasNext()) {
                 val pkg = keys.next()
-                if (oldAssignments.optString(pkg) == assignments.optString(pkg) && oldTested.optBoolean(pkg, false)) retained.put(pkg, true)
+                if (oldAssignments.optString(pkg) == assignments.optString(pkg) &&
+                    oldCountries == normalizedCountries && oldTested.optBoolean(pkg, false)) retained.put(pkg, true)
             }
             prefs.edit().putString("externalVpnProfiles", selected.toString())
-                .putString("externalVpnCountries", list.joinToString(", "))
+                .putString("externalVpnCountries", normalizedCountries)
+                .putString("externalVpnTestedCountries", normalizedCountries)
                 .putString("externalVpnPathAssignments", assignments.toString())
                 .putString("externalVpnTestedProfiles", retained.toString())
                 .remove("externalVpnCountryPathAssignments")
@@ -352,7 +356,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4))
             addView(note("لكل تطبيق VPN اختر مسارًا واحدًا كاملًا. سجّل داخله خطوات اختيار الدولة 1 ثم 2 ثم بقية الدول بالترتيب. لا تنشئ مسارًا منفصلًا لكل دولة."))
             addView(countries, full())
-            addView(note("اختبار المسار الكامل يشغّل مسار التطبيق أمامك. زر «كأن التكرار التالي» ينتقل إلى التطبيق التالي ويشغّل مساره الكامل للاختبار فقط، دون تشغيل مسارات عملك الأساسية."))
+            addView(note("اختبار المسار الكامل يشغّل المسار المحفوظ لهذا التطبيق مرة واحدة أمامك، ثم يتحقق من اتصال VPN والإنترنت. أسماء الدول ترتيب توضيحي لخطواتك داخل المسار؛ لا يتم ادعاء قياس كل دولة منفردة إلا بعد تقسيم خطواتها بعلامات بداية ونهاية. الاختبار لا يغيّر مسارات العمل الأساسية."))
             addView(ScrollView(this@MainActivity).apply {
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
