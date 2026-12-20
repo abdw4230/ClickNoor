@@ -1448,8 +1448,10 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
    val keys=assignments.keys()
    while(keys.hasNext()){
     val r=assignments.optJSONObject(keys.next())?:continue
-    val v=r.optString(gender).trim()
-    if(v.isNotBlank())used.put(v,true)
+    listOf("female","male").forEach{g->
+     val v=r.optString(g).trim()
+     if(v.isNotBlank())used.put(v,true)
+    }
    }
    val available=pool.filterNot{used.has(it)}
    if(available.isEmpty()){
