@@ -3836,45 +3836,41 @@ private fun beginAiPreflight(raw:String,repeatCount:Int,startIndex:Int,startCycl
  }
  private fun userPlaybackSpeedFactor():Float{
   val percent=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getInt("playbackSpeedPercent",100).coerceIn(50,250)
-  return percent/100f
+   .getInt("playbackSpeedPercent",100).coerceIn(50,200)
+  // The slider is intentionally capped at a moderate 1.6x effective speed.
+  return (percent/100f).coerceIn(0.5f,1.6f)
  }
- private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
-  // Only action cadence is adjustable. Page loading, target discovery and stability waits never use this factor.
-  if(isDeviceUnderPressure() || aiWaitingForInternet || aiManualTouchActive)return 1.0f
-  return userPlaybackSpeedFactor().coerceIn(0.5f,2.5f)
- }
- private fun getAiSpeedFactor():Float{
-  // Automatic inspection cadence is separate from the user's action-speed slider.
-  // Network quality is relevant only while checking an internet-dependent app;
-  // offline waits and local/system screens keep their own readiness rules.
-  val pressure=isDeviceUnderPressure()
-  val deviceFactor=if(pressure)0.55f else 1.0f
-  val selectedPercent=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getInt("playbackSpeedPercent",100).coerceIn(50,250)
-  // Slider affects inspection cadence moderately; it never scales the explicit pre-step wait.
-  val inspectionFactor=(1.0f+(selectedPercent-100)/250.0f).coerceIn(0.8f,1.6f)
-  val networkFactor=if(isInternetDependentForeground()){
-   try{
+ private fun runtimeCapacityFactor():Float{
+  if(aiManualTouchActive || aiWaitingForInternet)return 1.0f
+  var factor=1.0f
+  if(isDeviceUnderPressure())factor=minOf(factor,0.70f)
+  if(isInternetDependentForeground()){
+   factor=minOf(factor,try{
     val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     val network=cm.activeNetwork
     val caps=if(network!=null)cm.getNetworkCapabilities(network) else null
-    if(caps==null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)){
-     0.65f
-    }else{
-     val down=caps.linkDownstreamBandwidthKbps
-     when{
-      down<=0->0.85f
-      down<256->0.65f
-      down<1000->0.85f
-      down<5000->1.0f
-      down<20000->1.2f
-      else->1.35f
-     }
+    if(caps==null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))0.60f
+    else when{
+     caps.linkDownstreamBandwidthKbps<=0->0.80f
+     caps.linkDownstreamBandwidthKbps<256->0.60f
+     caps.linkDownstreamBandwidthKbps<1000->0.75f
+     caps.linkDownstreamBandwidthKbps<5000->0.90f
+     else->1.0f
     }
-   }catch(_:Exception){0.8f}
-  }else 1.0f
-  return (1.8f*inspectionFactor*deviceFactor*networkFactor).coerceIn(0.35f,2.8f)
+   }catch(_:Exception){0.75f})
+  }
+  return factor
+ }
+ private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
+  // Applies to action cadence and inter-action gaps only. Explicit pre-step waits,
+  // press/swipe durations, page readiness and network recovery are never shortened.
+  return (userPlaybackSpeedFactor()*runtimeCapacityFactor()).coerceIn(0.5f,1.6f)
+ }
+ private fun getAiSpeedFactor():Float{
+  // The same master slider accelerates AI text/image/reference inspection too.
+  // Device pressure and a slow/unavailable network automatically reduce its pace.
+  if(aiManualTouchActive || aiWaitingForInternet)return 1.0f
+  return (userPlaybackSpeedFactor()*runtimeCapacityFactor()).coerceIn(0.5f,1.6f)
  }
  private fun estimateAiStepDurationMs(step:org.json.JSONObject):Long{
   val taps=step.optInt("tapCount",1).coerceIn(1,20)
