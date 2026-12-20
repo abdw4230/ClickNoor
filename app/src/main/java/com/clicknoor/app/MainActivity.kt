@@ -310,6 +310,7 @@ class MainActivity : Activity() {
         val oldSelected = try { JSONArray(prefs.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
         val oldTested = try { JSONObject(prefs.getString("externalVpnTestedProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         val oldPreflightResults = try { JSONObject(prefs.getString("externalVpnPreflightResults", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val oldCountryResults = try { JSONObject(prefs.getString("externalVpnCountryPreflightResults", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         val countries = EditText(this).apply {
             setText(prefs.getString("externalVpnCountries", "").orEmpty())
             hint = "الدولة 1، الدولة 2، الدولة 3..."
@@ -408,7 +409,17 @@ class MainActivity : Activity() {
                         val state = TextView(this@MainActivity).apply {
                             val result = oldPreflightResults.optJSONObject(pkg)
                             val passed = oldTested.optBoolean(pkg, false)
+                            var countryPassed = 0
+                            var countryFailed = 0
+                            val countryKeys = oldCountryResults.keys()
+                            while (countryKeys.hasNext()) {
+                                val key = countryKeys.next()
+                                if (key.startsWith("$pkg|")) {
+                                    if (oldCountryResults.optJSONObject(key)?.optBoolean("passed", false) == true) countryPassed++ else countryFailed++
+                                }
+                            }
                             text = when {
+                                passed && countryPassed + countryFailed > 0 -> "✓ VPN والإنترنت — الدول: $countryPassed نجحت / $countryFailed فشلت"
                                 passed -> "✓ اجتاز اختبار VPN والإنترنت"
                                 result != null -> "✕ فشل آخر اختبار اتصال"
                                 else -> "لم يُختبر بعد"
