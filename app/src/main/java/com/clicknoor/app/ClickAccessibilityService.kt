@@ -1108,30 +1108,19 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
   // External VPNs route traffic for all apps. This control reflects the real
   // VPN transport state and opens Android's VPN controls for connect/disconnect.
   addTileRow(listOf(
-   Triple("🛡","إخفاء IP الحقيقي",{
-    val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-    val vpnActive=try{
-     val network=cm.activeNetwork
-     network!=null && cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true
-    }catch(_:Exception){false}
+   Triple("🛡","حماية IP وإعداد VPN",{
+    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("vpnFailClosedEnabled",true).apply()
+    val vpnActive=isExternalVpnConnected()
     setFloatingMenuVisible(false)
     val vpnSettings=Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try{
      startActivity(vpnSettings)
      android.widget.Toast.makeText(this,
-      if(vpnActive)"حماية IP مفعّلة حاليًا عبر VPN — افصل اتصال VPN من هذه الصفحة لإيقافها"
-      else "حماية IP متوقفة — اختر تطبيق VPN الذي تريده واضغط اتصال لتفعيلها",
+      if(vpnActive)"فحص VPN مفعّل: إذا فصل VPN سيتوقف مسار ClickNoor حتى يعود الاتصال. فعّل أيضًا Always-on وBlock connections without VPN من إعدادات أندرويد لحجب الإنترنت عن بقية التطبيقات."
+      else "تم تفعيل إيقاف المسار عند سقوط VPN. اتصل بتطبيق VPN خارجي، وفعّل Always-on وBlock connections without VPN من إعدادات أندرويد.",
       android.widget.Toast.LENGTH_LONG).show()
     }catch(_:Exception){
-     try{
-      startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-      android.widget.Toast.makeText(this,
-       if(vpnActive)"VPN متصل حاليًا — افتح إعدادات VPN لفصله"
-       else "اختر تطبيق VPN من إعدادات الشبكة لتفعيل إخفاء IP",
-       android.widget.Toast.LENGTH_LONG).show()
-     }catch(_:Exception){
-      android.widget.Toast.makeText(this,"تعذر فتح إعدادات VPN — افتح إعدادات الهاتف يدويًا",android.widget.Toast.LENGTH_SHORT).show()
-     }
+     android.widget.Toast.makeText(this,"تعذر فتح إعدادات VPN — افتح إعدادات الهاتف يدويًا. يلزم تفعيل Always-on وBlock connections without VPN.",android.widget.Toast.LENGTH_LONG).show()
     }
    })
   ))
@@ -1200,7 +1189,7 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
    showFloatingTileChooser("فتح من هذه الخطوة أو اختيار مسار",pathItems)
   })
   val navNames=setOf("التطبيقات الأخيرة","الرئيسية","رجوع")
-  val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق","إخفاء IP الحقيقي")
+  val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق","حماية IP وإعداد VPN")
   val nav=grouped.filter{it.second in navNames}
   val system=grouped.filter{it.second in systemNames}
   val assistantItem=pendingTiles.firstOrNull{it.second=="أوامر المساعد الذكي"}
@@ -4967,8 +4956,49 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   }
   h.postDelayed(poll,120L)
  }
+ private fun isExternalVpnConnected():Boolean{
+  return try{
+   val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+   val network=cm.activeNetwork
+   network!=null && cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true
+  }catch(_:Exception){false}
+ }
+ private fun waitForExternalVpn(steps:org.json.JSONArray,index:Int){
+  if(!aiPlanRunning || aiWaitingForInternet)return
+  aiWaitingForInternet=true
+  persistAiResumeCheckpoint(index,"انقطاع اتصال VPN — إيقاف المسار لحماية عنوان IP")
+  acquireInternetWaitScreen()
+  statusLabel?.text="اتصال VPN انقطع — المسار متوقف عند الخطوة "+(index+1)
+  countdownLabel?.text="انتظار عودة VPN؛ لن يستكمل المسار عبر الاتصال العادي"
+  val wait=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested){
+     aiWaitingForInternet=false
+     aiInternetWaitRunnable=null
+     releaseInternetWaitScreen()
+     return
+    }
+    if(isExternalVpnConnected()){
+     aiWaitingForInternet=false
+     aiInternetWaitRunnable=null
+     releaseInternetWaitScreen()
+     statusLabel?.text="عاد اتصال VPN — استعادة التطبيق واستكمال المسار"
+     restoreCheckpointAppThenResume(steps,index)
+    }else{
+     statusLabel?.text="VPN غير متصل — المسار محمي ومتوقف عند الخطوة "+(index+1)
+     h.postDelayed(this,1200L)
+    }
+   }
+  }
+  aiInternetWaitRunnable=wait
+  h.postDelayed(wait,1200L)
+ }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("vpnFailClosedEnabled",false) && !isExternalVpnConnected()){
+   waitForExternalVpn(steps,index)
+   return
+  }
   if(aiDeferredTargetReady && aiDeferredTargetSteps===steps){
    val deferred=aiDeferredTargetStep
    val deferredIndex=aiDeferredTargetIndex
