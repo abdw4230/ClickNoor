@@ -2563,11 +2563,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      h.postDelayed(this,25L)
      return
     }
-    val currentPageSignature=aiWindowSignature()
-    if(hasLoadedPageText())pageTextSeen=true
-    if(pageTextSeen && currentPageSignature.isNotBlank() && currentPageSignature==previousPageSignature) stablePagePolls++
-    else {stablePagePolls=0;previousPageSignature=currentPageSignature}
     if(coordinateFallback && !coordinateAttempted){
+     // Full-page text/signature checks are only for coordinate-only steps.
+     // A semantic reference is matched directly by its current element bounds.
+     val currentPageSignature=aiWindowSignature()
+     if(hasLoadedPageText())pageTextSeen=true
+     if(pageTextSeen && currentPageSignature.isNotBlank() && currentPageSignature==previousPageSignature) stablePagePolls++
+     else {stablePagePolls=0;previousPageSignature=currentPageSignature}
      // A saved route profile replaces the old fixed page-stability delay:
      // tap as soon as the learned pre-step page is recognized.
      val pageAge=android.os.SystemClock.elapsedRealtime()-started
