@@ -2206,7 +2206,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val wantedValue=normalizeTargetLabel(wanted)
   return candidateValue==wantedValue || candidateValue.startsWith("$wantedValue ") || candidateValue.endsWith(" $wantedValue") || candidateValue.contains(" $wantedValue ")
  }
+ private fun isReferenceApprovedForActivePath():Boolean{
+  val name=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   .getString("activeSavedPath","").orEmpty().trim()
+  if(name.isBlank())return false
+  val profiles=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+  val map=try{org.json.JSONObject(profiles.getString("screenProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val profile=map.optJSONObject(name) ?: return false
+  val transitions=profile.optJSONArray("transitions")
+  return profile.optLong("createdAt",0L)>0L && transitions!=null && transitions.length()>0
+ }
  private fun targetLabelsForStep(step:org.json.JSONObject):List<String>{
+  if(!isReferenceApprovedForActivePath())return emptyList()
   val readable=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
    .map{step.optString(it).trim()}
   val ids=listOf("viewIdResourceName","viewId")
@@ -2226,13 +2237,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return "$path|$index|$recorded|"+step.optString("type")+"|$x|$y|$label"
  }
  private fun preferredStepStrategy(key:String):String{
-  if(key.isBlank())return ""
+  if(key.isBlank() || !isReferenceApprovedForActivePath())return ""
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val map=try{org.json.JSONObject(prefs.getString("stepExecutionStrategies","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   return map.optString(key,"")
  }
  private fun saveStepStrategy(key:String,strategy:String){
-  if(key.isBlank() || strategy !in setOf("semantic","live_bounds","coordinates"))return
+  if(!isReferenceApprovedForActivePath() || key.isBlank() || strategy !in setOf("semantic","live_bounds","coordinates"))return
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val map=try{org.json.JSONObject(prefs.getString("stepExecutionStrategies","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   map.put(key,strategy)
