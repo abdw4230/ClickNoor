@@ -337,19 +337,30 @@ class MainActivity : Activity() {
             }
             if (selected.length() == 0) { Toast.makeText(this, "اختر تطبيق VPN واحدًا على الأقل", Toast.LENGTH_LONG).show(); return false }
             val retained = JSONObject()
+            val retainedCountryResults = JSONObject()
             val oldCountries = prefs.getString("externalVpnTestedCountries", "").orEmpty()
             val normalizedCountries = list.joinToString(", ")
             val keys = assignments.keys()
             while (keys.hasNext()) {
                 val pkg = keys.next()
-                if (oldAssignments.optString(pkg) == assignments.optString(pkg) &&
-                    oldCountries == normalizedCountries && oldTested.optBoolean(pkg, false)) retained.put(pkg, true)
+                val unchanged = oldAssignments.optString(pkg) == assignments.optString(pkg) && oldCountries == normalizedCountries
+                if (unchanged && oldTested.optBoolean(pkg, false)) retained.put(pkg, true)
+            }
+            val oldCountryResults = try { JSONObject(prefs.getString("externalVpnCountryPreflightResults", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+            val countryKeys = oldCountryResults.keys()
+            while (countryKeys.hasNext()) {
+                val key = countryKeys.next()
+                val pkg = key.substringBefore("|")
+                if (assignments.has(pkg) && oldAssignments.optString(pkg) == assignments.optString(pkg) && oldCountries == normalizedCountries) {
+                    retainedCountryResults.put(key, oldCountryResults.get(key))
+                }
             }
             prefs.edit().putString("externalVpnProfiles", selected.toString())
                 .putString("externalVpnCountries", normalizedCountries)
                 .putString("externalVpnTestedCountries", normalizedCountries)
                 .putString("externalVpnPathAssignments", assignments.toString())
                 .putString("externalVpnTestedProfiles", retained.toString())
+                .putString("externalVpnCountryPreflightResults", retainedCountryResults.toString())
                 .remove("externalVpnCountryPathAssignments")
                 .putInt("externalVpnLastProfileIndex", -1).apply()
             return true
@@ -381,7 +392,9 @@ class MainActivity : Activity() {
                         Toast.makeText(this@MainActivity, "المسار الكامل غير موجود للتطبيق الأول", Toast.LENGTH_LONG).show()
                         return@setOnClickListener
                     }
-                    prefs.edit().putString("externalVpnPreflightQueue", queue.toString()).putInt("externalVpnPreflightIndex", 0).putString("externalVpnPreflightResults", "{}").apply()
+                    prefs.edit().putString("externalVpnPreflightQueue", queue.toString()).putInt("externalVpnPreflightIndex", 0)
+                        .putString("externalVpnPreflightResults", "{}").putString("externalVpnTestedProfiles", "{}")
+                        .putString("externalVpnCountryPreflightResults", "{}").apply()
                     runVpnRouteTest(firstPkg, firstRoute, 0)
                     Toast.makeText(this@MainActivity, "بدأ الفحص المتتابع. اترك التطبيقات مفتوحة أثناء الاختبار.", Toast.LENGTH_LONG).show()
                 }
