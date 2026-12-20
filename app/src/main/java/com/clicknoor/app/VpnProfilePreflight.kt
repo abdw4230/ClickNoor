@@ -155,7 +155,8 @@ object VpnProfilePreflight {
                 val names = (0 until ready.length()).mapNotNull { ready.optString(it).takeIf(String::isNotBlank) }
                 if (names.isNotEmpty() && VpnService.prepare(app) == null) {
                     val ordered = names
-                    val start = ((cycleNumber - 1).coerceAtLeast(0)) % ordered.size
+                    // Persistent round-robin pointer: rotation continues across separate route launches.
+                    val start = prefs.getInt("next_route_profile_index", 0).coerceAtLeast(0) % ordered.size
                     val backend = GoBackend(app)
                     var lastError: Exception? = null
                     for (offset in ordered.indices) {
@@ -167,8 +168,11 @@ object VpnProfilePreflight {
                             require(config.peers.isNotEmpty()) { "ملف الخادم لا يحتوي على Peer" }
                             backend.setState(routeTunnel, Tunnel.State.UP, config)
                             activatedName = name
+                            val activatedIndex = (start + offset) % ordered.size
                             prefs.edit().putString("active_profile_name", name)
-                                .putInt("last_route_profile_index", (start + offset) % ordered.size).apply()
+                                .putInt("last_route_profile_index", activatedIndex)
+                                .putInt("next_route_profile_index", (activatedIndex + 1) % ordered.size)
+                                .putInt("last_route_cycle_number", cycleNumber).apply()
                             success = true
                             break
                         } catch (e: Exception) {
