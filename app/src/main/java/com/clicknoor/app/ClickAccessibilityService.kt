@@ -4439,7 +4439,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   val strategyKey=stepStrategyKey(step,index)
   val preferredStrategy=preferredStepStrategy(strategyKey)
   val allLabels=targetLabelsForStep(step)
-  val labels=if(coordinateOnly || preferredStrategy=="coordinates") emptyList() else allLabels
+  val labels=if(coordinateOnly) emptyList() else allLabels
   val allowStrategyLearning=step.optBoolean("monitor",true) && !coordinateOnly
   if(x<0f || y<0f || x>=currentWidth.toFloat() || y>=currentHeight.toFloat()){
    statusLabel?.text="تعذر تنفيذ الإحداثيات: الموضع المحفوظ خارج حدود الشاشة ("+x.toInt()+","+y.toInt()+" من "+currentWidth+"×"+currentHeight+")"
@@ -4457,6 +4457,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   var fallbackStarted=false
   fun finishFailure(){
    if(fallbackStarted){
+    recordAiAdaptiveResult(false)
     onComplete(false);return
    }
    // Keep the recorded screen point as a first-class fallback even when the
@@ -4473,7 +4474,6 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     statusLabel?.text="فشلت النقرة بالاسم أو الصورة — تجربة الإحداثيات الأصلية المسجلة"
     dispatchCoordinateTapSequence(steps,index,retryStep){success->
      if(success)saveStepStrategy(strategyKey,"coordinates")
-     recordAiAdaptiveResult(success)
      onComplete(success)
     }
     return
@@ -4604,6 +4604,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
        if(completed>=count){
         finished=true
         if(allowStrategyLearning)saveStepStrategy(strategyKey,if(liveCenter!=null)"live_bounds" else "coordinates")
+        recordAiAdaptiveResult(true)
         onComplete(true)
        }else h.postDelayed(tap,intervalMs)
       }
