@@ -3750,7 +3750,15 @@ private fun beginAiPreflight(raw:String,repeatCount:Int,startIndex:Int,startCycl
    aiEstimateAdaptiveMs=aiAdaptiveDelayMs.coerceIn(220L,2200L)
    aiEstimateUiMs=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else aiEstimateAdaptiveMs
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
-   runAiStep(steps,aiPlanStartIndex)
+   statusLabel?.text="تجهيز خادم VPN المختبر للتكرار الأول"
+   VpnProfilePreflight.activateProfileForRoute(this,aiPlanCyclesDone+1){ok,detail->
+    h.post{
+     if(aiPlanRunning){
+      statusLabel?.text=if(ok) "تم تفعيل خادم VPN المختبر: "+(detail?: "") else "بدء المسار بإعداد الاتصال الحالي"
+      runAiStep(steps,aiPlanStartIndex)
+     }
+    }
+   }
   }catch(_:Exception){
    aiPlanRunning=false
    stopAiRouteForeground()
@@ -4950,7 +4958,19 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
     return
    }
    aiRouteScreenObservations=org.json.JSONArray()
-   h.postDelayed({runAiStep(steps,aiPlanStartIndex)},700L)
+   h.postDelayed({
+    if(aiPlanRunning){
+     statusLabel?.text="تبديل خادم VPN للتكرار التالي — دون إعادة فحص IP أو السرعة"
+     VpnProfilePreflight.activateProfileForRoute(this,aiPlanCyclesDone+1){ok,detail->
+      h.post{
+       if(aiPlanRunning){
+        statusLabel?.text=if(ok) "تم تفعيل خادم التكرار التالي: "+(detail?: "") else "تعذر تبديل الخادم — استكمال المسار بالاتصال الحالي"
+        runAiStep(steps,aiPlanStartIndex)
+       }
+      }
+     }
+    }
+   },700L)
    return
   }
   val storedStep=steps.optJSONObject(index)?:run{skipFailedAiStep(steps,index,"خطوة غير قابلة للقراءة","بيانات الخطوة تالفة أو غير مكتملة؛ تم إيقاف المسار عندها دون تخطيها");return}
