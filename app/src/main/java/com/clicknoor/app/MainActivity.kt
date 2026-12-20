@@ -1616,8 +1616,14 @@ class MainActivity : Activity() {
                     val updated = readLibrary()
                     val repeats = readPathRepeatCounts()
                     selected.forEach { updated.remove(it); repeats.remove(it) }
+                    val profiles = try { JSONObject(library.getString("screenProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                    selected.forEach { profiles.remove(it) }
                     library.edit().putString("paths", updated.toString())
-                        .putString("pathRepeatCounts", repeats.toString()).apply()
+                        .putString("pathRepeatCounts", repeats.toString())
+                        .putString("screenProfiles", profiles.toString()).apply()
+                    val approvals = try { JSONObject(learning.getString("approvedLearningProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                    selected.forEach { approvals.remove(it) }
+                    learning.edit().putString("approvedLearningProfiles", approvals.toString()).apply()
                     if (selected.contains(learning.getString("activeSavedPath", "").orEmpty())) {
                         learning.edit().remove("activeSavedPath").apply()
                     }
