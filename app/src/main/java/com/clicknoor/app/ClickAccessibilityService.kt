@@ -5251,14 +5251,49 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      }
      val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
      val results=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-     results.put("$pkg|$countryName",org.json.JSONObject()
+     val baseResult=org.json.JSONObject()
       .put("country",countryName).put("package",pkg).put("passed",vpn&&internet)
       .put("vpnConnected",vpn).put("internetValidated",internet)
       .put("endStep",index).put("checkedAt",System.currentTimeMillis())
-      .put("measurement","Connection validation only; throughput and latency not measured"))
+      .put("measurement","VPN + validated internet; HTTPS latency probes; throughput unavailable")
+     results.put("$pkg|$countryName",baseResult)
      prefs.edit().putString("externalVpnCountryPreflightResults",results.toString()).apply()
-     statusLabel?.text=if(vpn&&internet)"تم التحقق من اتصال دولة $countryName" else "فشل اتصال/إنترنت دولة $countryName — تم تسجيل النتيجة"
-    }else if(!hasStart){
+     statusLabel?.text=if(vpn&&internet)"تم التحقق من اتصال دولة $countryName — قياس الاستجابة" else "فشل اتصال/إنترنت دولة $countryName — تم تسجيل النتيجة"
+     if(aiVpnProfileTestMode && vpn && internet){
+      Thread {
+       val samples=ArrayList<Long>()
+       repeat(3){
+        var connection:java.net.HttpURLConnection?=null
+        try{
+         val probeStart=android.os.SystemClock.elapsedRealtime()
+         connection=(java.net.URL("https://connectivitycheck.gstatic.com/generate_204").openConnection() as java.net.HttpURLConnection).apply{
+          requestMethod="GET";connectTimeout=2500;readTimeout=2500;useCaches=false
+          setRequestProperty("Cache-Control","no-cache")
+         }
+         val code=connection.responseCode
+         val elapsed=android.os.SystemClock.elapsedRealtime()-probeStart
+         if(code in 200..299)samples.add(elapsed)
+        }catch(_:Exception){
+        }finally{try{connection?.disconnect()}catch(_:Exception){}}
+       }
+       val average=if(samples.isNotEmpty())samples.average() else -1.0
+       val jitter=if(samples.size>1)samples.zipWithNext().map{ kotlin.math.abs(it.second-it.first).toDouble() }.average() else -1.0
+       val stability=samples.size*100/3
+       h.post{
+        val latest=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+        val record=latest.optJSONObject("$pkg|$countryName")?:org.json.JSONObject(baseResult.toString())
+        record.put("latencyAverageMs",if(average>=0)average else org.json.JSONObject.NULL)
+         .put("latencyJitterMs",if(jitter>=0)jitter else org.json.JSONObject.NULL)
+         .put("probeSuccessPercent",stability).put("latencySamples",samples.size)
+        latest.put("$pkg|$countryName",record)
+        prefs.edit().putString("externalVpnCountryPreflightResults",latest.toString()).apply()
+        statusLabel?.text=if(samples.isNotEmpty())"دولة "+countryName+": متوسط الاستجابة "+average.toLong()+" ms — ثبات القياس "+stability+"%" else "تعذر قياس استجابة دولة "+countryName+"؛ تم تسجيل تعذر القياس"
+        if(aiPlanRunning)runAiStep(steps,index)
+       }
+      }.start()
+      return
+     }
+    }    }else if(!hasStart){
      statusLabel?.text="مقطع الدولة $countryName بلا علامة بداية؛ لم تُسجل له نتيجة منفصلة"
     }
    }
