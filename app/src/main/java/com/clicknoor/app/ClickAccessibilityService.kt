@@ -4108,10 +4108,10 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
       }
       for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
      }finally{node.recycle()}
-     if(bestScore>=120){while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){};break}
+     if(bestScore>=120 && (preferredX<0f || preferredY<0f)){while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){};break}
     }
     while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
-    if(bestScore>=120)break
+    if(bestScore>=120 && (preferredX<0f || preferredY<0f))break
    }
    return best
   }catch(_:Exception){return null}
