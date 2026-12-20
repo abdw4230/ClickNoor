@@ -504,6 +504,16 @@ class MainActivity : Activity() {
             Triple("🔔" to "إشعارات التشغيل", Color.rgb(91, 72, 170), { showRunNotificationsDialog() }),
             Triple("⚡" to "السرعة والتكرار", Color.rgb(40, 117, 160), { showPlaybackSettingsDialog() }),
             Triple("🌐" to "مدير VPN الخارجي", Color.rgb(72, 91, 166), { showExternalVpnManager() }),
+            Triple((if (learning.getBoolean("autoAndroidPermissionOnceEnabled", true)) "✓" else "○") to
+                (if (learning.getBoolean("autoAndroidPermissionOnceEnabled", true)) "أذونات Android التلقائية: تعمل" else "أذونات Android التلقائية: متوقفة"),
+                Color.rgb(26, 132, 112), {
+                    val enabled = !learning.getBoolean("autoAndroidPermissionOnceEnabled", true)
+                    learning.edit().putBoolean("autoAndroidPermissionOnceEnabled", enabled).apply()
+                    Toast.makeText(this, if (enabled)
+                        "سيتم التعامل تلقائيًا مع نوافذ أذونات Android العادية عند ظهورها. الأذونات الخاصة تتطلب موافقتك."
+                        else "تم إيقاف التعامل التلقائي مع أذونات Android.", Toast.LENGTH_LONG).show()
+                    render()
+                }),
             Triple((if (stabilityEnabled) "⏸" else "▶") to (if (stabilityEnabled) "استقرار الهاتف: يعمل" else "استقرار الهاتف: متوقف"), Color.rgb(45, 112, 153), {
                 learning.edit().putBoolean("monitorUiStability", !learning.getBoolean("monitorUiStability", true)).apply(); render()
             }),
