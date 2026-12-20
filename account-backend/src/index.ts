@@ -182,6 +182,37 @@ async function handle(request: Request, env: Env): Promise<Response> {
       .bind(id,email,name,hash,b64url(salt)).run();
     return json({created:true,user:{id,email,name,role:"owner"}});
   }
+  // Authenticated, bounded throughput probes used by the Android VPN preflight.
+  // The app binds these requests to the selected VPN Network, so results describe
+  // the selected tunnel rather than Android's default route.
+  if (path === "/v1/speedtest/down" && method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return fail("غير مصرح", 401);
+    const bytes = Number(url.searchParams.get("bytes") || "524288");
+    if (!Number.isInteger(bytes) || bytes < 65536 || bytes > 2097152) return fail("حجم القياس غير صالح", 400);
+    const started = Date.now();
+    const payload = new Uint8Array(bytes);
+    let seed = 0x12345678;
+    for (let i=0;i<bytes;i++) { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; payload[i] = seed & 255; }
+    return new Response(payload, { headers: {
+      "content-type":"application/octet-stream",
+      "content-length":String(bytes),
+      "cache-control":"no-store, no-cache, must-revalidate",
+      "x-clicknoor-server-ms":String(Date.now()-started),
+      "x-clicknoor-user":String(user.id)
+    }});
+  }
+  if (path === "/v1/speedtest/up" && method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return fail("غير مصرح", 401);
+    const declared = Number(request.headers.get("content-length") || "0");
+    if (!Number.isInteger(declared) || declared < 65536 || declared > 2097152) return fail("حجم القياس غير صالح", 400);
+    const started = Date.now();
+    const body = await request.arrayBuffer();
+    if (body.byteLength !== declared || body.byteLength > 2097152) return fail("حجم البيانات لا يطابق الطلب", 400);
+    return json({ ok:true, receivedBytes:body.byteLength, serverMs:Date.now()-started, userId:user.id }, 200);
+  }
+
   const user=await currentUser(request,env);
   if (path==="/v1/config" && method==="GET") {
     const s=await settings(env);
