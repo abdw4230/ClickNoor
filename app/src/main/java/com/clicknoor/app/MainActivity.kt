@@ -283,6 +283,7 @@ class MainActivity : Activity() {
      * This is configuration only; app-specific connect/country actions must be
      * recorded and verified before automatic rotation can be enabled.
      */
+    // External VPN profiles are stored independently of saved automation routes.
     private fun showExternalVpnManager() {
         val prefs = learning
         val saved = try { JSONArray(prefs.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
