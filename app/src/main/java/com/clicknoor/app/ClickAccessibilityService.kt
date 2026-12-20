@@ -3822,9 +3822,11 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   // The slider is intentionally capped at a moderate 1.6x effective speed.
   return (percent/100f).coerceIn(0.5f,4.0f)
  }
+ @Volatile private var aiAdaptiveQualityFactor=1.0f
+ @Volatile private var aiAdaptiveSuccessStreak=0
+ @Volatile private var aiAdaptiveFailureStreak=0
  private fun measureRuntimeCapacityFactor():Float{
   var factor=1.0f
-  // Sample device pressure off the playback path; apply a moderate, unified reduction.
   if(isDeviceUnderPressure())factor=minOf(factor,0.88f)
   try{
    val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -3832,28 +3834,44 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    val caps=if(network!=null)cm.getNetworkCapabilities(network) else null
    if(caps!=null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)){
     val kbps=caps.linkDownstreamBandwidthKbps
-    factor=minOf(factor,when{
-     kbps<=0->0.90f
-     kbps<256->0.82f
-     kbps<1000->0.88f
-     kbps<5000->0.94f
-     else->1.0f
-    })
+    factor=minOf(factor,when{kbps<=0->0.90f;kbps<256->0.82f;kbps<1000->0.88f;kbps<5000->0.94f;else->1.0f})
    }
   }catch(_:Exception){}
   return factor.coerceIn(0.80f,1.0f)
+ }
+ private fun recordAiAdaptiveResult(success:Boolean){
+  if(success){
+   aiAdaptiveFailureStreak=0
+   aiAdaptiveSuccessStreak=(aiAdaptiveSuccessStreak+1).coerceAtMost(12)
+   if(aiAdaptiveSuccessStreak>=3){
+    aiAdaptiveQualityFactor=(aiAdaptiveQualityFactor+0.02f).coerceAtMost(1.0f)
+    aiAdaptiveSuccessStreak=0
+   }
+  }else{
+   aiAdaptiveSuccessStreak=0
+   aiAdaptiveFailureStreak=(aiAdaptiveFailureStreak+1).coerceAtMost(5)
+   aiAdaptiveQualityFactor=(aiAdaptiveQualityFactor-0.04f).coerceAtLeast(0.80f)
+  }
  }
  private fun startAiCapacityMonitor(){
   aiCapacityMonitorThread?.interrupt()
   aiCapacityMonitorThread=Thread({
    while(aiPlanRunning && !Thread.currentThread().isInterrupted){
-    aiCachedCapacityFactor=measureRuntimeCapacityFactor()
-    try{Thread.sleep(2500L)}catch(_:InterruptedException){break}
+    val measured=measureRuntimeCapacityFactor()
+    val target=(measured*aiAdaptiveQualityFactor).coerceIn(0.80f,1.0f)
+    val current=aiCachedCapacityFactor
+    // Gentle hysteresis: slow down in small steps; recover even more gently.
+    val next=when{
+     target<current->maxOf(target,current-0.04f)
+     target>current->minOf(target,current+0.02f)
+     else->current
+    }
+    aiCachedCapacityFactor=next.coerceIn(0.80f,1.0f)
+    try{Thread.sleep(1800L)}catch(_:InterruptedException){break}
    }
   },"ClickNoor-CapacityMonitor").apply{isDaemon=true;start()}
  }
  private fun runtimeCapacityFactor():Float{
-  // Reading a cached value is constant-time and never inserts a check between steps.
   return if(aiManualTouchActive || aiWaitingForInternet)1.0f else aiCachedCapacityFactor
  }
  private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
@@ -4242,8 +4260,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
    var best:Pair<Float,Float>?=null
    var bestScore=-1
+   var bestDistance=Float.MAX_VALUE
    var visited=0
-   val nodeLimit=if(isDeviceUnderPressure())650 else 1250
+   val nodeLimit=if(aiCachedCapacityFactor<0.90f)650 else 1250
    for(root in roots){
     val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
     queue.add(AccessibilityNodeInfo.obtain(root))
@@ -4295,10 +4314,10 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      }
      for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
      node.recycle()
-     if(bestScore>=120){while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){};break}
+     if(bestScore>=120 && (preferredX<0f || preferredY<0f)){while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){};break}
     }
     while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
-    if(bestScore>=120)break
+    if(bestScore>=120 && (preferredX<0f || preferredY<0f))break
    }
    return best
   }catch(_:Exception){return null}
@@ -4424,13 +4443,14 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   val allowStrategyLearning=step.optBoolean("monitor",true) && !coordinateOnly
   if(x<0f || y<0f || x>=currentWidth.toFloat() || y>=currentHeight.toFloat()){
    statusLabel?.text="تعذر تنفيذ الإحداثيات: الموضع المحفوظ خارج حدود الشاشة ("+x.toInt()+","+y.toInt()+" من "+currentWidth+"×"+currentHeight+")"
+   recordAiAdaptiveResult(false)
    onComplete(false);return
   }
   val count=step.optInt("tapCount",1).coerceIn(1,20)
   val speedFactor=getStepSpeedFactor(step)
-  val intervalMs=(aiAdaptiveDelayMs.coerceIn(220L,1600L)/speedFactor).toLong().coerceAtLeast(100L)
+  val intervalMs=(aiAdaptiveDelayMs.coerceIn(180L,1600L)/speedFactor).toLong().coerceAtLeast(60L)
   val targetWaitStartedAt=android.os.SystemClock.elapsedRealtime()
-  val targetWaitTimeout=if(step.optBoolean("waitForTarget",false))3500L else 7000L
+  val targetWaitTimeout=if(labels.isNotEmpty() && !coordinateOnly)Long.MAX_VALUE else 7000L
   var completed=0
   var attempts=0
   var finished=false
@@ -4453,6 +4473,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     statusLabel?.text="فشلت النقرة بالاسم أو الصورة — تجربة الإحداثيات الأصلية المسجلة"
     dispatchCoordinateTapSequence(steps,index,retryStep){success->
      if(success)saveStepStrategy(strategyKey,"coordinates")
+     recordAiAdaptiveResult(success)
      onComplete(success)
     }
     return
@@ -4508,6 +4529,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
        aiRecentsStepPending=false
        finished=true
        if(allowStrategyLearning)saveStepStrategy(strategyKey,"semantic")
+       recordAiAdaptiveResult(true)
        onComplete(true)
        return
       }
@@ -4516,11 +4538,14 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      // Keep the same step pending until its current accessible bounds return.
      val savedViewId=step.optString("viewIdResourceName").ifBlank{step.optString("viewId")}
       .ifBlank{savedScreenProfileTransition(index)?.optJSONObject("targetReference")?.optString("viewIdResourceName").orEmpty()}
-     val liveCenter=if(!coordinateOnly && labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it,savedViewId)}.firstOrNull() else null
+     val refScale=recordedCoordinateScale(recordedWidth,recordedHeight)
+     val refX=(step.optDouble("x",-1.0)*refScale.first).toFloat()
+     val refY=(step.optDouble("y",-1.0)*refScale.second).toFloat()
+     val liveCenter=if(!coordinateOnly && labels.isNotEmpty()) labels.mapNotNull{currentBoundsCenter(it,savedViewId,refX,refY)}.firstOrNull() else null
      if(!coordinateOnly && labels.isNotEmpty() && liveCenter==null){
-      // The optional wait flag does not make this wait infinite: all missing
-      // named targets time out after 7 seconds and are recorded as a failed cycle.
-      if(android.os.SystemClock.elapsedRealtime()-targetWaitStartedAt>=targetWaitTimeout){
+      // A semantic reference is the readiness condition: wait without timing out,
+      // then dispatch immediately when its live bounds match the saved identity/location.
+      if(targetWaitTimeout!=Long.MAX_VALUE && android.os.SystemClock.elapsedRealtime()-targetWaitStartedAt>=targetWaitTimeout){
        val targetName=labels.firstOrNull().orEmpty()
        if(step.optBoolean("waitForTarget",false) && !coordinateOnly && targetName.isNotBlank()){
         // A user-enabled wait is a deferred action, not a blind coordinate fallback.
@@ -4538,7 +4563,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
         dispatchCoordinateTapSequence(steps,index,fallbackStep){success->
          if(success){
           saveStepStrategy(strategyKey,"coordinates")
-          onComplete(true)
+          recordAiAdaptiveResult(true)
+        onComplete(true)
          }else skipFailedAiStep(steps,index,targetName.ifBlank{"هدف غير معروف"},"فشل التعرف على العنصر وفشل تنفيذ الإحداثيات الاحتياطية")
         }
        }else{
@@ -4549,7 +4575,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       }
       statusLabel?.text="المرجع غير ظاهر بعد — أراقب موضعه وأنتظر أول تطابق قبل اللمس"
       // Target re-detection is AI work, so do not accelerate it.
-      h.postDelayed(this,(aiAdaptiveDelayMs.coerceIn(300L,1000L)/getAiSpeedFactor()).toLong().coerceAtLeast(70L))
+      h.postDelayed(this,(aiAdaptiveDelayMs.coerceIn(180L,700L)/getAiSpeedFactor()).toLong().coerceIn(35L,160L))
       return
      }
      val targetX=liveCenter?.first?:x
