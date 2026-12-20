@@ -675,13 +675,13 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = learning.getBoolean("retryWholeCycleOnFailure", false)
         }
-        val savedSpeed = learning.getInt("playbackSpeedPercent", 100).coerceIn(50, 250)
+        val savedSpeed = learning.getInt("playbackSpeedPercent", 100).coerceIn(50, 200)
         val speedLabel = TextView(this).apply {
             text = "سرعة المسار الموحدة: $savedSpeed%"
             setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
         }
         val speed = SeekBar(this).apply {
-            max = 200
+            max = 150
             progress = savedSpeed - 50
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -701,8 +701,8 @@ class MainActivity : Activity() {
             addView(space(10))
             addView(speedLabel, full())
             addView(speed, full())
-            addView(note("السرعة من 50% إلى 250% وتزيد الفحص والنقر والتنفيذ بوتيرة معتدلة. يحافظ ClickNoor على التحقق من المرجع ومكان الهدف الحالي، ولا يختصر الانتظار اليدوي قبل الخطوة أو انتظار تحميل الصفحة وظهور الهدف."))
-            addView(note("تؤثر السرعة على فحص ظهور الهدف والفواصل بين الأفعال. إذا كان الهاتف مضغوطًا يخفض ClickNoor الوتيرة تلقائيًا. لا تتغير مدة الضغط المطول أو السحب أو الانتظار المخصص قبل أي خطوة."))
+            addView(note("السرعة الموحدة من 50% إلى 200% وتؤثر باعتدال على فحص الذكاء والتعرف على النص والصورة والمرجع والنقرات والتنفيذ. الحد الفعلي للتسريع 1.6× لتجنب الاندفاع أو تفويت اللمسات."))
+            addView(note("يتكيف التسريع تلقائيًا مع ضغط ذاكرة/حرارة الجهاز وسرعة الإنترنت. لا يختصر وقت ما قبل كل خطوة، ولا الانتظار المحدد يدويًا، ولا مدة الضغط المطول أو السحب، ولا انتظار تحميل الصفحة وظهور الهدف وثبات الشاشة أو عودة الإنترنت."))
             addView(note("عند فشل خطوة لا تملك بدائل، أو فشل تنفيذ البدائل، يعيد ClickNoor نفس التكرار من البداية مرة واحدة فقط."))
         }
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
@@ -717,7 +717,7 @@ class MainActivity : Activity() {
                         } else {
                             learning.edit()
                                 .putInt("repeatCount", value)
-                                .putInt("playbackSpeedPercent", speed.progress + 50)
+                                .putInt("playbackSpeedPercent", (speed.progress + 50).coerceIn(50, 200))
                                 .putBoolean("retryWholeCycleOnFailure", retryWholeCycle.isChecked)
                                 .apply()
                             dialog.dismiss()
