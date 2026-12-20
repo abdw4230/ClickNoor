@@ -5030,10 +5030,20 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   countdownLabel?.text="انتظار عودة VPN؛ لن يستكمل المسار عبر الاتصال العادي"
   val wait=object:Runnable{
    override fun run(){
+    val waitPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
     if(!aiPlanRunning || aiPlanPaused || aiPlanPauseRequested){
      aiWaitingForInternet=false
      aiInternetWaitRunnable=null
      releaseInternetWaitScreen()
+     return
+    }
+    if(!waitPrefs.getBoolean("vpnManagerEnabled",true) ||
+       !waitPrefs.getBoolean("vpnFailClosedEnabled",false)){
+     aiWaitingForInternet=false
+     aiInternetWaitRunnable=null
+     releaseInternetWaitScreen()
+     statusLabel?.text="تم تعطيل انتظار VPN — استكمال المسار حسب إعداداتك"
+     runAiStep(steps,index)
      return
     }
     if(isExternalVpnConnected()){
