@@ -40,7 +40,10 @@ object VpnProfilePreflight {
             val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".wgenc") }?.sortedBy { it.name }.orEmpty()
             val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(MAX_SCAN_MINUTES)
             val results = JSONArray()
+            // Keep one record per tested profile, including repeated public IPs.
+            // Repeated exit IPs are valid results and must not be discarded.
             val ready = ArrayList<String>()
+            val testedProfiles = JSONArray()
             val previous = prefs.getString("active_profile_name", null)
             var backend: GoBackend? = null
             val permission = VpnService.prepare(app) == null
@@ -87,6 +90,11 @@ object VpnProfilePreflight {
                                 row.put("tunnelConnected", true).put("publicIpv4", ip)
                                     .put("latencyMs", latency).put("downloadMbps", speed).put("status", "ready")
                                 ready.add(file.name)
+                                testedProfiles.put(JSONObject()
+                                    .put("file", file.name)
+                                    .put("publicIpv4", ip)
+                                    .put("latencyMs", latency)
+                                    .put("downloadMbps", speed))
                             } catch (e: Exception) {
                                 row.put("tunnelConnected", false).put("status", "tunnel_failed")
                                     .put("error", e.message ?: e.javaClass.simpleName)
@@ -112,7 +120,9 @@ object VpnProfilePreflight {
                 val report = JSONObject().put("completedAt", System.currentTimeMillis())
                     .put("profileCount", files.size).put("testedCount", results.length())
                     .put("scanTimedOut", timedOut).put("tunnelPermission", permission)
-                    .put("readyFiles", JSONArray(ready)).put("results", results)
+                    .put("readyFiles", JSONArray(ready))
+                    .put("readyProfiles", testedProfiles)
+                    .put("results", results)
                 prefs.edit().putString("last_result", report.toString())
                     .putString("last_server_quality_report", formatReport(results, files.size, timedOut))
                     .putLong("completed_at", System.currentTimeMillis())
@@ -178,7 +188,20 @@ object VpnProfilePreflight {
             val a = JSONObject(prefs.getString("last_result", "{}").orEmpty()).optJSONArray("readyFiles")
             (0 until (a?.length() ?: 0)).mapNotNull { a?.optString(it)?.takeIf(String::isNotBlank) }
         } catch (_: Exception) { emptyList() }
+        // Preserve the complete tested-profile sequence. Never distinct() by exit IP:
+        // two different profiles may legitimately expose the same public IPv4.
         return ready.filter { it in fileNames } + fileNames.filter { it !in ready }
+    }
+
+    /** One entry per tunnel-tested profile; duplicate exit IPs are intentionally retained. */
+    fun testedProfileResults(context: Context): JSONArray {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return try {
+            JSONObject(prefs.getString("last_result", "{}").orEmpty())
+                .optJSONArray("readyProfiles") ?: JSONArray()
+        } catch (_: Exception) {
+            JSONArray()
+        }
     }
 
     private fun decrypt(context: Context, file: File): ByteArray {
