@@ -429,7 +429,7 @@ class MainActivity : Activity() {
                             var countryFailed = 0
                             var latencyTotal = 0.0
                             var latencyCount = 0
-                            val countryQuality = ArrayList<Pair<String, Double>>()
+                            val countryQuality = ArrayList<Triple<String, Double, String>>()
                             val countryKeys = oldCountryResults.keys()
                             while (countryKeys.hasNext()) {
                                 val key = countryKeys.next()
@@ -440,12 +440,15 @@ class MainActivity : Activity() {
                                     if (latency > 0) { latencyTotal += latency; latencyCount++ }
                                     val score = countryResult?.optDouble("qualityScore", -1.0) ?: -1.0
                                     val countryName = countryResult?.optString("country").orEmpty().ifBlank { key.substringAfter("|") }
-                                    if (score >= 0 && countryName.isNotBlank()) countryQuality.add(countryName to score)
+                                    val down = countryResult?.optDouble("downloadMbps", -1.0) ?: -1.0
+                                    val up = countryResult?.optDouble("uploadMbps", -1.0) ?: -1.0
+                                    val speed = if (down > 0 && up > 0) "↓" + String.format(java.util.Locale.US, "%.1f", down) + " ↑" + String.format(java.util.Locale.US, "%.1f", up) + " Mbps" else "سرعة غير مقاسة"
+                                    if (score >= 0 && countryName.isNotBlank()) countryQuality.add(Triple(countryName, score, speed))
                                 }
                             }
                             countryQuality.sortByDescending { it.second }
                             val bestCountriesSummary = if (countryQuality.isNotEmpty())
-                                " • الأفضل حسب الاستجابة والثبات: " + countryQuality.take(3).mapIndexed { index, item -> "${index + 1}) ${item.first}" }.joinToString("، ")
+                                " • الأفضل حسب الجودة: " + countryQuality.take(3).mapIndexed { index, item -> "${index + 1}) ${item.first} (${item.third})" }.joinToString("، ")
                                 else ""
                             val latencySummary = if (latencyCount > 0) " • متوسط الاستجابة " + (latencyTotal / latencyCount).toLong() + "ms" else ""
                             text = when {
