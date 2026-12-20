@@ -4800,7 +4800,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
   // Keep the AI adaptive step cadence unchanged by the action-speed setting.
   val pacingStep=steps.optJSONObject(index)
   // Execution pacing is selected automatically from measured screen response; AI recognition keeps its own cadence.
-  val autoGap=(adaptiveExecutionGapMs().coerceIn(220L,2200L)/getStepSpeedFactor(pacingStep)).toLong().coerceAtLeast(120L)
+  val autoGap=(adaptiveExecutionGapMs().coerceIn(220L,2200L)/getStepSpeedFactor(pacingStep)).toLong().coerceAtLeast(90L)
   val elapsed=now-aiLastStepStartedAt
   if(aiLastStepStartedAt>0L && autoGap>elapsed){
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},autoGap-elapsed)
