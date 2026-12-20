@@ -7077,45 +7077,6 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
  private fun clearAiRouteScreenshot(){
   try{val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE);val path=prefs.getString("lastRouteScreenshotPath","").orEmpty();if(path.isNotBlank())java.io.File(path).delete();prefs.edit().remove("lastRouteScreenshotPath").remove("lastRouteScreenshotText").remove("lastRouteScreenshotAt").apply()}catch(_:Exception){}
  }
-  private fun captureDiagnosticScreenshot(issueId:String){
-  if(android.os.Build.VERSION.SDK_INT<30 || issueId.isBlank())return
-  try{
-   takeScreenshot(android.view.Display.DEFAULT_DISPLAY,mainExecutor,object:AccessibilityService.TakeScreenshotCallback{
-    override fun onSuccess(result:AccessibilityService.ScreenshotResult){
-     var bitmap:android.graphics.Bitmap?=null
-     try{
-      val hardware=result.hardwareBuffer
-      bitmap=android.graphics.Bitmap.wrapHardwareBuffer(hardware,result.colorSpace)?.copy(android.graphics.Bitmap.Config.ARGB_8888,false)
-      hardware.close()
-      val image=bitmap?:throw IllegalStateException("Screenshot bitmap unavailable")
-      val file=java.io.File(cacheDir,"issue_"+issueId+".png")
-      java.io.FileOutputStream(file).use{image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
-      image.recycle()
-      val prefs=getSharedPreferences("clicknoor_ai_issues",MODE_PRIVATE)
-      val issues=try{org.json.JSONArray(prefs.getString("issues","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-      for(i in 0 until issues.length()){
-       val item=issues.optJSONObject(i)?:continue
-       if(item.optString("issueId")==issueId){
-        item.put("screenshotPath",file.absolutePath).put("screenshotStatus","captured")
-        item.put("diagnosticReport",item.optString("diagnosticReport")+"\nتم إرفاق صورة شاشة فعلية للتشخيص.")
-        break
-       }
-      }
-      prefs.edit().putString("issues",issues.toString()).apply()
-     }catch(_:Exception){try{result.hardwareBuffer.close()}catch(_:Exception){};bitmap?.recycle()}
-    }
-    override fun onFailure(errorCode:Int){
-     val prefs=getSharedPreferences("clicknoor_ai_issues",MODE_PRIVATE)
-     val issues=try{org.json.JSONArray(prefs.getString("issues","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-     for(i in 0 until issues.length()){
-      val item=issues.optJSONObject(i)?:continue
-      if(item.optString("issueId")==issueId){item.put("screenshotStatus","unavailable_"+errorCode);break}
-     }
-     prefs.edit().putString("issues",issues.toString()).apply()
-    }
-   })
-  }catch(_:Exception){}
- }
  private fun recordAiCycleIssue(cycle:Int,stepIndex:Int,stepText:String,reason:String,step:org.json.JSONObject?=null,status:String="failed"){
    try{
     val prefs=getSharedPreferences("clicknoor_ai_issues",MODE_PRIVATE)
@@ -7152,7 +7113,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      appendLine("آخر حدث واجهة: "+aiStepLastEventType.ifBlank{"لم يصل حدث"})
      appendLine("نص آخر حدث: "+aiStepLastEventText.ifBlank{"لا يوجد"})
      appendLine("عدد أحداث الواجهة بعد بدء الخطوة: "+(aiStepUiEventCount-aiStepEventBaseline).coerceAtLeast(0))
-     appendLine("مصدر التشخيص: شجرة عناصر Accessibility وصورة شاشة من واجهة Android Accessibility عند دعم الجهاز")
+     appendLine("مصدر التشخيص: شجرة عناصر Accessibility فقط")
      appendLine("ملخص العناصر الحالية:")
      append(snapshot.take(5000).ifBlank{"لم يتمكن أندرويد من إتاحة شجرة عناصر لهذه النافذة"})
     }
@@ -7167,13 +7128,11 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      .put("lastUiEvent",aiStepLastEventType).put("lastUiEventText",aiStepLastEventText.take(240))
      .put("uiEventsAfterStart",(aiStepUiEventCount-aiStepEventBaseline).coerceAtLeast(0))
      .put("viewId",viewId).put("className",className).put("x",x).put("y",y)
-     .put("screenshotPath","").put("screenshotStatus",if(android.os.Build.VERSION.SDK_INT>=30)"pending" else "unsupported_android_version")
-     .put("screenshotAnalysis","").put("time",System.currentTimeMillis())
+     .put("time",System.currentTimeMillis())
     issues.put(issue)
     val trimmed=org.json.JSONArray()
     for(i in (issues.length()-1000).coerceAtLeast(0) until issues.length())trimmed.put(issues.getJSONObject(i))
     prefs.edit().putString("issues",trimmed.toString()).apply()
-    captureDiagnosticScreenshot(issueId)
     val shortReason=reason.take(150)
     h.post{
      val message=if(status=="cycle_succeeded")"نجح التكرار رقم $cycle من أصل $aiPlanCycles"
