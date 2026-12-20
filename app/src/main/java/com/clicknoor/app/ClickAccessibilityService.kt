@@ -1128,14 +1128,14 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
   val protectionEnabled=controlPrefs.getBoolean("protectionAndAdBlockEnabled",true)
   val vpnManagerEnabled=controlPrefs.getBoolean("vpnManagerEnabled",true)
   addTileRow(listOf(
-   Triple(if(protectionEnabled)"🛡" else "⚪",if(protectionEnabled)"إيقاف حماية ClickNoor" else "تشغيل حماية ClickNoor",{
+   Triple(if(protectionEnabled)"🛡" else "⚪",if(protectionEnabled)"إيقاف حماية المسار عند انقطاع VPN" else "تشغيل حماية المسار عند انقطاع VPN",{
     val next=!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("protectionAndAdBlockEnabled",true)
     getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
      .putBoolean("protectionAndAdBlockEnabled",next)
      .putBoolean("vpnFailClosedEnabled",next)
      .apply()
     android.widget.Toast.makeText(this,
-     if(next)"تم تشغيل حماية ClickNoor وفحص VPN." else "تم إيقاف فحص انقطاع VPN الذي يديره ClickNoor. حجب Private DNS لا يتغير تلقائيًا.",
+     if(next)"تم تشغيل حماية المسار عند انقطاع VPN وفحص VPN." else "تم إيقاف حماية المسار عند انقطاع VPN. هذا لا يغيّر إعداد DNS في أندرويد.",
      android.widget.Toast.LENGTH_LONG).show()
     setFloatingMenuVisible(false)
    }),
