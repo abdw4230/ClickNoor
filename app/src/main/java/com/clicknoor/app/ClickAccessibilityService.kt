@@ -1765,9 +1765,73 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  }
  // Pause immediately and release the per-step touch blocker.
  // Delayed step callbacks check aiPlanPaused before executing.
+ private fun persistAiResumeCheckpoint(index:Int,reason:String){
+  if(!aiPlanRunning)return
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val safeIndex=index.coerceAtLeast(0)
+  val packageName=currentForegroundPackageName()
+  val signature=try{aiWindowSignature()}catch(_:Exception){""}
+  prefs.edit()
+   .putString("interruptedRunSteps",(aiActiveSteps?:getSharedStepsForPlayback()).toString())
+   .putInt("interruptedRunStepIndex",safeIndex)
+   .putInt("interruptedRunCycles",aiPlanCycles)
+   .putInt("interruptedRunCyclesDone",aiPlanCyclesDone)
+   .putInt("interruptedRunStartIndex",aiPlanStartIndex)
+   .putInt("interruptedRunLastCycle",aiPlanCyclesDone+1)
+   .putString("interruptedRunPackage",packageName)
+   .putString("interruptedRunPageSignature",signature)
+   .putString("interruptedRunPauseReason",reason)
+   .putLong("interruptedRunCheckpointAt",System.currentTimeMillis())
+   .putBoolean("interruptedRunPending",true)
+   .commit()
+ }
+ private fun restoreCheckpointAppThenResume(steps:org.json.JSONArray,index:Int){
+  if(!aiPlanRunning || aiPlanPaused)return
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val target=prefs.getString("interruptedRunPackage","").orEmpty()
+  val current=currentForegroundPackageName()
+  if(target.isBlank() || target==packageName || current==target){
+   runAiStep(steps,index);return
+  }
+  statusLabel?.text="إعادة فتح التطبيق الذي كان المسار يعمل داخله…"
+  val launch=try{packageManager.getLaunchIntentForPackage(target)}catch(_:Exception){null}
+  if(launch==null){
+   statusLabel?.text="تعذر فتح التطبيق السابق — المسار محفوظ عند الخطوة "+(index+1)
+   aiPlanPaused=true
+   return
+  }
+  try{
+   launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+   startActivity(launch)
+  }catch(_:Exception){
+   statusLabel?.text="تعذر الرجوع للتطبيق السابق — المسار محفوظ"
+   aiPlanPaused=true
+   return
+  }
+  lateinit var poll:Runnable
+  val started=android.os.SystemClock.elapsedRealtime()
+  poll=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning || aiPlanPaused)return
+    if(currentForegroundPackageName()==target){
+     statusLabel?.text="عاد التطبيق السابق — المرجع يتحقق من الصفحة قبل استكمال الخطوة "+(index+1)
+     h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,index)},350L)
+    }else if(android.os.SystemClock.elapsedRealtime()-started<18000L){
+     h.postDelayed(this,450L)
+    }else{
+     aiPlanPaused=true
+     aiPausedAtIndex=index
+     persistAiResumeCheckpoint(index,"تعذر إعادة التطبيق السابق تلقائيًا")
+     statusLabel?.text="لم تعد صفحة التطبيق السابق بعد — المسار محفوظ عند الخطوة "+(index+1)
+    }
+   }
+  }
+  h.postDelayed(poll,450L)
+ }
  private fun pauseAiPlanImmediately(){
   if(!aiPlanRunning)return
   aiPausedAtIndex=aiCurrentStepIndex
+  persistAiResumeCheckpoint(aiPausedAtIndex,"توقف يدوي مؤقت")
   aiPlanPaused=true
   aiPlanPauseRequested=false
   stopAiStepTouchGuard()
@@ -4903,6 +4967,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   if(index<steps.length() && aiInternetAppInPath && !hasValidatedInternet() &&
      !isAirplaneModeOn() && !isSystemSettingsForeground()){
     aiWaitingForInternet=true
+    persistAiResumeCheckpoint(index,"انقطاع الإنترنت أو انتهاء الباقة")
     acquireInternetWaitScreen()
     statusLabel?.text="انقطع الإنترنت فجأة — تجميد المسار بالكامل عند الخطوة "+(index+1)
     countdownLabel?.text="انتظار عودة الإنترنت — الشاشة ستظل مستيقظة"
@@ -4919,8 +4984,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
        aiWaitingForInternet=false
        aiInternetWaitRunnable=null
        releaseInternetWaitScreen()
-       statusLabel?.text=if(hasValidatedInternet()) "عاد الاتصال — استكمال المسار من الخطوة "+(index+1) else "إعدادات الشبكة/وضع الطيران — متابعة الخطوة "+(index+1)
-       runAiStep(steps,index)
+       statusLabel?.text=if(hasValidatedInternet()) "عاد الاتصال — استعادة التطبيق والصفحة السابقة" else "إعدادات الشبكة/وضع الطيران — متابعة الخطوة "+(index+1)
+       restoreCheckpointAppThenResume(steps,index)
       }else{
        val waited=(android.os.SystemClock.elapsedRealtime()-internetWaitStartedAt).coerceAtLeast(0L)/1000L
        statusLabel?.text="انتظار عودة الإنترنت — "+waited+" ثانية؛ لن يتم تخطي المسار"
@@ -6237,6 +6302,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   if(!aiPlanRunning || aiCallPauseActive || !isPhoneCallUiForeground())return
   aiCallPauseActive=true
   aiPausedAtIndex=aiCurrentStepIndex
+  persistAiResumeCheckpoint(aiPausedAtIndex,"مكالمة هاتفية")
   aiPlanPaused=true
   aiPlanPauseRequested=false
   stopAiStepTouchGuard()
@@ -6255,9 +6321,9 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     aiCallResumeRunnable=null
     if(aiPlanPaused && !aiPlanPauseRequested){
      aiPlanPaused=false
-     statusLabel?.text="انتهت المكالمة — استكمال المسار من الخطوة "+(aiPausedAtIndex+1)
+     statusLabel?.text="انتهت المكالمة — استعادة التطبيق والصفحة السابقة"
      val steps=aiActiveSteps
-     if(steps!=null)h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,aiPausedAtIndex)},450L)
+     if(steps!=null)h.postDelayed({if(aiPlanRunning && !aiPlanPaused)restoreCheckpointAppThenResume(steps,aiPausedAtIndex)},450L)
     }
    }
   }
