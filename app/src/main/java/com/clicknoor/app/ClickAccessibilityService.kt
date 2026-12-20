@@ -3960,34 +3960,27 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   if(profiles.length()==0)return null
   val assignments=try{org.json.JSONObject(prefs.getString("externalVpnPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  val countryAssignments=try{org.json.JSONObject(prefs.getString("externalVpnCountryPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  val countries=prefs.getString("externalVpnCountries","").orEmpty().split(',', '،', '\n', ';', '؛').map{it.trim()}.filter{it.isNotBlank()}
+  val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val countries=prefs.getString("externalVpnCountries","").orEmpty().split(',', '،', ';', '؛').map{it.trim()}.filter{it.isNotBlank()}
   if(countries.isEmpty())return null
   val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
   val paths=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  // One complete route belongs to each VPN app; country changes stay inside it.
   val start=((afterIndex+1).coerceAtLeast(0))%profiles.length()
-  val lastCountry=prefs.getInt("externalVpnLastCountryIndex",-1)
   for(offset in 0 until profiles.length()){
    val ix=(start+offset)%profiles.length()
    val profile=profiles.optJSONObject(ix)?:continue
    val pkg=profile.optString("package")
-   if(pkg.isBlank())continue
-   for(countryOffset in 0 until countries.size){
-    val countryIx=((lastCountry+1+countryOffset)%countries.size)
-    val country=countries[countryIx]
-    val testKey="$pkg|$country"
-    if(!tested.optBoolean(testKey,false))continue
-    val routeName=countryAssignments.optString(testKey,assignments.optString(pkg,""))
-    val setup=paths.optJSONArray(routeName)?:continue
-    if(setup.length()==0)continue
-    val combined=org.json.JSONArray()
-    for(i in 0 until setup.length())combined.put(org.json.JSONObject(setup.getJSONObject(i).toString()))
-    for(i in baseStartIndex.coerceIn(0,base.length()) until base.length())combined.put(org.json.JSONObject(base.getJSONObject(i).toString()))
-    aiVpnSetupStepsCount=setup.length()
-    prefs.edit().putInt("externalVpnLastProfileIndex",ix).putInt("externalVpnLastCountryIndex",countryIx).putString("externalVpnLastCountry",country).apply()
-    return Triple(combined,pkg,ix)
-   }
+   if(pkg.isBlank() || !tested.optBoolean(pkg,false))continue
+   val routeName=assignments.optString(pkg,"")
+   val setup=paths.optJSONArray(routeName)?:continue
+   if(setup.length()==0)continue
+   val combined=org.json.JSONArray()
+   for(i in 0 until setup.length())combined.put(org.json.JSONObject(setup.getJSONObject(i).toString()))
+   for(i in baseStartIndex.coerceIn(0,base.length()) until base.length())combined.put(org.json.JSONObject(base.getJSONObject(i).toString()))
+   aiVpnSetupStepsCount=setup.length()
+   prefs.edit().putInt("externalVpnLastProfileIndex",ix).putString("externalVpnLastCountry","").apply()
+   return Triple(combined,pkg,ix)
   }
   return null
  }
