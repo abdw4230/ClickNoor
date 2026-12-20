@@ -5299,6 +5299,30 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
   }
   val runPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  // During real runs, skip only country segments that the preflight explicitly
+  // marked failed. Unmarked countries and legacy routes remain untouched.
+  if(!aiVpnProfileTestMode && aiVpnProfileIndex>=0){
+   val current=steps.optJSONObject(index)
+   val boundaryCountry=current?.optString("vpnCountryName").orEmpty().trim()
+   if(current?.optString("vpnCountryBoundary")=="start" && boundaryCountry.isNotBlank()){
+    val profiles=try{org.json.JSONArray(runPrefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+    val pkg=profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
+    val countryResults=try{org.json.JSONObject(runPrefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    val result=countryResults.optJSONObject("$pkg|$boundaryCountry")
+    if(result!=null && !result.optBoolean("passed",false)){
+     val endIndex=(index+1 until steps.length()).firstOrNull{j->
+      val candidate=steps.optJSONObject(j)
+      candidate!=null && candidate.optString("vpnCountryBoundary")=="end" &&
+       candidate.optString("vpnCountryName").equals(boundaryCountry,true)
+     }
+     if(endIndex!=null){
+      statusLabel?.text="تم تجاوز الدولة "+boundaryCountry+" لأنها فشلت في الفحص المسبق — الانتقال للدولة التالية"
+      h.post{if(aiPlanRunning)runAiStep(steps,endIndex+1)}
+      return
+     }
+    }
+   }
+  }
   if(runPrefs.getBoolean("vpnManagerEnabled",true) &&
      runPrefs.getBoolean("vpnFailClosedEnabled",false) && index>=aiVpnSetupStepsCount && !aiVpnProfileTestMode && !isExternalVpnConnected()){
    waitForExternalVpn(steps,index)
