@@ -361,7 +361,7 @@ class MainActivity : Activity() {
                     return@setPositiveButton
                 }
                 val countryList = countries.text.toString()
-                    .split(',', '،', '\\n', ';', '؛')
+                    .split(',', '،', '\n', ';', '؛')
                     .map { it.trim() }
                     .filter { it.isNotBlank() }
                     .distinctBy { it.lowercase(java.util.Locale.ROOT) }
