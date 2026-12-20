@@ -199,7 +199,6 @@ async function handle(request: Request, env: Env): Promise<Response> {
       "content-length":String(bytes),
       "cache-control":"no-store, no-cache, must-revalidate",
       "x-clicknoor-server-ms":String(Date.now()-started),
-      "x-clicknoor-user":String(user.id)
     }});
   }
   if (path === "/v1/speedtest/up" && method === "POST") {
