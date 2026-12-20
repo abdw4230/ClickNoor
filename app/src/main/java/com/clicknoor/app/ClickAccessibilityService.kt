@@ -1127,9 +1127,19 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
   addTileRow(listOf(
    Triple("🚫","حجب الإعلانات عبر DNS",{
     val host="dns.adguard-dns.com"
+    // Read the DNS servers Android exposes for the active network. This is
+    // diagnostic only: Android does not let an ordinary app rewrite another
+    // VPN app's tunnel DNS configuration.
+    val detectedDns=try{
+     val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+     val network=cm.activeNetwork
+     val lp=if(network!=null)cm.getLinkProperties(network) else null
+     lp?.dnsServers?.map{it.hostAddress}?.distinct()?.joinToString("\\n")?.takeIf{it.isNotBlank()}
+    }catch(_:Exception){null}
+    val dnsSummary=detectedDns ?: "لم يعرض أندرويد خوادم DNS لهذا الاتصال."
     val dialog=android.app.AlertDialog.Builder(this)
-     .setTitle("حجب الإعلانات مع VPN")
-     .setMessage("يمكن استخدام DNS مانع للإعلانات مع VPN خارجي إذا كان تطبيق الـVPN يسمح بتمرير DNS الخاص بأندرويد.\n\nعنوان DNS المقترح: $host\n\nانسخ العنوان ثم افتح إعدادات Private DNS واختر اسم مضيف موفر DNS الخاص. إذا كان الـVPN يفرض DNS خاصًا به أو يمنع DNS الخارجي، فعّل ميزة حجب الإعلانات/DNS داخل تطبيق الـVPN نفسه إن كانت متاحة.\n\nالحجب عبر DNS يقلل إعلانات كثيرة لكنه لا يحجب كل إعلان، ولا يزيل عادةً الإعلانات المدمجة داخل المحتوى.")
+     .setTitle("فحص DNS ودمج الحجب مع VPN")
+     .setMessage("خوادم DNS التي يعرضها أندرويد للاتصال الحالي:\\n$dnsSummary\\n\\nDNS المقترح للحجب: $host\\n\\nيمكننا قراءة خوادم DNS الظاهرة، لكن لا يستطيع ClickNoor استبدال أو إضافة DNS داخل نفق VPN يملكه تطبيق آخر. جرّب عنوان DNS من إعداد Private DNS أو إعدادات تطبيق VPN إذا كان يدعم DNS مخصصًا. إذا تجاهل VPN إعداد Private DNS، فلا يوجد دمج مضمون دون دعم التطبيق نفسه.\\n\\nهذا فحص إعدادات فقط وليس إثباتًا أن طلبات DNS تمر عبر الخادم المقترح. حجب DNS يقلل إعلانات كثيرة لكنه لا يحجب كل الإعلانات.")
      .setPositiveButton("فتح إعدادات DNS"){_,_->
       try{startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
       catch(_:Exception){try{startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}catch(_:Exception){}}
