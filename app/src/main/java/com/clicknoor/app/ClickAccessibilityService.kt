@@ -5017,8 +5017,15 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
  private fun isExternalVpnConnected():Boolean{
   return try{
    val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-   val network=cm.activeNetwork
-   network!=null && cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true
+   // activeNetwork is not consistently reported as the VPN on every Android/OEM build.
+   // Inspect all visible networks and require a VPN transport with an Internet capability.
+   cm.allNetworks.any { network ->
+    val caps=cm.getNetworkCapabilities(network)
+    caps!=null &&
+     caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
+   }
   }catch(_:Exception){false}
  }
  private fun waitForExternalVpn(steps:org.json.JSONArray,index:Int){
