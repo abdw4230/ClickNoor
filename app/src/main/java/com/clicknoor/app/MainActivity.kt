@@ -655,17 +655,17 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = learning.getBoolean("retryWholeCycleOnFailure", false)
         }
-        val savedSpeed = learning.getInt("playbackSpeedPercent", 100).coerceIn(50, 200)
+        val savedSpeed = learning.getInt("playbackSpeedPercent", 100).coerceIn(50, 400)
         val speedLabel = TextView(this).apply {
-            text = "سرعة المسار الموحدة: $savedSpeed%"
+            text = "سرعة المسار: $savedSpeed%"
             setTextColor(Color.rgb(100, 220, 235)); gravity = Gravity.CENTER
         }
         val speed = SeekBar(this).apply {
-            max = 150
+            max = 350
             progress = savedSpeed - 50
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    speedLabel.text = "سرعة المسار الموحدة: ${progress + 50}%"
+                    speedLabel.text = "سرعة المسار: ${progress + 50}%"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -681,8 +681,8 @@ class MainActivity : Activity() {
             addView(space(10))
             addView(speedLabel, full())
             addView(speed, full())
-            addView(note("السرعة الموحدة من 50% إلى 200% وتؤثر باعتدال على فحص الذكاء والتعرف على النص والصورة والمرجع والنقرات والتنفيذ. الحد الفعلي للتسريع 1.6× لتجنب الاندفاع أو تفويت اللمسات."))
-            addView(note("يتكيف التسريع تلقائيًا مع ضغط ذاكرة/حرارة الجهاز وسرعة الإنترنت. لا يختصر وقت ما قبل كل خطوة، ولا الانتظار المحدد يدويًا، ولا مدة الضغط المطول أو السحب، ولا انتظار تحميل الصفحة وظهور الهدف وثبات الشاشة أو عودة الإنترنت."))
+            addView(note("تحكم من 50% إلى 400% في فواصل التنفيذ والفحص التلقائي. عند 400% يستهدف أسرع تنفيذ آمن، مع بقاء ترتيب الخطوات والإحداثيات والضغط المطوّل والسحب كما سُجلت."))
+            addView(note("إذا انشغل الهاتف أو ضعفت الشبكة، يخفض التطبيق السرعة تلقائيًا. لا يختصر الانتظار اليدوي الذي حددته، ولا مدة الضغط أو السحب، ولا ينتقل قبل اختفاء التحميل الفعلي أو عودة الإنترنت."))
             addView(note("عند فشل خطوة لا تملك بدائل، أو فشل تنفيذ البدائل، يعيد ClickNoor نفس التكرار من البداية مرة واحدة فقط."))
         }
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
@@ -697,7 +697,7 @@ class MainActivity : Activity() {
                         } else {
                             learning.edit()
                                 .putInt("repeatCount", value)
-                                .putInt("playbackSpeedPercent", (speed.progress + 50).coerceIn(50, 200))
+                                .putInt("playbackSpeedPercent", (speed.progress + 50).coerceIn(50, 400))
                                 .putBoolean("retryWholeCycleOnFailure", retryWholeCycle.isChecked)
                                 .apply()
                             dialog.dismiss()
