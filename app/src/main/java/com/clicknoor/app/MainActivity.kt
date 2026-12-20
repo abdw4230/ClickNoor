@@ -348,6 +348,31 @@ class MainActivity : Activity() {
             Triple((if (overlayGuardEnabled) "◉" else "○") to (if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف"), Color.rgb(22, 125, 116), {
                 learning.edit().putBoolean("overlayGuardEnabled", !learning.getBoolean("overlayGuardEnabled", true)).apply(); render()
             }),
+            Triple((if (learning.getBoolean("protectionAndAdBlockEnabled", true)) "🛡" else "○") to
+                (if (learning.getBoolean("protectionAndAdBlockEnabled", true)) "الحماية والحجب: يعمل" else "الحماية والحجب: متوقف"),
+                Color.rgb(35, 105, 145), {
+                    val enabled = !learning.getBoolean("protectionAndAdBlockEnabled", true)
+                    learning.edit()
+                        .putBoolean("protectionAndAdBlockEnabled", enabled)
+                        .putBoolean("vpnFailClosedEnabled", enabled)
+                        .apply()
+                    Toast.makeText(this, if (enabled)
+                        "تم تشغيل حماية ClickNoor وفحص انقطاع VPN. حجب DNS يعتمد على إعداد Private DNS أو دعم تطبيق VPN."
+                        else "تم إيقاف فحص VPN والحماية التي يديرها ClickNoor. إعداد Private DNS في أندرويد لا يتغير تلقائيًا.",
+                        Toast.LENGTH_LONG).show()
+                    render()
+                }),
+            Triple((if (learning.getBoolean("vpnManagerEnabled", true)) "🌐" else "🚫") to
+                (if (learning.getBoolean("vpnManagerEnabled", true)) "إدارة VPN للمسارات: تعمل" else "إدارة VPN للمسارات: متوقفة"),
+                Color.rgb(95, 75, 155), {
+                    val enabled = !learning.getBoolean("vpnManagerEnabled", true)
+                    learning.edit().putBoolean("vpnManagerEnabled", enabled).apply()
+                    Toast.makeText(this, if (enabled)
+                        "تم تفعيل إعداد إدارة VPN. يلزم إعداد تطبيقات VPN وخطواتها قبل التشغيل التلقائي."
+                        else "تم تعطيل إدارة VPN بواسطة ClickNoor؛ ستعمل المسارات دون انتظار VPN. لن يفصل هذا أي VPN متصل بالفعل.",
+                        Toast.LENGTH_LONG).show()
+                    render()
+                }),
             Triple("⚙" to "إعدادات إضافية", panel2, { showCompactAdvancedSettings() }),
             Triple("■" to "إيقاف التنفيذ", Color.rgb(178, 55, 77), {
                 sendBroadcast(Intent(ClickAccessibilityService.STOP).setPackage(packageName))
