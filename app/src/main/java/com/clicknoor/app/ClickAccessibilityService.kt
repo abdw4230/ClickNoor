@@ -5266,7 +5266,13 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
         var connection:java.net.HttpURLConnection?=null
         try{
          val probeStart=android.os.SystemClock.elapsedRealtime()
-         connection=(java.net.URL("https://connectivitycheck.gstatic.com/generate_204").openConnection() as java.net.HttpURLConnection).apply{
+         val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+         val vpnNetwork=cm.allNetworks.firstOrNull{network->
+          val caps=cm.getNetworkCapabilities(network)
+          caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+           caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+         }?:throw IllegalStateException("VPN network unavailable for latency probe")
+         connection=(vpnNetwork.openConnection(java.net.URL("https://connectivitycheck.gstatic.com/generate_204")) as java.net.HttpURLConnection).apply{
           requestMethod="GET";connectTimeout=2500;readTimeout=2500;useCaches=false
           setRequestProperty("Cache-Control","no-cache")
          }
