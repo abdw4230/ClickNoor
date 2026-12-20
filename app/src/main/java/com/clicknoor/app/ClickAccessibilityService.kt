@@ -1105,6 +1105,32 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
     else android.widget.Toast.makeText(this,"تعذر فتح ClickNoor",android.widget.Toast.LENGTH_SHORT).show()
    })
   ))
+  // Android does not allow one app to switch another VPN app on/off silently.
+  // Open the system VPN page so the user can connect or disconnect their own VPN.
+  addTileRow(listOf(
+   Triple("🛡","تشغيل/إيقاف VPN الخارجي",{
+    val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+    val vpnActive=try{
+     val network=cm.activeNetwork
+     network!=null && cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true
+    }catch(_:Exception){false}
+    setFloatingMenuVisible(false)
+    val vpnSettings=Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try{
+     startActivity(vpnSettings)
+     android.widget.Toast.makeText(this,
+      if(vpnActive)"الـVPN متصل حاليًا — افصله من صفحة إعدادات VPN" else "اختر VPN الخارجي واضغط اتصال لإخفاء IP",
+      android.widget.Toast.LENGTH_LONG).show()
+    }catch(_:Exception){
+     try{
+      startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      android.widget.Toast.makeText(this,"افتح إعدادات VPN من إعدادات الشبكة",android.widget.Toast.LENGTH_LONG).show()
+     }catch(_:Exception){
+      android.widget.Toast.makeText(this,"تعذر فتح إعدادات VPN — افتح إعدادات الهاتف يدويًا",android.widget.Toast.LENGTH_LONG).show()
+     }
+    }
+   })
+  ))
   addTileRow(listOf(
    Triple("−","تصغير الأزرار",{resizeFloatingMenu(-1)}),
    Triple("+","تكبير الأزرار",{resizeFloatingMenu(1)})
@@ -1170,7 +1196,7 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
    showFloatingTileChooser("فتح من هذه الخطوة أو اختيار مسار",pathItems)
   })
   val navNames=setOf("التطبيقات الأخيرة","الرئيسية","رجوع")
-  val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق")
+  val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق","تشغيل/إيقاف VPN الخارجي")
   val nav=grouped.filter{it.second in navNames}
   val system=grouped.filter{it.second in systemNames}
   val assistantItem=pendingTiles.firstOrNull{it.second=="أوامر المساعد الذكي"}
