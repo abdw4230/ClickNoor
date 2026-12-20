@@ -72,7 +72,7 @@ class ClickAccessibilityService: AccessibilityService() {
   statusLabel?.text="تم إيقاف ClickNoor مركزيًا بواسطة المدير — حاجز اللمس مرفوع"
   android.widget.Toast.makeText(this,"تم إيقاف ClickNoor عن بُعد بواسطة المدير",android.widget.Toast.LENGTH_LONG).show()
  }
- private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private var aiPlanFreshRun=false; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; @Volatile private var aiPlanRunning=false; private var aiRouteScreenshotPendingId=""; private var aiRouteScreenshotPendingIndex=-1; private var aiRouteScreenshotTimeout:Runnable?=null; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var aiCallPauseActive=false; @Volatile private var aiLastForegroundPackageName=""; @Volatile private var aiLastForegroundPageSignature=""; private var aiCallResumeRunnable:Runnable?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanStartedAtMs=0L; private var aiPlanTimer:Runnable?=null; @Volatile private var aiCachedCapacityFactor=1.0f; private var aiCapacityMonitorThread:Thread?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiFallbackExecutionSteps:org.json.JSONArray?=null; private var aiFallbackParentSteps:org.json.JSONArray?=null; private var aiFallbackResumeIndex=-1; private val aiFallbackFailedIndexes=HashSet<Int>(); private var aiFallbackLastStartedIndex=-1; private val aiCycleRetryAttempts=HashMap<Int,Int>(); private val aiCycleFirstFailureDetails=HashMap<Int,String>(); private val aiFallbackRestartedCycles=HashSet<Int>(); private var aiLearningMode=false; private var aiRouteScreenObservations=org.json.JSONArray(); private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiEstimateAdaptiveMs=380L; private var aiEstimateUiMs=380L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiGenericTargetWaitKey=""; private var aiDeferredTargetSteps:org.json.JSONArray?=null; private var aiDeferredTargetStep:org.json.JSONObject?=null; private var aiDeferredTargetIndex=-1; private var aiDeferredTargetReady=false; private var aiDeferredTargetWatcher:Runnable?=null; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private var aiPlanFreshRun=false; private var aiVpnProfileTestMode=false; private var aiVpnTestPackage=""; private var aiVpnBaseRouteSteps:org.json.JSONArray?=null; private var aiVpnProfileIndex=-1; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; @Volatile private var aiPlanRunning=false; private var aiRouteScreenshotPendingId=""; private var aiRouteScreenshotPendingIndex=-1; private var aiRouteScreenshotTimeout:Runnable?=null; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var aiCallPauseActive=false; @Volatile private var aiLastForegroundPackageName=""; @Volatile private var aiLastForegroundPageSignature=""; private var aiCallResumeRunnable:Runnable?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanStartedAtMs=0L; private var aiPlanTimer:Runnable?=null; @Volatile private var aiCachedCapacityFactor=1.0f; private var aiCapacityMonitorThread:Thread?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiFallbackExecutionSteps:org.json.JSONArray?=null; private var aiFallbackParentSteps:org.json.JSONArray?=null; private var aiFallbackResumeIndex=-1; private val aiFallbackFailedIndexes=HashSet<Int>(); private var aiFallbackLastStartedIndex=-1; private val aiCycleRetryAttempts=HashMap<Int,Int>(); private val aiCycleFirstFailureDetails=HashMap<Int,String>(); private val aiFallbackRestartedCycles=HashSet<Int>(); private var aiLearningMode=false; private var aiRouteScreenObservations=org.json.JSONArray(); private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiEstimateAdaptiveMs=380L; private var aiEstimateUiMs=380L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiGenericTargetWaitKey=""; private var aiDeferredTargetSteps:org.json.JSONArray?=null; private var aiDeferredTargetStep:org.json.JSONObject?=null; private var aiDeferredTargetIndex=-1; private var aiDeferredTargetReady=false; private var aiDeferredTargetWatcher:Runnable?=null; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
  private var aiFloatingMenuHiddenForRun=false
  private var temporarilyRemovedFloatingOverlay:View?=null
@@ -81,7 +81,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private var freePlanCardManager:WindowManager?=null
  private var freePlanCardPricesLoaded=false
 
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").remove("activeRouteIdentity").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingLearningRuns","[]").apply();val rawSteps=i.getStringExtra("steps").orEmpty();visualPermissionPromptPending=false;executeAiPlan(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=getSharedStepsForPlayback();aiActiveSteps=steps;if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").remove("activeRouteIdentity").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingLearningRuns","[]").apply();val rawSteps=i.getStringExtra("steps").orEmpty();aiVpnProfileTestMode=i.getBooleanExtra("vpnProfileTest",false);aiVpnTestPackage=i.getStringExtra("vpnTestPackage").orEmpty();visualPermissionPromptPending=false;executeAiPlan(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=getSharedStepsForPlayback();aiActiveSteps=steps;if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=aiAdaptiveDelayMs.coerceIn(220L,1600L)
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
@@ -3935,11 +3935,73 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    statusLabel?.text="العودة للرئيسية — بدء التكرار "+(aiPlanCyclesDone+1)
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
   }
+ private fun prepareNextExternalVpnCycle(base:org.json.JSONArray,afterIndex:Int):Triple<org.json.JSONArray,String,Int>?{
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  if(!prefs.getBoolean("vpnManagerEnabled",true))return null
+  val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  if(profiles.length()==0)return null
+  val assignments=try{org.json.JSONObject(prefs.getString("externalVpnPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+  val paths=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val start=((afterIndex+1).coerceAtLeast(0))%profiles.length()
+  for(offset in 0 until profiles.length()){
+   val ix=(start+offset)%profiles.length()
+   val profile=profiles.optJSONObject(ix)?:continue
+   val pkg=profile.optString("package")
+   if(pkg.isBlank() || !tested.optBoolean(pkg,false))continue
+   val routeName=assignments.optString(pkg,"")
+   val setup=paths.optJSONArray(routeName)?:continue
+   if(setup.length()==0)continue
+   val combined=org.json.JSONArray()
+   for(i in 0 until setup.length())combined.put(org.json.JSONObject(setup.getJSONObject(i).toString()))
+   for(i in 0 until base.length())combined.put(org.json.JSONObject(base.getJSONObject(i).toString()))
+   prefs.edit().putInt("externalVpnLastProfileIndex",ix).apply()
+   return Triple(combined,pkg,ix)
+  }
+  return null
+ }
+ private fun launchExternalVpnProfile(pkg:String,steps:org.json.JSONArray){
+  val launch=try{packageManager.getLaunchIntentForPackage(pkg)}catch(_:Exception){null}
+  if(launch==null){
+   statusLabel?.text="تعذر فتح تطبيق VPN المحدد — المسار محفوظ"
+   h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},700L)
+   return
+  }
+  try{
+   launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+   startActivity(launch)
+   statusLabel?.text="فتح تطبيق VPN التالي — تنفيذ خطوات الاتصال المحفوظة"
+   h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,aiPlanStartIndex)},2200L)
+  }catch(_:Exception){
+   statusLabel?.text="تعذر فتح تطبيق VPN — متابعة المسار الحالي"
+   h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},700L)
+  }
+ }
+ private fun finishExternalVpnProfileTest(){
+  if(!aiVpnProfileTestMode)return
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val passed=isExternalVpnConnected()
+  val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  if(aiVpnTestPackage.isNotBlank())tested.put(aiVpnTestPackage,passed)
+  prefs.edit().putString("externalVpnTestedProfiles",tested.toString())
+   .putBoolean("externalVpnTestPending",false).putBoolean("externalVpnTestPassed",passed).apply()
+  android.widget.Toast.makeText(this,
+   if(passed)"نجح اختبار الخطوات وظهر اتصال VPN. أصبح التطبيق مؤهلًا للتدوير." else "اكتملت خطوات الاختبار لكن اتصال VPN غير ظاهر؛ لن يُستخدم التطبيق في التدوير التلقائي.",
+   android.widget.Toast.LENGTH_LONG).show()
+  aiVpnProfileTestMode=false
+  aiVpnTestPackage=""
+ }
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
   try{
-   val steps=org.json.JSONArray(raw)
-   if(steps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
+   val baseSteps=org.json.JSONArray(raw)
+   if(baseSteps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   aiVpnBaseRouteSteps=org.json.JSONArray(baseSteps.toString())
+   var selectedVpn:Triple<org.json.JSONArray,String,Int>?=null
+   if(!aiVpnProfileTestMode) selectedVpn=prepareNextExternalVpnCycle(baseSteps,-1)
+   val steps=selectedVpn?.first?:baseSteps
+   aiVpnProfileIndex=selectedVpn?.third?:-1
    // Keep the exact route being executed as the active editable snapshot so a manually captured alternative is saved back to this route.
    learningPrefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
    if(learningPrefs.getString("activeSavedPath","").orEmpty().isBlank()){
@@ -3962,8 +4024,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    aiEstimateAdaptiveMs=aiAdaptiveDelayMs.coerceIn(220L,2200L)
    aiEstimateUiMs=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else aiEstimateAdaptiveMs
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
-   statusLabel?.text="بدء تشغيل المسار"
-   runAiStep(steps,aiPlanStartIndex)
+   statusLabel?.text=if(selectedVpn!=null)"بدء المسار بعد تجهيز VPN: "+selectedVpn!!.second else "بدء تشغيل المسار"
+   if(selectedVpn!=null){aiPlanStartIndex=0;aiCurrentStepIndex=0;launchExternalVpnProfile(selectedVpn!!.second,steps)}else runAiStep(steps,aiPlanStartIndex)
   }catch(_:Exception){
    aiPlanRunning=false
    stopAiRouteForeground()
@@ -5256,6 +5318,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    aiCycleFirstFailureDetails.remove(completedCycle)
    aiFallbackRestartedCycles.remove(completedCycle)
    aiPlanCyclesDone++
+   if(aiVpnProfileTestMode)finishExternalVpnProfileTest()
    aiCurrentStepIndex=aiPlanStartIndex
    if(aiPlanCyclesDone>=aiPlanCycles){
     if(aiPlanFreshRun && aiPlanStartIndex==0 && aiPlanFailedCycles.isEmpty()){
@@ -5281,12 +5344,22 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     return
    }
    aiRouteScreenObservations=org.json.JSONArray()
-   h.postDelayed({
-    if(aiPlanRunning){
-     statusLabel?.text="بدء التكرار التالي"
-     runAiStep(steps,aiPlanStartIndex)
-    }
-   },700L)
+   val baseForNext=aiVpnBaseRouteSteps
+   val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex)else null
+   if(nextVpn!=null){
+    aiActiveSteps=nextVpn.first
+    aiPlanStartIndex=0
+    aiCurrentStepIndex=0
+    aiVpnProfileIndex=nextVpn.third
+    launchExternalVpnProfile(nextVpn.second,nextVpn.first)
+   }else{
+    h.postDelayed({
+     if(aiPlanRunning){
+      statusLabel?.text="بدء التكرار التالي"
+      runAiStep(steps,aiPlanStartIndex)
+     }
+    },700L)
+   }
    return
   }
   val storedStep=steps.optJSONObject(index)?:run{skipFailedAiStep(steps,index,"خطوة غير قابلة للقراءة","بيانات الخطوة تالفة أو غير مكتملة؛ تم إيقاف المسار عندها دون تخطيها");return}
