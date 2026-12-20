@@ -1124,6 +1124,30 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
     }
    })
   ))
+  val controlPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val protectionEnabled=controlPrefs.getBoolean("protectionAndAdBlockEnabled",true)
+  val vpnManagerEnabled=controlPrefs.getBoolean("vpnManagerEnabled",true)
+  addTileRow(listOf(
+   Triple(if(protectionEnabled)"🛡" else "⚪",if(protectionEnabled)"إيقاف الحماية والحجب" else "تشغيل الحماية والحجب",{
+    val next=!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("protectionAndAdBlockEnabled",true)
+    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+     .putBoolean("protectionAndAdBlockEnabled",next)
+     .putBoolean("vpnFailClosedEnabled",next)
+     .apply()
+    android.widget.Toast.makeText(this,
+     if(next)"تم تشغيل حماية ClickNoor وفحص VPN." else "تم إيقاف حماية ClickNoor والحجب الذي يديره التطبيق. إعداد Private DNS في أندرويد لا يتغير تلقائيًا.",
+     android.widget.Toast.LENGTH_LONG).show()
+    setFloatingMenuVisible(false)
+   }),
+   Triple(if(vpnManagerEnabled)"🌐" else "🚫",if(vpnManagerEnabled)"تعطيل VPN لجميع المسارات" else "تشغيل VPN للمسارات",{
+    val next=!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("vpnManagerEnabled",true)
+    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("vpnManagerEnabled",next).apply()
+    android.widget.Toast.makeText(this,
+     if(next)"تم تفعيل إدارة VPN للمسارات." else "تم تعطيل تشغيل VPN بواسطة ClickNoor. ستعمل المسارات دون أن يفتح ClickNoor تطبيقات VPN؛ أي VPN متصل بالفعل لن يفصله التطبيق.",
+     android.widget.Toast.LENGTH_LONG).show()
+    setFloatingMenuVisible(false)
+   })
+  ))
   addTileRow(listOf(
    Triple("🚫","حجب الإعلانات عبر DNS",{
     val host="dns.adguard-dns.com"
@@ -5029,7 +5053,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
-  if(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("vpnFailClosedEnabled",false) && !isExternalVpnConnected()){
+  val runPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  if(runPrefs.getBoolean("vpnManagerEnabled",true) &&
+     runPrefs.getBoolean("vpnFailClosedEnabled",false) && !isExternalVpnConnected()){
    waitForExternalVpn(steps,index)
    return
   }
