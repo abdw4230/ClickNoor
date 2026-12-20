@@ -4044,7 +4044,17 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    var passed=0
    for(i in 0 until queue.length())if(results.optBoolean(queue.optString(i),false))passed++
    val failed=queue.length()-passed
-   android.widget.Toast.makeText(this,"انتهى الفحص المسبق: نجح $passed وفشل $failed. القياس الحالي يتحقق من VPN والإنترنت فقط، وليس سرعة كل دولة منفردة.",android.widget.Toast.LENGTH_LONG).show()
+   val countryResults=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+   var countryPassed=0
+   var countryFailed=0
+   val countryKeys=countryResults.keys()
+   while(countryKeys.hasNext()){
+    val key=countryKeys.next()
+    if(queue.toString().contains(key.substringBeforeLast("|"))){
+     if(countryResults.optJSONObject(key)?.optBoolean("passed",false)==true)countryPassed++ else countryFailed++
+    }
+   }
+   android.widget.Toast.makeText(this,"انتهى الفحص المسبق: التطبيقات نجحت $passed وفشلت $failed. مقاطع الدول المحددة: نجح $countryPassed وفشل $countryFailed. قياس سرعة التنزيل والرفع لم يُنفذ.",android.widget.Toast.LENGTH_LONG).show()
    return
   }
   val pkg=queue.optString(nextIndex)
