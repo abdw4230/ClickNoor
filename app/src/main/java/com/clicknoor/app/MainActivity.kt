@@ -349,7 +349,7 @@ class MainActivity : Activity() {
                 learning.edit().putBoolean("overlayGuardEnabled", !learning.getBoolean("overlayGuardEnabled", true)).apply(); render()
             }),
             Triple((if (learning.getBoolean("protectionAndAdBlockEnabled", true)) "🛡" else "○") to
-                (if (learning.getBoolean("protectionAndAdBlockEnabled", true)) "الحماية والحجب: يعمل" else "الحماية والحجب: متوقف"),
+                (if (learning.getBoolean("protectionAndAdBlockEnabled", true)) "حماية ClickNoor: تعمل" else "حماية ClickNoor: متوقفة"),
                 Color.rgb(35, 105, 145), {
                     val enabled = !learning.getBoolean("protectionAndAdBlockEnabled", true)
                     learning.edit()
@@ -357,8 +357,8 @@ class MainActivity : Activity() {
                         .putBoolean("vpnFailClosedEnabled", enabled)
                         .apply()
                     Toast.makeText(this, if (enabled)
-                        "تم تشغيل حماية ClickNoor وفحص انقطاع VPN. حجب DNS يعتمد على إعداد Private DNS أو دعم تطبيق VPN."
-                        else "تم إيقاف فحص VPN والحماية التي يديرها ClickNoor. إعداد Private DNS في أندرويد لا يتغير تلقائيًا.",
+                        "تم تشغيل فحص انقطاع VPN. حجب DNS يعتمد على إعداد Private DNS أو دعم تطبيق VPN."
+                        else "تم إيقاف فحص انقطاع VPN الذي يديره ClickNoor. إعداد Private DNS في أندرويد لا يتغير تلقائيًا.",
                         Toast.LENGTH_LONG).show()
                     render()
                 }),
