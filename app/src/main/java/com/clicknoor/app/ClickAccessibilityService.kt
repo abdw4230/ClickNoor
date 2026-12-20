@@ -87,7 +87,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private var freePlanCardManager:WindowManager?=null
  private var freePlanCardPricesLoaded=false
 
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingLearningRuns","[]").apply();val rawSteps=i.getStringExtra("steps").orEmpty();visualPermissionPromptPending=false;beginAiPreflight(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=getSharedStepsForPlayback();aiActiveSteps=steps;if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingLearningRuns","[]").apply();val rawSteps=i.getStringExtra("steps").orEmpty();visualPermissionPromptPending=false;executeAiPlan(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=getSharedStepsForPlayback();aiActiveSteps=steps;if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=aiAdaptiveDelayMs.coerceIn(220L,1600L)
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
@@ -3687,43 +3687,6 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    statusLabel?.text="العودة للرئيسية — بدء التكرار "+(aiPlanCyclesDone+1)
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
   }
-// VPN profile rotation is prepared once per route cycle; no runtime IP/duplicate/speed probes are run.
-private fun beginAiPreflight(raw:String,repeatCount:Int,startIndex:Int,startCycle:Int){
-  if(aiPreflightPending)return
-  aiPreflightPending=true
-  aiPreflightRawSteps=raw
-  aiPreflightCycles=repeatCount
-  aiPreflightStartIndex=startIndex
-  aiPreflightStartCycle=startCycle
-  statusLabel?.text="انتظر، جاري التحقق والفحص"
-  countdownLabel?.text="الفحص قبل التشغيل — الحد الأقصى 15 دقيقة"
-  android.widget.Toast.makeText(this,"انتظر، جاري التحقق والفحص قبل تشغيل المسارات. سيبدأ التشغيل خلال 15 دقيقة كحد أقصى.",android.widget.Toast.LENGTH_LONG).show()
-  val timeout=Runnable{finishAiPreflight(true)}
-  aiPreflightTimeout=timeout
-  h.postDelayed(timeout,15L*60L*1000L)
-  try{
-   VpnProfilePreflight.run(this){
-    h.post{finishAiPreflight(false)}
-   }
-  }catch(_:Exception){
-   finishAiPreflight(false)
-  }
- }
- private fun finishAiPreflight(timedOut:Boolean){
-  if(!aiPreflightPending)return
-  aiPreflightPending=false
-  aiPreflightTimeout?.let{h.removeCallbacks(it)}
-  aiPreflightTimeout=null
-  val raw=aiPreflightRawSteps
-  val cycles=aiPreflightCycles
-  val startIndex=aiPreflightStartIndex
-  val startCycle=aiPreflightStartCycle
-  aiPreflightRawSteps=""
-  statusLabel?.text=if(timedOut)"انتهت مهلة الفحص — بدء تشغيل المسار" else "اكتمل الفحص — بدء تشغيل المسار"
-  countdownLabel?.text=if(timedOut)"بدء التشغيل بعد بلوغ الحد الأقصى للفحص" else "العودة إلى الشاشة الرئيسية"
-  try{performGlobalAction(GLOBAL_ACTION_HOME)}catch(_:Exception){}
-  h.postDelayed({executeAiPlan(raw,cycles,startIndex,startCycle)},900L)
- }
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
   try{
    val steps=org.json.JSONArray(raw)
@@ -3751,15 +3714,8 @@ private fun beginAiPreflight(raw:String,repeatCount:Int,startIndex:Int,startCycl
    aiEstimateAdaptiveMs=aiAdaptiveDelayMs.coerceIn(220L,2200L)
    aiEstimateUiMs=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else aiEstimateAdaptiveMs
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
-   statusLabel?.text="تجهيز خادم VPN المختبر للتكرار الأول"
-   VpnProfilePreflight.activateProfileForRoute(this,aiPlanCyclesDone+1){ok,detail->
-    h.post{
-     if(aiPlanRunning){
-      statusLabel?.text=if(ok) "تم تفعيل خادم VPN المختبر: "+(detail?: "") else "بدء المسار بإعداد الاتصال الحالي"
-      runAiStep(steps,aiPlanStartIndex)
-     }
-    }
-   }
+   statusLabel?.text="بدء تشغيل المسار"
+   runAiStep(steps,aiPlanStartIndex)
   }catch(_:Exception){
    aiPlanRunning=false
    stopAiRouteForeground()
@@ -4957,15 +4913,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String=""):Pair<Flo
    aiRouteScreenObservations=org.json.JSONArray()
    h.postDelayed({
     if(aiPlanRunning){
-     statusLabel?.text="تبديل خادم VPN للتكرار التالي — دون إعادة فحص IP أو السرعة"
-     VpnProfilePreflight.activateProfileForRoute(this,aiPlanCyclesDone+1){ok,detail->
-      h.post{
-       if(aiPlanRunning){
-        statusLabel?.text=if(ok) "تم تفعيل خادم التكرار التالي: "+(detail?: "") else "تعذر تبديل الخادم — استكمال المسار بالاتصال الحالي"
-        runAiStep(steps,aiPlanStartIndex)
-       }
-      }
-     }
+     statusLabel?.text="بدء التكرار التالي"
+     runAiStep(steps,aiPlanStartIndex)
     }
    },700L)
    return
