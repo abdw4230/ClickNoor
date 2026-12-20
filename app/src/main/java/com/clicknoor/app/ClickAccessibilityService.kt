@@ -3916,6 +3916,14 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    recordAiCycleIssue(cycleNumber,stepIndex,label,completeFailureReport,secondStep,
     if(retryCount>0)"second_attempt_failed" else "failed")
    aiCycleFirstFailureDetails.remove(cycleNumber)
+   if(aiVpnProfileTestMode){
+    val testPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    val tested=try{org.json.JSONObject(testPrefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    if(aiVpnTestPackage.isNotBlank())tested.put(aiVpnTestPackage,false)
+    testPrefs.edit().putString("externalVpnTestedProfiles",tested.toString()).putBoolean("externalVpnTestPending",false).putBoolean("externalVpnTestPassed",false).apply()
+    aiVpnProfileTestMode=false
+    android.widget.Toast.makeText(this,"فشل اختبار خطوات VPN؛ لن يُستخدم هذا التطبيق في التدوير",android.widget.Toast.LENGTH_LONG).show()
+   }
    aiPlanFailedCycles.add(cycleNumber);aiPlanCyclesDone++;aiCurrentStepIndex=aiPlanStartIndex
    aiPlanPauseRequested=false;aiPlanPaused=false;aiWaitingForInternet=false;aiLastStepStartedAt=0L
    statusLabel?.text="المشكلة «"+label+"» — تخطي التكرار رقم "+cycleNumber+" والانتقال للتالي"
@@ -4019,7 +4027,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
    aiRouteScreenObservations=org.json.JSONArray()
    hideFloatingMenuAfterRun()
-   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=if(hasActivePaidSubscription())repeatCount.coerceIn(1,100000) else 1;aiPlanCyclesDone=if(hasActivePaidSubscription())(startCycle.coerceIn(1,aiPlanCycles)-1) else 0;aiPlanFreshRun=(aiPlanStartIndex==0 && startCycle<=1);aiPlanFailedCycles.clear();aiCycleFailureKey="";aiCycleRetryAttempts.clear();aiCycleFirstFailureDetails.clear();aiFallbackRestartedCycles.clear();getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();aiRecentsStepPending=false;releaseInternetWaitScreen();aiPlanRunning=true;startAiCapacityMonitor();startAiRouteForeground();beginAiRunTracking();aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiPlanStartedAtMs=android.os.SystemClock.elapsedRealtime();aiActiveSteps=steps
+   aiLearningMode=false;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",false).putInt("currentStepNumber",aiPlanStartIndex+1).remove("lastUnconfirmedStepIndex").remove("lastUnconfirmedReason").remove("lastFailedStepIndex").remove("lastFailedReason").apply();aiPlanCycles=if(hasActivePaidSubscription())repeatCount.coerceIn(1,100000) else 1;aiPlanCyclesDone=if(hasActivePaidSubscription())(startCycle.coerceIn(1,aiPlanCycles)-1) else 0;aiPlanFreshRun=(aiPlanStartIndex==0 && startCycle<=1 && !aiVpnProfileTestMode);aiPlanFailedCycles.clear();aiCycleFailureKey="";aiCycleRetryAttempts.clear();aiCycleFirstFailureDetails.clear();aiFallbackRestartedCycles.clear();getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putInt("interruptedRunCyclesDone",aiPlanCyclesDone).putInt("interruptedRunCycles",aiPlanCycles).putInt("interruptedRunStartIndex",aiPlanStartIndex).putString("interruptedRunSteps",steps.toString()).putBoolean("interruptedRunPending",true).apply();aiMovedButtonAlerts.clear();aiRecentsStepPending=false;releaseInternetWaitScreen();aiPlanRunning=true;startAiCapacityMonitor();startAiRouteForeground();beginAiRunTracking();aiWaitingForInternet=false;aiInternetAppInPath=false;aiPlanPauseRequested=false;aiPlanPaused=false;aiPausedAtIndex=aiPlanStartIndex;aiPlanStartedAtMs=android.os.SystemClock.elapsedRealtime();aiActiveSteps=steps
    aiCurrentStepIndex=aiPlanStartIndex;aiSkipThroughIndex=-1;aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
    aiEstimateAdaptiveMs=aiAdaptiveDelayMs.coerceIn(220L,2200L)
    aiEstimateUiMs=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else aiEstimateAdaptiveMs
