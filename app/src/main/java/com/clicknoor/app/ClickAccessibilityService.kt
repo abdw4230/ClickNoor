@@ -3812,8 +3812,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   return factor
  }
  private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
-  // Applies to action cadence and inter-action gaps only. Explicit pre-step waits,
-  // press/swipe durations, page readiness and network recovery are never shortened.
+  // Applies to automatic action cadence only. Explicit user waits and physical
+  // press/swipe durations remain exact; loading and network recovery stay protected.
   return (userPlaybackSpeedFactor()*runtimeCapacityFactor()).coerceIn(0.35f,4.0f)
  }
  private fun getAiSpeedFactor():Float{
@@ -5897,8 +5897,8 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     // A learned post-step page is enough to continue. For same-page actions,
     // wait briefly for an accessibility event; if none arrives, retry once.
     if(expectedProfileAfter.isNotBlank() && profileMatch && currentSignature.isNotBlank() && elapsed>=55L){
-     if(learnedSamePage && !eventSeen && elapsed<500L){
-      h.postDelayed(this,120L)
+     if(learnedSamePage && !eventSeen && elapsed<(500L/verifySpeed).toLong().coerceAtLeast(140L)){
+      h.postDelayed(this,(120L/verifySpeed).toLong().coerceIn(60L,120L))
       return
      }
      if(learnedSamePage && !eventSeen && retryAction!=null && !profileRetryUsed){
@@ -5914,7 +5914,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      onReady()
      return
     }
-    val retryThreshold=700L
+    val retryThreshold=(700L/verifySpeed).toLong().coerceAtLeast(180L)
     if(expectedProfileAfter.isNotBlank() && !learnedSamePage && profileBeforeMatch &&
        !profileMatch && !eventSeen && retryAction!=null && !profileRetryUsed && elapsed>=retryThreshold){
      profileRetryUsed=true
@@ -5925,8 +5925,10 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     // Android Settings/SystemUI may change windows without reliable accessibility
     // events. Treat a stable system settings window as sufficient confirmation.
     val systemSettingsVisible=isSystemSettingsForeground()
-    // AI screen-stability verification retains its original adaptive timing.
-    val adaptiveFloor=aiAdaptiveDelayMs.coerceIn(220L,1800L)
+    // Scale automatic verification time with the user's slider. Loading indicators
+    // and network recovery above remain unshortened; two stable polls are still required.
+    val verifySpeed=getAiSpeedFactor()
+    val adaptiveFloor=(aiAdaptiveDelayMs.coerceIn(220L,1800L)/verifySpeed).toLong().coerceAtLeast(90L)
     if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen || systemSettingsVisible) && profileMatch){
      aiLastUiLatencyMs=elapsed
      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.55+elapsed*0.45).toLong().coerceIn(220L,2200L)
@@ -5940,7 +5942,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     }
     // Coordinate taps often intentionally leave the screen unchanged. Gesture dispatch
     // is sufficient evidence to continue after a learned safety interval; do not call it failure.
-    if(!requireScreenChange && elapsed>=adaptiveFloor+180L && profileMatch){
+    if(!requireScreenChange && elapsed>=adaptiveFloor+(180L/verifySpeed).toLong().coerceAtLeast(45L) && profileMatch){
      if(eventSeen){
       aiLastUiLatencyMs=elapsed
       aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.7+elapsed*0.3).toLong().coerceIn(220L,1800L)
@@ -5973,12 +5975,12 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      eventSeen->"وصل حدث من التطبيق — التحقق من استقرار الشاشة"
      else->"مراقبة استجابة الشاشة وتحديد وقت الخطوة التالية تلقائيًا"
     }
-    h.postDelayed(this,150L)
+    h.postDelayed(this,(150L/verifySpeed).toLong().coerceIn(60L,150L))
    }
   }
   statusLabel?.text="تحليل استجابة الشاشة وتقدير زمن الخطوة تلقائيًا"
-  // AI speed affects only analysis/re-detection polling, never gesture duration.
-  h.postDelayed(poll,offlineDelay.coerceIn(100L,700L))
+  // Faster polling at higher slider values; stable-screen and loading checks remain mandatory.
+  h.postDelayed(poll,(offlineDelay.coerceIn(100L,700L)/getAiSpeedFactor()).toLong().coerceIn(60L,700L))
  }
  private fun isDeviceUnderPressure():Boolean{
   return try{
