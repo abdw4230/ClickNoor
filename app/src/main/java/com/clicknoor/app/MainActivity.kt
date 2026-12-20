@@ -2145,7 +2145,12 @@ class MainActivity : Activity() {
                 hasTextReference -> "تعرف نصي"
                 else -> "إحداثيات احتياطية"
             }
-            Triple(index, category, (index + 1).toString() + " ـ " + detail + "  •  " + referenceStatus)
+            val countryMarker = when (step.optString("vpnCountryBoundary")) {
+                "start" -> "بداية دولة: " + step.optString("vpnCountryName")
+                "end" -> "نهاية دولة: " + step.optString("vpnCountryName")
+                else -> ""
+            }
+            Triple(index, category, (index + 1).toString() + " ـ " + detail + "  •  " + referenceStatus + if (countryMarker.isNotBlank()) "  •  " + countryMarker else "")
         }
 
         val categories = listOf("الجميع", "النقرات", "السحب", "أزرار النظام", "اللصق")
@@ -2214,6 +2219,60 @@ class MainActivity : Activity() {
                 if (step.optString("type") != "tap") {
                     editStepCondition(source, originalIndex, step, savedName)
                 } else editTapStep(source, originalIndex, step, savedName)
+            }
+            list.setOnItemLongClickListener { _, _, position, _ ->
+                val originalIndex = filtered[position].first
+                val step = source.optJSONObject(originalIndex) ?: return@setOnItemLongClickListener true
+                val choices = arrayOf("تحديد بداية مقطع دولة", "تحديد نهاية مقطع دولة", "إزالة علامة الدولة")
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("حدود مقطع الدولة — الخطوة " + (originalIndex + 1))
+                    .setItems(choices) { _, choice ->
+                        if (choice == 2) {
+                            val updated = JSONArray()
+                            for (i in 0 until source.length()) {
+                                val copy = JSONObject(source.getJSONObject(i).toString())
+                                if (i == originalIndex) {
+                                    copy.remove("vpnCountryBoundary")
+                                    copy.remove("vpnCountryName")
+                                }
+                                updated.put(copy)
+                            }
+                            saveEditedSteps(updated, savedName)
+                            editorDialog.dismiss()
+                            showStepEditor(savedName)
+                        } else {
+                            val input = EditText(this@MainActivity).apply {
+                                hint = "اسم الدولة كما يظهر في قائمة الدول"
+                                setSingleLine(true)
+                                setText(step.optString("vpnCountryName"))
+                                setSelection(text.length)
+                            }
+                            android.app.AlertDialog.Builder(this@MainActivity)
+                                .setTitle(if (choice == 0) "بداية مقطع الدولة" else "نهاية مقطع الدولة")
+                                .setView(input)
+                                .setNegativeButton("إلغاء", null)
+                                .setPositiveButton("حفظ") { _, _ ->
+                                    val country = input.text.toString().trim()
+                                    if (country.isBlank()) {
+                                        Toast.makeText(this@MainActivity, "اكتب اسم الدولة أولاً", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        val updated = JSONArray()
+                                        for (i in 0 until source.length()) {
+                                            val copy = JSONObject(source.getJSONObject(i).toString())
+                                            if (i == originalIndex) {
+                                                copy.put("vpnCountryBoundary", if (choice == 0) "start" else "end")
+                                                    .put("vpnCountryName", country)
+                                            }
+                                            updated.put(copy)
+                                        }
+                                        saveEditedSteps(updated, savedName)
+                                        editorDialog.dismiss()
+                                        showStepEditor(savedName)
+                                    }
+                                }.show()
+                        }
+                    }.show()
+                true
             }
             for (i in 0 until tabs.childCount) {
                 val button = tabs.getChildAt(i) as? android.widget.TextView ?: continue
