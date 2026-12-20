@@ -5238,7 +5238,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    if(endStep?.optString("vpnCountryBoundary")=="end" && countryName.isNotBlank()){
     val hasStart=(0 until index-1).any{j->
      val candidate=steps.optJSONObject(j)
-     candidate?.optString("vpnCountryBoundary")=="start" && candidate.optString("vpnCountryName").equals(countryName,true)
+     candidate!=null && candidate.optString("vpnCountryBoundary")=="start" &&
+      candidate.optString("vpnCountryName").equals(countryName,true)
     }
     val key="$aiVpnTestPackage|$countryName|$index"
     if(hasStart && aiVpnCountryCheckKeys.add(key)){
