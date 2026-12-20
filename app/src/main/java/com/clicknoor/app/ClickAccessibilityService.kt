@@ -4009,9 +4009,49 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},700L)
   }
  }
+ // Build a per-VPN ranking from measured country results. This is deliberately
+ // advisory: it never edits saved routes or marks an unmeasured country as passed.
+ private fun refreshExternalVpnCountryRanking(pkg:String){
+  if(pkg.isBlank())return
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val results=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val ranked=ArrayList<Triple<String,Double,org.json.JSONObject>>()
+  val keys=results.keys()
+  while(keys.hasNext()){
+   val key=keys.next()
+   if(!key.startsWith("$pkg|"))continue
+   val item=results.optJSONObject(key)?:continue
+   if(!item.optBoolean("passed",false))continue
+   val latency=item.optDouble("latencyAverageMs",Double.NaN)
+   val jitter=item.optDouble("latencyJitterMs",Double.NaN)
+   val stability=item.optDouble("probeSuccessPercent",0.0).coerceIn(0.0,100.0)
+   if(latency.isNaN() || latency<0.0)continue
+   // Lower latency and jitter are better; successful probe ratio is weighted
+   // strongly. Scores are comparable only within this app's own measured set.
+   val latencyScore=(100.0-latency.coerceIn(0.0,1500.0)/15.0).coerceIn(0.0,100.0)
+   val jitterScore=if(jitter.isNaN()||jitter<0.0)0.0 else (100.0-jitter.coerceIn(0.0,1000.0)/10.0).coerceIn(0.0,100.0)
+   val score=(latencyScore*0.45)+(jitterScore*0.20)+(stability*0.35)
+   item.put("qualityScore",score).put("qualityMeasured",true)
+   ranked.add(Triple(item.optString("country",key.substringAfter("|")),score,item))
+  }
+  ranked.sortByDescending{it.second}
+  val list=org.json.JSONArray()
+  ranked.forEachIndexed{index,entry->
+   entry.third.put("qualityRank",index+1)
+   list.put(org.json.JSONObject().put("country",entry.first).put("score",entry.second)
+    .put("latencyAverageMs",entry.third.opt("latencyAverageMs"))
+    .put("latencyJitterMs",entry.third.opt("latencyJitterMs"))
+    .put("probeSuccessPercent",entry.third.optInt("probeSuccessPercent",0)))
+  }
+  val rankings=try{org.json.JSONObject(prefs.getString("externalVpnCountryRanking","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  rankings.put(pkg,list)
+  prefs.edit().putString("externalVpnCountryPreflightResults",results.toString())
+   .putString("externalVpnCountryRanking",rankings.toString()).apply()
+ }
  private fun finishExternalVpnProfileTest(){
   if(!aiVpnProfileTestMode)return
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  if(aiVpnTestPackage.isNotBlank())refreshExternalVpnCountryRanking(aiVpnTestPackage)
   val passed=isExternalVpnConnected() && hasValidatedInternet()
   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   if(aiVpnTestPackage.isNotBlank())tested.put(aiVpnTestPackage,passed)
@@ -5293,6 +5333,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
          .put("probeSuccessPercent",stability).put("latencySamples",samples.size)
         latest.put("$pkg|$countryName",record)
         prefs.edit().putString("externalVpnCountryPreflightResults",latest.toString()).apply()
+        refreshExternalVpnCountryRanking(pkg)
         statusLabel?.text=if(samples.isNotEmpty())"دولة "+countryName+": متوسط الاستجابة "+average.toLong()+" ms — ثبات القياس "+stability+"%" else "تعذر قياس استجابة دولة "+countryName+"؛ تم تسجيل تعذر القياس"
         if(aiPlanRunning)runAiStep(steps,index)
        }
