@@ -417,7 +417,7 @@ class MainActivity : Activity() {
             for (offset in 1..profiles.length()) {
                 val candidate = profiles.optJSONObject((current + offset + profiles.length()) % profiles.length())?.optString("package").orEmpty()
                 val candidateRoute = assignments.optString(candidate, "")
-                if (candidate.isNotBlank() && candidateRoute.isNotBlank() && paths.optJSONArray(candidateRoute)?.length() ?: 0 > 0) {
+                if (candidate.isNotBlank() && candidateRoute.isNotBlank() && (paths.optJSONArray(candidateRoute)?.length() ?: 0) > 0) {
                     chosenPackage = candidate; chosenRoute = candidateRoute; found = true; break
                 }
             }
