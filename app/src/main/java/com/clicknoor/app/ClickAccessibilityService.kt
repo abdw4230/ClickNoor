@@ -6938,7 +6938,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      appendLine("آخر حدث واجهة: "+aiStepLastEventType.ifBlank{"لم يصل حدث"})
      appendLine("نص آخر حدث: "+aiStepLastEventText.ifBlank{"لا يوجد"})
      appendLine("عدد أحداث الواجهة بعد بدء الخطوة: "+(aiStepUiEventCount-aiStepEventBaseline).coerceAtLeast(0))
-     appendLine("مصدر التشخيص: شجرة عناصر Accessibility فقط؛ لا توجد صورة شاشة")
+     appendLine("مصدر التشخيص: شجرة عناصر Accessibility وصورة شاشة من واجهة Android Accessibility عند دعم الجهاز")
      appendLine("ملخص العناصر الحالية:")
      append(snapshot.take(5000).ifBlank{"لم يتمكن أندرويد من إتاحة شجرة عناصر لهذه النافذة"})
     }
@@ -6953,7 +6953,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      .put("lastUiEvent",aiStepLastEventType).put("lastUiEventText",aiStepLastEventText.take(240))
      .put("uiEventsAfterStart",(aiStepUiEventCount-aiStepEventBaseline).coerceAtLeast(0))
      .put("viewId",viewId).put("className",className).put("x",x).put("y",y)
-     .put("screenshotPath","").put("screenshotStatus","disabled_by_design")
+     .put("screenshotPath","").put("screenshotStatus",if(android.os.Build.VERSION.SDK_INT>=30)"pending" else "unsupported_android_version")
      .put("screenshotAnalysis","").put("time",System.currentTimeMillis())
     issues.put(issue)
     val trimmed=org.json.JSONArray()
