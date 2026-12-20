@@ -297,87 +297,149 @@ class MainActivity : Activity() {
                     val label = ri.loadLabel(packageManager)?.toString()?.trim().orEmpty()
                     if (label.isBlank()) return@mapNotNull null
                     JSONObject().put("package", ai.packageName).put("label", label)
-                }
-                .distinctBy { it.optString("package") }
+                }.distinctBy { it.optString("package") }
                 .sortedBy { it.optString("label").lowercase() }
         } catch (_: Exception) { emptyList<JSONObject>() }
         if (launchables.isEmpty()) {
             ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي")
-                .setMessage("لم يتمكن أندرويد من عرض التطبيقات القابلة للتشغيل. افتح تطبيق VPN يدويًا أو راجع إعدادات ظهور التطبيقات.")
+                .setMessage("لم يتمكن أندرويد من عرض التطبيقات القابلة للتشغيل.")
                 .setPositiveButton("إغلاق", null).show()
             return
         }
         val selected = BooleanArray(launchables.size) { i ->
             (0 until saved.length()).any { saved.optJSONObject(it)?.optString("package") == launchables[i].optString("package") }
         }
-        val labels = launchables.map { it.optString("label") + "  ·  " + it.optString("package") }.toTypedArray()
         val countries = EditText(this).apply {
             setText(prefs.getString("externalVpnCountries", "").orEmpty())
-            hint = "الدول بالترتيب، افصل بينها بفاصلة: ألمانيا، فرنسا، كندا"
+            hint = "ألمانيا، فرنسا، كندا"
             setTextColor(white); setHintTextColor(muted)
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = shape(panel2, 12)
-            minLines = 2; maxLines = 4
+            background = shape(panel2, 12); minLines = 2; maxLines = 4
+        }
+        val savedPaths = try { JSONObject(library.getString("paths", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val pathNames = mutableListOf("— اختر مسار خطوات VPN —")
+        val keys = savedPaths.keys()
+        while (keys.hasNext()) pathNames.add(keys.next())
+        pathNames.sortBy { it.lowercase() }
+        val assignments = try { JSONObject(prefs.getString("externalVpnPathAssignments", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val spinners = LinkedHashMap<String, Spinner>()
+        val checks = LinkedHashMap<String, CheckBox>()
+        fun persistSetup(): Boolean {
+            val selectedApps = JSONArray()
+            val nextAssignments = JSONObject()
+            for (i in launchables.indices) {
+                val app = launchables[i]
+                val pkg = app.optString("package")
+                if (checks[pkg]?.isChecked == true) {
+                    selectedApps.put(app)
+                    val route = spinners[pkg]?.selectedItem?.toString().orEmpty()
+                    if (route.isNotBlank() && route != pathNames.first()) nextAssignments.put(pkg, route)
+                }
+            }
+            if (selectedApps.length() == 0) {
+                Toast.makeText(this, "اختر تطبيق VPN واحدًا على الأقل", Toast.LENGTH_LONG).show()
+                return false
+            }
+            val countryList = countries.text.toString().split(',', '،', '\n', ';', '؛')
+                .map { it.trim() }.filter { it.isNotBlank() }
+                .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+            if (countryList.isEmpty()) {
+                Toast.makeText(this, "أدخل دولة واحدة على الأقل", Toast.LENGTH_LONG).show()
+                return false
+            }
+            prefs.edit()
+                .putString("externalVpnProfiles", selectedApps.toString())
+                .putString("externalVpnCountries", countryList.joinToString(", "))
+                .putString("externalVpnPathAssignments", nextAssignments.toString())
+                .putInt("externalVpnLastProfileIndex", -1)
+                .putInt("externalVpnLastCountryIndex", -1).apply()
+            return true
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(4))
-            addView(note("اختر تطبيقات VPN المثبتة وأدخل الدول التي تريد تدويرها. حفظ هذه القائمة لا يعني أن التطبيق يستطيع اختيار الدول أو إثبات اتصالها تلقائيًا؛ يلزم تسجيل خطوات كل تطبيق واختبارها."))
-            addView(TextView(this@MainActivity).apply { text = "التطبيقات المتاحة"; setTextColor(white); textSize = 14f; typeface = Typeface.DEFAULT_BOLD })
+            addView(note("اربط كل تطبيق VPN بمسار محفوظ يسجل فتح التطبيق والاتصال واختيار الدولة. اختبر المسار مرة واحدة قبل استخدامه."))
+            addView(TextView(this@MainActivity).apply {
+                text = "التطبيقات ومساراتها"; setTextColor(white); textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+            })
             addView(ScrollView(this@MainActivity).apply {
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     for (i in launchables.indices) {
-                        addView(CheckBox(this@MainActivity).apply {
-                            text = labels[i]; isChecked = selected[i]
-                            setTextColor(white); buttonTintList = android.content.res.ColorStateList.valueOf(cyan)
-                            setOnCheckedChangeListener { _, checked -> selected[i] = checked }
+                        val app = launchables[i]
+                        val pkg = app.optString("package")
+                        val row = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8))
+                            background = shape(panel2, 10)
+                        }
+                        val check = CheckBox(this@MainActivity).apply {
+                            text = app.optString("label") + " · " + pkg
+                            isChecked = selected[i]; setTextColor(white)
+                            buttonTintList = android.content.res.ColorStateList.valueOf(cyan)
+                        }
+                        checks[pkg] = check; row.addView(check)
+                        val spinner = Spinner(this@MainActivity).apply {
+                            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, pathNames)
+                            setSelection(pathNames.indexOf(assignments.optString(pkg, "")).coerceAtLeast(0))
+                        }
+                        spinners[pkg] = spinner
+                        row.addView(TextView(this@MainActivity).apply {
+                            text = "مسار خطوات الاتصال واختيار الدولة"; setTextColor(muted); textSize = 12f
                         })
+                        row.addView(spinner)
+                        row.addView(Button(this@MainActivity).apply {
+                            text = "اختبار خطوات هذا التطبيق"
+                            isEnabled = pathNames.size > 1
+                            setOnClickListener {
+                                if (!check.isChecked) {
+                                    Toast.makeText(this@MainActivity, "حدد التطبيق أولًا", Toast.LENGTH_SHORT).show(); return@setOnClickListener
+                                }
+                                val routeName = spinner.selectedItem?.toString().orEmpty()
+                                if (routeName.isBlank() || routeName == pathNames.first()) {
+                                    Toast.makeText(this@MainActivity, "اختر مسارًا محفوظًا لهذا التطبيق", Toast.LENGTH_LONG).show(); return@setOnClickListener
+                                }
+                                if (!persistSetup()) return@setOnClickListener
+                                val route = savedPaths.optJSONArray(routeName)
+                                if (route == null || route.length() == 0) {
+                                    Toast.makeText(this@MainActivity, "المسار فارغ أو غير موجود", Toast.LENGTH_LONG).show(); return@setOnClickListener
+                                }
+                                prefs.edit().putString("externalVpnTestPackage", pkg)
+                                    .putString("externalVpnTestPath", routeName)
+                                    .putBoolean("externalVpnTestPending", true)
+                                    .putBoolean("externalVpnTestPassed", false).apply()
+                                val launch = packageManager.getLaunchIntentForPackage(pkg)
+                                if (launch == null) {
+                                    Toast.makeText(this@MainActivity, "تعذر فتح تطبيق VPN", Toast.LENGTH_LONG).show(); return@setOnClickListener
+                                }
+                                startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                window.decorView.postDelayed({
+                                    sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
+                                        .putExtra("steps", route.toString()).putExtra("cycles", 1)
+                                        .putExtra("startIndex", 0).putExtra("vpnProfileTest", true)
+                                        .putExtra("vpnTestPackage", pkg))
+                                    Toast.makeText(this@MainActivity, "بدأ اختبار مسار " + routeName, Toast.LENGTH_LONG).show()
+                                }, 2200L)
+                            }
+                        }, full())
+                        addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
                     }
                 })
-                layoutParams = LinearLayout.LayoutParams(-1, dp(220))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(350))
             })
-            addView(space(10))
-            addView(TextView(this@MainActivity).apply { text = "قائمة الدول"; setTextColor(white); textSize = 14f; typeface = Typeface.DEFAULT_BOLD })
+            addView(TextView(this@MainActivity).apply {
+                text = "قائمة الدول بالترتيب"; setTextColor(white); textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+            })
             addView(countries, full())
-            addView(space(8))
-            addView(note("القاعدة المستهدفة: تجربة بديل عند فشل الاتصال، عدم تكرار الدولة الناجحة في تكرارين متتاليين، وعدم بدء التكرار قبل التحقق من الاتصال. لا يمكن ضمان قياس السرعة أو تحديد الدولة من جميع تطبيقات VPN."))
+            addView(note("نتيجة الاختبار المبدئية: اكتملت الخطوات وظهر اتصال VPN. أضف داخل المسار نفسه تحققًا من اسم الدولة أو عنوان IP؛ أندرويد لا يستطيع قراءة الدولة المختارة من كل تطبيق VPN."))
         }
-        ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي")
-            .setView(box)
-            .setNegativeButton("إلغاء", null)
+        ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي").setView(box)
+            .setNegativeButton("إغلاق", null)
             .setNeutralButton("فتح أول تطبيق محدد") { _, _ ->
-                val index = selected.indexOfFirst { it }
-                if (index >= 0) {
-                    val pkg = launchables[index].optString("package")
-                    val intent = packageManager.getLaunchIntentForPackage(pkg)
-                    if (intent != null) startActivity(intent)
-                    else Toast.makeText(this, "تعذر فتح التطبيق المحدد", Toast.LENGTH_SHORT).show()
-                }
+                val i = launchables.indices.firstOrNull { checks[launchables[it].optString("package")]?.isChecked == true } ?: -1
+                if (i >= 0) packageManager.getLaunchIntentForPackage(launchables[i].optString("package"))?.let { startActivity(it) }
+                else Toast.makeText(this, "حدد تطبيقًا أولًا", Toast.LENGTH_SHORT).show()
             }
             .setPositiveButton("حفظ الإعدادات") { _, _ ->
-                val selectedIndexes = launchables.indices.filter { selected[it] }
-                if (selectedIndexes.isEmpty()) {
-                    Toast.makeText(this, "اختر تطبيق VPN واحدًا على الأقل قبل الحفظ", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
-                }
-                val countryList = countries.text.toString()
-                    .split(',', '،', '\n', ';', '؛')
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                    .distinctBy { it.lowercase(java.util.Locale.ROOT) }
-                if (countryList.isEmpty()) {
-                    Toast.makeText(this, "أدخل دولة واحدة على الأقل بالترتيب المطلوب", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
-                }
-                val next = JSONArray()
-                for (i in selectedIndexes) next.put(launchables[i])
-                prefs.edit()
-                    .putString("externalVpnProfiles", next.toString())
-                    .putString("externalVpnCountries", countryList.joinToString(", "))
-                    .putInt("externalVpnLastProfileIndex", -1)
-                    .putInt("externalVpnLastCountryIndex", -1)
-                    .apply()
-                Toast.makeText(this, "تم حفظ " + next.length() + " تطبيق VPN و" + countryList.size + " دولة بالترتيب. هذه إعدادات مرجعية فقط؛ يلزم تسجيل خطوات كل تطبيق لاختيار الدولة والتحقق من الاتصال قبل تفعيل التدوير التلقائي.", Toast.LENGTH_LONG).show()
+                if (persistSetup()) Toast.makeText(this, "تم حفظ التطبيقات ومسارات اختبارها والدول", Toast.LENGTH_LONG).show()
             }.show()
     }
 
