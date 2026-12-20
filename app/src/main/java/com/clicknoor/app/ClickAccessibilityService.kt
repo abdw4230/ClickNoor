@@ -1105,10 +1105,10 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
     else android.widget.Toast.makeText(this,"تعذر فتح ClickNoor",android.widget.Toast.LENGTH_SHORT).show()
    })
   ))
-  // Android does not allow one app to switch another VPN app on/off silently.
-  // Open the system VPN page so the user can connect or disconnect their own VPN.
+  // External VPNs route traffic for all apps. This control reflects the real
+  // VPN transport state and opens Android's VPN controls for connect/disconnect.
   addTileRow(listOf(
-   Triple("🛡","تشغيل/إيقاف VPN الخارجي",{
+   Triple("🛡","إخفاء IP الحقيقي",{
     val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
     val vpnActive=try{
      val network=cm.activeNetwork
@@ -1119,14 +1119,18 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
     try{
      startActivity(vpnSettings)
      android.widget.Toast.makeText(this,
-      if(vpnActive)"الـVPN متصل حاليًا — افصله من صفحة إعدادات VPN" else "اختر VPN الخارجي واضغط اتصال لإخفاء IP",
+      if(vpnActive)"حماية IP مفعّلة حاليًا عبر VPN — افصل اتصال VPN من هذه الصفحة لإيقافها"
+      else "حماية IP متوقفة — اختر تطبيق VPN الذي تريده واضغط اتصال لتفعيلها",
       android.widget.Toast.LENGTH_LONG).show()
     }catch(_:Exception){
      try{
       startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-      android.widget.Toast.makeText(this,"افتح إعدادات VPN من إعدادات الشبكة",android.widget.Toast.LENGTH_LONG).show()
+      android.widget.Toast.makeText(this,
+       if(vpnActive)"VPN متصل حاليًا — افتح إعدادات VPN لفصله"
+       else "اختر تطبيق VPN من إعدادات الشبكة لتفعيل إخفاء IP",
+       android.widget.Toast.LENGTH_LONG).show()
      }catch(_:Exception){
-      android.widget.Toast.makeText(this,"تعذر فتح إعدادات VPN — افتح إعدادات الهاتف يدويًا",android.widget.Toast.LENGTH_LONG).show()
+      android.widget.Toast.makeText(this,"تعذر فتح إعدادات VPN — افتح إعدادات الهاتف يدويًا",android.widget.Toast.LENGTH_SHORT).show()
      }
     }
    })
@@ -1196,7 +1200,7 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
    showFloatingTileChooser("فتح من هذه الخطوة أو اختيار مسار",pathItems)
   })
   val navNames=setOf("التطبيقات الأخيرة","الرئيسية","رجوع")
-  val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق","تشغيل/إيقاف VPN الخارجي")
+  val systemNames=setOf("الإشعارات","وضع الطيران","فتح التطبيق","إخفاء IP الحقيقي")
   val nav=grouped.filter{it.second in navNames}
   val system=grouped.filter{it.second in systemNames}
   val assistantItem=pendingTiles.firstOrNull{it.second=="أوامر المساعد الذكي"}
