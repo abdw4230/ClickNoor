@@ -3969,99 +3969,245 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   if(profiles.length()==0)return null
   val assignments=try{org.json.JSONObject(prefs.getString("externalVpnPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  val countries=prefs.getString("externalVpnCountries","").orEmpty().split(',', '،', ';', '؛').map{it.trim()}.filter{it.isNotBlank()}
-  if(countries.isEmpty())return null
-  val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
-  val paths=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  // One complete route belongs to each VPN app; country changes stay inside it.
-  val start=((afterIndex+1).coerceAtLeast(0))%profiles.length()
-  for(offset in 0 until profiles.length()){
-   val ix=(start+offset)%profiles.length()
-   val profile=profiles.optJSONObject(ix)?:continue
-   val pkg=profile.optString("package")
-   if(pkg.isBlank() || !tested.optBoolean(pkg,false))continue
-   val routeName=assignments.optString(pkg,"")
-   val setup=paths.optJSONArray(routeName)?:continue
-   if(setup.length()==0)continue
-   val combined=org.json.JSONArray()
-   for(i in 0 until setup.length())combined.put(org.json.JSONObject(setup.getJSONObject(i).toString()))
-   for(i in baseStartIndex.coerceIn(0,base.length()) until base.length())combined.put(org.json.JSONObject(base.getJSONObject(i).toString()))
-   aiVpnSetupStepsCount=setup.length()
-   prefs.edit().putInt("externalVpnLastProfileIndex",ix).putString("externalVpnLastCountry","").apply()
-   return Triple(combined,pkg,ix)
-  }
-  return null
- }
- private fun launchExternalVpnProfile(pkg:String,steps:org.json.JSONArray){
-  val launch=try{packageManager.getLaunchIntentForPackage(pkg)}catch(_:Exception){null}
-  if(launch==null){
-   statusLabel?.text="تعذر فتح تطبيق VPN المحدد — المسار محفوظ"
-   h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},700L)
-   return
-  }
-  try{
-   launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-   startActivity(launch)
-   statusLabel?.text="فتح تطبيق VPN التالي — تنفيذ خطوات الاتصال المحفوظة"
-   h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,aiPlanStartIndex)},2200L)
-  }catch(_:Exception){
-   statusLabel?.text="تعذر فتح تطبيق VPN — متابعة المسار الحالي"
-   h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},700L)
-  }
- }
- // Measure bounded throughput against the authenticated ClickNoor Worker,
- // explicitly binding each request to the selected VPN Network.
- private fun measureVpnThroughput(network:android.net.Network,token:String):org.json.JSONObject{
-  val result=org.json.JSONObject()
-  if(token.isBlank())return result.put("speedStatus","login_token_missing")
-  fun transfer(upload:Boolean,bytes:Int):Double{
-   var connection:java.net.HttpURLConnection?=null
-   try{
-    val url=URL(if(upload)"https://clicknoor-accounts.bdw423058.workers.dev/v1/speedtest/up" else "https://clicknoor-accounts.bdw423058.workers.dev/v1/speedtest/down?bytes=$bytes")
-    connection=network.openConnection(url) as java.net.HttpURLConnection
-    connection.connectTimeout=9000;connection.readTimeout=12000;connection.useCaches=false
-    connection.setRequestProperty("Authorization","Bearer $token")
-    connection.setRequestProperty("Cache-Control","no-store")
-    val started=android.os.SystemClock.elapsedRealtime()
-    if(upload){
-     val payload=ByteArray(bytes){i->((i*31+17) and 255).toByte()}
-     connection.requestMethod="POST";connection.doOutput=true
-     connection.setRequestProperty("Content-Type","application/octet-stream")
-     connection.setFixedLengthStreamingMode(bytes)
-     connection.outputStream.use{it.write(payload);it.flush()}
-     if(connection.responseCode !in 200..299)return -1.0
-     connection.inputStream.use{while(it.read()!=-1){}}
-    }else{
-     connection.requestMethod="GET"
-     if(connection.responseCode !in 200..299)return -1.0
-     var received=0
-     connection.inputStream.use{input->val buffer=ByteArray(16384);while(true){val count=input.read(buffer);if(count<0)break;received+=count}}
-     if(received!=bytes)return -1.0
-    }
-    val elapsed=(android.os.SystemClock.elapsedRealtime()-started).coerceAtLeast(1L)
-    return bytes.toDouble()*8.0/(elapsed.toDouble()/1000.0)/1_000_000.0
-   }catch(_:Exception){return -1.0}
-   finally{try{connection?.disconnect()}catch(_:Exception){}}
-  }
-  val bytes=524288
-  val down=transfer(false,bytes);val up=transfer(true,bytes)
-  if(down>0)result.put("downloadMbps",down)
-  if(up>0)result.put("uploadMbps",up)
-  result.put("speedBytesPerDirection",bytes).put("speedEndpoint","ClickNoor authenticated Worker; VPN-bound")
-   .put("speedStatus",if(down>0&&up>0)"complete" else if(down>0||up>0)"partial" else "unavailable")
-  return result
- }
-
- // Infer country boundaries from explicit country labels in recorded step metadata.
- // This edits only the in-memory execution snapshot; saved user routes stay unchanged.
- private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
-  if(steps.length()<3)return 0
-  for(i in 0 until steps.length()){
-   val step=steps.optJSONObject(i)?:continue
-   if(step.optString("vpnCountryBoundary")=="start"||step.optString("vpnCountryBoundary")=="end")return 0
-  }
-  val countries=[["Afghanistan","Afghanistan"],["Albania","Albania"],["Algeria","Algeria"],["Andorra","Andorra"],["Angola","Angola"],["Antigua and Barbuda","Antigua and Barbuda"],["Argentina","Argentina"],["Armenia","Armenia"],["Australia","Australia"],["Austria","Austria"],["Azerbaijan","Azerbaijan"],["Bahamas","Bahamas"],["Bahrain","Bahrain"],["Bangladesh","Bangladesh"],["Barbados","Barbados"],["Belarus","Belarus"],["Belgium","Belgium"],["Belize","Belize"],["Benin","Benin"],["Bhutan","Bhutan"],["Bolivia","Bolivia"],["Bosnia and Herzegovina","Bosnia and Herzegovina"],["Botswana","Botswana"],["Brazil","Brazil"],["Brunei","Brunei"],["Bulgaria","Bulgaria"],["Burkina Faso","Burkina Faso"],["Burundi","Burundi"],["Cabo Verde","Cabo Verde"],["Cambodia","Cambodia"],["Cameroon","Cameroon"],["Canada","Canada"],["Central African Republic","Central African Republic"],["Chad","Chad"],["Chile","Chile"],["China","China"],["Colombia","Colombia"],["Comoros","Comoros"],["Congo","Congo"],["Costa Rica","Costa Rica"],["Côte d'Ivoire","Côte d'Ivoire"],["Croatia","Croatia"],["Cuba","Cuba"],["Cyprus","Cyprus"],["Czechia","Czechia"],["Democratic Republic of the Congo","Democratic Republic of the Congo"],["Denmark","Denmark"],["Djibouti","Djibouti"],["Dominica","Dominica"],["Dominican Republic","Dominican Republic"],["Ecuador","Ecuador"],["Egypt","Egypt"],["El Salvador","El Salvador"],["Equatorial Guinea","Equatorial Guinea"],["Eritrea","Eritrea"],["Estonia","Estonia"],["Eswatini","Eswatini"],["Ethiopia","Ethiopia"],["Fiji","Fiji"],["Finland","Finland"],["France","France"],["Gabon","Gabon"],["Gambia","Gambia"],["Georgia","Georgia"],["Germany","Germany"],["Ghana","Ghana"],["Greece","Greece"],["Grenada","Grenada"],["Guatemala","Guatemala"],["Guinea","Guinea"],["Guinea-Bissau","Guinea-Bissau"],["Guyana","Guyana"],["Haiti","Haiti"],["Honduras","Honduras"],["Hungary","Hungary"],["Iceland","Iceland"],["India","India"],["Indonesia","Indonesia"],["Iran","Iran"],["Iraq","Iraq"],["Ireland","Ireland"],["Israel","Israel"],["Italy","Italy"],["Jamaica","Jamaica"],["Japan","Japan"],["Jordan","Jordan"],["Kazakhstan","Kazakhstan"],["Kenya","Kenya"],["Kiribati","Kiribati"],["Kuwait","Kuwait"],["Kyrgyzstan","Kyrgyzstan"],["Laos","Laos"],["Latvia","Latvia"],["Lebanon","Lebanon"],["Lesotho","Lesotho"],["Liberia","Liberia"],["Libya","Libya"],["Liechtenstein","Liechtenstein"],["Lithuania","Lithuania"],["Luxembourg","Luxembourg"],["Madagascar","Madagascar"],["Malawi","Malawi"],["Malaysia","Malaysia"],["Maldives","Maldives"],["Mali","Mali"],["Malta","Malta"],["Marshall Islands","Marshall Islands"],["Mauritania","Mauritania"],["Mauritius","Mauritius"],["Mexico","Mexico"],["Micronesia","Micronesia"],["Moldova","Moldova"],["Monaco","Monaco"],["Mongolia","Mongolia"],["Montenegro","Montenegro"],["Morocco","Morocco"],["Mozambique","Mozambique"],["Myanmar","Myanmar"],["Namibia","Namibia"],["Nauru","Nauru"],["Nepal","Nepal"],["Netherlands","Netherlands"],["New Zealand","New Zealand"],["Nicaragua","Nicaragua"],["Niger","Niger"],["Nigeria","Nigeria"],["North Korea","North Korea"],["North Macedonia","North Macedonia"],["Norway","Norway"],["Oman","Oman"],["Pakistan","Pakistan"],["Palau","Palau"],["Palestine","Palestine"],["Panama","Panama"],["Papua New Guinea","Papua New Guinea"],["Paraguay","Paraguay"],["Peru","Peru"],["Philippines","Philippines"],["Poland","Poland"],["Portugal","Portugal"],["Qatar","Qatar"],["Romania","Romania"],["Russia","Russia"],["Rwanda","Rwanda"],["Saint Kitts and Nevis","Saint Kitts and Nevis"],["Saint Lucia","Saint Lucia"],["Saint Vincent and the Grenadines","Saint Vincent and the Grenadines"],["Samoa","Samoa"],["San Marino","San Marino"],["Sao Tome and Principe","Sao Tome and Principe"],["Saudi Arabia","Saudi Arabia"],["Senegal","Senegal"],["Serbia","Serbia"],["Seychelles","Seychelles"],["Sierra Leone","Sierra Leone"],["Singapore","Singapore"],["Slovakia","Slovakia"],["Slovenia","Slovenia"],["Solomon Islands","Solomon Islands"],["Somalia","Somalia"],["South Africa","South Africa"],["South Korea","South Korea"],["South Sudan","South Sudan"],["Spain","Spain"],["Sri Lanka","Sri Lanka"],["Sudan","Sudan"],["Suriname","Suriname"],["Sweden","Sweden"],["Switzerland","Switzerland"],["Syria","Syria"],["Taiwan","Taiwan"],["Tajikistan","Tajikistan"],["Tanzania","Tanzania"],["Thailand","Thailand"],["Timor-Leste","Timor-Leste"],["Togo","Togo"],["Tonga","Tonga"],["Trinidad and Tobago","Trinidad and Tobago"],["Tunisia","Tunisia"],["Turkey","Turkey"],["Turkmenistan","Turkmenistan"],["Tuvalu","Tuvalu"],["Uganda","Uganda"],["Ukraine","Ukraine"],["United Arab Emirates","United Arab Emirates"],["United Kingdom","United Kingdom"],["United States","United States"],["Uruguay","Uruguay"],["Uzbekistan","Uzbekistan"],["Vanuatu","Vanuatu"],["Vatican City","Vatican City"],["Venezuela","Venezuela"],["Vietnam","Vietnam"],["Yemen","Yemen"],["Zambia","Zambia"],["Zimbabwe","Zimbabwe"],["United States","الولايات المتحدة"],["United Kingdom","المملكة المتحدة"],["United Arab Emirates","الإمارات"],["Saudi Arabia","السعودية"],["Egypt","مصر"],["Germany","ألمانيا"],["France","فرنسا"],["Netherlands","هولندا"],["Turkey","تركيا"],["Canada","كندا"],["Australia","أستراليا"],["Japan","اليابان"],["Singapore","سنغافورة"],["India","الهند"],["Brazil","البرازيل"],["Spain","إسبانيا"],["Italy","إيطاليا"],["Sweden","السويد"],["Norway","النرويج"],["Switzerland","سويسرا"],["South Korea","كوريا الجنوبية"],["Hong Kong","هونغ كونغ"],["Taiwan","تايوان"],["Indonesia","إندونيسيا"],["Malaysia","ماليزيا"],["Thailand","تايلاند"],["Vietnam","فيتنام"],["Pakistan","باكستان"],["South Africa","جنوب أفريقيا"],["Mexico","المكسيك"],["Ireland","أيرلندا"],["Portugal","البرتغال"],["Greece","اليونان"],["Finland","فنلندا"],["Denmark","الدنمارك"],["Austria","النمسا"],["Czechia","التشيك"],["New Zealand","نيوزيلندا"],["Qatar","قطر"],["Kuwait","الكويت"],["Bahrain","البحرين"]]
-   .let { entries -> entries.map { it.first to it.second } }
+  val countries=listOf(
+   "Afghanistan" to "Afghanistan",
+   "Albania" to "Albania",
+   "Algeria" to "Algeria",
+   "Andorra" to "Andorra",
+   "Angola" to "Angola",
+   "Antigua and Barbuda" to "Antigua and Barbuda",
+   "Argentina" to "Argentina",
+   "Armenia" to "Armenia",
+   "Australia" to "Australia",
+   "Austria" to "Austria",
+   "Azerbaijan" to "Azerbaijan",
+   "Bahamas" to "Bahamas",
+   "Bahrain" to "Bahrain",
+   "Bangladesh" to "Bangladesh",
+   "Barbados" to "Barbados",
+   "Belarus" to "Belarus",
+   "Belgium" to "Belgium",
+   "Belize" to "Belize",
+   "Benin" to "Benin",
+   "Bhutan" to "Bhutan",
+   "Bolivia" to "Bolivia",
+   "Bosnia and Herzegovina" to "Bosnia and Herzegovina",
+   "Botswana" to "Botswana",
+   "Brazil" to "Brazil",
+   "Brunei" to "Brunei",
+   "Bulgaria" to "Bulgaria",
+   "Burkina Faso" to "Burkina Faso",
+   "Burundi" to "Burundi",
+   "Cabo Verde" to "Cabo Verde",
+   "Cambodia" to "Cambodia",
+   "Cameroon" to "Cameroon",
+   "Canada" to "Canada",
+   "Central African Republic" to "Central African Republic",
+   "Chad" to "Chad",
+   "Chile" to "Chile",
+   "China" to "China",
+   "Colombia" to "Colombia",
+   "Comoros" to "Comoros",
+   "Congo" to "Congo",
+   "Costa Rica" to "Costa Rica",
+   "Côte d'Ivoire" to "Côte d'Ivoire",
+   "Croatia" to "Croatia",
+   "Cuba" to "Cuba",
+   "Cyprus" to "Cyprus",
+   "Czechia" to "Czechia",
+   "Democratic Republic of the Congo" to "Democratic Republic of the Congo",
+   "Denmark" to "Denmark",
+   "Djibouti" to "Djibouti",
+   "Dominica" to "Dominica",
+   "Dominican Republic" to "Dominican Republic",
+   "Ecuador" to "Ecuador",
+   "Egypt" to "Egypt",
+   "El Salvador" to "El Salvador",
+   "Equatorial Guinea" to "Equatorial Guinea",
+   "Eritrea" to "Eritrea",
+   "Estonia" to "Estonia",
+   "Eswatini" to "Eswatini",
+   "Ethiopia" to "Ethiopia",
+   "Fiji" to "Fiji",
+   "Finland" to "Finland",
+   "France" to "France",
+   "Gabon" to "Gabon",
+   "Gambia" to "Gambia",
+   "Georgia" to "Georgia",
+   "Germany" to "Germany",
+   "Ghana" to "Ghana",
+   "Greece" to "Greece",
+   "Grenada" to "Grenada",
+   "Guatemala" to "Guatemala",
+   "Guinea" to "Guinea",
+   "Guinea-Bissau" to "Guinea-Bissau",
+   "Guyana" to "Guyana",
+   "Haiti" to "Haiti",
+   "Honduras" to "Honduras",
+   "Hungary" to "Hungary",
+   "Iceland" to "Iceland",
+   "India" to "India",
+   "Indonesia" to "Indonesia",
+   "Iran" to "Iran",
+   "Iraq" to "Iraq",
+   "Ireland" to "Ireland",
+   "Israel" to "Israel",
+   "Italy" to "Italy",
+   "Jamaica" to "Jamaica",
+   "Japan" to "Japan",
+   "Jordan" to "Jordan",
+   "Kazakhstan" to "Kazakhstan",
+   "Kenya" to "Kenya",
+   "Kiribati" to "Kiribati",
+   "Kuwait" to "Kuwait",
+   "Kyrgyzstan" to "Kyrgyzstan",
+   "Laos" to "Laos",
+   "Latvia" to "Latvia",
+   "Lebanon" to "Lebanon",
+   "Lesotho" to "Lesotho",
+   "Liberia" to "Liberia",
+   "Libya" to "Libya",
+   "Liechtenstein" to "Liechtenstein",
+   "Lithuania" to "Lithuania",
+   "Luxembourg" to "Luxembourg",
+   "Madagascar" to "Madagascar",
+   "Malawi" to "Malawi",
+   "Malaysia" to "Malaysia",
+   "Maldives" to "Maldives",
+   "Mali" to "Mali",
+   "Malta" to "Malta",
+   "Marshall Islands" to "Marshall Islands",
+   "Mauritania" to "Mauritania",
+   "Mauritius" to "Mauritius",
+   "Mexico" to "Mexico",
+   "Micronesia" to "Micronesia",
+   "Moldova" to "Moldova",
+   "Monaco" to "Monaco",
+   "Mongolia" to "Mongolia",
+   "Montenegro" to "Montenegro",
+   "Morocco" to "Morocco",
+   "Mozambique" to "Mozambique",
+   "Myanmar" to "Myanmar",
+   "Namibia" to "Namibia",
+   "Nauru" to "Nauru",
+   "Nepal" to "Nepal",
+   "Netherlands" to "Netherlands",
+   "New Zealand" to "New Zealand",
+   "Nicaragua" to "Nicaragua",
+   "Niger" to "Niger",
+   "Nigeria" to "Nigeria",
+   "North Korea" to "North Korea",
+   "North Macedonia" to "North Macedonia",
+   "Norway" to "Norway",
+   "Oman" to "Oman",
+   "Pakistan" to "Pakistan",
+   "Palau" to "Palau",
+   "Palestine" to "Palestine",
+   "Panama" to "Panama",
+   "Papua New Guinea" to "Papua New Guinea",
+   "Paraguay" to "Paraguay",
+   "Peru" to "Peru",
+   "Philippines" to "Philippines",
+   "Poland" to "Poland",
+   "Portugal" to "Portugal",
+   "Qatar" to "Qatar",
+   "Romania" to "Romania",
+   "Russia" to "Russia",
+   "Rwanda" to "Rwanda",
+   "Saint Kitts and Nevis" to "Saint Kitts and Nevis",
+   "Saint Lucia" to "Saint Lucia",
+   "Saint Vincent and the Grenadines" to "Saint Vincent and the Grenadines",
+   "Samoa" to "Samoa",
+   "San Marino" to "San Marino",
+   "Sao Tome and Principe" to "Sao Tome and Principe",
+   "Saudi Arabia" to "Saudi Arabia",
+   "Senegal" to "Senegal",
+   "Serbia" to "Serbia",
+   "Seychelles" to "Seychelles",
+   "Sierra Leone" to "Sierra Leone",
+   "Singapore" to "Singapore",
+   "Slovakia" to "Slovakia",
+   "Slovenia" to "Slovenia",
+   "Solomon Islands" to "Solomon Islands",
+   "Somalia" to "Somalia",
+   "South Africa" to "South Africa",
+   "South Korea" to "South Korea",
+   "South Sudan" to "South Sudan",
+   "Spain" to "Spain",
+   "Sri Lanka" to "Sri Lanka",
+   "Sudan" to "Sudan",
+   "Suriname" to "Suriname",
+   "Sweden" to "Sweden",
+   "Switzerland" to "Switzerland",
+   "Syria" to "Syria",
+   "Taiwan" to "Taiwan",
+   "Tajikistan" to "Tajikistan",
+   "Tanzania" to "Tanzania",
+   "Thailand" to "Thailand",
+   "Timor-Leste" to "Timor-Leste",
+   "Togo" to "Togo",
+   "Tonga" to "Tonga",
+   "Trinidad and Tobago" to "Trinidad and Tobago",
+   "Tunisia" to "Tunisia",
+   "Turkey" to "Turkey",
+   "Turkmenistan" to "Turkmenistan",
+   "Tuvalu" to "Tuvalu",
+   "Uganda" to "Uganda",
+   "Ukraine" to "Ukraine",
+   "United Arab Emirates" to "United Arab Emirates",
+   "United Kingdom" to "United Kingdom",
+   "United States" to "United States",
+   "Uruguay" to "Uruguay",
+   "Uzbekistan" to "Uzbekistan",
+   "Vanuatu" to "Vanuatu",
+   "Vatican City" to "Vatican City",
+   "Venezuela" to "Venezuela",
+   "Vietnam" to "Vietnam",
+   "Yemen" to "Yemen",
+   "Zambia" to "Zambia",
+   "Zimbabwe" to "Zimbabwe",
+   "United States" to "الولايات المتحدة",
+   "United Kingdom" to "المملكة المتحدة",
+   "United Arab Emirates" to "الإمارات",
+   "Saudi Arabia" to "السعودية",
+   "Egypt" to "مصر",
+   "Germany" to "ألمانيا",
+   "France" to "فرنسا",
+   "Netherlands" to "هولندا",
+   "Turkey" to "تركيا",
+   "Canada" to "كندا",
+   "Australia" to "أستراليا",
+   "Japan" to "اليابان",
+   "Singapore" to "سنغافورة",
+   "India" to "الهند",
+   "Brazil" to "البرازيل",
+   "Spain" to "إسبانيا",
+   "Italy" to "إيطاليا",
+   "Sweden" to "السويد",
+   "Norway" to "النرويج",
+   "Switzerland" to "سويسرا",
+   "South Korea" to "كوريا الجنوبية",
+   "Hong Kong" to "هونغ كونغ",
+   "Taiwan" to "تايوان",
+   "Indonesia" to "إندونيسيا",
+   "Malaysia" to "ماليزيا",
+   "Thailand" to "تايلاند",
+   "Vietnam" to "فيتنام",
+   "Pakistan" to "باكستان",
+   "South Africa" to "جنوب أفريقيا",
+   "Mexico" to "المكسيك",
+   "Ireland" to "أيرلندا",
+   "Portugal" to "البرتغال",
+   "Greece" to "اليونان",
+   "Finland" to "فنلندا",
+   "Denmark" to "الدنمارك",
+   "Austria" to "النمسا",
+   "Czechia" to "التشيك",
+   "New Zealand" to "نيوزيلندا",
+   "Qatar" to "قطر",
+   "Kuwait" to "الكويت",
+   "Bahrain" to "البحرين"
+  )
   val selections=ArrayList<Pair<Int,String>>()
   for(i in 0 until steps.length()){
    val step=steps.optJSONObject(i)?:continue
