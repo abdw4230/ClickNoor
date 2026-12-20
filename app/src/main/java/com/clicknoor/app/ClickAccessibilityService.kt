@@ -3786,9 +3786,9 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  }
  private fun userPlaybackSpeedFactor():Float{
   val percent=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getInt("playbackSpeedPercent",100).coerceIn(50,200)
+   .getInt("playbackSpeedPercent",100).coerceIn(50,400)
   // The slider is intentionally capped at a moderate 1.6x effective speed.
-  return (percent/100f).coerceIn(0.5f,1.6f)
+  return (percent/100f).coerceIn(0.5f,4.0f)
  }
  private fun runtimeCapacityFactor():Float{
   if(aiManualTouchActive || aiWaitingForInternet)return 1.0f
@@ -3814,13 +3814,13 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  private fun getStepSpeedFactor(step:org.json.JSONObject?):Float{
   // Applies to action cadence and inter-action gaps only. Explicit pre-step waits,
   // press/swipe durations, page readiness and network recovery are never shortened.
-  return (userPlaybackSpeedFactor()*runtimeCapacityFactor()).coerceIn(0.5f,1.6f)
+  return (userPlaybackSpeedFactor()*runtimeCapacityFactor()).coerceIn(0.35f,4.0f)
  }
  private fun getAiSpeedFactor():Float{
   // The same master slider accelerates AI text/image/reference inspection too.
   // Device pressure and a slow/unavailable network automatically reduce its pace.
   if(aiManualTouchActive || aiWaitingForInternet)return 1.0f
-  return (userPlaybackSpeedFactor()*runtimeCapacityFactor()).coerceIn(0.5f,1.6f)
+  return (userPlaybackSpeedFactor()*runtimeCapacityFactor()).coerceIn(0.35f,4.0f)
  }
  private fun estimateAiStepDurationMs(step:org.json.JSONObject):Long{
   val taps=step.optInt("tapCount",1).coerceIn(1,20)
