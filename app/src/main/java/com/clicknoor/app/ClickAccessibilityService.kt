@@ -3924,7 +3924,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     aiVpnProfileTestMode=false
     aiVpnTestPackage=""
     aiVpnTestCountry=""
-    android.widget.Toast.makeText(this,"فشل اختبار خطوات VPN؛ لن تُستخدم هذه الدولة لهذا التطبيق في التدوير",android.widget.Toast.LENGTH_LONG).show()
+    android.widget.Toast.makeText(this,"فشل اختبار خطوات VPN؛ لن يُستخدم هذا التطبيق في التدوير",android.widget.Toast.LENGTH_LONG).show()
+    scheduleNextExternalVpnPreflight()
    }
    aiPlanFailedCycles.add(cycleNumber);aiPlanCyclesDone++;aiCurrentStepIndex=aiPlanStartIndex
    aiPlanPauseRequested=false;aiPlanPaused=false;aiWaitingForInternet=false;aiLastStepStartedAt=0L
@@ -4016,6 +4017,53 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   aiVpnProfileTestMode=false
   aiVpnTestPackage=""
   aiVpnTestCountry=""
+  scheduleNextExternalVpnPreflight()
+ }
+ private fun scheduleNextExternalVpnPreflight(){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val queue=try{org.json.JSONArray(prefs.getString("externalVpnPreflightQueue","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  if(queue.length()==0)return
+  val nextIndex=prefs.getInt("externalVpnPreflightIndex",0)+1
+  if(nextIndex>=queue.length()){
+   prefs.edit().remove("externalVpnPreflightQueue").remove("externalVpnPreflightIndex").apply()
+   val results=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+   var passed=0
+   for(i in 0 until queue.length())if(results.optBoolean(queue.optString(i),false))passed++
+   val failed=queue.length()-passed
+   android.widget.Toast.makeText(this,"انتهى الفحص المسبق: نجح $passed وفشل $failed. القياس الحالي يتحقق من VPN والإنترنت فقط، وليس سرعة كل دولة منفردة.",android.widget.Toast.LENGTH_LONG).show()
+   return
+  }
+  val pkg=queue.optString(nextIndex)
+  prefs.edit().putInt("externalVpnPreflightIndex",nextIndex).apply()
+  val assignments=try{org.json.JSONObject(prefs.getString("externalVpnPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val routeName=assignments.optString(pkg,"")
+  val paths=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE).getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val route=paths.optJSONArray(routeName)
+  if(pkg.isBlank() || route==null || route.length()==0){
+   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+   if(pkg.isNotBlank())tested.put(pkg,false)
+   prefs.edit().putString("externalVpnTestedProfiles",tested.toString()).apply()
+   h.postDelayed({scheduleNextExternalVpnPreflight()},400L)
+   return
+  }
+  h.postDelayed({
+   try{
+    val launch=packageManager.getLaunchIntentForPackage(pkg)?:throw IllegalStateException("VPN app unavailable")
+    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    startActivity(launch)
+    h.postDelayed({
+     sendBroadcast(Intent(AI_EXECUTE).setPackage(packageName)
+      .putExtra("steps",route.toString()).putExtra("cycles",1).putExtra("startIndex",0)
+      .putExtra("vpnProfileTest",true).putExtra("vpnTestPackage",pkg)
+      .putExtra("vpnTestCountry","").putExtra("vpnTestNextApp",true))
+    },2200L)
+   }catch(_:Exception){
+    val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    tested.put(pkg,false)
+    prefs.edit().putString("externalVpnTestedProfiles",tested.toString()).apply()
+    h.postDelayed({scheduleNextExternalVpnPreflight()},500L)
+   }
+  },1500L)
  }
 
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
