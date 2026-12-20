@@ -337,6 +337,7 @@ class MainActivity : Activity() {
             }
             if (selected.length() == 0) { Toast.makeText(this, "اختر تطبيق VPN واحدًا على الأقل", Toast.LENGTH_LONG).show(); return false }
             val retained = JSONObject()
+            val retainedProfileResults = JSONObject()
             val retainedCountryResults = JSONObject()
             val oldCountries = prefs.getString("externalVpnTestedCountries", "").orEmpty()
             val normalizedCountries = list.joinToString(", ")
@@ -345,6 +346,7 @@ class MainActivity : Activity() {
                 val pkg = keys.next()
                 val unchanged = oldAssignments.optString(pkg) == assignments.optString(pkg) && oldCountries == normalizedCountries
                 if (unchanged && oldTested.optBoolean(pkg, false)) retained.put(pkg, true)
+                if (unchanged && oldPreflightResults.has(pkg)) retainedProfileResults.put(pkg, oldPreflightResults.get(pkg))
             }
             val oldCountryResults = try { JSONObject(prefs.getString("externalVpnCountryPreflightResults", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
             val countryKeys = oldCountryResults.keys()
@@ -360,6 +362,7 @@ class MainActivity : Activity() {
                 .putString("externalVpnTestedCountries", normalizedCountries)
                 .putString("externalVpnPathAssignments", assignments.toString())
                 .putString("externalVpnTestedProfiles", retained.toString())
+                .putString("externalVpnPreflightResults", retainedProfileResults.toString())
                 .putString("externalVpnCountryPreflightResults", retainedCountryResults.toString())
                 .remove("externalVpnCountryPathAssignments")
                 .putInt("externalVpnLastProfileIndex", -1).apply()
