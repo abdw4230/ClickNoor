@@ -411,15 +411,21 @@ class MainActivity : Activity() {
                             val passed = oldTested.optBoolean(pkg, false)
                             var countryPassed = 0
                             var countryFailed = 0
+                            var latencyTotal = 0.0
+                            var latencyCount = 0
                             val countryKeys = oldCountryResults.keys()
                             while (countryKeys.hasNext()) {
                                 val key = countryKeys.next()
                                 if (key.startsWith("$pkg|")) {
-                                    if (oldCountryResults.optJSONObject(key)?.optBoolean("passed", false) == true) countryPassed++ else countryFailed++
+                                    val countryResult = oldCountryResults.optJSONObject(key)
+                                    if (countryResult?.optBoolean("passed", false) == true) countryPassed++ else countryFailed++
+                                    val latency = countryResult?.optDouble("latencyAverageMs", -1.0) ?: -1.0
+                                    if (latency > 0) { latencyTotal += latency; latencyCount++ }
                                 }
                             }
+                            val latencySummary = if (latencyCount > 0) " • متوسط الاستجابة " + (latencyTotal / latencyCount).toLong() + "ms" else ""
                             text = when {
-                                passed && countryPassed + countryFailed > 0 -> "✓ VPN والإنترنت — الدول: $countryPassed نجحت / $countryFailed فشلت"
+                                passed && countryPassed + countryFailed > 0 -> "✓ VPN والإنترنت — الدول: $countryPassed نجحت / $countryFailed فشلت$latencySummary"
                                 passed -> "✓ اجتاز اختبار VPN والإنترنت"
                                 result != null -> "✕ فشل آخر اختبار اتصال"
                                 else -> "لم يُختبر بعد"
