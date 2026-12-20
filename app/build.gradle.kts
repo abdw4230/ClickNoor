@@ -41,7 +41,5 @@ dependencies {
     implementation("org.opencv:opencv:4.10.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    // Embedded WireGuard userspace tunnel engine (no root required).
-    implementation("com.wireguard.android:tunnel:1.0.20260102")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
