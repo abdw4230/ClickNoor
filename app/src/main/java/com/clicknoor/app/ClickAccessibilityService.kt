@@ -3919,10 +3919,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    if(aiVpnProfileTestMode){
     val testPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
     val tested=try{org.json.JSONObject(testPrefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-    if(aiVpnTestPackage.isNotBlank())tested.put(aiVpnTestPackage,false)
+    if(aiVpnTestPackage.isNotBlank() && aiVpnTestCountry.isNotBlank())tested.put(aiVpnTestPackage+"|"+aiVpnTestCountry,false)
     testPrefs.edit().putString("externalVpnTestedProfiles",tested.toString()).putBoolean("externalVpnTestPending",false).putBoolean("externalVpnTestPassed",false).apply()
     aiVpnProfileTestMode=false
-    android.widget.Toast.makeText(this,"فشل اختبار خطوات VPN؛ لن يُستخدم هذا التطبيق في التدوير",android.widget.Toast.LENGTH_LONG).show()
+    aiVpnTestPackage=""
+    aiVpnTestCountry=""
+    android.widget.Toast.makeText(this,"فشل اختبار خطوات VPN؛ لن تُستخدم هذه الدولة لهذا التطبيق في التدوير",android.widget.Toast.LENGTH_LONG).show()
    }
    aiPlanFailedCycles.add(cycleNumber);aiPlanCyclesDone++;aiCurrentStepIndex=aiPlanStartIndex
    aiPlanPauseRequested=false;aiPlanPaused=false;aiWaitingForInternet=false;aiLastStepStartedAt=0L
