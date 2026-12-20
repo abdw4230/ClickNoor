@@ -5315,6 +5315,17 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
   }
   if(!hasActivePaidSubscription() && (index>=5 || index>=steps.length() || aiPlanCyclesDone>0)){
+   if(aiVpnProfileTestMode){
+    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    if(aiVpnTestPackage.isNotBlank())tested.put(aiVpnTestPackage,false)
+    prefs.edit().putString("externalVpnTestedProfiles",tested.toString())
+     .putBoolean("externalVpnTestPending",false).putBoolean("externalVpnTestPassed",false).apply()
+    aiVpnProfileTestMode=false
+    aiVpnTestPackage=""
+    aiVpnTestCountry=""
+    scheduleNextExternalVpnPreflight()
+   }
    clearDeferredAiTarget()
    aiPlanRunning=false
    aiPlanPaused=false
