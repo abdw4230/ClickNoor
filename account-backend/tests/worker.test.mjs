@@ -46,7 +46,7 @@ test("speed test endpoints require an authenticated account token", async () => 
 
   const up = await call("/v1/speedtest/up", {
     method: "POST",
-    headers: { "content-type": "application/octet-stream", "content-length": "65536" },
+    headers: { "content-type": "application/octet-stream" },
     body: new Uint8Array(65536),
   });
   assert.equal(up.status, 401);
