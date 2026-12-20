@@ -32,6 +32,12 @@ object VpnProfilePreflight {
         override fun onStateChange(newState: Tunnel.State) { }
     }
 
+    private val routeTunnel = object : Tunnel {
+        override fun getName(): String = "clicknoor"
+        override fun onStateChange(newState: Tunnel.State) { }
+    }
+    @Volatile private var routeSwitchInProgress = false
+
     fun run(context: Context, onComplete: (() -> Unit)? = null) {
         val app = context.applicationContext
         Thread({
@@ -130,6 +136,52 @@ object VpnProfilePreflight {
                 try { onComplete?.invoke() } catch (_: Exception) { }
             }
         }, "ClickNoor-VPN-Quality-Preflight").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * Applies the already-tested profile assigned to this route cycle.
+     * No IP lookup, speed test, or duplicate-IP comparison is performed here.
+     * A single Android VPN consent covers all WireGuard profile switches.
+     */
+    fun activateProfileForRoute(context: Context, cycleNumber: Int, onComplete: ((Boolean, String?) -> Unit)? = null) {
+        val app = context.applicationContext
+        Thread({
+            var activatedName: String? = null
+            var success = false
+            try {
+                val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val report = JSONObject(prefs.getString("last_result", "{}").orEmpty())
+                val ready = report.optJSONArray("readyFiles") ?: JSONArray()
+                val names = (0 until ready.length()).mapNotNull { ready.optString(it).takeIf(String::isNotBlank) }
+                if (names.isNotEmpty() && VpnService.prepare(app) == null) {
+                    val ordered = names
+                    val start = ((cycleNumber - 1).coerceAtLeast(0)) % ordered.size
+                    val backend = GoBackend(app)
+                    var lastError: Exception? = null
+                    for (offset in ordered.indices) {
+                        val name = ordered[(start + offset) % ordered.size]
+                        try {
+                            val file = File(File(app.filesDir, "vpn-profiles"), name)
+                            require(file.isFile) { "ملف الخادم غير موجود: $name" }
+                            val config = Config.parse(ByteArrayInputStream(decrypt(app, file)))
+                            require(config.peers.isNotEmpty()) { "ملف الخادم لا يحتوي على Peer" }
+                            backend.setState(routeTunnel, Tunnel.State.UP, config)
+                            activatedName = name
+                            prefs.edit().putString("active_profile_name", name)
+                                .putInt("last_route_profile_index", (start + offset) % ordered.size).apply()
+                            success = true
+                            break
+                        } catch (e: Exception) {
+                            lastError = e
+                        }
+                    }
+                    if (!success && lastError != null) throw lastError
+                }
+            } catch (e: Exception) {
+                activatedName = e.message ?: e.javaClass.simpleName
+            }
+            try { onComplete?.invoke(success, activatedName) } catch (_: Exception) { }
+        }, "ClickNoor-VPN-Route-Rotation").apply { isDaemon = true }.start()
     }
 
     private fun fetchPublicIpv4(): String {
