@@ -309,6 +309,7 @@ class MainActivity : Activity() {
         pathNames.subList(1, pathNames.size).sortBy { it.lowercase() }
         val oldSelected = try { JSONArray(prefs.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
         val oldTested = try { JSONObject(prefs.getString("externalVpnTestedProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val oldPreflightResults = try { JSONObject(prefs.getString("externalVpnPreflightResults", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         val countries = EditText(this).apply {
             setText(prefs.getString("externalVpnCountries", "").orEmpty())
             hint = "الدولة 1، الدولة 2، الدولة 3..."
@@ -405,8 +406,15 @@ class MainActivity : Activity() {
                         }
                         spinners[pkg] = spinner; row.addView(spinner)
                         val state = TextView(this@MainActivity).apply {
-                            text = if (oldTested.optBoolean(pkg, false)) "اجتاز الاختبار السابق" else "لم يُختبر بعد"
-                            setTextColor(if (oldTested.optBoolean(pkg, false)) cyan else muted); textSize = 12f
+                            val result = oldPreflightResults.optJSONObject(pkg)
+                            val passed = oldTested.optBoolean(pkg, false)
+                            text = when {
+                                passed -> "✓ اجتاز اختبار VPN والإنترنت"
+                                result != null -> "✕ فشل آخر اختبار اتصال"
+                                else -> "لم يُختبر بعد"
+                            }
+                            setTextColor(if (passed) cyan else if (result != null) Color.rgb(245, 130, 130) else muted)
+                            textSize = 12f
                         }
                         testedLabel[pkg] = state; row.addView(state)
                         row.addView(Button(this@MainActivity).apply {
