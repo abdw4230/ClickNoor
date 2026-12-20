@@ -3974,7 +3974,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    val pkg=profile.optString("package")
    if(pkg.isBlank())continue
    for(countryOffset in 0 until countries.size){
-    val countryIx=(lastCountry+1+countryOffset).mod(countries.size)
+    val countryIx=((lastCountry+1+countryOffset)%countries.size)
     val country=countries[countryIx]
     val testKey="$pkg|$country"
     if(!tested.optBoolean(testKey,false))continue
