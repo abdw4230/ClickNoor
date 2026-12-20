@@ -278,6 +278,92 @@ class MainActivity : Activity() {
         parent.addView(note("ClickNoor لا يستخدم تسجيل الشاشة أو التقاط الصور. يعتمد تنفيذ الخطوات على بيانات اللمس والإحداثيات وخدمات إمكانية الوصول المفعّلة."))
     }
 
+    /**
+     * Stores selected external VPN apps and country rotation preferences.
+     * This is configuration only; app-specific connect/country actions must be
+     * recorded and verified before automatic rotation can be enabled.
+     */
+    private fun showExternalVpnManager() {
+        val prefs = learning
+        val saved = try { JSONArray(prefs.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val launchables = try {
+            @Suppress("DEPRECATION")
+            packageManager.queryIntentActivities(launchIntent, 0)
+                .mapNotNull { ri ->
+                    val ai = ri.activityInfo?.applicationInfo ?: return@mapNotNull null
+                    if (ai.packageName == packageName) return@mapNotNull null
+                    val label = ri.loadLabel(packageManager)?.toString()?.trim().orEmpty()
+                    if (label.isBlank()) return@mapNotNull null
+                    JSONObject().put("package", ai.packageName).put("label", label)
+                }
+                .distinctBy { it.optString("package") }
+                .sortedBy { it.optString("label").lowercase() }
+        } catch (_: Exception) { emptyList<JSONObject>() }
+        if (launchables.isEmpty()) {
+            ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي")
+                .setMessage("لم يتمكن أندرويد من عرض التطبيقات القابلة للتشغيل. افتح تطبيق VPN يدويًا أو راجع إعدادات ظهور التطبيقات.")
+                .setPositiveButton("إغلاق", null).show()
+            return
+        }
+        val selected = BooleanArray(launchables.size) { i ->
+            saved.any { it.optString("package") == launchables[i].optString("package") }
+        }
+        val labels = launchables.map { it.optString("label") + "  ·  " + it.optString("package") }.toTypedArray()
+        val countries = EditText(this).apply {
+            setText(prefs.getString("externalVpnCountries", "").orEmpty())
+            hint = "الدول بالترتيب، افصل بينها بفاصلة: ألمانيا، فرنسا، كندا"
+            setTextColor(white); setHintTextColor(muted)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = shape(panel2, 12)
+            minLines = 2; maxLines = 4
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(4))
+            addView(note("اختر تطبيقات VPN المثبتة وأدخل الدول التي تريد تدويرها. حفظ هذه القائمة لا يعني أن التطبيق يستطيع اختيار الدول أو إثبات اتصالها تلقائيًا؛ يلزم تسجيل خطوات كل تطبيق واختبارها."))
+            addView(TextView(this@MainActivity).apply { text = "التطبيقات المتاحة"; setTextColor(white); textSize = 14f; typeface = Typeface.DEFAULT_BOLD })
+            addView(ScrollView(this@MainActivity).apply {
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    for (i in launchables.indices) {
+                        addView(CheckBox(this@MainActivity).apply {
+                            text = labels[i]; isChecked = selected[i]
+                            setTextColor(white); buttonTintList = android.content.res.ColorStateList.valueOf(cyan)
+                            setOnCheckedChangeListener { _, checked -> selected[i] = checked }
+                        })
+                    }
+                })
+                layoutParams = LinearLayout.LayoutParams(-1, dp(220))
+            })
+            addView(space(10))
+            addView(TextView(this@MainActivity).apply { text = "قائمة الدول"; setTextColor(white); textSize = 14f; typeface = Typeface.DEFAULT_BOLD })
+            addView(countries, full())
+            addView(space(8))
+            addView(note("القاعدة المستهدفة: تجربة بديل عند فشل الاتصال، عدم تكرار الدولة الناجحة في تكرارين متتاليين، وعدم بدء التكرار قبل التحقق من الاتصال. لا يمكن ضمان قياس السرعة أو تحديد الدولة من جميع تطبيقات VPN."))
+        }
+        ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي")
+            .setView(box)
+            .setNegativeButton("إلغاء", null)
+            .setNeutralButton("فتح أول تطبيق محدد") { _, _ ->
+                val index = selected.indexOfFirst { it }
+                if (index >= 0) {
+                    val pkg = launchables[index].optString("package")
+                    val intent = packageManager.getLaunchIntentForPackage(pkg)
+                    if (intent != null) startActivity(intent)
+                    else Toast.makeText(this, "تعذر فتح التطبيق المحدد", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setPositiveButton("حفظ الإعدادات") { _, _ ->
+                val next = JSONArray()
+                for (i in launchables.indices) if (selected[i]) next.put(launchables[i])
+                prefs.edit()
+                    .putString("externalVpnProfiles", next.toString())
+                    .putString("externalVpnCountries", countries.text.toString().trim())
+                    .apply()
+                Toast.makeText(this, "تم حفظ " + next.length() + " تطبيق VPN وقائمة الدول. يلزم تسجيل خطوات الاتصال والتحقق لكل تطبيق قبل التدوير الآلي.", Toast.LENGTH_LONG).show()
+            }.show()
+    }
+
     private fun buildHomePage(parent: LinearLayout) {
         buildHeader(parent)
         parent.addView(title("لوحة التحكم"), LinearLayout.LayoutParams(-1, dp(28)))
@@ -342,6 +428,7 @@ class MainActivity : Activity() {
             Triple("↗ $movedIssuesCount" to "أخطاء الزر المنقول", Color.rgb(24, 125, 132), { showPathIssuesDialog(movedOnly = true) }),
             Triple("🔔" to "إشعارات التشغيل", Color.rgb(91, 72, 170), { showRunNotificationsDialog() }),
             Triple("⚡" to "السرعة والتكرار", Color.rgb(40, 117, 160), { showPlaybackSettingsDialog() }),
+            Triple("🌐" to "مدير VPN الخارجي", Color.rgb(72, 91, 166), { showExternalVpnManager() }),
             Triple((if (stabilityEnabled) "⏸" else "▶") to (if (stabilityEnabled) "استقرار الهاتف: يعمل" else "استقرار الهاتف: متوقف"), Color.rgb(45, 112, 153), {
                 learning.edit().putBoolean("monitorUiStability", !learning.getBoolean("monitorUiStability", true)).apply(); render()
             }),
