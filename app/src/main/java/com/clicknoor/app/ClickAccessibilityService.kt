@@ -3919,7 +3919,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    if(aiVpnProfileTestMode){
     val testPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
     val tested=try{org.json.JSONObject(testPrefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-    if(aiVpnTestPackage.isNotBlank() && aiVpnTestCountry.isNotBlank())tested.put(aiVpnTestPackage+"|"+aiVpnTestCountry,false)
+    if(aiVpnTestPackage.isNotBlank())tested.put(aiVpnTestPackage,false)
     testPrefs.edit().putString("externalVpnTestedProfiles",tested.toString()).putBoolean("externalVpnTestPending",false).putBoolean("externalVpnTestPassed",false).apply()
     aiVpnProfileTestMode=false
     aiVpnTestPackage=""
@@ -4013,13 +4013,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val passed=isExternalVpnConnected() && hasValidatedInternet()
   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  val testKey=aiVpnTestPackage+"|"+aiVpnTestCountry
-  if(aiVpnTestPackage.isNotBlank() && aiVpnTestCountry.isNotBlank())tested.put(testKey,passed)
+  if(aiVpnTestPackage.isNotBlank())tested.put(aiVpnTestPackage,passed)
   prefs.edit().putString("externalVpnTestedProfiles",tested.toString())
    .putBoolean("externalVpnTestPending",false).putBoolean("externalVpnTestPassed",passed).apply()
   android.widget.Toast.makeText(this,
-   if(passed)"نجح اختبار جميع خطوات $aiVpnTestCountry وظهر اتصال VPN؛ أصبحت هذه التركيبة مؤهلة للتدوير."
-   else "انتهت الخطوات لكن اتصال VPN غير ظاهر؛ لن تُستخدم تركيبة $aiVpnTestCountry في التدوير.",
+   if(passed)"نجح اختبار المسار الكامل وظهر اتصال VPN وإنترنت؛ أصبح التطبيق مؤهلًا للتدوير."
+   else "انتهى المسار لكن اتصال VPN أو الإنترنت غير ظاهر؛ لن يُستخدم التطبيق في التدوير.",
    android.widget.Toast.LENGTH_LONG).show()
   aiVpnProfileTestMode=false
   aiVpnTestPackage=""
