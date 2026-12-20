@@ -353,10 +353,21 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "اختر تطبيق VPN واحدًا على الأقل", Toast.LENGTH_LONG).show()
                 return false
             }
+            val oldTested = try { JSONObject(prefs.getString("externalVpnTestedProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+            val retainedTests = JSONObject()
+            val oldCountryAssignments = try { JSONObject(prefs.getString("externalVpnCountryPathAssignments", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+            val testKeys = nextCountryAssignments.keys()
+            while (testKeys.hasNext()) {
+                val key = testKeys.next()
+                if (oldCountryAssignments.optString(key) == nextCountryAssignments.optString(key) && oldTested.optBoolean(key, false)) {
+                    retainedTests.put(key, true)
+                }
+            }
             prefs.edit().putString("externalVpnProfiles", selectedApps.toString())
                 .putString("externalVpnCountries", countryList.joinToString(", "))
                 .putString("externalVpnPathAssignments", nextAppAssignments.toString())
                 .putString("externalVpnCountryPathAssignments", nextCountryAssignments.toString())
+                .putString("externalVpnTestedProfiles", retainedTests.toString())
                 .putInt("externalVpnLastProfileIndex", -1).putInt("externalVpnLastCountryIndex", -1).apply()
             return true
         }
