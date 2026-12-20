@@ -3920,7 +3920,14 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     val testPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
     val tested=try{org.json.JSONObject(testPrefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
     if(aiVpnTestPackage.isNotBlank())tested.put(aiVpnTestPackage,false)
-    testPrefs.edit().putString("externalVpnTestedProfiles",tested.toString()).putBoolean("externalVpnTestPending",false).putBoolean("externalVpnTestPassed",false).apply()
+    val results=try{org.json.JSONObject(testPrefs.getString("externalVpnPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    if(aiVpnTestPackage.isNotBlank())results.put(aiVpnTestPackage,org.json.JSONObject()
+     .put("passed",false).put("vpnConnected",isExternalVpnConnected())
+     .put("internetValidated",hasValidatedInternet()).put("checkedAt",System.currentTimeMillis())
+     .put("failure","One or more recorded VPN route steps failed"))
+    testPrefs.edit().putString("externalVpnTestedProfiles",tested.toString())
+     .putString("externalVpnPreflightResults",results.toString())
+     .putBoolean("externalVpnTestPending",false).putBoolean("externalVpnTestPassed",false).apply()
     aiVpnProfileTestMode=false
     aiVpnTestPackage=""
     aiVpnTestCountry=""
@@ -4008,7 +4015,14 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val passed=isExternalVpnConnected() && hasValidatedInternet()
   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   if(aiVpnTestPackage.isNotBlank())tested.put(aiVpnTestPackage,passed)
+  val results=try{org.json.JSONObject(prefs.getString("externalVpnPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  if(aiVpnTestPackage.isNotBlank())results.put(aiVpnTestPackage,org.json.JSONObject()
+   .put("passed",passed).put("vpnConnected",isExternalVpnConnected())
+   .put("internetValidated",hasValidatedInternet()).put("checkedAt",System.currentTimeMillis())
+   .put("countries",prefs.getString("externalVpnCountries","").orEmpty())
+   .put("measurement","VPN + validated internet; country-specific speed and stability are not measured yet"))
   prefs.edit().putString("externalVpnTestedProfiles",tested.toString())
+   .putString("externalVpnPreflightResults",results.toString())
    .putBoolean("externalVpnTestPending",false).putBoolean("externalVpnTestPassed",passed).apply()
   android.widget.Toast.makeText(this,
    if(passed)"نجح اختبار المسار الكامل وظهر اتصال VPN وإنترنت؛ أصبح التطبيق مؤهلًا للتدوير."
