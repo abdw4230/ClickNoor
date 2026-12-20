@@ -355,13 +355,29 @@ class MainActivity : Activity() {
                 }
             }
             .setPositiveButton("حفظ الإعدادات") { _, _ ->
+                val selectedIndexes = launchables.indices.filter { selected[it] }
+                if (selectedIndexes.isEmpty()) {
+                    Toast.makeText(this, "اختر تطبيق VPN واحدًا على الأقل قبل الحفظ", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val countryList = countries.text.toString()
+                    .split(',', '،', '\\n', ';', '؛')
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+                if (countryList.isEmpty()) {
+                    Toast.makeText(this, "أدخل دولة واحدة على الأقل بالترتيب المطلوب", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 val next = JSONArray()
-                for (i in launchables.indices) if (selected[i]) next.put(launchables[i])
+                for (i in selectedIndexes) next.put(launchables[i])
                 prefs.edit()
                     .putString("externalVpnProfiles", next.toString())
-                    .putString("externalVpnCountries", countries.text.toString().trim())
+                    .putString("externalVpnCountries", countryList.joinToString(", "))
+                    .putInt("externalVpnLastProfileIndex", -1)
+                    .putInt("externalVpnLastCountryIndex", -1)
                     .apply()
-                Toast.makeText(this, "تم حفظ " + next.length() + " تطبيق VPN وقائمة الدول. يلزم تسجيل خطوات الاتصال والتحقق لكل تطبيق قبل التدوير الآلي.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "تم حفظ " + next.length() + " تطبيق VPN و" + countryList.size + " دولة بالترتيب. هذه إعدادات مرجعية فقط؛ يلزم تسجيل خطوات كل تطبيق لاختيار الدولة والتحقق من الاتصال قبل تفعيل التدوير التلقائي.", Toast.LENGTH_LONG).show()
             }.show()
     }
 
