@@ -357,6 +357,33 @@ class MainActivity : Activity() {
             addView(note("لكل تطبيق VPN اختر مسارًا واحدًا كاملًا. سجّل داخله خطوات اختيار الدولة 1 ثم 2 ثم بقية الدول بالترتيب. لا تنشئ مسارًا منفصلًا لكل دولة."))
             addView(countries, full())
             addView(note("اختبار المسار الكامل يشغّل المسار المحفوظ لهذا التطبيق مرة واحدة أمامك، ثم يتحقق من اتصال VPN والإنترنت. أسماء الدول ترتيب توضيحي لخطواتك داخل المسار؛ لا يتم ادعاء قياس كل دولة منفردة إلا بعد تقسيم خطواتها بعلامات بداية ونهاية. الاختبار لا يغيّر مسارات العمل الأساسية."))
+            addView(Button(this@MainActivity).apply {
+                text = "فحص جميع تطبيقات VPN المحددة بالتتابع"
+                setOnClickListener {
+                    if (!save()) return@setOnClickListener
+                    val selected = try { JSONArray(prefs.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+                    val queue = JSONArray()
+                    for (i in 0 until selected.length()) {
+                        val pkg = selected.optJSONObject(i)?.optString("package").orEmpty()
+                        if (pkg.isNotBlank()) queue.put(pkg)
+                    }
+                    if (queue.length() == 0) {
+                        Toast.makeText(this@MainActivity, "لا توجد تطبيقات VPN محددة للفحص", Toast.LENGTH_LONG).show()
+                        return@setOnClickListener
+                    }
+                    val firstPkg = queue.optString(0)
+                    val assignments = try { JSONObject(prefs.getString("externalVpnPathAssignments", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+                    val firstRoute = assignments.optString(firstPkg, "")
+                    val firstSteps = paths.optJSONArray(firstRoute)
+                    if (firstSteps == null || firstSteps.length() == 0) {
+                        Toast.makeText(this@MainActivity, "المسار الكامل غير موجود للتطبيق الأول", Toast.LENGTH_LONG).show()
+                        return@setOnClickListener
+                    }
+                    prefs.edit().putString("externalVpnPreflightQueue", queue.toString()).putInt("externalVpnPreflightIndex", 0).putString("externalVpnPreflightResults", "{}").apply()
+                    runVpnRouteTest(firstPkg, firstRoute, 0)
+                    Toast.makeText(this@MainActivity, "بدأ الفحص المتتابع. اترك التطبيقات مفتوحة أثناء الاختبار.", Toast.LENGTH_LONG).show()
+                }
+            }, full())
             addView(ScrollView(this@MainActivity).apply {
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
