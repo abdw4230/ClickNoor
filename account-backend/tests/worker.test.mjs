@@ -37,3 +37,18 @@ test("unknown unauthenticated routes are rejected by the auth guard", async () =
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { error: "يلزم تسجيل الدخول" });
 });
+
+
+test("speed test endpoints require an authenticated account token", async () => {
+  const down = await call("/v1/speedtest/down?bytes=65536");
+  assert.equal(down.status, 401);
+  assert.deepEqual(await down.json(), { error: "غير مصرح" });
+
+  const up = await call("/v1/speedtest/up", {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream", "content-length": "65536" },
+    body: new Uint8Array(65536),
+  });
+  assert.equal(up.status, 401);
+  assert.deepEqual(await up.json(), { error: "غير مصرح" });
+});
