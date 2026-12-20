@@ -5023,8 +5023,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     val caps=cm.getNetworkCapabilities(network)
     caps!=null &&
      caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
+     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
    }
   }catch(_:Exception){false}
  }
