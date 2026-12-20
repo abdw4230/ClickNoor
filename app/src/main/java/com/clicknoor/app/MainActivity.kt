@@ -307,7 +307,7 @@ class MainActivity : Activity() {
             return
         }
         val selected = BooleanArray(launchables.size) { i ->
-            saved.any { it.optString("package") == launchables[i].optString("package") }
+            (0 until saved.length()).any { saved.optJSONObject(it)?.optString("package") == launchables[i].optString("package") }
         }
         val labels = launchables.map { it.optString("label") + "  ·  " + it.optString("package") }.toTypedArray()
         val countries = EditText(this).apply {
