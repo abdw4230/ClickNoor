@@ -5299,7 +5299,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       }.start()
       return
      }
-    }    }else if(!hasStart){
+    }else if(!hasStart){
      statusLabel?.text="مقطع الدولة $countryName بلا علامة بداية؛ لم تُسجل له نتيجة منفصلة"
     }
    }
