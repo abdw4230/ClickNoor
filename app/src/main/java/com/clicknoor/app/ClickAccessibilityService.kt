@@ -4009,6 +4009,95 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},700L)
   }
  }
+ // Measure bounded throughput against the authenticated ClickNoor Worker,
+ // explicitly binding each request to the selected VPN Network.
+ private fun measureVpnThroughput(network:android.net.Network,token:String):org.json.JSONObject{
+  val result=org.json.JSONObject()
+  if(token.isBlank())return result.put("speedStatus","login_token_missing")
+  fun transfer(upload:Boolean,bytes:Int):Double{
+   var connection:java.net.HttpURLConnection?=null
+   try{
+    val url=URL(if(upload)"https://clicknoor-accounts.bdw423058.workers.dev/v1/speedtest/up" else "https://clicknoor-accounts.bdw423058.workers.dev/v1/speedtest/down?bytes=$bytes")
+    connection=network.openConnection(url) as java.net.HttpURLConnection
+    connection.connectTimeout=9000;connection.readTimeout=12000;connection.useCaches=false
+    connection.setRequestProperty("Authorization","Bearer $token")
+    connection.setRequestProperty("Cache-Control","no-store")
+    val started=android.os.SystemClock.elapsedRealtime()
+    if(upload){
+     val payload=ByteArray(bytes){i->((i*31+17) and 255).toByte()}
+     connection.requestMethod="POST";connection.doOutput=true
+     connection.setRequestProperty("Content-Type","application/octet-stream")
+     connection.setFixedLengthStreamingMode(bytes)
+     connection.outputStream.use{it.write(payload);it.flush()}
+     if(connection.responseCode !in 200..299)return -1.0
+     connection.inputStream.use{while(it.read()!=-1){}}
+    }else{
+     connection.requestMethod="GET"
+     if(connection.responseCode !in 200..299)return -1.0
+     var received=0
+     connection.inputStream.use{input->val buffer=ByteArray(16384);while(true){val count=input.read(buffer);if(count<0)break;received+=count}}
+     if(received!=bytes)return -1.0
+    }
+    val elapsed=(android.os.SystemClock.elapsedRealtime()-started).coerceAtLeast(1L)
+    return bytes.toDouble()*8.0/(elapsed.toDouble()/1000.0)/1_000_000.0
+   }catch(_:Exception){return -1.0}
+   finally{try{connection?.disconnect()}catch(_:Exception){}}
+  }
+  val bytes=524288
+  val down=transfer(false,bytes);val up=transfer(true,bytes)
+  if(down>0)result.put("downloadMbps",down)
+  if(up>0)result.put("uploadMbps",up)
+  result.put("speedBytesPerDirection",bytes).put("speedEndpoint","ClickNoor authenticated Worker; VPN-bound")
+   .put("speedStatus",if(down>0&&up>0)"complete" else if(down>0||up>0)"partial" else "unavailable")
+  return result
+ }
+
+ // Infer country boundaries from explicit country labels in recorded step metadata.
+ // This edits only the in-memory execution snapshot; saved user routes stay unchanged.
+ private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
+  if(steps.length()<3)return 0
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   if(step.optString("vpnCountryBoundary")=="start"||step.optString("vpnCountryBoundary")=="end")return 0
+  }
+  val countries=listOf(
+   "United States" to "الولايات المتحدة","United Kingdom" to "المملكة المتحدة","United Arab Emirates" to "الإمارات","Saudi Arabia" to "السعودية",
+   "Egypt" to "مصر","Germany" to "ألمانيا","France" to "فرنسا","Netherlands" to "هولندا","Turkey" to "تركيا","Canada" to "كندا",
+   "Australia" to "أستراليا","Japan" to "اليابان","Singapore" to "سنغافورة","India" to "الهند","Brazil" to "البرازيل",
+   "Spain" to "إسبانيا","Italy" to "إيطاليا","Sweden" to "السويد","Norway" to "النرويج","Switzerland" to "سويسرا",
+   "Belgium" to "بلجيكا","Poland" to "بولندا","Romania" to "رومانيا","Ukraine" to "أوكرانيا","Russia" to "روسيا",
+   "South Korea" to "كوريا الجنوبية","Hong Kong" to "هونغ كونغ","Taiwan" to "تايوان","Indonesia" to "إندونيسيا","Malaysia" to "ماليزيا",
+   "Thailand" to "تايلاند","Vietnam" to "فيتنام","Pakistan" to "باكستان","South Africa" to "جنوب أفريقيا","Mexico" to "المكسيك",
+   "Argentina" to "الأرجنتين","Chile" to "تشيلي","Ireland" to "أيرلندا","Portugal" to "البرتغال","Greece" to "اليونان",
+   "Finland" to "فنلندا","Denmark" to "الدنمارك","Austria" to "النمسا","Czechia" to "التشيك","Luxembourg" to "لوكسمبورغ",
+   "New Zealand" to "نيوزيلندا","Qatar" to "قطر","Kuwait" to "الكويت","Bahrain" to "البحرين"
+  )
+  val selections=ArrayList<Pair<Int,String>>()
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
+    .map{step.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
+   if(label.isBlank())continue
+   val match=countries.firstOrNull{(en,ar)->
+    Regex("(^|[^a-z])"+Regex.escape(en.lowercase(java.util.Locale.ROOT))+"([^a-z]|$)").containsMatchIn(label)||label.contains(ar.lowercase(java.util.Locale.ROOT))
+   }
+   if(match!=null&&(selections.isEmpty()||!selections.last().second.equals(match.first,true)))selections.add(i to match.first)
+  }
+  if(selections.isEmpty())return 0
+  var marked=0
+  for(n in selections.indices){
+   val selected=selections[n].first
+   val country=selections[n].second
+   val start=(selected+1).coerceAtMost(steps.length()-1)
+   val end=if(n+1<selections.size)selections[n+1].first-1 else steps.length()-1
+   if(start>end)continue
+   steps.optJSONObject(start)?.put("vpnCountryBoundary","start")?.put("vpnCountryName",country)
+   steps.optJSONObject(end)?.put("vpnCountryBoundary","end")?.put("vpnCountryName",country)
+   marked++
+  }
+  return marked
+ }
+
  // Build a per-VPN ranking from measured country results. This is deliberately
  // advisory: it never edits saved routes or marks an unmeasured country as passed.
  private fun refreshExternalVpnCountryRanking(pkg:String){
