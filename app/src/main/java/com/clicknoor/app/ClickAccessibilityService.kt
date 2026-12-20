@@ -883,6 +883,22 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
   ))
 
   addTileRow(listOf(
+   Triple("♀","لصق اسم بنت",{
+    addUniqueNameStep(true,false)
+   }),
+   Triple("♂","لصق اسم ولد",{
+    addUniqueNameStep(false,false)
+   }),
+   Triple("⇄","استبدال الاسم",{
+    val dialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+     .setTitle("استبدال الاسم")
+     .setItems(arrayOf("استبدال باسم بنت","استبدال باسم ولد")){_,which->addUniqueNameStep(which==0,true)}
+     .setNegativeButton("إلغاء",null).create()
+    dialog.window?.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+    dialog.show()
+   })
+  ))
+  addTileRow(listOf(
    Triple("▤","كلمات محفوظة للصق",{
     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
     fun loadPhrases():org.json.JSONArray = try{org.json.JSONArray(prefs.getString("savedClipboardPhrases","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
@@ -1399,6 +1415,54 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
  private fun saveSkipRangeStep(startStep:Int,count:Int){
   val saved=commitPathStep(org.json.JSONObject().put("type","skip_range").put("skipStartStep",startStep).put("skipCount",count).put("text","تخطي من الخطوة "+startStep+" عدد "+count+" خطوة").put("monitor",false).put("recordedAt",System.currentTimeMillis()))
   statusLabel?.text="تم حفظ تعليمة التخطي في الخطوة "+saved
+ }
+ private fun builtInArabicNames(female:Boolean):List<String>{
+  val base=if(female) listOf(
+   "مريم","فاطمة","عائشة","خديجة","زينب","رقية","أسماء","حفصة","سارة","نور","ملك","ملاك","جنى","جنة","آية","هدى","سلمى","ليلى","لارا","لينا","مي","منة","منار","يارا","ياسمين","بسملة","روان","رنا","ريم","ريهام","رحمة","رؤى","رغد","رهف","رانيا","راندا","دينا","داليا","دعاء","درة","شهد","شروق","شيماء","شيرين","صفاء","سما","سماح","سندس","سهر","سيرين","تالا","تقى","تمارا","تسنيم","جوري","جوليا","جهاد","حبيبة","حنين","حور","حوراء","خلود","دانية","دارين","رزان","زينة","سجى","سدرة","سلاف","سلمى","سمايا","سناء","سوزان","سيرين","ضحى","طيبة","عبير","علا","غادة","فرح","فيروز","كارما","كريمة","لارين","لوجين","لورا","لمى","لمياء","ليان","ليانة","مادلين","ماريا","ماسة","مايا","مروة","مها","ميار","ميرال","نادين","نانسي","ناريمان","نرمين","نسمة","نهى","هالة","هبة","هنا","هند","وعد","وجدان","وردة","يارين","يسرا","إيمان","إسراء","إلهام","ابتسام","أروى","أمل","أميرة","أنغام","إنجي","بسنت","بسمة","بيسان","بيان","تغريد","جمانة","جميلة","حلا","حياة","داليا","رانيم","روان","زهراء","سارة","سيرين","شذى","شهد","صبا","عهد","غزل","فريدة","قمر","كندة","لانا","لورا","ليلى","ميرا","ناديا","نوران","هيا"
+  ) else listOf(
+   "محمد","أحمد","محمود","مصطفى","إبراهيم","يوسف","عمر","علي","حسن","حسين","عبدالله","عبدالرحمن","عبدالعزيز","عبدالملك","عبداللطيف","عبدالحميد","عبدالفتاح","عبدالمجيد","عبدالرؤوف","عبدالسلام","عبدالقادر","عبدالوهاب","عبدالحكيم","عبدالغني","عبدالمنعم","عبدالناصر","عبدالهادي","عبدالباسط","عبدالصمد","عبدالرحيم","عبدالودود","عبدالمؤمن","عبدالحق","عبدالرحمن","خالد","طارق","كريم","عمرو","ياسين","آدم","نوح","إياد","زياد","ريان","سليم","سيف","فارس","مالك","مازن","حمزة","أنس","بلال","باسم","باسل","تامر","تميم","جمال","جلال","حاتم","حازم","حسام","رامي","رائد","رامز","رضا","سامي","سامح","شادي","شريف","صالح","طارق","عادل","عاصم","عباس","عثمان","عمر","عماد","غيث","فادي","فؤاد","قاسم","لؤي","مجدي","مراد","مروان","مسلم","معاذ","منصور","مهند","نادر","ناصر","نبيل","نديم","هادي","هاني","وائل","وليد","يحيى","يونس","أيمن","أكرم","أمير","إسلام","بدر","براء","جابر","جاسر","جواد","حارث","حكيم","خليل","داوود","سراج","سلطان","سليمان","شهاب","صفوان","ضياء","عمار","غسان","فهد","قصي","كنان","ليث","معتز","محمود","مصعب","منذر","موسى","نائل","هشام","همام","يزن","يزيد"
+  )
+  val first=if(female) listOf("نور","آية","جنة","ملك","مريم","فاطمة","سارة","جنى","حور","رؤى","سما","شهد","ليلى","هنا","رنا","ريم","ياسمين","منة","فرح","زينب","تالا","لارا","ليان","ميرا","رغد","رحمة","شذى","قمر","ملاك","بيان")
+   else listOf("محمد","أحمد","محمود","مصطفى","عمر","يوسف","علي","عبد","سيف","نور","ياسين","آدم","حمزة","كريم","مالك","زياد","ريان","أنس","فارس","حسن","حسين","خالد","طارق","إبراهيم","مروان","معاذ","ليث","بدر","سليم","يحيى")
+  val second=if(female) listOf("الهدى","الإيمان","الإسلام","الرحمن","الله","الحق","البيان","الضياء","الحياة","الورود","الصفا","الوفا","النجاة","السكينة","الرحمة","الفرح","الضي","القمر","الشمس","الكرم")
+   else listOf("الله","الرحمن","الرحيم","العزيز","الكريم","اللطيف","الحميد","المجيد","الفتاح","القادر","السلام","الهادي","المنعم","الرؤوف","الودود","الحكيم","الغني","الباسط","الصمد","الحق")
+  val compound=first.flatMap{a->second.map{b->if(!female&&a=="عبد") "عبد$b" else "$a $b"}}
+  val extra=if(female) listOf("نورهان","نورسين","نور الهدى","نور الإيمان","آية الله","جنة الخلد","ملكوت","حور العين","فاطمة الزهراء","زينب الكبرى","مريم نور","سارة نور","ليلى نور","جنى الرحمن","رحمة الله","منة الله","عطاء الله","نور الحياة","شمس الضحى","قمر الزمان")
+   else listOf("محمد أحمد","محمد علي","محمد محمود","محمد حسن","محمد حسين","محمد إبراهيم","محمد مصطفى","أحمد محمد","أحمد علي","أحمد محمود","أحمد حسن","عبد الله","عبد الرحمن","عبد العزيز","عبد الملك","عبد الكريم","عبد الرحيم","عبد المجيد","عبد الحميد","عبد الفتاح","عبد الغفار","عبد القادر","عبد اللطيف","عبد الوهاب","عبد الحكيم","عبد السلام","عبد الرؤوف","عبد المنعم","عبد الناصر","عبد الهادي")
+  return (base+extra+compound).map{it.trim()}.filter{it.isNotBlank()}.distinct().take(500)
+ }
+ private fun addUniqueNameStep(female:Boolean,replace:Boolean){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val gender=if(female)"female" else "male"
+  val route=prefs.getString("activeSavedPath","").orEmpty().trim().ifBlank{
+   prefs.getString("activeRouteIdentity","").orEmpty().ifBlank{
+    "draft_"+java.util.UUID.randomUUID().toString().also{prefs.edit().putString("activeRouteIdentity",it).apply()}
+   }
+  }
+  val assignments=try{org.json.JSONObject(prefs.getString("routeUniqueNames","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val routeNames=assignments.optJSONObject(route)?:org.json.JSONObject()
+  var name=routeNames.optString(gender).trim()
+  if(name.isBlank()){
+   val pool=builtInArabicNames(female)
+   val used=org.json.JSONObject()
+   val keys=assignments.keys()
+   while(keys.hasNext()){
+    val r=assignments.optJSONObject(keys.next())?:continue
+    val v=r.optString(gender).trim()
+    if(v.isNotBlank())used.put(v,true)
+   }
+   val available=pool.filterNot{used.has(it)}
+   if(available.isEmpty()){
+    android.widget.Toast.makeText(this,"استهلكت الأسماء المتاحة لهذا النوع؛ أضف قائمة أسماء جديدة أو احذف تعيينات قديمة",android.widget.Toast.LENGTH_LONG).show()
+    return
+   }
+   name=available[java.security.SecureRandom().nextInt(available.size)]
+   routeNames.put(gender,name);assignments.put(route,routeNames)
+   prefs.edit().putString("routeUniqueNames",assignments.toString()).apply()
+  }
+  val label=if(female)"لصق اسم بنت: $name" else "لصق اسم ولد: $name"
+  if(replace)saveReplacePasteStep(name) else savePasteStep(name,label)
+  android.widget.Toast.makeText(this,"اسم هذا المسار: $name",android.widget.Toast.LENGTH_LONG).show()
  }
  private fun savePasteStep(value:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
