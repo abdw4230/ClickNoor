@@ -3687,6 +3687,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    statusLabel?.text="العودة للرئيسية — بدء التكرار "+(aiPlanCyclesDone+1)
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
   }
+// VPN profile rotation is prepared once per route cycle; no runtime IP/duplicate/speed probes are run.
 private fun beginAiPreflight(raw:String,repeatCount:Int,startIndex:Int,startCycle:Int){
   if(aiPreflightPending)return
   aiPreflightPending=true
