@@ -4076,7 +4076,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    manager.notify(7300+cycle%1000,notification)
   }catch(_:Exception){}
  }
- private fun currentTargetBounds(label:String,preferredViewId:String=""):android.graphics.Rect?{
+ private fun currentTargetBounds(label:String,preferredViewId:String="",preferredX:Float=-1f,preferredY:Float=-1f):android.graphics.Rect?{
   if(label.isBlank() && preferredViewId.isBlank())return null
   val roots=ArrayList<AccessibilityNodeInfo>()
   try{
@@ -5934,6 +5934,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   val expectedProfilePackage=expectedTransition?.optString("package").orEmpty()
   val learnedSamePage=expectedProfileBefore.isNotBlank() && expectedProfileAfter.isNotBlank() &&
    screenProfileSimilarity(expectedProfileBefore,expectedProfileAfter)>=0.90f
+  val verifySpeed=getAiSpeedFactor()
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
@@ -6016,7 +6017,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     val systemSettingsVisible=isSystemSettingsForeground()
     // Scale automatic verification time with the user's slider. Loading indicators
     // and network recovery above remain unshortened; two stable polls are still required.
-    val verifySpeed=getAiSpeedFactor()
+
     val adaptiveFloor=(aiAdaptiveDelayMs.coerceIn(220L,1800L)/verifySpeed).toLong().coerceAtLeast(90L)
     if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen || systemSettingsVisible) && profileMatch){
      aiLastUiLatencyMs=elapsed
