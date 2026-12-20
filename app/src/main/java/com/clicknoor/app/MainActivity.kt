@@ -372,7 +372,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4))
             addView(note("لكل تطبيق VPN اختر مسارًا واحدًا كاملًا. سجّل داخله خطوات اختيار الدولة 1 ثم 2 ثم بقية الدول بالترتيب. لا تنشئ مسارًا منفصلًا لكل دولة."))
             addView(countries, full())
-            addView(note("اختبار المسار الكامل يشغّل المسار المحفوظ لهذا التطبيق مرة واحدة أمامك. لتقييم كل دولة على حدة: اضغط مطولًا على أول خطوة لاختيار «بداية مقطع دولة»، ثم اضغط مطولًا على آخر خطوة لاختيار «نهاية مقطع دولة» واكتب الاسم نفسه. بعد ذلك يسجل ClickNoor نجاح اتصال VPN والإنترنت عند نهاية كل مقطع. الاختبار لا يغيّر مسارات العمل الأساسية؛ قياس سرعة التنزيل والرفع لكل دولة ما زال غير مفعّل."))
+            addView(note("اختبار المسار الكامل يشغّل المسار المحفوظ لهذا التطبيق مرة واحدة أمامك. حدود الدول تُحدد حاليًا بعلامتي بداية ونهاية داخل المسار. بعد كل دولة يسجل ClickNoor اتصال VPN والإنترنت ومتوسط استجابة HTTPS وتذبذبها ونسبة نجاح العينات، ثم يرتب الدول المقاسة تلقائيًا كترشيح فقط دون تعديل مساراتك. قياس سرعة التنزيل والرفع لم يُفعّل بعد."))
             addView(Button(this@MainActivity).apply {
                 text = "فحص جميع تطبيقات VPN المحددة بالتتابع"
                 setOnClickListener {
@@ -429,6 +429,7 @@ class MainActivity : Activity() {
                             var countryFailed = 0
                             var latencyTotal = 0.0
                             var latencyCount = 0
+                            val countryQuality = ArrayList<Pair<String, Double>>()
                             val countryKeys = oldCountryResults.keys()
                             while (countryKeys.hasNext()) {
                                 val key = countryKeys.next()
@@ -437,11 +438,18 @@ class MainActivity : Activity() {
                                     if (countryResult?.optBoolean("passed", false) == true) countryPassed++ else countryFailed++
                                     val latency = countryResult?.optDouble("latencyAverageMs", -1.0) ?: -1.0
                                     if (latency > 0) { latencyTotal += latency; latencyCount++ }
+                                    val score = countryResult?.optDouble("qualityScore", -1.0) ?: -1.0
+                                    val countryName = countryResult?.optString("country").orEmpty().ifBlank { key.substringAfter("|") }
+                                    if (score >= 0 && countryName.isNotBlank()) countryQuality.add(countryName to score)
                                 }
                             }
+                            countryQuality.sortByDescending { it.second }
+                            val bestCountriesSummary = if (countryQuality.isNotEmpty())
+                                " • الأفضل حسب الاستجابة والثبات: " + countryQuality.take(3).mapIndexed { index, item -> "${index + 1}) ${item.first}" }.joinToString("، ")
+                                else ""
                             val latencySummary = if (latencyCount > 0) " • متوسط الاستجابة " + (latencyTotal / latencyCount).toLong() + "ms" else ""
                             text = when {
-                                passed && countryPassed + countryFailed > 0 -> "✓ VPN والإنترنت — الدول: $countryPassed نجحت / $countryFailed فشلت$latencySummary"
+                                passed && countryPassed + countryFailed > 0 -> "✓ VPN والإنترنت — الدول: $countryPassed نجحت / $countryFailed فشلت$latencySummary$bestCountriesSummary"
                                 passed -> "✓ اجتاز اختبار VPN والإنترنت"
                                 result != null -> "✕ فشل آخر اختبار اتصال"
                                 else -> "لم يُختبر بعد"
