@@ -973,7 +973,7 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
    Triple("⟲","بدء مسار جديد",{
      aiLearningMode=true
      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-      .putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").putInt("replaceStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply()
+      .putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").remove("activeRouteIdentity").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply()
     statusLabel?.text="مسار جديد"
     android.widget.Toast.makeText(this,"بدأ مسار تعلم جديد",android.widget.Toast.LENGTH_SHORT).show()
    })
