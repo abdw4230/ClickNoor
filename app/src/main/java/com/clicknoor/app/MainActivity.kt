@@ -407,21 +407,35 @@ class MainActivity : Activity() {
 
     private fun runVpnRouteTest(pkg: String, routeName: String, nextApp: Int) {
         val paths = try { JSONObject(library.getString("paths", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-        val route = paths.optJSONArray(routeName)
-        if (route == null || route.length() == 0) {
-            Toast.makeText(this, "المسار غير موجود أو فارغ", Toast.LENGTH_LONG).show(); return
+        var chosenPackage = pkg
+        var chosenRoute = routeName
+        if (nextApp == 1) {
+            val profiles = try { JSONArray(learning.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+            val assignments = try { JSONObject(learning.getString("externalVpnPathAssignments", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+            val current = (0 until profiles.length()).indexOfFirst { profiles.optJSONObject(it)?.optString("package") == pkg }
+            var found = false
+            for (offset in 1..profiles.length()) {
+                val candidate = profiles.optJSONObject((current + offset + profiles.length()) % profiles.length())?.optString("package").orEmpty()
+                val candidateRoute = assignments.optString(candidate, "")
+                if (candidate.isNotBlank() && candidateRoute.isNotBlank() && paths.optJSONArray(candidateRoute)?.length() ?: 0 > 0) {
+                    chosenPackage = candidate; chosenRoute = candidateRoute; found = true; break
+                }
+            }
+            if (!found) { Toast.makeText(this, "لا يوجد تطبيق VPN آخر له مسار كامل محفوظ", Toast.LENGTH_LONG).show(); return }
         }
-        val launch = packageManager.getLaunchIntentForPackage(pkg)
+        val route = paths.optJSONArray(chosenRoute)
+        if (route == null || route.length() == 0) { Toast.makeText(this, "المسار غير موجود أو فارغ", Toast.LENGTH_LONG).show(); return }
+        val launch = packageManager.getLaunchIntentForPackage(chosenPackage)
         if (launch == null) { Toast.makeText(this, "تعذر فتح تطبيق VPN", Toast.LENGTH_LONG).show(); return }
-        learning.edit().putString("externalVpnTestPackage", pkg).putString("externalVpnTestPath", routeName)
+        learning.edit().putString("externalVpnTestPackage", chosenPackage).putString("externalVpnTestPath", chosenRoute)
             .putBoolean("externalVpnTestPending", true).putBoolean("externalVpnTestPassed", false).apply()
         startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         window.decorView.postDelayed({
             sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
                 .putExtra("steps", route.toString()).putExtra("cycles", 1).putExtra("startIndex", 0)
-                .putExtra("vpnProfileTest", true).putExtra("vpnTestPackage", pkg)
+                .putExtra("vpnProfileTest", true).putExtra("vpnTestPackage", chosenPackage)
                 .putExtra("vpnTestCountry", "").putExtra("vpnTestNextApp", nextApp == 1))
-            Toast.makeText(this, "بدأ اختبار المسار الكامل: $routeName", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, if (nextApp == 1) "بدأ اختبار التكرار التالي: $chosenRoute" else "بدأ اختبار المسار الكامل: $chosenRoute", Toast.LENGTH_LONG).show()
         }, 2200L)
     }
 
