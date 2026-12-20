@@ -3835,6 +3835,10 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    if(caps!=null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)){
     val kbps=caps.linkDownstreamBandwidthKbps
     factor=minOf(factor,when{kbps<=0->0.90f;kbps<256->0.82f;kbps<1000->0.88f;kbps<5000->0.94f;else->1.0f})
+   }else if(isInternetDependentForeground()){
+    // A required but unvalidated connection is a mild warning, not a reason
+    // to freeze the route; the dedicated network-recovery gate handles outages.
+    factor=minOf(factor,0.88f)
    }
   }catch(_:Exception){}
   return factor.coerceIn(0.80f,1.0f)
