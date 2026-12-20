@@ -4236,6 +4236,84 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
 
  // Build a per-VPN ranking from measured country results. This is deliberately
  // advisory: it never edits saved routes or marks an unmeasured country as passed.
+ private fun measureVpnThroughput(network:android.net.Network,token:String):org.json.JSONObject{
+  val result=org.json.JSONObject()
+  if(token.isBlank())return result.put("speedStatus","login_token_missing")
+  fun transfer(upload:Boolean,bytes:Int):Double{
+   var connection:java.net.HttpURLConnection?=null
+   try{
+    val url=URL(if(upload)"https://clicknoor-accounts.bdw423058.workers.dev/v1/speedtest/up" else "https://clicknoor-accounts.bdw423058.workers.dev/v1/speedtest/down?bytes=$bytes")
+    connection=network.openConnection(url) as java.net.HttpURLConnection
+    connection.connectTimeout=9000;connection.readTimeout=12000;connection.useCaches=false
+    connection.setRequestProperty("Authorization","Bearer $token")
+    connection.setRequestProperty("Cache-Control","no-store")
+    val started=android.os.SystemClock.elapsedRealtime()
+    if(upload){
+     val payload=ByteArray(bytes){i->((i*31+17) and 255).toByte()}
+     connection.requestMethod="POST";connection.doOutput=true
+     connection.setRequestProperty("Content-Type","application/octet-stream")
+     connection.setFixedLengthStreamingMode(bytes)
+     connection.outputStream.use{it.write(payload);it.flush()}
+     if(connection.responseCode !in 200..299)return -1.0
+     connection.inputStream.use{while(it.read()!=-1){}}
+    }else{
+     connection.requestMethod="GET"
+     if(connection.responseCode !in 200..299)return -1.0
+     var received=0
+     connection.inputStream.use{input->val buffer=ByteArray(16384);while(true){val count=input.read(buffer);if(count<0)break;received+=count}}
+     if(received!=bytes)return -1.0
+    }
+    val elapsed=(android.os.SystemClock.elapsedRealtime()-started).coerceAtLeast(1L)
+    return bytes.toDouble()*8.0/(elapsed.toDouble()/1000.0)/1_000_000.0
+   }catch(_:Exception){return -1.0}
+   finally{try{connection?.disconnect()}catch(_:Exception){}}
+  }
+  val bytes=524288
+  val downSamples=List(2){transfer(false,bytes)}.filter{it>0}
+  val upSamples=List(2){transfer(true,bytes)}.filter{it>0}
+  val down=if(downSamples.isNotEmpty())downSamples.average() else -1.0
+  val up=if(upSamples.isNotEmpty())upSamples.average() else -1.0
+  if(down>0)result.put("downloadMbps",down).put("downloadSamples",downSamples.size)
+  if(up>0)result.put("uploadMbps",up).put("uploadSamples",upSamples.size)
+  result.put("speedBytesPerSamplePerDirection",bytes).put("speedEndpoint","ClickNoor authenticated Worker; VPN-bound; two samples")
+   .put("speedStatus",if(down>0&&up>0)"complete" else if(down>0||up>0)"partial" else "unavailable")
+  return result
+ }
+
+ private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
+  if(steps.length()<3)return 0
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   if(step.optString("vpnCountryBoundary")=="start"||step.optString("vpnCountryBoundary")=="end")return 0
+  }
+  val names="Afghanistan|Albania|Algeria|Andorra|Angola|Antigua and Barbuda|Argentina|Armenia|Australia|Austria|Azerbaijan|Bahamas|Bahrain|Bangladesh|Barbados|Belarus|Belgium|Belize|Benin|Bhutan|Bolivia|Bosnia and Herzegovina|Botswana|Brazil|Brunei|Bulgaria|Burkina Faso|Burundi|Cabo Verde|Cambodia|Cameroon|Canada|Central African Republic|Chad|Chile|China|Colombia|Comoros|Congo|Costa Rica|Côte d'Ivoire|Croatia|Cuba|Cyprus|Czechia|Democratic Republic of the Congo|Denmark|Djibouti|Dominica|Dominican Republic|Ecuador|Egypt|El Salvador|Equatorial Guinea|Eritrea|Estonia|Eswatini|Ethiopia|Fiji|Finland|France|Gabon|Gambia|Georgia|Germany|Ghana|Greece|Grenada|Guatemala|Guinea|Guinea-Bissau|Guyana|Haiti|Honduras|Hungary|Iceland|India|Indonesia|Iran|Iraq|Ireland|Israel|Italy|Jamaica|Japan|Jordan|Kazakhstan|Kenya|Kiribati|Kuwait|Kyrgyzstan|Laos|Latvia|Lebanon|Lesotho|Liberia|Libya|Liechtenstein|Lithuania|Luxembourg|Madagascar|Malawi|Malaysia|Maldives|Mali|Malta|Marshall Islands|Mauritania|Mauritius|Mexico|Micronesia|Moldova|Monaco|Mongolia|Montenegro|Morocco|Mozambique|Myanmar|Namibia|Nauru|Nepal|Netherlands|New Zealand|Nicaragua|Niger|Nigeria|North Korea|North Macedonia|Norway|Oman|Pakistan|Palau|Palestine|Panama|Papua New Guinea|Paraguay|Peru|Philippines|Poland|Portugal|Qatar|Romania|Russia|Rwanda|Saint Kitts and Nevis|Saint Lucia|Saint Vincent and the Grenadines|Samoa|San Marino|Sao Tome and Principe|Saudi Arabia|Senegal|Serbia|Seychelles|Sierra Leone|Singapore|Slovakia|Slovenia|Solomon Islands|Somalia|South Africa|South Korea|South Sudan|Spain|Sri Lanka|Sudan|Suriname|Sweden|Switzerland|Syria|Taiwan|Tajikistan|Tanzania|Thailand|Timor-Leste|Togo|Tonga|Trinidad and Tobago|Tunisia|Turkey|Turkmenistan|Tuvalu|Uganda|Ukraine|United Arab Emirates|United Kingdom|United States|Uruguay|Uzbekistan|Vanuatu|Vatican City|Venezuela|Vietnam|Yemen|Zambia|Zimbabwe".split("|")
+  val arabic=listOf("الولايات المتحدة","المملكة المتحدة","الإمارات","السعودية","مصر","ألمانيا","فرنسا","هولندا","تركيا","كندا","أستراليا","اليابان","سنغافورة","الهند","البرازيل","إسبانيا","إيطاليا","السويد","النرويج","سويسرا","كوريا الجنوبية","هونغ كونغ","تايوان","إندونيسيا","ماليزيا","تايلاند","فيتنام","باكستان","جنوب أفريقيا","المكسيك","أيرلندا","البرتغال","اليونان","فنلندا","الدنمارك","النمسا","التشيك","نيوزيلندا","قطر","الكويت","البحرين")
+  val selections=ArrayList<Pair<Int,String>>()
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
+    .map{step.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
+   if(label.isBlank())continue
+   val en=names.firstOrNull{Regex("(^|[^a-z])"+Regex.escape(it.lowercase(java.util.Locale.ROOT))+"([^a-z]|$)").containsMatchIn(label)}
+   val ar=arabic.firstOrNull{label.contains(it)}
+   val found=en?:when(ar){ "الولايات المتحدة"->"United States";"المملكة المتحدة"->"United Kingdom";"الإمارات"->"United Arab Emirates";"السعودية"->"Saudi Arabia";"مصر"->"Egypt";"ألمانيا"->"Germany";"فرنسا"->"France";"هولندا"->"Netherlands";"تركيا"->"Turkey";"كندا"->"Canada";"أستراليا"->"Australia";"اليابان"->"Japan";"سنغافورة"->"Singapore";"الهند"->"India";"البرازيل"->"Brazil";"إسبانيا"->"Spain";"إيطاليا"->"Italy";"السويد"->"Sweden";"النرويج"->"Norway";"سويسرا"->"Switzerland";"كوريا الجنوبية"->"South Korea";"هونغ كونغ"->"Hong Kong";"تايوان"->"Taiwan";"إندونيسيا"->"Indonesia";"ماليزيا"->"Malaysia";"تايلاند"->"Thailand";"فيتنام"->"Vietnam";"باكستان"->"Pakistan";"جنوب أفريقيا"->"South Africa";"المكسيك"->"Mexico";"أيرلندا"->"Ireland";"البرتغال"->"Portugal";"اليونان"->"Greece";"فنلندا"->"Finland";"الدنمارك"->"Denmark";"النمسا"->"Austria";"التشيك"->"Czechia";"نيوزيلندا"->"New Zealand";"قطر"->"Qatar";"الكويت"->"Kuwait";"البحرين"->"Bahrain";else->null}
+   if(found!=null&&(selections.isEmpty()||!selections.last().second.equals(found,true)))selections.add(i to found)
+  }
+  if(selections.isEmpty())return 0
+  var marked=0
+  for(n in selections.indices){
+   val selected=selections[n].first
+   val country=selections[n].second
+   val start=(selected+1).coerceAtMost(steps.length()-1)
+   val end=if(n+1<selections.size)selections[n+1].first-1 else steps.length()-1
+   if(start>end)continue
+   steps.optJSONObject(start)?.put("vpnCountryBoundary","start")?.put("vpnCountryName",country)
+   steps.optJSONObject(end)?.put("vpnCountryBoundary","end")?.put("vpnCountryName",country)
+   marked++
+  }
+  return marked
+ }
+
  private fun refreshExternalVpnCountryRanking(pkg:String){
   if(pkg.isBlank())return
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
