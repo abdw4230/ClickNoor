@@ -1534,7 +1534,7 @@ class MainActivity : Activity() {
                     library.edit().putString("paths", paths.toString()).putString("learningBackups", keep.toString()).apply()
                     learning.edit().putString("approvedLearningProfiles", approvedProfiles.toString())
                         .putString("pendingLearningRuns", retained.toString())
-                        .putInt("playbackSpeedPercent", 200).apply()
+                        .apply()
                     Toast.makeText(this, "تم اعتماد $applied تحديث مع الاحتفاظ بالإعدادات القديمة والنسخ الاحتياطية", Toast.LENGTH_LONG).show()
                 } else Toast.makeText(this, if (savedRouteNames.isEmpty()) "لا توجد مسارات محفوظة. احفظ مسارًا أولًا ثم ارجع لاعتماد التحديث." else "لم يتم اعتماد أي تحديث: راجع اختيار المسار وشروط اكتمال التشغيل؛ بقيت السجلات كما هي.", Toast.LENGTH_LONG).show()
                 dialog.dismiss(); render()
