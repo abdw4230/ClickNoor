@@ -4234,6 +4234,36 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   return marked
  }
 
+ // Verify the public exit IP and country through the VPN network itself.
+ // A failed lookup is unknown, never silently treated as a verified country.
+ private fun inspectVpnExit(network:android.net.Network):org.json.JSONObject{
+  val result=org.json.JSONObject()
+  var connection:java.net.HttpURLConnection?=null
+  try{
+   connection=network.openConnection(java.net.URL("https://ipwho.is/")) as java.net.HttpURLConnection
+   connection.connectTimeout=7000;connection.readTimeout=7000;connection.useCaches=false
+   connection.setRequestProperty("Accept","application/json")
+   connection.setRequestProperty("Cache-Control","no-store")
+   if(connection.responseCode !in 200..299)return result.put("exitCheckStatus","http_error")
+   val body=connection.inputStream.bufferedReader(Charsets.UTF_8).use{it.readText().take(32768)}
+   val json=org.json.JSONObject(body)
+   if(!json.optBoolean("success",false))return result.put("exitCheckStatus","provider_error")
+   val ip=json.optString("ip").trim()
+   val country=json.optString("country").trim()
+   val code=json.optString("country_code").trim().uppercase(java.util.Locale.ROOT)
+   if(ip.isBlank()||country.isBlank())return result.put("exitCheckStatus","incomplete_response")
+   result.put("exitIp",ip).put("exitCountry",country).put("exitCountryCode",code)
+    .put("exitCheckStatus","verified")
+  }catch(_:Exception){result.put("exitCheckStatus","unavailable")}
+  finally{try{connection?.disconnect()}catch(_:Exception){}}
+  return result
+ }
+
+ private fun normalizeVpnCountry(value:String):String{
+  return java.text.Normalizer.normalize(value.trim().lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
+   .replace(Regex("\\p{M}+"),"").replace(Regex("[^a-z0-9]+")," ").trim()
+ }
+
  // Build a per-VPN ranking from measured country results. This is deliberately
  // advisory: it never edits saved routes or marks an unmeasured country as passed.
  private fun measureVpnThroughput(network:android.net.Network,token:String):org.json.JSONObject{
@@ -5595,6 +5625,17 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     if(hasStart && aiVpnCountryCheckKeys.add(key)){
      val vpn=isExternalVpnConnected()
      val internet=hasValidatedInternet()
+     val cmExit=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+     val vpnExitNetwork=cmExit.allNetworks.firstOrNull{network->
+      val caps=cmExit.getNetworkCapabilities(network)
+      caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+       caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+     }
+     val exit=if(vpn && internet && vpnExitNetwork!=null)inspectVpnExit(vpnExitNetwork)
+      else org.json.JSONObject().put("exitCheckStatus","vpn_or_internet_unavailable")
+     val actualCountry=exit.optString("exitCountry")
+     val countryMatches=exit.optString("exitCheckStatus")=="verified" &&
+      normalizeVpnCountry(actualCountry)==normalizeVpnCountry(countryName)
      val pkg=if(aiVpnTestPackage.isNotBlank())aiVpnTestPackage else {
       val profiles=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
       profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
@@ -5602,14 +5643,17 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
      val results=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
      val baseResult=org.json.JSONObject()
-      .put("country",countryName).put("package",pkg).put("passed",vpn&&internet)
+      .put("country",countryName).put("package",pkg).put("passed",vpn&&internet&&countryMatches)
       .put("vpnConnected",vpn).put("internetValidated",internet)
+      .put("countryMatches",countryMatches).put("expectedCountry",countryName)
       .put("endStep",index).put("checkedAt",System.currentTimeMillis())
-      .put("measurement","VPN + validated internet; HTTPS latency probes; throughput unavailable")
+      .put("measurement","VPN + validated internet + public exit IP/country verification")
+     val exitKeys=exit.keys()
+     while(exitKeys.hasNext()){val exitKey=exitKeys.next();baseResult.put(exitKey,exit.get(exitKey))}
      results.put("$pkg|$countryName",baseResult)
      prefs.edit().putString("externalVpnCountryPreflightResults",results.toString()).apply()
-     statusLabel?.text=if(vpn&&internet)"تم التحقق من اتصال دولة $countryName — قياس الاستجابة" else "فشل اتصال/إنترنت دولة $countryName — تم تسجيل النتيجة"
-     if(aiVpnProfileTestMode && vpn && internet){
+     statusLabel?.text=when{!vpn->"فشل اتصال VPN لدولة $countryName";!internet->"لا يوجد إنترنت عبر VPN لدولة $countryName";exit.optString("exitCheckStatus")!="verified"->"تعذر التحقق من IP الخروج لدولة $countryName";!countryMatches->"الدولة الفعلية $actualCountry لا تطابق $countryName — استبعادها";else->"تم التحقق من IP ودولة الخروج $countryName — قياس الاستجابة والسرعة"}
+     if(aiVpnProfileTestMode && vpn && internet && countryMatches){
       Thread {
        val samples=ArrayList<Long>()
        repeat(3){
