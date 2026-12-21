@@ -134,20 +134,27 @@ class ClickNoorDnsVpnService : VpnService() {
     }
 
     private fun forwardDns(query: ByteArray): ByteArray? {
-        var socket: DatagramSocket? = null
-        return try {
-            socket = DatagramSocket()
-            if (!protect(socket)) return null
-            socket.soTimeout = 2500
-            val target = InetAddress.getByName(UPSTREAM_DNS)
-            socket.send(DatagramPacket(query, query.size, target, 53))
-            val buffer = ByteArray(4096)
-            val response = DatagramPacket(buffer, buffer.size)
-            socket.receive(response)
-            buffer.copyOf(response.length)
-        } catch (_: SocketTimeoutException) { null }
-        catch (_: Exception) { null }
-        finally { try { socket?.close() } catch (_: Exception) {} }
+        for (server in listOf(UPSTREAM_DNS, "8.8.8.8")) {
+            var socket: DatagramSocket? = null
+            try {
+                socket = DatagramSocket()
+                if (!protect(socket)) continue
+                socket.soTimeout = 2200
+                val target = InetAddress.getByName(server)
+                socket.send(DatagramPacket(query, query.size, target, 53))
+                val buffer = ByteArray(4096)
+                val response = DatagramPacket(buffer, buffer.size)
+                socket.receive(response)
+                return buffer.copyOf(response.length)
+            } catch (_: SocketTimeoutException) {
+                // Try the secondary public resolver before dropping the request.
+            } catch (_: Exception) {
+                // A resolver or network failure is isolated to this DNS request.
+            } finally {
+                try { socket?.close() } catch (_: Exception) {}
+            }
+        }
+        return null
     }
 
     private fun buildIpv4UdpReply(request: ByteArray, ipHeader: Int, sourcePort: Int, dns: ByteArray): ByteArray {
