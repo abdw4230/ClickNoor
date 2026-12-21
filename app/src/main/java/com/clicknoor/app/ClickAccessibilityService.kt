@@ -4122,8 +4122,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val explicitSelections=ArrayList<Pair<Int,String>>()
   for(i in 0 until steps.length()){
    val step=steps.optJSONObject(i)?:continue
-   if(step.optBoolean("vpnCountrySelectStep",false)){
-    val name=step.optString("vpnCountryName").trim().ifBlank{"VPN country ${explicitSelections.size+1}"}
+   val isCountry=step.optBoolean("vpnCountrySelectStep",false)
+   val isServer=step.optBoolean("vpnServerSelectStep",false)
+   if(isCountry||isServer){
+    val rawName=if(isServer)step.optString("vpnServerName").trim() else step.optString("vpnCountryName").trim()
+    val fallback=if(isServer)"VPN server ${explicitSelections.size+1}" else "VPN country ${explicitSelections.size+1}"
+    val name=(if(isServer)"Server: " else "Country: ")+(rawName.ifBlank{fallback})
     explicitSelections.add(i to name)
    }
   }
