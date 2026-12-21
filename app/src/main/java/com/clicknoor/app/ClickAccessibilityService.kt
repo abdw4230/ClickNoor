@@ -4036,8 +4036,20 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   return null
  }
 
+ private fun stopDnsFilterBeforeExternalVpn(onStopped:()->Unit):Boolean{
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  if(!prefs.getBoolean("clickNoorDnsVpnEnabled",false))return false
+  prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).apply()
+  try{startService(Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}catch(e:Exception){
+   android.util.Log.w("ClickNoor","Unable to stop DNS-only VPN before external VPN",e)
+  }
+  statusLabel?.text="إيقاف حجب DNS المدمج لتسليم اتصال VPN إلى التطبيق الخارجي…"
+  h.postDelayed({if(aiPlanRunning)onStopped()},700L)
+  return true
+ }
  private fun launchExternalVpnProfile(pkg:String,steps:org.json.JSONArray){
   if(pkg.isBlank()||!aiPlanRunning)return
+  if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
   try{
    val launch=packageManager.getLaunchIntentForPackage(pkg)
    if(launch==null){
@@ -5520,6 +5532,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L;aiPreDelayAppliedKey=""
   statusLabel?.text="لم يعد VPN تلقائيًا — فتح التطبيق وتشغيل مسار إعادة الاتصال المحفوظ"
   countdownLabel?.text="إعادة الاتصال بنفس تطبيق VPN والدولة والسيرفر المسجل"
+  if(stopDnsFilterBeforeExternalVpn{if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)runAiStep(route,0)})return true
   return try{
    val launch=packageManager.getLaunchIntentForPackage(pkg)?:throw IllegalStateException("VPN app unavailable")
    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(launch)
