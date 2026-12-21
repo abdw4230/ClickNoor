@@ -4193,6 +4193,27 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
 
  private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
   if(steps.length()<2)return 0
+  val hasVpnContext=(0 until steps.length()).any{i->
+   val item=steps.optJSONObject(i)?:return@any false
+   item.optBoolean("vpnServerMenuStep",false)||item.optBoolean("vpnServerSelectStep",false)||
+    item.optBoolean("vpnCountrySelectStep",false)||
+    listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel")
+     .any{item.optString(it).contains("vpn",true)}
+  }
+  if(hasVpnContext){
+   for(i in 0 until steps.length()){
+    val item=steps.optJSONObject(i)?:continue
+    if(item.optBoolean("vpnCountrySelectStep",false))continue
+    val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel")
+     .map{item.optString(it).orEmpty()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
+    val countryPicker=listOf("choose country","select country","country selection","الدولة","اختار الدولة","اختر الدولة","اختيار الدولة")
+     .any{label.contains(it)}
+    if(countryPicker){
+     item.put("vpnCountrySelectStep",true).put("vpnCountryOnceForServers",true).put("enabled",true)
+     steps.put(i,item)
+    }
+   }
+  }
   // Explicit editor markers take precedence over name/image heuristics. The
   // marked tap itself selects the VPN country; following steps belong to it
   // until the next marked country-selection step.
