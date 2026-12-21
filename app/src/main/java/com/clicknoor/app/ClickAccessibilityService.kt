@@ -1170,14 +1170,14 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
     }catch(_:Exception){null}
     val hostConfigured=dnsMode.equals("hostname",true) && dnsHost.equals(recommendedHost,true)
     val msg=buildString{
-     append("حالة Private DNS في Android: $privateDnsStatus\\n")
+     append("حالة Private DNS في Android: $privateDnsStatus\n")
      append(if(hostConfigured)"عنوان AdGuard مضبوط في إعدادات Android." else "عنوان AdGuard غير مضبوط حاليًا في إعدادات Private DNS.")
-     append("\\n\\nالعنوان المقترح: $recommendedHost")
-     append("\\n\\nDNS الذي يعلنه نفق VPN الحالي: ")
+     append("\n\nالعنوان المقترح: $recommendedHost")
+     append("\n\nDNS الذي يعلنه نفق VPN الحالي: ")
      append(vpnDns ?: "لا توجد بيانات DNS ظاهرة من Android.")
-     append("\\n\\nلتجربة الحجب: افتح إعدادات Private DNS واختر اسم مضيف مزود DNS الخاص، ثم أدخل العنوان المقترح.")
-     append("\\n\\nتنبيه: هذا يقرأ إعداد Android فقط؛ لا يثبت أن تطبيق VPN الخارجي يستخدم Private DNS. قد يستبدل تطبيق VPN إعداد DNS داخل نفقه. إذا لم يدعم التطبيق DNS مخصصًا أو تمرير Private DNS، فلن يستطيع ClickNoor فرض الحجب داخله. كما أن DNS لا يحجب كل أنواع الإعلانات.")
-     append("\\n\\nلا يستطيع ClickNoor تغيير إعداد Private DNS المحمي تلقائيًا أو تشغيل VPN محلي بالتوازي مع VPN خارجي.")
+     append("\n\nلتجربة الحجب: افتح إعدادات Private DNS واختر اسم مضيف مزود DNS الخاص، ثم أدخل العنوان المقترح.")
+     append("\n\nتنبيه: هذا يقرأ إعداد Android فقط؛ لا يثبت أن تطبيق VPN الخارجي يستخدم Private DNS. قد يستبدل تطبيق VPN إعداد DNS داخل نفقه. إذا لم يدعم التطبيق DNS مخصصًا أو تمرير Private DNS، فلن يستطيع ClickNoor فرض الحجب داخله. كما أن DNS لا يحجب كل أنواع الإعلانات.")
+     append("\n\nلا يستطيع ClickNoor تغيير إعداد Private DNS المحمي تلقائيًا أو تشغيل VPN محلي بالتوازي مع VPN خارجي.")
     }
     android.app.AlertDialog.Builder(this)
      .setTitle(if(hostConfigured)"إعداد DNS موجود — تحقق من توافق VPN" else "إعداد حجب الإعلانات عبر Private DNS")
