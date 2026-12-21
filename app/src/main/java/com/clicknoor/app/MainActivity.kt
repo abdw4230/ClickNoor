@@ -2426,6 +2426,11 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("enabled", true)
         }
+        val vpnServerMenuStep = CheckBox(this).apply {
+            text = "☰ هذه الخطوة تفتح قائمة دول وسيرفرات VPN"
+            setTextColor(white)
+            isChecked = step.optBoolean("vpnServerMenuStep", false)
+        }
         val vpnCountrySelectStep = CheckBox(this).apply {
             text = "🌐 هذه الخطوة تختار دولة VPN"
             setTextColor(white)
@@ -2566,7 +2571,9 @@ class MainActivity : Activity() {
                     .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 2 -> 2; 3 -> 5; else -> 1 })
                     .put("preDelayIncrementMs", listOf(100, 1000, 2000, 5000)[(preDelayEditor.first.tag as Spinner).selectedItemPosition.coerceIn(0, 3)])
                     .put("enabled", stepEnabled.isChecked)
-                    .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
+                    .put("vpnServerMenuStep", vpnServerMenuStep.isChecked)
+                    .put("vpnServerMenuStep", vpnServerMenuStep.isChecked)
+                .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
                     .put("vpnServerSelectStep", vpnServerSelectStep.isChecked)
                     .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                     .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
@@ -2653,6 +2660,8 @@ class MainActivity : Activity() {
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(preDelayEditor.first)
             addView(stepEnabled)
+            addView(vpnServerMenuStep)
+            addView(note("سجّل فتح القائمة مرة واحدة فقط؛ سيعيد ClickNoor فتحها تلقائيًا عند تبديل السيرفر أو الدولة."))
             addView(vpnCountrySelectStep)
             addView(vpnCountryName)
             addView(note("فعّل العلامة على النقرة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت نقرة بإحداثيات فقط. الاسم اختياري للتعريف بنتيجة الدولة."))
@@ -3156,6 +3165,11 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("enabled", true)
         }
+        val vpnServerMenuStep = CheckBox(this).apply {
+            text = "☰ هذه الخطوة تفتح قائمة دول وسيرفرات VPN"
+            setTextColor(white)
+            isChecked = step.optBoolean("vpnServerMenuStep", false)
+        }
         val vpnCountrySelectStep = CheckBox(this).apply {
             text = "🌐 هذه الخطوة تختار دولة VPN"
             setTextColor(white)
@@ -3288,6 +3302,8 @@ class MainActivity : Activity() {
             })
             addView(preDelayEditor.first)
             addView(stepEnabled)
+            addView(vpnServerMenuStep)
+            addView(note("سجّل فتح القائمة مرة واحدة فقط؛ سيعيد ClickNoor فتحها تلقائيًا عند تبديل السيرفر أو الدولة."))
             addView(vpnCountrySelectStep)
             addView(vpnCountryName)
             addView(note("فعّل العلامة على الخطوة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت بإحداثيات فقط. الاسم اختياري."))
