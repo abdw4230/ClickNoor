@@ -3998,7 +3998,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     // A normal wrap from the last configured profile back to the first
     // starts a fresh uniqueness round after every profile was visited.
     if(pass==0 && index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
-    val route=org.json.JSONArray(savedRoute.toString())
+    val route=expandVpnServerNavigationSteps(org.json.JSONArray(savedRoute.toString()))
     autoMarkVpnCountrySegments(route)
     return Triple(route,pkg,index)
    }
@@ -4110,6 +4110,47 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   return result
  }
 
+  // Expand one-time recorded VPN navigation actions into the repeated
+  // menu -> country -> server taps needed to visit every marked server.
+  // The saved route remains compact; expansion is applied only to an execution copy.
+  private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.JSONArray{
+   if((0 until source.length()).any{source.optJSONObject(it)?.optBoolean("vpnNavigationExpanded",false)==true})return source
+   val menuIndex=(0 until source.length()).firstOrNull{source.optJSONObject(it)?.optBoolean("vpnServerMenuStep",false)==true}?:return source
+   val menuTemplate=source.optJSONObject(menuIndex)?:return source
+   val expanded=org.json.JSONArray()
+   var currentCountry:org.json.JSONObject?=null
+   var serverCountInCountry=0
+   var hasAnyCountry=false
+   fun cloneStep(step:org.json.JSONObject,asNavigationClone:Boolean=false):org.json.JSONObject{
+    val copy=org.json.JSONObject(step.toString())
+    if(asNavigationClone){
+     copy.put("vpnServerMenuStep",false)
+      .put("vpnCountrySelectStep",false)
+      .put("vpnServerSelectStep",false)
+      .put("vpnNavigationReplayClone",true)
+    }
+    copy.put("vpnNavigationExpanded",true)
+    return copy
+   }
+   for(i in 0 until source.length()){
+    val original=source.optJSONObject(i)?:continue
+    val isCountry=original.optBoolean("vpnCountrySelectStep",false)
+    val isServer=original.optBoolean("vpnServerSelectStep",false)
+    if(isCountry){
+     if(hasAnyCountry)expanded.put(cloneStep(menuTemplate,true))
+     currentCountry=original
+     serverCountInCountry=0
+     hasAnyCountry=true
+    }else if(isServer && serverCountInCountry>0){
+     expanded.put(cloneStep(menuTemplate,true))
+     currentCountry?.let{expanded.put(cloneStep(it,true))}
+    }
+    expanded.put(cloneStep(original))
+    if(isServer)serverCountInCountry++
+   }
+   return expanded
+  }
+
  private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
   if(steps.length()<2)return 0
   // Explicit editor markers take precedence over name/image heuristics. The
@@ -4122,9 +4163,19 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val explicitSelections=ArrayList<Pair<Int,String>>()
   for(i in 0 until steps.length()){
    val step=steps.optJSONObject(i)?:continue
+   if(step.optBoolean("vpnNavigationReplayClone",false))continue
    val isCountry=step.optBoolean("vpnCountrySelectStep",false)
    val isServer=step.optBoolean("vpnServerSelectStep",false)
    if(isCountry||isServer){
+    if(isCountry){
+     val nextCountry=(i+1 until steps.length()).firstOrNull{j->
+      steps.optJSONObject(j)?.optBoolean("vpnCountrySelectStep",false)==true
+     }?:steps.length()
+     val hasServers=(i+1 until nextCountry).any{j->
+      steps.optJSONObject(j)?.optBoolean("vpnServerSelectStep",false)==true
+     }
+     if(hasServers)continue
+    }
     val rawName=if(isServer)step.optString("vpnServerName").trim() else step.optString("vpnCountryName").trim()
     val fallback=if(isServer)"VPN server ${explicitSelections.size+1}" else "VPN country ${explicitSelections.size+1}"
     val name=(if(isServer)"Server: " else "Country: ")+(rawName.ifBlank{fallback})
@@ -4300,12 +4351,13 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
 
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
   try{
-   val baseSteps=org.json.JSONArray(raw)
+   val originalSteps=org.json.JSONArray(raw)
+   val baseSteps=expandVpnServerNavigationSteps(org.json.JSONArray(originalSteps.toString()))
    val inferredCountrySegments=autoMarkVpnCountrySegments(baseSteps)
    if(inferredCountrySegments>0)android.util.Log.i("ClickNoor","Auto-detected $inferredCountrySegments VPN country segments from recorded labels")
    if(baseSteps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   aiVpnBaseRouteSteps=org.json.JSONArray(baseSteps.toString())
+   aiVpnBaseRouteSteps=org.json.JSONArray(originalSteps.toString())
    aiVpnCountryCheckKeys.clear()
    aiVpnBaseStartIndex=startIndex.coerceIn(0,baseSteps.length())
    var selectedVpn:Triple<org.json.JSONArray,String,Int>?=null
