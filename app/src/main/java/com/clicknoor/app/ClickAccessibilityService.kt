@@ -2692,7 +2692,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }
     if(numberedFileSearch){
      val now=android.os.SystemClock.elapsedRealtime()
-     if(now-lastNumberedScrollAt>=140L){
+     if(now-lastNumberedScrollAt>=75L){
       val visibleRange=visibleNumberedFileRange(step)
       val signature=visibleRange?.let{"${it.first}:${it.second}"} ?: aiWindowSignature()
       if(signature==lastNumberedSignature)unchangedNumberedPolls++ else {unchangedNumberedPolls=0;lastNumberedSignature=signature}
@@ -2724,7 +2724,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        lastNumberedScrollAt=now
        numberedScrollForward=forward
        statusLabel?.text="أبحث عن الملف "+description+" — تمرير تلقائي "+(if(forward)"للأسفل" else "للأعلى")+" حتى يظهر"
-       h.postDelayed(this,115L)
+       h.postDelayed(this,55L)
        return
       }else if(unchangedNumberedPolls>=24){
        skipMissingTargetCycle(steps,index,description,"لم أجد اسم الملف في عناصر مدير الملفات بعد البحث والتمرير في الاتجاهين؛ لم يتم النقر عشوائيًا")
@@ -2740,7 +2740,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(vpnSelectionStep && semanticLabels.isNotEmpty()){
      val wantedVisible=semanticLabels.any{currentBoundsCenter(it,step.optString("viewIdResourceName").ifBlank{step.optString("viewId")})!=null}
      val scrollNow=android.os.SystemClock.elapsedRealtime()
-     if(!wantedVisible && scrollNow-lastVpnSelectionScrollAt>=850L && vpnSelectionScrollAttempts<22){
+     if(!wantedVisible && scrollNow-lastVpnSelectionScrollAt>=110L && vpnSelectionScrollAttempts<80){
       val signature=aiWindowSignature()
       if(signature==lastVpnSelectionSignature)unchangedVpnSelectionPolls++ else {unchangedVpnSelectionPolls=0;lastVpnSelectionSignature=signature}
       if(unchangedVpnSelectionPolls>=7 && !vpnSelectionScrollReversed){
@@ -3406,7 +3406,7 @@ private fun isPageLoadingOverlayVisible():Boolean{
    // Search the current accessibility tree more frequently while the device is responsive.
    // Slow down under memory/thermal pressure; this never shortens the overall search timeout.
    (configuredInterval.toLong()/getAiSpeedFactor()).toLong()
-    .coerceIn(if(isDeviceUnderPressure())150L else 55L, if(isDeviceUnderPressure())320L else 240L)
+    .coerceIn(if(isDeviceUnderPressure())110L else 40L, if(isDeviceUnderPressure())180L else 90L)
   }
   fun targetFound():Boolean{
    return if(step.optString("searchMode","word")=="element")
