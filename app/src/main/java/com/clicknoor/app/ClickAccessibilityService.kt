@@ -5493,19 +5493,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
-  // A marked permission step is a route-wide listener activation point, not
-  // a coordinate tap. Android permission sheets can appear at any later step.
-  val hasAndroidPermissionStep=(0 until steps.length()).any{steps.optJSONObject(it)?.optBoolean("androidPermissionStep",false)==true}
-  if(hasAndroidPermissionStep){
-   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-    .putBoolean("autoAndroidPermissionOnceEnabled",true).apply()
-  }
-  val currentStep=steps.optJSONObject(index)
-  if(currentStep?.optBoolean("androidPermissionStep",false)==true){
-   statusLabel?.text="مراقبة أذونات Android مفعّلة لهذا المسار — سيتم التعامل مع الطلب المؤهل عند ظهوره"
-   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},700L)
-   return
-  }
+  // androidPermissionStep is metadata only: replay this recorded tap/gesture
+  // through the ordinary route engine at its exact position. It does not grant
+  // or bypass Android consent; the user-recorded action is the consent action.
   // Evaluate a marked country segment after its end step has completed.
   if(index>0){
    val endStep=steps.optJSONObject(index-1)
