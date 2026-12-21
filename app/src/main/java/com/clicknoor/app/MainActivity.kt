@@ -652,44 +652,6 @@ class MainActivity : Activity() {
         val movedIssuesCount = issueRows.count { it.optString("status") == "moved" }
         val stabilityEnabled = learning.getBoolean("monitorUiStability", true)
         val overlayGuardEnabled = learning.getBoolean("overlayGuardEnabled", true)
-        val primary = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(7), dp(6), dp(7), dp(6))
-            background = shape(accent, 18, Color.argb(100, 220, 235, 255))
-            elevation = dp(3).toFloat()
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                val beginNewRoute = {
-                    learning.edit().putString("pendingLearningRuns", "[]").apply()
-                    sendBroadcast(Intent(ClickAccessibilityService.AI_LEARNING_START).setPackage(packageName))
-                    Toast.makeText(this@MainActivity, "بدأ مسار جديد — القائمة العائمة جاهزة لتسجيل الخطوات", Toast.LENGTH_SHORT).show()
-                }
-                if (currentSteps().length() > 0) {
-                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
-                        .setTitle("بدء مسار جديد")
-                        .setMessage("سيتم فتح مسار فارغ. تأكد من حفظ أي تعديلات غير محفوظة في المسار الحالي قبل المتابعة.")
-                        .setNegativeButton("إلغاء", null)
-                        .setPositiveButton("متابعة") { _, _ -> beginNewRoute() }
-                        .show()
-                } else beginNewRoute()
-            }
-        }
-        val screenWidthDp = resources.configuration.screenWidthDp
-        val screenHeightDp = resources.configuration.screenHeightDp
-        val compactUi = screenHeightDp < 680 || screenWidthDp < 370
-        primary.addView(TextView(this).apply {
-            text = "＋"; textSize = if (compactUi) 23f else 26f; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(-1, dp(if (compactUi) 31 else 36)))
-        primary.addView(TextView(this).apply {
-            text = "بدء مسار جديد"; textSize = if (compactUi) 10f else 11f; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; maxLines = 1
-        }, LinearLayout.LayoutParams(-1, -2))
-        parent.addView(primary, LinearLayout.LayoutParams(dp(if (compactUi) 112 else 120), dp(if (compactUi) 76 else 86)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(3)
-        })
         // Keep the two help entry points as the first adjacent square icon tiles.
         val cards = listOf(
             Triple("✦" to "مميزات التطبيق", Color.rgb(75, 104, 174), { showFeaturesDialog(firstLaunch = false) }),
