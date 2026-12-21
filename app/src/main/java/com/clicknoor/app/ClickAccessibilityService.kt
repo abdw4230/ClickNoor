@@ -5506,6 +5506,11 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      aiAndroidVpnConsentWaiters.remove(key)
      return
     }
+    if(aiPlanPaused || aiPlanPauseRequested || aiManualTouchActive){
+     statusLabel?.text="خطوة إذن Android متوقفة مؤقتًا — لن يتم اختيار زر الموافقة"
+     h.postDelayed(this,400L)
+     return
+    }
     var accepted=false
     val root=try{rootInActiveWindow}catch(_:Exception){null}
     try{
