@@ -2477,6 +2477,11 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("vpnServerSelectStep", false)
         }
+        val temporaryAdProtectionStep = CheckBox(this).apply {
+            text = "🛡️ فعّل الحجب المدمج مؤقتًا أثناء هذه الخطوة"
+            setTextColor(white)
+            isChecked = step.optBoolean("temporaryAdProtectionStep", false)
+        }
         val vpnServerName = editField(step.optString("vpnServerName"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اسم السيرفر اختياري — مثال: USA 2"
         }
@@ -2608,6 +2613,7 @@ class MainActivity : Activity() {
                     .put("androidPermissionStep", androidPermissionStep.isChecked)
                     .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
                     .put("vpnServerSelectStep", vpnServerSelectStep.isChecked)
+                    .put("temporaryAdProtectionStep", temporaryAdProtectionStep.isChecked)
                     .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                     .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                     .put("waitForTarget", waitForTarget.isChecked && !coordinatesOnly)
@@ -2702,6 +2708,9 @@ class MainActivity : Activity() {
             addView(vpnCountryName)
             addView(note("فعّل العلامة على النقرة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت نقرة بإحداثيات فقط. الاسم اختياري للتعريف بنتيجة الدولة."))
             addView(vpnServerSelectStep)
+            addView(temporaryAdProtectionStep)
+            addView(note("حدد هذه العلامة للخطوة التي تحتوي على إعلانات. يلزم ربطها بمحرك التبديل والاستعادة قبل ضمان التنفيذ التلقائي."))
+
             addView(vpnServerName)
             addView(note("فعّل علامة السيرفر على النقرة التي تختار خادمًا مثل USA 1 أو USA 2. سيعتبره التطبيق اختيار خروج مستقلًا ويفحصه مثل اختيار الدولة."))
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
