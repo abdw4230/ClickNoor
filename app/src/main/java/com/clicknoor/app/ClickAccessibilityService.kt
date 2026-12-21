@@ -5806,7 +5806,10 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   // A marked ad step temporarily takes Android's single VPN slot for
   // ClickNoor DNS filtering. After that step, restore the selected external
   // VPN through the user's recorded reconnect route before resuming the path.
+  // Consecutive marked ad steps share one temporary DNS VPN session.
+  // Restore the external VPN only after the final marked step has completed.
   if(index>0 && steps.optJSONObject(index-1)?.optBoolean("temporaryAdProtectionStep",false)==true &&
+     currentVpnStep?.optBoolean("temporaryAdProtectionStep",false)!=true &&
      runPrefs.getBoolean("vpnAdProtectionStepActive",false)){
    runPrefs.edit().putBoolean("vpnAdProtectionStepActive",false).commit()
    // Persist the exact next step BEFORE disconnecting the temporary DNS VPN.
