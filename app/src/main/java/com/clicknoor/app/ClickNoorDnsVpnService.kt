@@ -1,0 +1,202 @@
+package com.clicknoor.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
+
+/**
+ * DNS-only filtering VPN. It routes only ClickNoor's synthetic DNS resolver
+ * address into the TUN; ordinary app traffic remains on the current network.
+ * It intentionally does not pretend to be an upstream VPN or hide the public IP.
+ */
+class ClickNoorDnsVpnService : VpnService() {
+    companion object {
+        const val ACTION_START = "com.clicknoor.app.action.DNS_VPN_START"
+        const val ACTION_STOP = "com.clicknoor.app.action.DNS_VPN_STOP"
+        const val CHANNEL_ID = "clicknoor_dns_filter"
+        const val NOTIFICATION_ID = 62021
+        private const val DNS_IP = "10.111.0.1"
+        private const val UPSTREAM_DNS = "1.1.1.1"
+        private val BLOCKED = setOf(
+            "doubleclick.net", "googleadservices.com", "googlesyndication.com",
+            "adservice.google.com", "adnxs.com", "adsystem.com", "adform.net",
+            "taboola.com", "outbrain.com", "app-measurement.com",
+            "unity3d.com", "applovin.com", " ironsource.com"
+        )
+    }
+
+    private val running = AtomicBoolean(false)
+    @Volatile private var tun: ParcelFileDescriptor? = null
+    @Volatile private var worker: Thread? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> { stopTunnel(); stopSelf(); return START_NOT_STICKY }
+            ACTION_START, null -> startTunnel()
+        }
+        return START_STICKY
+    }
+
+    private fun startTunnel() {
+        if (running.get()) return
+        startForeground(NOTIFICATION_ID, notification())
+        val builder = Builder()
+            .setSession("ClickNoor DNS protection")
+            .setMtu(1500)
+            .addAddress(DNS_IP, 32)
+            .addDnsServer(DNS_IP)
+            .addRoute(DNS_IP, 32)
+        if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
+        val fd = try { builder.establish() } catch (_: Exception) { null }
+        if (fd == null) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        tun = fd
+        running.set(true)
+        worker = thread(name = "ClickNoorDnsTunnel", isDaemon = true) { packetLoop(fd) }
+    }
+
+    private fun packetLoop(fd: ParcelFileDescriptor) {
+        val input = FileInputStream(fd.fileDescriptor)
+        val output = FileOutputStream(fd.fileDescriptor)
+        val packet = ByteArray(32767)
+        while (running.get()) {
+            try {
+                val count = input.read(packet)
+                if (count <= 0) continue
+                val reply = handleDnsPacket(packet, count) ?: continue
+                synchronized(output) { output.write(reply); output.flush() }
+            } catch (_: Exception) {
+                if (running.get()) continue else break
+            }
+        }
+    }
+
+    private fun handleDnsPacket(raw: ByteArray, length: Int): ByteArray? {
+        if (length < 28 || (raw[0].toInt() ushr 4 and 0x0f) != 4) return null
+        val ipHeader = (raw[0].toInt() and 0x0f) * 4
+        if (ipHeader < 20 || length < ipHeader + 8 || raw[9].toInt() != 17) return null
+        val udpLength = u16(raw, ipHeader + 4)
+        if (udpLength < 8 || ipHeader + udpLength > length || u16(raw, ipHeader + 2) != length) return null
+        val srcPort = u16(raw, ipHeader)
+        val dstPort = u16(raw, ipHeader + 2)
+        if (dstPort != 53) return null
+        val dnsOffset = ipHeader + 8
+        val dnsLength = udpLength - 8
+        if (dnsLength < 17) return null
+        val host = readQuestionName(raw, dnsOffset, dnsLength) ?: return null
+        val dnsQuery = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
+        val dnsResponse = if (isBlocked(host)) blockedResponse(dnsQuery) else forwardDns(dnsQuery) ?: return null
+        return buildIpv4UdpReply(raw, ipHeader, srcPort, dnsResponse)
+    }
+
+    private fun isBlocked(host: String): Boolean {
+        val normalized = host.trimEnd('.').lowercase()
+        return BLOCKED.any { normalized == it || normalized.endsWith(".$it") }
+    }
+
+    private fun readQuestionName(data: ByteArray, offset: Int, size: Int): String? {
+        var p = offset + 12
+        val end = offset + size
+        val labels = ArrayList<String>()
+        while (p < end) {
+            val n = data[p++].toInt() and 0xff
+            if (n == 0) return labels.joinToString(".")
+            if (n and 0xc0 != 0 || n > 63 || p + n > end) return null
+            labels.add(String(data, p, n, Charsets.US_ASCII))
+            p += n
+        }
+        return null
+    }
+
+    private fun blockedResponse(query: ByteArray): ByteArray {
+        val response = query.copyOf()
+        val flags = u16(response, 2)
+        put16(response, 2, (flags or 0x8000 or 0x0080) and 0xfff0 or 0x0003)
+        put16(response, 6, 0); put16(response, 8, 0); put16(response, 10, 0)
+        return response
+    }
+
+    private fun forwardDns(query: ByteArray): ByteArray? {
+        var socket: DatagramSocket? = null
+        return try {
+            socket = DatagramSocket()
+            if (!protect(socket)) return null
+            socket.soTimeout = 2500
+            val target = InetAddress.getByName(UPSTREAM_DNS)
+            socket.send(DatagramPacket(query, query.size, target, 53))
+            val buffer = ByteArray(4096)
+            val response = DatagramPacket(buffer, buffer.size)
+            socket.receive(response)
+            buffer.copyOf(response.length)
+        } catch (_: SocketTimeoutException) { null }
+        catch (_: Exception) { null }
+        finally { try { socket?.close() } catch (_: Exception) {} }
+    }
+
+    private fun buildIpv4UdpReply(request: ByteArray, ipHeader: Int, sourcePort: Int, dns: ByteArray): ByteArray {
+        val total = 20 + 8 + dns.size
+        val out = ByteArray(total)
+        out[0] = 0x45; out[1] = 0
+        put16(out, 2, total); put16(out, 4, 0); put16(out, 6, 0x4000)
+        out[8] = 64; out[9] = 17
+        // Reply source is the synthetic DNS server; destination is original app.
+        byteArrayOf(10,111,0,1).copyInto(out,12)
+        request.copyOfRange(12,16).copyInto(out,16)
+        put16(out,10,checksum(out,0,20))
+        put16(out,20,53); put16(out,22,sourcePort); put16(out,24,8+dns.size); put16(out,26,0)
+        dns.copyInto(out,28)
+        return out
+    }
+
+    private fun u16(b: ByteArray, p: Int): Int = ((b[p].toInt() and 255) shl 8) or (b[p+1].toInt() and 255)
+    private fun put16(b: ByteArray, p: Int, v: Int) { b[p]=(v ushr 8).toByte(); b[p+1]=v.toByte() }
+    private fun checksum(b: ByteArray, offset: Int, length: Int): Int {
+        var sum = 0L; var i = offset
+        while (i + 1 < offset + length) { sum += u16(b,i).toLong(); i += 2 }
+        if (i < offset + length) sum += (b[i].toInt() and 255).toLong() shl 8
+        while (sum ushr 16 != 0L) sum = (sum and 0xffff) + (sum ushr 16)
+        return sum.inv().toInt() and 0xffff
+    }
+
+    private fun notification(): Notification {
+        val channel = NotificationChannel(CHANNEL_ID, "ClickNoor DNS protection", NotificationManager.IMPORTANCE_LOW)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val stop = PendingIntent.getService(this, 2, Intent(this, ClickNoorDnsVpnService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+        return builder.setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle("ClickNoor: حجب DNS يعمل")
+            .setContentText("فلترة طلبات DNS فقط — لا يخفي عنوان IP")
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "إيقاف", stop).build())
+            .build()
+    }
+
+    private fun stopTunnel() {
+        running.set(false)
+        try { tun?.close() } catch (_: Exception) {}
+        tun = null
+        try { worker?.interrupt() } catch (_: Exception) {}
+        worker = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    override fun onDestroy() { stopTunnel(); super.onDestroy() }
+}
