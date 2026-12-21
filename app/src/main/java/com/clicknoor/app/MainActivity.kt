@@ -2586,6 +2586,7 @@ class MainActivity : Activity() {
         val x = editField(step.optDouble("x", 0.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val y = editField(step.optDouble("y", 0.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val count = editField(step.optInt("tapCount", 1).toString(), InputType.TYPE_CLASS_NUMBER)
+        val repeatStepCount = editField(step.optInt("repeatStepCount", 1).coerceIn(1,100).toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "1 = مرة واحدة، حتى 100 مرة" }
         val hold = editField(step.optLong("longPressMs", 0L).toString(), InputType.TYPE_CLASS_NUMBER)
         val preDelayEditor = buildPreDelayEditor(step)
         val preDelaySeconds = preDelayEditor.second
@@ -2666,9 +2667,11 @@ class MainActivity : Activity() {
                             if (selected[pos]) {
                                 val original = steps.optJSONObject(sourceIndex) ?: JSONObject()
                                 val copy = JSONObject(original.toString())
-                                copy.put("_sourceStepIndex", sourceIndex)
+                                copy.put("_sourceStepIndex", sourceIndex).put("_isAdditionalStep", true)
+                                    .put("_additionalStepKind", "missing_target_fallback").put("_additionalStepOwnerIndex", index)
                                 chosen.put(copy)
-                                original.put("fallbackOnly", true)
+                                original.put("fallbackOnly", true).put("conditionalOnly", true)
+                                    .put("_conditionalOwnerIndex", index).put("_additionalStepKind", "missing_target_fallback")
                             }
                         }
                         fallbackSteps = chosen
@@ -2744,6 +2747,7 @@ class MainActivity : Activity() {
                     val coordinatesOnly = coordinateOnly.isChecked || learnedLabel.isBlank()
                     step.put("x", nx).put("y", ny)
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
+                    .put("repeatStepCount", (repeatStepCount.text.toString().toIntOrNull() ?: 1).coerceIn(1, 100))
                     .put("longPressMs", (hold.text.toString().toLongOrNull() ?: 0L).coerceIn(0L, 60000L))
                     .put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
                     .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 2 -> 2; 3 -> 5; else -> 1 })
@@ -2758,9 +2762,9 @@ class MainActivity : Activity() {
                     .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                     .put("waitForTarget", waitForTarget.isChecked && !coordinatesOnly)
                     .put("verifyAppExit", verifyAppExit.isChecked)
-                    .put("fallbackEnabled", false)
-                    .put("fallbackSteps", JSONArray())
-                    .put("fallbackRestartCycleOnSuccess", false)
+                    .put("fallbackEnabled", fallbackSteps.length() > 0)
+                    .put("fallbackSteps", fallbackSteps)
+                    .put("fallbackRestartCycleOnSuccess", restartCycleAfterFallback.isChecked)
                     .put("targetLabel", learnedLabel)
                     .put("monitor", !coordinatesOnly)
                     .put("coordinateOnly", coordinatesOnly)
@@ -2777,6 +2781,7 @@ class MainActivity : Activity() {
                     .put("waitForCoverToPass", waitForCover.isChecked && !coordinatesOnly)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
+            if (step.optString("type") != "word_search") step.put("repeatStepCount", (repeatStepCount.text.toString().toIntOrNull() ?: 1).coerceIn(1,100))
                     steps.put(index, step)
                     saveEditedSteps(steps, savedName)
                     if (numberedFileByCycle.isChecked && firstParts != null && lastParts != null) {
@@ -2836,9 +2841,14 @@ class MainActivity : Activity() {
             })
             addView(fieldLabel("موضع X")); addView(x)
             addView(fieldLabel("موضع Y")); addView(y)
-            addView(fieldLabel("عدد الضغطات")); addView(count)
+            addView(fieldLabel("عدد الضغطات داخل النقرة الواحدة")); addView(count)
+            addView(fieldLabel("عدد مرات تكرار هذه الخطوة كاملة")); addView(repeatStepCount)
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(preDelayEditor.first)
+            if (step.optString("type") != "word_search") {
+                addView(fieldLabel("عدد مرات تكرار هذه الخطوة كاملة"))
+                addView(repeatStepCount)
+            }
             addView(stepEnabled)
             addView(vpnServerMenuStep)
             addView(androidPermissionStep)
@@ -2855,6 +2865,10 @@ class MainActivity : Activity() {
             addView(note("فعّل علامة السيرفر على النقرة التي تختار خادمًا مثل USA 1 أو USA 2. سيعتبره التطبيق اختيار خروج مستقلًا ويفحصه مثل اختيار الدولة."))
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(waitForTarget)
+            addView(fieldLabel("الخطوات الإضافية عند عدم ظهور الهدف"))
+            addView(fallbackPicker)
+            addView(restartCycleAfterFallback)
+            addView(note("هذه خطوات فرعية مرتبطة بهذه النقرة فقط؛ لا تدخل في مطابقة ترتيب المسار الأساسي، وتُنفذ فقط عند غياب الهدف."))
             addView(verifyAppExit)
             addView(note("هذا الفحص يخص هذه الخطوة فقط، وهو متوقف افتراضيًا. فعّله فقط عند خطوة فتح أيقونة التطبيق التي تريد التأكد بعدها أن التطبيق لم يعد إلى شاشة الأيقونة."))
             addView(note("عند فشل هذه الخطوة سيتوقف المسار لتحدد أنت بديلًا يدويًا. بعد تجربته وتأكيد نجاحه يُحفظ لهذه الخطوة فقط، دون تشغيل خطوات بديلة تلقائيًا."))
@@ -3299,6 +3313,7 @@ class MainActivity : Activity() {
     private fun editStepCondition(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
         val preDelayEditor = buildPreDelayEditor(step)
         val preDelaySeconds = preDelayEditor.second
+        val repeatStepCount = editField(step.optInt("repeatStepCount", 1).coerceIn(1,100).toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "1 = مرة واحدة، حتى 100 مرة" }
         val word = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         word.hint = "مثال: متابعة"
         val searchWord = editField(step.optString("searchWord"), InputType.TYPE_CLASS_TEXT).apply {
@@ -3418,8 +3433,9 @@ class MainActivity : Activity() {
                 .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("waitForTarget", waitForTarget.isChecked)
-                .put("fallbackEnabled", false)
-                .put("fallbackRestartCycleOnSuccess", false)
+                .put("fallbackEnabled", fallbackSteps.length() > 0)
+                .put("fallbackSteps", fallbackSteps)
+                .put("fallbackRestartCycleOnSuccess", restartCycleAfterFallback.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("searchWord", searchWord.text.toString().trim())
                 .put("searchMode", if (searchMode.checkedRadioButtonId == (searchMode.tag as Pair<*, *>).second) "element" else "word")
