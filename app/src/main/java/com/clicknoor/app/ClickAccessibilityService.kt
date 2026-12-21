@@ -4038,7 +4038,24 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
 
  private fun stopDnsFilterBeforeExternalVpn(onStopped:()->Unit):Boolean{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  if(!prefs.getBoolean("clickNoorDnsVpnEnabled",false))return false
+  if(!prefs.getBoolean("clickNoorDnsVpnConsentGranted",false))return false
+  val active=prefs.getBoolean("clickNoorDnsVpnEnabled",false)
+  if(!active){
+   // User-approved temporary DNS filtering window before handing the single
+   // Android VPN slot to the selected external VPN application.
+   try{
+    val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+    if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
+    prefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).apply()
+   }catch(e:Exception){android.util.Log.w("ClickNoor","Unable to start temporary DNS filter",e)}
+   statusLabel?.text="تشغيل حجب DNS المدمج مؤقتًا قبل تسليم الاتصال إلى VPN الخارجي…"
+   h.postDelayed({
+    prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).apply()
+    try{startService(Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}catch(e:Exception){android.util.Log.w("ClickNoor","Unable to stop temporary DNS filter",e)}
+    h.postDelayed({if(aiPlanRunning)onStopped()},350L)
+   },900L)
+   return true
+  }
   prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).apply()
   try{startService(Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}catch(e:Exception){
    android.util.Log.w("ClickNoor","Unable to stop DNS-only VPN before external VPN",e)
