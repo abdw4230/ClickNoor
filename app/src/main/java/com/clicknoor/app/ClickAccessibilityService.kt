@@ -6061,10 +6061,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    if(aiVpnOpenPendingPackage.isNotBlank()) aiVpnOpenExecutedEntries[aiVpnOpenPendingPackage]=aiVpnOpenPendingGeneration
    aiVpnOpenPendingStepIndex=-1; aiVpnOpenPendingPackage=""; aiVpnOpenPendingGeneration=0L
   }
-  if(activePackage.isNotBlank() && activePackage!=aiVpnOpenObservedPackage){
-   aiVpnOpenObservedPackage=activePackage
-   aiVpnOpenEntryGeneration++
-  }
+  // Only a switch between VPN apps starts a new Open session.
+  // Ordinary apps used between route cycles must not force Open again.
   if(activePackage.isNotBlank() && activePackage!=packageName && !activePackage.contains("incallui") && !activePackage.contains("dialer") && !activePackage.contains("phone")){
    aiLastForegroundPackageName=activePackage
    aiLastForegroundPageSignature=try{aiWindowSignature()}catch(_:Exception){aiLastForegroundPageSignature}
@@ -6077,6 +6075,20 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    return
   }
   val activeStep=steps.optJSONObject(index)
+  val isVpnAppStep = activeStep?.optBoolean("vpnOpenStep",false)==true ||
+   activeStep?.optBoolean("vpnServerSelectStep",false)==true ||
+   activeStep?.optBoolean("vpnCountrySelectStep",false)==true
+  if(isVpnAppStep && activePackage.isNotBlank()){
+   // Remember packages explicitly tagged as VPN app interactions. Moving
+   // through ordinary apps does not reset Open; switching to another tagged
+   // VPN app does, so returning to the first VPN app requires Open again.
+   if(aiVpnOpenObservedPackage.isBlank()){
+    aiVpnOpenObservedPackage=activePackage
+   }else if(aiVpnOpenObservedPackage!=activePackage){
+    aiVpnOpenObservedPackage=activePackage
+    aiVpnOpenEntryGeneration++
+   }
+  }
   if(activeStep?.optBoolean("vpnOpenStep",false)==true && activeStep.optBoolean("vpnOpenOncePerEntry",true)){
    val openPackage=activePackage
    if(openPackage.isNotBlank() && aiVpnOpenExecutedEntries[openPackage]==aiVpnOpenEntryGeneration){
