@@ -522,6 +522,15 @@ class MainActivity : Activity() {
         }, 2200L)
     }
 
+    /** True when Android reports an active VPN as the current default network. */
+    private fun isExternalVpnConnected(): Boolean {
+        return try {
+            val manager = getSystemService(android.net.ConnectivityManager::class.java)
+            val network = manager?.activeNetwork ?: return false
+            manager.getNetworkCapabilities(network)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+        } catch (_: Exception) { false }
+    }
+
     private fun buildHomePage(parent: LinearLayout) {
         buildHeader(parent)
         parent.addView(title("لوحة التحكم"), LinearLayout.LayoutParams(-1, dp(28)))
@@ -603,6 +612,26 @@ class MainActivity : Activity() {
             Triple((if (overlayGuardEnabled) "◉" else "○") to (if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف"), Color.rgb(22, 125, 116), {
                 learning.edit().putBoolean("overlayGuardEnabled", !learning.getBoolean("overlayGuardEnabled", true)).apply(); render()
             }),
+            Triple((if (isExternalVpnConnected()) "🛡" else "○") to
+                (if (isExternalVpnConnected()) "إخفاء IP الحقيقي: يعمل" else "تشغيل إخفاء IP الحقيقي"),
+                Color.rgb(25, 125, 155), {
+                    val connected = isExternalVpnConnected()
+                    val message = if (connected)
+                        "اتصال VPN نشط حاليًا. لإيقاف إخفاء IP افصل تطبيق VPN من إعدادات VPN."
+                        else
+                        "اختر تطبيق VPN الذي تستخدمه واتصل به. بعد الاتصال سيتغير عنوان IP الظاهر للمواقع إلى عنوان خادم VPN. ClickNoor لا ينشئ خادم VPN ولا يتصل بمزوّد غير محدد."
+                    AlertDialog.Builder(this)
+                        .setTitle(if (connected) "إخفاء IP الحقيقي يعمل" else "تشغيل إخفاء IP الحقيقي")
+                        .setMessage(message)
+                        .setNegativeButton("إغلاق", null)
+                        .setPositiveButton(if (connected) "إعدادات VPN / إيقاف" else "إعدادات VPN / تشغيل") { _, _ ->
+                            try {
+                                startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+                            } catch (_: Exception) {
+                                try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
+                            }
+                        }.show()
+                }),
             Triple((if (learning.getBoolean("protectionAndAdBlockEnabled", true)) "🛡" else "○") to
                 (if (learning.getBoolean("protectionAndAdBlockEnabled", true)) "حماية المسار عند انقطاع VPN: تعمل" else "حماية المسار عند انقطاع VPN: متوقفة"),
                 Color.rgb(35, 105, 145), {
