@@ -283,10 +283,8 @@ class MainActivity : Activity() {
      * This is configuration only; app-specific connect/country actions must be
      * recorded and verified before automatic rotation can be enabled.
      */
-    // External VPN profiles are stored independently of saved automation routes.
-    private fun showExternalVpnManager() {
-        val prefs = learning
-        val saved = try { JSONArray(prefs.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+    // Separate searchable allow-list: only apps explicitly selected here appear in the VPN manager.
+    private fun showExternalVpnAppPicker() {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = try {
             @Suppress("DEPRECATION")
@@ -298,6 +296,83 @@ class MainActivity : Activity() {
                 JSONObject().put("package", ai.packageName).put("label", label)
             }.distinctBy { it.optString("package") }.sortedBy { it.optString("label").lowercase() }
         } catch (_: Exception) { emptyList<JSONObject>() }
+        val selected = try {
+            JSONArray(learning.getString("externalVpnAppWhitelist", "[]").orEmpty()).let { arr ->
+                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toMutableSet()
+            }
+        } catch (_: Exception) { mutableSetOf<String>() }
+        val search = EditText(this).apply {
+            hint = "ابحث عن التطبيق بالاسم..."
+            setSingleLine(true); setTextColor(white); setHintTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10)); background = shape(panel2, 12)
+        }
+        val count = TextView(this).apply { setTextColor(cyan); textSize = 13f }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun renderResults(query: String) {
+            list.removeAllViews()
+            val filtered = apps.filter {
+                it.optString("label").contains(query, true) || it.optString("package").contains(query, true)
+            }
+            count.text = "المحدد: ${selected.size} تطبيق • النتائج: ${filtered.size}"
+            for (app in filtered) {
+                val pkg = app.optString("package")
+                val check = CheckBox(this).apply {
+                    text = app.optString("label") + "  ·  " + pkg
+                    isChecked = selected.contains(pkg)
+                    setTextColor(white); buttonTintList = android.content.res.ColorStateList.valueOf(cyan)
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selected.add(pkg) else selected.remove(pkg)
+                        count.text = "المحدد: ${selected.size} تطبيق • النتائج: ${filtered.size}"
+                    }
+                }
+                list.addView(check)
+            }
+            if (filtered.isEmpty()) list.addView(note("لا توجد تطبيقات مطابقة للبحث."))
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { renderResults(s?.toString().orEmpty()) }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        renderResults("")
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8))
+            addView(note("ابحث عن تطبيقات VPN التي تريد إدارتها وحددها فقط. التطبيقات المحددة وحدها ستظهر في مدير VPN الخارجي."))
+            addView(search, full()); addView(space(6)); addView(count); addView(space(6))
+            addView(ScrollView(this@MainActivity).apply { addView(list) },
+                LinearLayout.LayoutParams(-1, dp(380)))
+        }
+        ThemedAppAlertBuilder(this).setTitle("اختيار تطبيقات VPN")
+            .setView(content)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ الاختيار") { _, _ ->
+                val arr = JSONArray(); selected.sorted().forEach { arr.put(it) }
+                learning.edit().putString("externalVpnAppWhitelist", arr.toString()).apply()
+                showExternalVpnManager()
+            }.show()
+    }
+
+    // External VPN profiles are stored independently of saved automation routes.
+    private fun showExternalVpnManager() {
+        val prefs = learning
+        val saved = try { JSONArray(prefs.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val chosenPackages = try {
+            JSONArray(prefs.getString("externalVpnAppWhitelist", "[]").orEmpty()).let { arr ->
+                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toSet()
+            }
+        } catch (_: Exception) { emptySet<String>() }
+        val allLaunchableApps = try {
+            @Suppress("DEPRECATION")
+            packageManager.queryIntentActivities(launcher, 0).mapNotNull { ri ->
+                val ai = ri.activityInfo?.applicationInfo ?: return@mapNotNull null
+                if (ai.packageName == packageName) return@mapNotNull null
+                val label = ri.loadLabel(packageManager)?.toString()?.trim().orEmpty()
+                if (label.isBlank()) return@mapNotNull null
+                JSONObject().put("package", ai.packageName).put("label", label)
+            }.distinctBy { it.optString("package") }.sortedBy { it.optString("label").lowercase() }
+        } catch (_: Exception) { emptyList<JSONObject>() }
+        val apps = allLaunchableApps.filter { chosenPackages.contains(it.optString("package")) }
         if (apps.isEmpty()) {
             ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي").setMessage("لم يتم العثور على تطبيقات قابلة للتشغيل.")
                 .setPositiveButton("إغلاق", null).show(); return
@@ -370,6 +445,10 @@ class MainActivity : Activity() {
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4))
+            addView(Button(this@MainActivity).apply {
+                text = "＋ اختيار التطبيقات وإدارتها"
+                setOnClickListener { showExternalVpnAppPicker() }
+            }, full())
             addView(note("لكل تطبيق VPN اختر مسارًا واحدًا كاملًا. سجّل داخله خطوات اختيار الدولة 1 ثم 2 ثم بقية الدول بالترتيب. لا تنشئ مسارًا منفصلًا لكل دولة."))
             addView(countries, full())
             addView(note("اختبار المسار الكامل يشغّل المسار المحفوظ لهذا التطبيق مرة واحدة أمامك. يحاول ClickNoor اكتشاف اسم الدولة تلقائيًا من نصوص خطوات اختيار الدولة، ثم يحدد مقطعها داخل نسخة الاختبار دون تغيير المسار المحفوظ. إذا لم يظهر اسم الدولة في بيانات الخطوة، تظل علامات البداية والنهاية اليدوية متاحة كحل احتياطي. بعد كل دولة يقيس الاستجابة والثبات والتنزيل والرفع عبر اتصال VPN نفسه، ثم يرتب الدول الناجحة كترشيحات."))
