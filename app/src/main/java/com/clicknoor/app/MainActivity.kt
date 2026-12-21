@@ -734,15 +734,6 @@ class MainActivity : Activity() {
             Triple((if (overlayGuardEnabled) "◉" else "○") to (if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف"), Color.rgb(22, 125, 116), {
                 learning.edit().putBoolean("overlayGuardEnabled", !learning.getBoolean("overlayGuardEnabled", true)).apply(); render()
             }),
-            Triple("🛡" to "إخفاء IP فقط", Color.rgb(25, 105, 165), {
-                showWireGuardNotConfigured("إخفاء IP فقط")
-            }),
-            Triple((if (learning.getBoolean("clickNoorDnsVpnEnabled", false)) "🧱" else "○") to
-                (if (learning.getBoolean("clickNoorDnsVpnEnabled", false)) "إيقاف حجب الإعلانات فقط" else "حجب الإعلانات فقط"),
-                Color.rgb(24, 125, 112), { toggleDnsAdBlocking() }),
-            Triple("🛡+" to "إخفاء IP + حجب الإعلانات", Color.rgb(111, 74, 190), {
-                showWireGuardNotConfigured("إخفاء IP + حجب الإعلانات")
-            }),
             Triple((if (learning.getBoolean("protectionAndAdBlockEnabled", true)) "🛡" else "○") to
                 (if (learning.getBoolean("protectionAndAdBlockEnabled", true)) "حماية المسار عند انقطاع VPN: تعمل" else "حماية المسار عند انقطاع VPN: متوقفة"),
                 Color.rgb(35, 105, 145), {
@@ -756,32 +747,6 @@ class MainActivity : Activity() {
                         else "تم إيقاف إيقاف المسار عند انقطاع VPN. إعداد DNS في أندرويد لا يتغير تلقائيًا.",
                         Toast.LENGTH_LONG).show()
                     render()
-                }),
-            Triple((if (learning.getBoolean("clickNoorDnsVpnEnabled", false)) "🛡" else "🧱") to
-                (if (learning.getBoolean("clickNoorDnsVpnEnabled", false)) "إيقاف حجب DNS المدمج" else "تشغيل حجب DNS المدمج"),
-                Color.rgb(24, 125, 112), {
-                    val active = learning.getBoolean("clickNoorDnsVpnEnabled", false)
-                    if (active) {
-                        startService(Intent(this, ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))
-                        learning.edit().putBoolean("clickNoorDnsVpnEnabled", false).apply()
-                        Toast.makeText(this, "تم إيقاف حجب DNS المدمج. يمكن تشغيل تطبيق VPN خارجي الآن.", Toast.LENGTH_LONG).show()
-                        render()
-                    } else {
-                        AlertDialog.Builder(this)
-                            .setTitle("تشغيل حجب DNS المدمج")
-                            .setMessage("سيحل ClickNoor مؤقتًا محل أي VPN آخر لأن أندرويد يسمح باتصال VPN واحد فقط. سيحجب نطاقات إعلانية عبر DNS فقط، ولا يخفي عنوان IP ولا يحجب إعلانات DoH داخل التطبيقات. عند تشغيل VPN خارجي سيتوقف هذا الحجب.")
-                            .setNegativeButton("إلغاء", null)
-                            .setPositiveButton("متابعة") { _, _ ->
-                                val consent = android.net.VpnService.prepare(this)
-                                if (consent != null) startActivityForResult(consent, 6202)
-                                else {
-                                    val intent = Intent(this, ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
-                                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-                                    learning.edit().putBoolean("clickNoorDnsVpnEnabled", true).putBoolean("clickNoorDnsVpnConsentGranted", true).apply()
-                                    render()
-                                }
-                            }.show()
-                    }
                 }),
             Triple((if (learning.getBoolean("vpnManagerEnabled", true)) "🌐" else "🚫") to
                 (if (learning.getBoolean("vpnManagerEnabled", true)) "إدارة VPN للمسارات: تعمل" else "إدارة VPN للمسارات: متوقفة"),
