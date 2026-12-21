@@ -5491,6 +5491,73 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   aiInternetWaitRunnable=wait
   h.postDelayed(wait,1200L)
  }
+ private val aiAndroidVpnConsentWaiters=HashSet<String>()
+ private fun waitForAndroidVpnConsent(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject){
+  val key=aiPlanCyclesDone.toString()+":"+index
+  if(!aiAndroidVpnConsentWaiters.add(key))return
+  val startedAt=android.os.SystemClock.elapsedRealtime()
+  val recordedLabel=step.optString("targetLabel").ifBlank{step.optString("text")}
+   .trim().lowercase(java.util.Locale.ROOT)
+  val allowedLabels=setOf("ok","allow","موافق","السماح","سماح")
+  val preferred=if(recordedLabel in allowedLabels) setOf(recordedLabel) else allowedLabels
+  val waitForPrompt=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning || aiCurrentStepIndex!=index){
+     aiAndroidVpnConsentWaiters.remove(key)
+     return
+    }
+    var accepted=false
+    val root=try{rootInActiveWindow}catch(_:Exception){null}
+    try{
+     if(root!=null){
+      val dialogPackage=root.packageName?.toString().orEmpty()
+      val trustedSystemDialog=dialogPackage.contains("vpndialog",true) ||
+       dialogPackage in setOf("com.android.settings","com.android.systemui",
+        "com.android.permissioncontroller","com.google.android.permissioncontroller")
+      if(trustedSystemDialog){
+       val labels=ArrayList<String>()
+       fun collectVpnDialogText(node:AccessibilityNodeInfo){
+        node.text?.toString()?.trim()?.takeIf{it.isNotBlank()}?.let{labels.add(it)}
+        node.contentDescription?.toString()?.trim()?.takeIf{it.isNotBlank()}?.let{labels.add(it)}
+        for(childIndex in 0 until node.childCount){
+         val child=node.getChild(childIndex)?:continue
+         try{collectVpnDialogText(child)}finally{child.recycle()}
+        }
+       }
+       collectVpnDialogText(root)
+       val dialogText=labels.joinToString(" ").lowercase(java.util.Locale.ROOT)
+       val isVpnConsent=listOf("vpn","virtual private network","connection request",
+        "set up a vpn","vpn connection","اتصال vpn","شبكة خاصة افتراضية",
+        "إعداد اتصال","طلب اتصال vpn").any{dialogText.contains(it)}
+       if(isVpnConsent){
+        val action=findTextActionNode(root,preferred)
+        if(action!=null){
+         try{accepted=action.performAction(AccessibilityNodeInfo.ACTION_CLICK)}
+         finally{action.recycle()}
+        }
+       }
+      }
+     }
+    }catch(_:Exception){
+     accepted=false
+    }finally{root?.recycle()}
+    if(accepted){
+     aiAndroidVpnConsentWaiters.remove(key)
+     statusLabel?.text="تم اختيار زر الموافقة في نافذة VPN النظامية — متابعة المسار"
+     h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},500L)
+    }else if(android.os.SystemClock.elapsedRealtime()-startedAt>=120000L){
+     aiAndroidVpnConsentWaiters.remove(key)
+     skipFailedAiStep(steps,index,step.optString("text").ifBlank{"موافقة Android على VPN"},
+      "لم تظهر نافذة تأكيد VPN النظامية المطابقة خلال دقيقتين؛ لم يتم الضغط على أي زر بديل")
+    }else{
+     statusLabel?.text="انتظار نافذة موافقة VPN من Android — تحديد الزر بمكانه الحالي"
+     h.postDelayed(this,400L)
+    }
+   }
+  }
+  statusLabel?.text="خطوة إذن Android: انتظار نافذة VPN الصحيحة لتحديد زر الموافقة"
+  h.post(waitForPrompt)
+ }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
   // androidPermissionStep is metadata only: replay this recorded tap/gesture
@@ -5899,6 +5966,10 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    aiPreDelayAppliedKey=preDelayKey
    statusLabel?.text="انتظار مخصص قبل تنفيذ الخطوة "+(index+1)
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},preDelay)
+   return
+  }
+  if(step.optBoolean("androidPermissionStep",false)){
+   waitForAndroidVpnConsent(steps,index,step)
    return
   }
   val type=step.optString("type")
