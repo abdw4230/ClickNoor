@@ -5540,7 +5540,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   prefs.edit().putBoolean("vpnRecoveryActive",false).remove("vpnRecoveryMainSteps").remove("vpnRecoveryResumeIndex")
    .remove("vpnRecoveryOriginalSetupCount").remove("vpnRecoveryPackage").commit()
   aiCurrentStepIndex=resume;aiPausedAtIndex=resume
-  persistAiResumeCheckpoint(resume,"عاد VPN بعد تنفيذ مسار إعادة الاتصال المسجل")
+  // Keep the pre-disconnect checkpoint, including the original foreground app.
   statusLabel?.text="تم التحقق من عودة VPN — استكمال المسار الأصلي من الخطوة "+(resume+1)
   restoreCheckpointAppThenResume(main,resume)
  }
