@@ -35,7 +35,7 @@ class ClickNoorDnsVpnService : VpnService() {
             "doubleclick.net", "googleadservices.com", "googlesyndication.com",
             "adservice.google.com", "adnxs.com", "adsystem.com", "adform.net",
             "taboola.com", "outbrain.com", "app-measurement.com",
-            "unity3d.com", "applovin.com", " ironsource.com"
+            "unity3d.com", "applovin.com", "ironsrc.com", "ironsource.com"
         )
     }
 
@@ -189,8 +189,16 @@ class ClickNoorDnsVpnService : VpnService() {
             .build()
     }
 
+    override fun onRevoke() {
+        getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnEnabled", false).apply()
+        stopTunnel()
+        stopSelf()
+        super.onRevoke()
+    }
+
     private fun stopTunnel() {
         running.set(false)
+        getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnEnabled", false).apply()
         try { tun?.close() } catch (_: Exception) {}
         tun = null
         try { worker?.interrupt() } catch (_: Exception) {}
