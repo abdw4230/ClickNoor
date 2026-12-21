@@ -2304,17 +2304,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return candidateValue==wantedValue || candidateValue.startsWith("$wantedValue ") || candidateValue.endsWith(" $wantedValue") || candidateValue.contains(" $wantedValue ")
  }
  private fun isReferenceApprovedForActivePath():Boolean{
-  val name=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getString("activeSavedPath","").orEmpty().trim()
+  // References are captured and saved automatically per route step. There is
+  // intentionally no approval gate: a saved route identity is sufficient.
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val name=prefs.getString("activeReferenceRouteName","").orEmpty().ifBlank{
+   prefs.getString("activeSavedPath","").orEmpty()
+  }.trim()
   if(name.isBlank())return false
-  val profiles=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
-  val map=try{org.json.JSONObject(profiles.getString("screenProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  val profile=map.optJSONObject(name) ?: return false
-  val transitions=profile.optJSONArray("transitions")
-  return profile.optLong("createdAt",0L)>0L && transitions!=null && transitions.length()>0
+  val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+  val paths=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  return (paths.optJSONArray(name)?.length() ?: 0)>0
  }
  private fun targetLabelsForStep(step:org.json.JSONObject):List<String>{
-  if(!isReferenceApprovedForActivePath())return emptyList()
   val readable=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
    .map{step.optString(it).trim()}
   val ids=listOf("viewIdResourceName","viewId")
@@ -2341,13 +2342,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return "$path|$index|$recorded|"+step.optString("type")+"|$x|$y|$label"
  }
  private fun preferredStepStrategy(key:String):String{
-  if(key.isBlank() || !isReferenceApprovedForActivePath())return ""
+  if(key.isBlank())return ""
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val map=try{org.json.JSONObject(prefs.getString("stepExecutionStrategies","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   return map.optString(key,"")
  }
  private fun saveStepStrategy(key:String,strategy:String){
-  if(!isReferenceApprovedForActivePath() || key.isBlank() || strategy !in setOf("semantic","live_bounds","coordinates"))return
+  if(key.isBlank() || strategy !in setOf("semantic","live_bounds","coordinates"))return
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val map=try{org.json.JSONObject(prefs.getString("stepExecutionStrategies","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   map.put(key,strategy)
@@ -6981,7 +6982,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    .put("changeType",change.optString("changeType"))
   val targetReference=buildAiTargetReference(stepData,before)
   val coordinateFallback=buildAiCoordinateFallback(stepData)
-  next.put(org.json.JSONObject().put("cycle",cycle).put("stepIndex",step)
+  val transition=org.json.JSONObject().put("cycle",cycle).put("stepIndex",step)
    .put("before",before.take(6500)).put("after",after.take(6500))
    .put("package",currentForegroundPackageName())
    .put("pageReference",pageReference)
@@ -6992,9 +6993,43 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    .put("positionsOnly",change.optBoolean("positionsOnly"))
    .put("unchanged",change.optBoolean("unchanged"))
    .put("addedCount",change.optInt("addedCount")).put("removedCount",change.optInt("removedCount"))
-   .put("movedCount",change.optInt("movedCount")).put("changeDetails",change.optJSONArray("details")))
+   .put("movedCount",change.optInt("movedCount")).put("changeDetails",change.optJSONArray("details"))
+   .put("capturedAt",System.currentTimeMillis())
+  next.put(transition)
   while(next.length()>220)next.remove(0)
   aiRouteScreenObservations=next
+  // Save this step's reference immediately into the active route profile.
+  // The user does not need to open "Save this" or approve a learning batch.
+  try{
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val route=prefs.getString("activeReferenceRouteName","").orEmpty().ifBlank{
+    prefs.getString("activeSavedPath","").orEmpty()
+   }.trim()
+   if(route.isNotBlank()){
+    val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+    val paths=org.json.JSONObject(library.getString("paths","{}").orEmpty())
+    val savedSteps=paths.optJSONArray(route)
+    if(savedSteps!=null && step in 0 until savedSteps.length()){
+     val profiles=org.json.JSONObject(library.getString("screenProfiles","{}").orEmpty())
+     val profile=org.json.JSONObject(profiles.optJSONObject(route)?.toString() ?: "{}")
+     val savedTransitions=org.json.JSONArray()
+     val previous=profile.optJSONArray("transitions") ?: org.json.JSONArray()
+     for(i in 0 until previous.length()){
+      val old=previous.optJSONObject(i) ?: continue
+      if(old.optInt("stepIndex",-1)!=step)savedTransitions.put(old)
+     }
+     savedTransitions.put(org.json.JSONObject(transition.toString()))
+     while(savedTransitions.length()>savedSteps.length()*3 && savedTransitions.length()>0)savedTransitions.remove(0)
+     profile.put("routeName",route)
+      .put("stepCount",savedSteps.length())
+      .put("stepsHash",savedSteps.toString().hashCode())
+      .put("createdAt",System.currentTimeMillis())
+      .put("transitions",savedTransitions)
+     profiles.put(route,profile)
+     library.edit().putString("screenProfiles",profiles.toString()).apply()
+    }
+   }
+  }catch(e:Exception){android.util.Log.w("ClickNoor","Unable to autosave step reference",e)}
  }
  private fun buildAiTargetReference(step:org.json.JSONObject?,signature:String):org.json.JSONObject{
   val label=step?.optString("targetLabel").orEmpty().ifBlank{step?.optString("text").orEmpty()}
@@ -7069,15 +7104,21 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
  }
  private fun savedScreenProfileTransition(stepIndex:Int):org.json.JSONObject?{
   return try{
-   val route=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty()
+   val routePrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val route=routePrefs.getString("activeReferenceRouteName","").orEmpty().ifBlank{
+    routePrefs.getString("activeSavedPath","").orEmpty()
+   }
    if(route.isBlank())return null
    val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
    val profiles=org.json.JSONObject(library.getString("screenProfiles","{}").orEmpty())
    val profile=profiles.optJSONObject(route)?:return null
    val savedPaths=org.json.JSONObject(library.getString("paths","{}").orEmpty())
    val currentSteps=savedPaths.optJSONArray(route) ?: return null
-   if(profile.optInt("stepsHash",Int.MIN_VALUE)!=currentSteps.toString().hashCode())return null
    val transitions=profile.optJSONArray("transitions")?:return null
+   // Keep references that still point to an existing step. The route hash is
+   // refreshed whenever a new step reference is learned; an unrelated edit
+   // must not disable every other step's already-saved reference.
+   if(stepIndex !in 0 until currentSteps.length())return null
    (0 until transitions.length()).mapNotNull{transitions.optJSONObject(it)}
     .lastOrNull{it.optInt("stepIndex",-1)==stepIndex}
   }catch(_:Exception){null}
