@@ -1360,8 +1360,28 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
   visualPermissionPromptPending=false
  }
  private fun persistAiLearningSteps(steps:org.json.JSONArray){
+  // Auto-save every captured gesture immediately, including branch ownership metadata.
+  for(ownerIndex in 0 until steps.length()){
+   val owner=steps.optJSONObject(ownerIndex)?:continue
+   for((key,kind) in listOf("fallbackSteps" to "missing_target_fallback","searchBranchFound" to "search_found","searchBranchMissing" to "search_missing")){
+    val branch=owner.optJSONArray(key)?:continue
+    for(branchIndex in 0 until branch.length()){
+     val extra=branch.optJSONObject(branchIndex)?:continue
+     extra.put("_isAdditionalStep",true).put("_stepRole","additional")
+      .put("_additionalStepKind",kind).put("_additionalStepOwnerIndex",ownerIndex)
+      .put("_additionalStepOrder",branchIndex)
+     branch.put(branchIndex,extra)
+    }
+    owner.put(key,branch)
+   }
+   if(!owner.optBoolean("_isAdditionalStep",false))owner.put("_isAdditionalStep",false).put("_stepRole","primary")
+   steps.put(ownerIndex,owner)
+  }
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+  val snapshot=steps.toString()
+  prefs.edit().putString("steps",snapshot).putInt("stepCount",steps.length())
+   .putString("lastAutoSavedRouteSnapshot",snapshot)
+   .putLong("lastAutoSavedRouteAt",System.currentTimeMillis()).apply()
   val savedPath=prefs.getString("activeSavedPath","").orEmpty()
   if(savedPath.isNotBlank()){
    val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
@@ -3071,6 +3091,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
          if(searchStep!=null){
           val key=if(branchCaptureMode=="found") "searchBranchFound" else "searchBranchMissing"
           val branchSteps=searchStep.optJSONArray(key)?:org.json.JSONArray()
+          newStep.put("_isAdditionalStep",true).put("_stepRole","additional")
+           .put("_additionalStepKind",if(branchCaptureMode=="found") "search_found" else "search_missing")
+           .put("_additionalStepOwnerIndex",branchCaptureIndex)
+           .put("_additionalStepOrder",branchSteps.length())
           branchSteps.put(newStep)
           searchStep.put(key,branchSteps)
           steps.put(branchCaptureIndex,searchStep)
