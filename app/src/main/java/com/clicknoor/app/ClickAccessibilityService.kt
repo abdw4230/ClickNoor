@@ -3669,7 +3669,10 @@ private fun isPageLoadingOverlayVisible():Boolean{
  }
   private fun startMissingTargetFallback(steps:org.json.JSONArray,stepIndex:Int,step:org.json.JSONObject?,description:String,reason:String):Boolean{
   if(step==null || aiFallbackExecutionSteps!=null || !step.optBoolean("fallbackEnabled",false))return false
-  val configured=step.optJSONArray("fallbackSteps")?:return false
+  val approved=step.optJSONArray("alwaysApprovedFallbackSteps")
+  val configured=if(approved!=null && approved.length()>0 &&
+   step.optString("alwaysApprovedFallbackType",step.optString("type"))==step.optString("type")) approved
+   else step.optJSONArray("fallbackSteps")?:return false
   if(configured.length()==0)return false
   recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,description.ifBlank{"الخطوة "+(stepIndex+1)},
    reason+"؛ تم تسجيل فشل الهدف وبدء الخطوات الإضافية المحددة",step,"failed_with_fallback")
