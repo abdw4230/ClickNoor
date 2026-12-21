@@ -619,15 +619,12 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
       modeDialog.setOnShowListener{
        modeDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
         val amount=(amountInput.text.toString().toIntOrNull()?:3).coerceIn(1,100)
-        val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-        val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
         val label="تمرير "+directions[selectedDirection]+if(toEnd)" حتى النهاية" else " "+amount+" درجات"
-        steps.put(org.json.JSONObject().put("type","scroll").put("text",values[selectedDirection])
+        val savedStep=commitPathStep(org.json.JSONObject().put("type","scroll").put("text",values[selectedDirection])
          .put("direction",values[selectedDirection]).put("toEnd",toEnd).put("amount",amount)
          .put("monitor",consumeNextStepMonitor()).put("recordedAt",System.currentTimeMillis()))
-        prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-        statusLabel?.text="تم حفظ خطوة التمرير"
-        android.widget.Toast.makeText(this,"تمت إضافة "+label+" للمسار",android.widget.Toast.LENGTH_SHORT).show()
+        statusLabel?.text=if(savedStep>0)"تم حفظ خطوة التمرير رقم $savedStep" else "تعذر حفظ خطوة التمرير؛ تم الحفاظ على المسار الحالي"
+        android.widget.Toast.makeText(this,if(savedStep>0)"تمت إضافة "+label+" للمسار في الخطوة "+savedStep else "تعذر حفظ الخطوة؛ لم يتم تغيير المسار",android.widget.Toast.LENGTH_SHORT).show()
         modeDialog.dismiss()
        }
       }
