@@ -4111,11 +4111,37 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  }
 
  private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
-  if(steps.length()<3)return 0
+  if(steps.length()<2)return 0
+  // Explicit editor markers take precedence over name/image heuristics. The
+  // marked tap itself selects the VPN country; following steps belong to it
+  // until the next marked country-selection step.
   for(i in 0 until steps.length()){
    val step=steps.optJSONObject(i)?:continue
    if(step.optString("vpnCountryBoundary")=="start"||step.optString("vpnCountryBoundary")=="end")return 0
   }
+  val explicitSelections=ArrayList<Pair<Int,String>>()
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   if(step.optBoolean("vpnCountrySelectStep",false)){
+    val name=step.optString("vpnCountryName").trim().ifBlank{"VPN country ${explicitSelections.size+1}"}
+    explicitSelections.add(i to name)
+   }
+  }
+  if(explicitSelections.isNotEmpty()){
+   var marked=0
+   for(n in explicitSelections.indices){
+    val selected=explicitSelections[n].first
+    val country=explicitSelections[n].second
+    val start=selected+1
+    val end=if(n+1<explicitSelections.size)explicitSelections[n+1].first-1 else steps.length()-1
+    if(start>end)continue
+    steps.optJSONObject(start)?.put("vpnCountryBoundary","start")?.put("vpnCountryName",country)
+    steps.optJSONObject(end)?.put("vpnCountryBoundary","end")?.put("vpnCountryName",country)
+    marked++
+   }
+   return marked
+  }
+  if(steps.length()<3)return 0
   val names="Afghanistan|Albania|Algeria|Andorra|Angola|Antigua and Barbuda|Argentina|Armenia|Australia|Austria|Azerbaijan|Bahamas|Bahrain|Bangladesh|Barbados|Belarus|Belgium|Belize|Benin|Bhutan|Bolivia|Bosnia and Herzegovina|Botswana|Brazil|Brunei|Bulgaria|Burkina Faso|Burundi|Cabo Verde|Cambodia|Cameroon|Canada|Central African Republic|Chad|Chile|China|Colombia|Comoros|Congo|Costa Rica|Côte d'Ivoire|Croatia|Cuba|Cyprus|Czechia|Democratic Republic of the Congo|Denmark|Djibouti|Dominica|Dominican Republic|Ecuador|Egypt|El Salvador|Equatorial Guinea|Eritrea|Estonia|Eswatini|Ethiopia|Fiji|Finland|France|Gabon|Gambia|Georgia|Germany|Ghana|Greece|Grenada|Guatemala|Guinea|Guinea-Bissau|Guyana|Haiti|Honduras|Hungary|Iceland|India|Indonesia|Iran|Iraq|Ireland|Israel|Italy|Jamaica|Japan|Jordan|Kazakhstan|Kenya|Kiribati|Kuwait|Kyrgyzstan|Laos|Latvia|Lebanon|Lesotho|Liberia|Libya|Liechtenstein|Lithuania|Luxembourg|Madagascar|Malawi|Malaysia|Maldives|Mali|Malta|Marshall Islands|Mauritania|Mauritius|Mexico|Micronesia|Moldova|Monaco|Mongolia|Montenegro|Morocco|Mozambique|Myanmar|Namibia|Nauru|Nepal|Netherlands|New Zealand|Nicaragua|Niger|Nigeria|North Korea|North Macedonia|Norway|Oman|Pakistan|Palau|Palestine|Panama|Papua New Guinea|Paraguay|Peru|Philippines|Poland|Portugal|Qatar|Romania|Russia|Rwanda|Saint Kitts and Nevis|Saint Lucia|Saint Vincent and the Grenadines|Samoa|San Marino|Sao Tome and Principe|Saudi Arabia|Senegal|Serbia|Seychelles|Sierra Leone|Singapore|Slovakia|Slovenia|Solomon Islands|Somalia|South Africa|South Korea|South Sudan|Spain|Sri Lanka|Sudan|Suriname|Sweden|Switzerland|Syria|Taiwan|Tajikistan|Tanzania|Thailand|Timor-Leste|Togo|Tonga|Trinidad and Tobago|Tunisia|Turkey|Turkmenistan|Tuvalu|Uganda|Ukraine|United Arab Emirates|United Kingdom|United States|Uruguay|Uzbekistan|Vanuatu|Vatican City|Venezuela|Vietnam|Yemen|Zambia|Zimbabwe".split("|")
   val arabic=listOf("الولايات المتحدة","المملكة المتحدة","الإمارات","السعودية","مصر","ألمانيا","فرنسا","هولندا","تركيا","كندا","أستراليا","اليابان","سنغافورة","الهند","البرازيل","إسبانيا","إيطاليا","السويد","النرويج","سويسرا","كوريا الجنوبية","هونغ كونغ","تايوان","إندونيسيا","ماليزيا","تايلاند","فيتنام","باكستان","جنوب أفريقيا","المكسيك","أيرلندا","البرتغال","اليونان","فنلندا","الدنمارك","النمسا","التشيك","نيوزيلندا","قطر","الكويت","البحرين")
   val selections=ArrayList<Pair<Int,String>>()
