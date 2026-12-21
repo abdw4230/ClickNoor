@@ -7125,16 +7125,20 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    }
    if(route.isBlank())return null
    val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
-   val profiles=org.json.JSONObject(library.getString("screenProfiles","{}").orEmpty())
-   val profile=profiles.optJSONObject(route)?:return null
    val savedPaths=org.json.JSONObject(library.getString("paths","{}").orEmpty())
    val currentSteps=savedPaths.optJSONArray(route) ?: return null
-   val transitions=profile.optJSONArray("transitions")?:return null
-   // Expanded VPN navigation steps retain their original route index so every
-   // country/server replay clone uses the matching saved reference.
+   // Expanded VPN navigation steps retain their original route index.
    val runtimeStep=aiActiveSteps?.optJSONObject(stepIndex)
    val referenceIndex=runtimeStep?.optInt("_referenceSourceIndex",stepIndex) ?: stepIndex
    if(referenceIndex !in 0 until currentSteps.length())return null
+   // Prefer the reference stored directly on the step. It follows that step
+   // when users move or reorder it in the editor.
+   currentSteps.optJSONObject(referenceIndex)?.optJSONObject("screenReference")?.let{
+    return org.json.JSONObject(it.toString())
+   }
+   val profiles=org.json.JSONObject(library.getString("screenProfiles","{}").orEmpty())
+   val profile=profiles.optJSONObject(route)?:return null
+   val transitions=profile.optJSONArray("transitions")?:return null
    (0 until transitions.length()).mapNotNull{transitions.optJSONObject(it)}
     .lastOrNull{it.optInt("stepIndex",-1)==referenceIndex}
   }catch(_:Exception){null}
