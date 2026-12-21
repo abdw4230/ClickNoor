@@ -3164,6 +3164,14 @@ class MainActivity : Activity() {
         val vpnCountryName = editField(step.optString("vpnCountryName"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اسم الدولة اختياري — مثال: Germany"
         }
+        val vpnServerSelectStep = CheckBox(this).apply {
+            text = "🖧 هذه الخطوة تختار سيرفر VPN"
+            setTextColor(white)
+            isChecked = step.optBoolean("vpnServerSelectStep", false)
+        }
+        val vpnServerName = editField(step.optString("vpnServerName"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "اسم السيرفر اختياري — مثال: USA 2"
+        }
         val waitForTarget = CheckBox(this).apply {
             text = "انتظر ظهور الهدف لهذه الخطوة إذا لم يظهر"
             setTextColor(white)
