@@ -7217,53 +7217,12 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
  }
 
 
- // Global, one-time setup: handle only Android runtime-permission controller dialogs.
- // Never click settings/security screens or arbitrary in-app buttons.
- private var lastAutoPermissionActionAt=0L
+ // Android permission prompts are never accepted automatically.
+ // The user records the exact consent tap as an ordinary route step and marks it
+ // for identification in the editor. Replaying that recorded gesture does not
+ // bypass Android consent or click any unrelated permission dialog.
  private fun handleGlobalAndroidPermissionPrompt(event:AccessibilityEvent){
-  if(!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("autoAndroidPermissionOnceEnabled",true))return
-  val pkg=event.packageName?.toString().orEmpty()
-  if(pkg !in setOf("com.android.permissioncontroller","com.google.android.permissioncontroller","com.android.packageinstaller"))return
-  val now=android.os.SystemClock.uptimeMillis()
-  if(now-lastAutoPermissionActionAt<900L)return
-  if(event.eventType!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-     event.eventType!=AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)return
-  val root=try{rootInActiveWindow}catch(_:Exception){null}?:return
-  try{
-   val labels=ArrayList<String>()
-   val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
-   queue.add(AccessibilityNodeInfo.obtain(root))
-   var visited=0
-   while(queue.isNotEmpty()&&visited<260){
-    val node=queue.removeFirst();visited++
-    val t=node.text?.toString().orEmpty().trim()
-    val d=node.contentDescription?.toString().orEmpty().trim()
-    if(t.isNotBlank())labels.add(t)
-    if(d.isNotBlank())labels.add(d)
-    for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
-    node.recycle()
-   }
-   while(queue.isNotEmpty())queue.removeFirst().recycle()
-   val all=labels.joinToString(" ").lowercase(java.util.Locale.ROOT)
-   val permissionContext=listOf("permission","permissions","allow","while using","only this time","don't allow",
-    "اذن","إذن","السماح","أثناء استخدام","هذه المرة","عدم السماح").any{all.contains(it)}
-   if(!permissionContext)return
-   // Choose the least-privileged affirmative action. Never choose "always",
-   // "all the time", or background-location access.
-   val safeButtons=listOf("only this time","while using the app","while using","allow",
-    "السماح أثناء استخدام التطبيق","أثناء استخدام التطبيق","السماح هذه المرة","السماح مرة واحدة","السماح")
-   for(label in safeButtons){
-    val candidates=try{root.findAccessibilityNodeInfosByText(label)}catch(_:Exception){null}?:continue
-    val target=candidates.firstOrNull{it.isVisibleToUser&&it.isEnabled&&it.isClickable}
-    val clicked=try{target?.performAction(AccessibilityNodeInfo.ACTION_CLICK)==true}finally{candidates.forEach{it.recycle()}}
-    if(clicked){
-     lastAutoPermissionActionAt=now
-     statusLabel?.text="تم التعامل مع طلب إذن Android تلقائيًا"
-     return
-    }
-   }
-  }catch(_:Exception){
-  }finally{root.recycle()}
+  // Intentionally no-op: never auto-click system permission buttons.
  }
  override fun onAccessibilityEvent(event:AccessibilityEvent?){
   if(event==null)return
