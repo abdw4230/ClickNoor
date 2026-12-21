@@ -2859,7 +2859,6 @@ class MainActivity : Activity() {
             addView(fieldLabel("موضع X")); addView(x)
             addView(fieldLabel("موضع Y")); addView(y)
             addView(fieldLabel("عدد الضغطات داخل النقرة الواحدة")); addView(count)
-            addView(repeatIncrementButton("＋ كرر النقرة مرة إضافية", count, 20))
             addView(fieldLabel("عدد مرات تكرار هذه الخطوة كاملة")); addView(repeatStepCount)
             addView(repeatIncrementButton("＋ كرر الخطوة كاملة مرة إضافية", repeatStepCount, 100))
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
