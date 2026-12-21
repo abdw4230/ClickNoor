@@ -4196,9 +4196,10 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   // Explicit editor markers take precedence over name/image heuristics. The
   // marked tap itself selects the VPN country; following steps belong to it
   // until the next marked country-selection step.
+  var hasExplicitBoundaries=false
   for(i in 0 until steps.length()){
    val step=steps.optJSONObject(i)?:continue
-   if(step.optString("vpnCountryBoundary")=="start"||step.optString("vpnCountryBoundary")=="end")return 0
+   if(step.optString("vpnCountryBoundary")=="start"||step.optString("vpnCountryBoundary")=="end")hasExplicitBoundaries=true
   }
   val explicitSelections=ArrayList<Pair<Int,String>>()
   for(i in 0 until steps.length()){
@@ -4223,6 +4224,14 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    }
   }
   if(explicitSelections.isNotEmpty()){
+   for((selected,_) in explicitSelections){
+    val countryStep=steps.optJSONObject(selected)?:continue
+    if(countryStep.optBoolean("vpnCountrySelectStep",false)){
+     countryStep.put("enabled",true).put("vpnCountryOnceForServers",true)
+     steps.put(selected,countryStep)
+    }
+   }
+   if(hasExplicitBoundaries)return 0
    var marked=0
    for(n in explicitSelections.indices){
     val selected=explicitSelections[n].first
@@ -4251,6 +4260,13 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    if(found!=null&&(selections.isEmpty()||!selections.last().second.equals(found,true)))selections.add(i to found)
   }
   if(selections.isEmpty())return 0
+  for((selected,country) in selections){
+   val countryStep=steps.optJSONObject(selected)?:continue
+   countryStep.put("vpnCountrySelectStep",true).put("vpnCountryName",country)
+    .put("vpnCountryOnceForServers",true).put("enabled",true)
+   steps.put(selected,countryStep)
+  }
+  if(hasExplicitBoundaries)return 0
   var marked=0
   for(n in selections.indices){
    val selected=selections[n].first
@@ -4261,6 +4277,31 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    steps.optJSONObject(start)?.put("vpnCountryBoundary","start")?.put("vpnCountryName",country)
    steps.optJSONObject(end)?.put("vpnCountryBoundary","end")?.put("vpnCountryName",country)
    marked++
+  }
+  return marked
+ }
+
+ private fun autoMarkVpnOpenSteps(steps:org.json.JSONArray):Int{
+  val hasVpnCountryOrServer=(0 until steps.length()).any{i->
+   val step=steps.optJSONObject(i)?:return@any false
+   step.optBoolean("vpnServerMenuStep",false)||step.optBoolean("vpnServerSelectStep",false)||
+    step.optBoolean("vpnCountrySelectStep",false)||step.optString("vpnCountryBoundary").isNotBlank()
+  }
+  if(!hasVpnCountryOrServer)return 0
+  var marked=0
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   if(step.optBoolean("vpnOpenStep",false))continue
+   val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
+    .map{step.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").trim().lowercase(java.util.Locale.ROOT)
+   if(label.isBlank())continue
+   val openWord=Regex("(^|[^a-z])(open|connect|start)([^a-z]|$)").containsMatchIn(label)
+   val arabicOpen=listOf("اتصال","توصيل","تشغيل vpn","فتح الاتصال","ابدأ الاتصال").any{label.contains(it)}
+   if(openWord||arabicOpen){
+    step.put("vpnOpenStep",true).put("vpnOpenOncePerEntry",true).put("enabled",true)
+    steps.put(i,step)
+    marked++
+   }
   }
   return marked
  }
