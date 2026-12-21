@@ -1306,7 +1306,17 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
   }
  private fun commitPathStep(step:org.json.JSONObject, steps:org.json.JSONArray?=null):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val savedPath=prefs.getString("replaceSavedPath",null)?.takeIf{it.isNotBlank()}
+   ?:prefs.getString("activeSavedPath",null)?.takeIf{it.isNotBlank()}
+  val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+  val all=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   var list=steps?:try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  // A delayed capture callback can arrive with an old/partial snapshot.
+  // For the same saved route, never let that stale snapshot truncate its steps.
+  if(savedPath!=null){
+   val persisted=all.optJSONArray(savedPath)
+   if(persisted!=null && persisted.length()>list.length())list=org.json.JSONArray(persisted.toString())
+  }
   val replaceIndex=prefs.getInt("replaceStepIndex",-1)
   val insertIndex=prefs.getInt("insertStepIndex",-1)
   val replacing=replaceIndex in 0 until list.length()
@@ -1324,10 +1334,6 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
    }
    else->{list.put(step);list.length()-1}
   }
-  val savedPath=prefs.getString("replaceSavedPath",null)?.takeIf{it.isNotBlank()}
-   ?:prefs.getString("activeSavedPath",null)?.takeIf{it.isNotBlank()}
-  val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
-  val all=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val pathName=savedPath?:run {
    var candidate="مسار ClickNoor";var suffix=2
    while(all.has(candidate)){candidate="مسار ClickNoor "+suffix;suffix++}
@@ -3251,7 +3257,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      kotlin.math.abs(previous.optDouble("y")-y.toDouble())<=40.0){
    previous.put("tapCount",(previous.optInt("tapCount",1)+1).coerceAtMost(20))
    if(previous.optString("targetLabel").isBlank() && label.isNotBlank())previous.put("targetLabel",label).put("text",label)
-   prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+   persistAiLearningSteps(steps)
    return steps.length()
   }
   return commitPathStep(org.json.JSONObject().put("type","tap").put("monitor",monitor).put("coordinateOnly",!monitor)
