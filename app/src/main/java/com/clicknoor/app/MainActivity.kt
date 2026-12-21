@@ -2195,6 +2195,7 @@ class MainActivity : Activity() {
                 else -> ""
             }
             val explicitCountryMarker = when {
+                step.optBoolean("androidPermissionStep", false) -> "خطوة إذن Android"
                 step.optBoolean("vpnServerMenuStep", false) -> "فتح قائمة دول وسيرفرات VPN"
                 step.optBoolean("vpnServerSelectStep", false) -> "اختيار سيرفر VPN"
                 step.optBoolean("vpnCountrySelectStep", false) -> "اختيار دولة VPN"
@@ -2432,6 +2433,11 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("vpnServerMenuStep", false)
         }
+        val androidPermissionStep = CheckBox(this).apply {
+            text = "🔐 هذه خطوة مستقلة للتعامل مع إذن Android"
+            setTextColor(white)
+            isChecked = step.optBoolean("androidPermissionStep", false)
+        }
         val vpnCountrySelectStep = CheckBox(this).apply {
             text = "🌐 هذه الخطوة تختار دولة VPN"
             setTextColor(white)
@@ -2573,6 +2579,7 @@ class MainActivity : Activity() {
                     .put("preDelayIncrementMs", listOf(100, 1000, 2000, 5000)[(preDelayEditor.first.tag as Spinner).selectedItemPosition.coerceIn(0, 3)])
                     .put("enabled", stepEnabled.isChecked)
                     .put("vpnServerMenuStep", vpnServerMenuStep.isChecked)
+                    .put("androidPermissionStep", androidPermissionStep.isChecked)
                     .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
                     .put("vpnServerSelectStep", vpnServerSelectStep.isChecked)
                     .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
@@ -2661,6 +2668,8 @@ class MainActivity : Activity() {
             addView(preDelayEditor.first)
             addView(stepEnabled)
             addView(vpnServerMenuStep)
+            addView(androidPermissionStep)
+            addView(note("تُستخدم عند ظهور نافذة إذن Android؛ الأذونات العادية فقط يمكن التعامل معها تلقائيًا، والأذونات الخاصة تتطلب موافقتك."))
             addView(note("سجّل فتح القائمة مرة واحدة فقط؛ سيعيد ClickNoor فتحها تلقائيًا عند تبديل السيرفر أو الدولة."))
             addView(vpnCountrySelectStep)
             addView(vpnCountryName)
@@ -3170,6 +3179,11 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("vpnServerMenuStep", false)
         }
+        val androidPermissionStep = CheckBox(this).apply {
+            text = "🔐 هذه خطوة مستقلة للتعامل مع إذن Android"
+            setTextColor(white)
+            isChecked = step.optBoolean("androidPermissionStep", false)
+        }
         val vpnCountrySelectStep = CheckBox(this).apply {
             text = "🌐 هذه الخطوة تختار دولة VPN"
             setTextColor(white)
@@ -3221,6 +3235,7 @@ class MainActivity : Activity() {
                     .put("preDelayIncrementMs", listOf(100, 1000, 2000, 5000)[(preDelayEditor.first.tag as Spinner).selectedItemPosition.coerceIn(0, 3)])
                 .put("enabled", stepEnabled.isChecked)
                 .put("vpnServerMenuStep", vpnServerMenuStep.isChecked)
+                .put("androidPermissionStep", androidPermissionStep.isChecked)
                 .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
                 .put("vpnServerSelectStep", vpnServerSelectStep.isChecked)
                 .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
@@ -3304,6 +3319,8 @@ class MainActivity : Activity() {
             addView(preDelayEditor.first)
             addView(stepEnabled)
             addView(vpnServerMenuStep)
+            addView(androidPermissionStep)
+            addView(note("تُستخدم عند ظهور نافذة إذن Android؛ الأذونات العادية فقط يمكن التعامل معها تلقائيًا، والأذونات الخاصة تتطلب موافقتك."))
             addView(note("سجّل فتح القائمة مرة واحدة فقط؛ سيعيد ClickNoor فتحها تلقائيًا عند تبديل السيرفر أو الدولة."))
             addView(vpnCountrySelectStep)
             addView(vpnCountryName)
