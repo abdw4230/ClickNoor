@@ -2550,24 +2550,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val forceRecordedCoordinates=step.optBoolean("coordinateOnly",false) || !monitor
    val recordedX=step.optDouble("x",-1.0)
    val recordedY=step.optDouble("y",-1.0)
-   if(forceRecordedCoordinates && recordedX>=0.0 && recordedY>=0.0){
-    val beforeCoordinateTap=aiWindowSignature()
-    statusLabel?.text="منع الرصد مفعّل — تنفيذ اللمسة بالإحداثيات المسجلة مباشرة"
-    val coordinateStep=org.json.JSONObject(step.toString()).put("coordinateOnly",true).put("monitor",false)
-    dispatchCoordinateTapSequence(steps,index,coordinateStep){success->
-     if(!aiPlanRunning || aiCurrentStepIndex!=index)return@dispatchCoordinateTapSequence
-     if(!success){
-      skipFailedAiStep(steps,index,description,"فشل تنفيذ اللمسة بالإحداثيات المسجلة بعد إعادة المحاولة")
-      return@dispatchCoordinateTapSequence
-     }
-     waitForUiSettled(beforeCoordinateTap,false,null,350L,{
-      pauseAiStepForConfirmation(steps,index,description,"تم إرسال اللمسة بالإحداثيات لكن لم يظهر تأكيد واضح لتغيّر الشاشة")
-     }){
-      if(aiPlanRunning)runAiStep(steps,index+1)
-     }
-    }
-    return
-   }
+   // Coordinate-only steps still require the recorded page to be recognized and stable.
+   // They skip element-name matching, but never skip page readiness validation.
+
    val waitForTarget=step.optBoolean("waitForTarget",false)
    val strategyKey=stepStrategyKey(step,index)
    val preferredStrategy=preferredStepStrategy(strategyKey)
@@ -2578,7 +2563,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val beforeTap=aiWindowSignature()
    val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
    // Keep semantic retries short when a captured label (often an app name) cannot be resolved; the original recorded point remains the fallback.
-   val targetWaitTimeout=if(numberedFileSearch)120000L else if(hasSemanticLabel || waitForTarget)Long.MAX_VALUE else if((step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") && step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0)30000L else 3500L
+   val coordinatePageGate=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") &&
+    step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
+   // Never time out into a blind coordinate tap: wait until the saved page profile
+   // matches, or until the current page has loaded and remained stable.
+   val targetWaitTimeout=if(numberedFileSearch)120000L else if(hasSemanticLabel || waitForTarget || coordinatePageGate)Long.MAX_VALUE else 3500L
    var lastNumberedScrollAt=0L
    var lastNumberedSignature=""
    var unchangedNumberedPolls=0
@@ -2624,8 +2613,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       deferMissingAiTarget(steps,index,step,coverLabel,description)
       return
      }
-     // After the normal target-wait window, a wrong/unavailable label must not block valid saved coordinates.
-     if(!coordinateAttempted && savedX>=0f && savedY>=0f){
+     // A coordinate-only step must never fall through to its stored point before page validation.
+     if(!coordinatePageGate && !coordinateAttempted && savedX>=0f && savedY>=0f){
       val savedViewId=step.optString("viewIdResourceName").ifBlank{step.optString("viewId")}
        .ifBlank{savedScreenProfileTransition(index)?.optJSONObject("targetReference")?.optString("viewIdResourceName").orEmpty()}
       val liveTargetCenter=if(semanticLabels.isNotEmpty())semanticLabels.mapNotNull{currentBoundsCenter(it,savedViewId)}.firstOrNull() else null
