@@ -3889,6 +3889,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  }
   private fun advanceAiPastFailedCycle(steps:org.json.JSONArray,stepIndex:Int,labelInput:String,reason:String){
    if(!aiPlanRunning)return
+   if(aiVpnRecoveryActive){
+    aiPausedAtIndex=stepIndex;aiPlanPaused=true;aiPlanPauseRequested=false;stopAiStepTouchGuard()
+    persistAiResumeCheckpoint(aiVpnRecoveryResumeIndex,"تعذر تنفيذ خطوة إعادة اتصال VPN — انتظار تدخل المستخدم")
+    statusLabel?.text="تعطلت خطوة إعادة اتصال VPN — تم إيقاف المسار دون تخطيها أو الانتقال لاتصال غير محمي"
+    return
+   }
    val cycleNumber=aiPlanCyclesDone+1
    val label=labelInput.ifBlank{"الخطوة "+(stepIndex+1)}.take(180)
    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -5669,6 +5675,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  if(aiVpnRecoveryActive && isExternalVpnReady()){completeRecordedVpnRecovery();return}
   // androidPermissionStep is metadata only: replay this recorded tap/gesture
   // through the ordinary route engine at its exact position. It does not grant
   // or bypass Android consent; the user-recorded action is the consent action.
