@@ -2195,6 +2195,7 @@ class MainActivity : Activity() {
                 else -> ""
             }
             val explicitCountryMarker = when {
+                step.optBoolean("vpnServerMenuStep", false) -> "فتح قائمة دول وسيرفرات VPN"
                 step.optBoolean("vpnServerSelectStep", false) -> "اختيار سيرفر VPN"
                 step.optBoolean("vpnCountrySelectStep", false) -> "اختيار دولة VPN"
                 else -> ""
