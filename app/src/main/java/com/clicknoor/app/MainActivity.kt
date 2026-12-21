@@ -2852,10 +2852,6 @@ class MainActivity : Activity() {
             addView(fieldLabel("عدد مرات تكرار هذه الخطوة كاملة")); addView(repeatStepCount)
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(preDelayEditor.first)
-            if (step.optString("type") != "word_search") {
-                addView(fieldLabel("عدد مرات تكرار هذه الخطوة كاملة"))
-                addView(repeatStepCount)
-            }
             addView(stepEnabled)
             addView(vpnServerMenuStep)
             addView(androidPermissionStep)
