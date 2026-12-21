@@ -1149,40 +1149,54 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
    })
   ))
   addTileRow(listOf(
-   Triple("🚫","حجب الإعلانات عبر DNS",{
-    val host="dns.adguard-dns.com"
-    // Read the DNS servers Android exposes for the active network. This is
-    // diagnostic only: Android does not let an ordinary app rewrite another
-    // VPN app's tunnel DNS configuration.
-    val detectedDns=try{
+   Triple("🚫","إعداد حجب الإعلانات (Private DNS)",{
+    val recommendedHost="dns.adguard-dns.com"
+    val dnsMode=try{android.provider.Settings.Global.getString(contentResolver,"private_dns_mode").orEmpty()}catch(_:Exception){""}
+    val dnsHost=try{android.provider.Settings.Global.getString(contentResolver,"private_dns_specifier").orEmpty()}catch(_:Exception){""}
+    val privateDnsStatus=when(dnsMode.lowercase()){
+     "hostname"->if(dnsHost.isNotBlank())"محدد باسم مضيف: $dnsHost" else "وضع اسم المضيف مفعّل لكن العنوان غير ظاهر"
+     "opportunistic"->"تلقائي (لا يضمن استخدام DNS حاجب للإعلانات)"
+     "off"->"متوقف"
+     else->"لم يتمكن Android من إظهار حالة Private DNS"
+    }
+    val vpnDns=try{
      val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-     val network=cm.allNetworks.firstOrNull{candidate->
-       val caps=cm.getNetworkCapabilities(candidate)
-       caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-      }
-     val lp=if(network!=null)cm.getLinkProperties(network) else null
-     lp?.dnsServers?.map{it.hostAddress}?.distinct()?.joinToString("\\n")?.takeIf{it.isNotBlank()}
+     val vpn=cm.allNetworks.firstOrNull{n->
+      val caps=cm.getNetworkCapabilities(n)
+      caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+     }
+     val lp=if(vpn!=null)cm.getLinkProperties(vpn) else null
+     lp?.dnsServers?.mapNotNull{it.hostAddress}?.distinct()?.joinToString(", ")?.takeIf{it.isNotBlank()}
     }catch(_:Exception){null}
-    val dnsSummary=detectedDns ?: "لم يعرض أندرويد خوادم DNS خاصة بنفق VPN الحالي."
-    val dialog=android.app.AlertDialog.Builder(this)
-     .setTitle("فحص DNS ودمج الحجب مع VPN")
-     .setMessage("خوادم DNS التي يعرضها أندرويد لنفق VPN الحالي:\\n$dnsSummary\\n\\nDNS المقترح للحجب: $host\\n\\nيمكننا قراءة خوادم DNS الظاهرة، لكن لا يستطيع ClickNoor استبدال أو إضافة DNS داخل نفق VPN يملكه تطبيق آخر. جرّب عنوان DNS من إعداد Private DNS أو إعدادات تطبيق VPN إذا كان يدعم DNS مخصصًا. إذا تجاهل VPN إعداد Private DNS، فلا يوجد دمج مضمون دون دعم التطبيق نفسه.\\n\\nهذا فحص لخوادم DNS المعلنة داخل شبكة VPN فقط، وليس اختبار تسريب DNS مستقلًا ولا إثباتًا أن الطلبات الفعلية تمر عبر الخادم المقترح. حجب DNS يقلل إعلانات كثيرة لكنه لا يحجب كل الإعلانات.")
-     .setPositiveButton("فتح إعدادات DNS"){_,_->
+    val hostConfigured=dnsMode.equals("hostname",true) && dnsHost.equals(recommendedHost,true)
+    val msg=buildString{
+     append("حالة Private DNS في Android: $privateDnsStatus\\n")
+     append(if(hostConfigured)"عنوان AdGuard مضبوط في إعدادات Android." else "عنوان AdGuard غير مضبوط حاليًا في إعدادات Private DNS.")
+     append("\\n\\nالعنوان المقترح: $recommendedHost")
+     append("\\n\\nDNS الذي يعلنه نفق VPN الحالي: ")
+     append(vpnDns ?: "لا توجد بيانات DNS ظاهرة من Android.")
+     append("\\n\\nلتجربة الحجب: افتح إعدادات Private DNS واختر اسم مضيف مزود DNS الخاص، ثم أدخل العنوان المقترح.")
+     append("\\n\\nتنبيه: هذا يقرأ إعداد Android فقط؛ لا يثبت أن تطبيق VPN الخارجي يستخدم Private DNS. قد يستبدل تطبيق VPN إعداد DNS داخل نفقه. إذا لم يدعم التطبيق DNS مخصصًا أو تمرير Private DNS، فلن يستطيع ClickNoor فرض الحجب داخله. كما أن DNS لا يحجب كل أنواع الإعلانات.")
+     append("\\n\\nلا يستطيع ClickNoor تغيير إعداد Private DNS المحمي تلقائيًا أو تشغيل VPN محلي بالتوازي مع VPN خارجي.")
+    }
+    android.app.AlertDialog.Builder(this)
+     .setTitle(if(hostConfigured)"إعداد DNS موجود — تحقق من توافق VPN" else "إعداد حجب الإعلانات عبر Private DNS")
+     .setMessage(msg)
+     .setPositiveButton("فتح إعدادات Private DNS"){_,_->
       try{startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
       catch(_:Exception){try{startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}catch(_:Exception){}}
      }
-     .setNeutralButton("نسخ عنوان DNS"){_,_->
+     .setNeutralButton("نسخ عنوان AdGuard"){_,_->
       try{
        val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-       clipboard.setPrimaryClip(ClipData.newPlainText("Ad blocking DNS",host))
-       android.widget.Toast.makeText(this,"تم نسخ عنوان DNS: $host",android.widget.Toast.LENGTH_LONG).show()
+       clipboard.setPrimaryClip(ClipData.newPlainText("AdGuard Private DNS",recommendedHost))
+       android.widget.Toast.makeText(this,"تم نسخ $recommendedHost",android.widget.Toast.LENGTH_LONG).show()
       }catch(_:Exception){
        android.widget.Toast.makeText(this,"تعذر نسخ عنوان DNS",android.widget.Toast.LENGTH_SHORT).show()
       }
      }
-     .setNegativeButton("إلغاء",null)
-     .create()
-    dialog.show()
+     .setNegativeButton("إغلاق",null)
+     .show()
    })
   ))
   addTileRow(listOf(
@@ -5482,15 +5496,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      return
     }
     if(!waitPrefs.getBoolean("vpnManagerEnabled",true) ||
-       !waitPrefs.getBoolean("vpnFailClosedEnabled",false)){
-     aiWaitingForInternet=false
-     aiInternetWaitRunnable=null
-     releaseInternetWaitScreen()
-     statusLabel?.text="تم تعطيل انتظار VPN — استكمال المسار حسب إعداداتك"
-     runAiStep(steps,index)
-     return
+        !waitPrefs.getBoolean("vpnFailClosedEnabled",true)){
+     waitPrefs.edit().putBoolean("vpnManagerEnabled",true)
+      .putBoolean("vpnFailClosedEnabled",true)
+      .putBoolean("protectionAndAdBlockEnabled",true).apply()
     }
-    if(isExternalVpnConnected()){
+    if(isExternalVpnReady()){
      aiWaitingForInternet=false
      aiInternetWaitRunnable=null
      releaseInternetWaitScreen()
