@@ -3563,6 +3563,7 @@ private fun isPageLoadingOverlayVisible():Boolean{
     statusLabel?.text="بدء التشغيل من الخطوة "+requested
     if(aiPlanTimer==null)startAiPlanCountdown(steps,aiPlanCycles)
     dialog.dismiss()
+    resetAiStepRepeatRuntime(steps,startAt)
     runAiStep(steps,startAt)
    }
   }
