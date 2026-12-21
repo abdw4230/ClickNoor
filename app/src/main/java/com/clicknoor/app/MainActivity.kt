@@ -3139,6 +3139,14 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("enabled", true)
         }
+        val vpnCountrySelectStep = CheckBox(this).apply {
+            text = "🌐 هذه الخطوة تختار دولة VPN"
+            setTextColor(white)
+            isChecked = step.optBoolean("vpnCountrySelectStep", false)
+        }
+        val vpnCountryName = editField(step.optString("vpnCountryName"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "اسم الدولة اختياري — مثال: Germany"
+        }
         val waitForTarget = CheckBox(this).apply {
             text = "انتظر ظهور الهدف لهذه الخطوة إذا لم يظهر"
             setTextColor(white)
