@@ -5637,26 +5637,37 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      val exit=if(vpn && internet && vpnExitNetwork!=null)inspectVpnExit(vpnExitNetwork)
       else org.json.JSONObject().put("exitCheckStatus","vpn_or_internet_unavailable")
      val actualCountry=exit.optString("exitCountry")
-     val countryMatches=exit.optString("exitCheckStatus")=="verified" &&
-      normalizeVpnCountry(actualCountry)==normalizeVpnCountry(countryName)
+     val actualExitIp=exit.optString("exitIp")
      val pkg=if(aiVpnTestPackage.isNotBlank())aiVpnTestPackage else {
       val profiles=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
       profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
      }
      val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
      val results=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+     var previousExitIp=""
+     var previousExitAt=0L
+     val previousKeys=results.keys()
+     while(previousKeys.hasNext()){
+      val previous=results.optJSONObject(previousKeys.next())?:continue
+      if(previous.optString("package")!=pkg)continue
+      val at=previous.optLong("checkedAt",0L)
+      if(at>previousExitAt){previousExitAt=at;previousExitIp=previous.optString("exitIp")}
+     }
+     val duplicateExit=actualExitIp.isNotBlank() && actualExitIp==previousExitIp
+     val exitUsable=exit.optString("exitCheckStatus")=="verified"
+     val countryMatches=exitUsable && !duplicateExit
      val baseResult=org.json.JSONObject()
-      .put("country",countryName).put("package",pkg).put("passed",vpn&&internet&&countryMatches)
+      .put("country",countryName).put("package",pkg).put("passed",vpn&&internet&&(!exitUsable||!duplicateExit))
       .put("vpnConnected",vpn).put("internetValidated",internet)
-      .put("countryMatches",countryMatches).put("expectedCountry",countryName)
-      .put("endStep",index).put("checkedAt",System.currentTimeMillis())
-      .put("measurement","VPN + validated internet + public exit IP/country verification")
+      .put("duplicateExit",duplicateExit).put("previousExitIp",if(duplicateExit)previousExitIp else "")
+      .put("expectedCountry",countryName).put("endStep",index).put("checkedAt",System.currentTimeMillis())
+      .put("measurement","VPN + internet validation + consecutive public exit IP deduplication when available")
      val exitKeys=exit.keys()
      while(exitKeys.hasNext()){val exitKey=exitKeys.next();baseResult.put(exitKey,exit.get(exitKey))}
      results.put("$pkg|$countryName",baseResult)
      prefs.edit().putString("externalVpnCountryPreflightResults",results.toString()).apply()
-     statusLabel?.text=when{!vpn->"فشل اتصال VPN لدولة $countryName";!internet->"لا يوجد إنترنت عبر VPN لدولة $countryName";exit.optString("exitCheckStatus")!="verified"->"تعذر التحقق من IP الخروج لدولة $countryName";!countryMatches->"الدولة الفعلية $actualCountry لا تطابق $countryName — استبعادها";else->"تم التحقق من IP ودولة الخروج $countryName — قياس الاستجابة والسرعة"}
-     if(aiVpnProfileTestMode && vpn && internet && countryMatches){
+     statusLabel?.text=when{!vpn->"فشل اتصال VPN لدولة $countryName";!internet->"لا يوجد إنترنت عبر VPN لدولة $countryName";duplicateExit->"عنوان الخروج مكرر ("+actualExitIp+") — استبعاد هذا الخروج وتجربة التالي";!exitUsable->"تعذر قراءة IP الخروج؛ الاتصال مستمر ويُقبل دون مقارنة الدولة";else->"اتصال ناجح — خروج "+actualExitIp+" ("+actualCountry.ifBlank{"دولة غير محددة"}+") — قياس الاستجابة والسرعة"}
+     if(aiVpnProfileTestMode && vpn && internet && (!exitUsable || !duplicateExit)){
       Thread {
        val samples=ArrayList<Long>()
        repeat(3){
