@@ -7023,7 +7023,17 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
       if(old.optInt("stepIndex",-1)!=referenceStepIndex)savedTransitions.put(old)
      }
      transition.put("stepIndex",referenceStepIndex)
-     savedTransitions.put(org.json.JSONObject(transition.toString()))
+     val stepReference=org.json.JSONObject(transition.toString())
+     savedTransitions.put(stepReference)
+     // Keep the reference physically attached to its route step as well as
+     // in the route profile, so export/import and step editing retain it.
+     val savedStep=savedSteps.optJSONObject(referenceStepIndex)
+     if(savedStep!=null){
+      savedStep.put("screenReference",org.json.JSONObject(stepReference.toString()))
+      savedSteps.put(referenceStepIndex,savedStep)
+      paths.put(route,savedSteps)
+      library.edit().putString("paths",paths.toString()).apply()
+     }
      while(savedTransitions.length()>savedSteps.length()*3 && savedTransitions.length()>0)savedTransitions.remove(0)
      profile.put("routeName",route)
       .put("stepCount",savedSteps.length())
