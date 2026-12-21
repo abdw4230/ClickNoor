@@ -522,6 +522,45 @@ class MainActivity : Activity() {
         }, 2200L)
     }
 
+    /**
+     * IP hiding requires a real WireGuard exit server and provisioned client keys.
+     * Never label the DNS-only tunnel as IP protection.
+     */
+    private fun showWireGuardNotConfigured(mode: String) {
+        AlertDialog.Builder(this)
+            .setTitle(mode)
+            .setMessage("واجهة الأوضاع الثلاثة جاهزة، لكن خادم WireGuard الخاص بـClickNoor ومفاتيح الاتصال لم تُجهّز بعد. لن نشغّل خدمة DNS ونصفها خطأً بأنها تخفي IP. يلزم توفير خادم VPS أو حساب مزوّد خوادم لإنشاء خادم فعلي وإعداداته.")
+            .setPositiveButton("حسنًا", null)
+            .show()
+    }
+
+    private fun toggleDnsAdBlocking() {
+        val active = learning.getBoolean("clickNoorDnsVpnEnabled", false)
+        if (active) {
+            startService(Intent(this, ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))
+            learning.edit().putBoolean("clickNoorDnsVpnEnabled", false).putString("protectionMode", "off").apply()
+            Toast.makeText(this, "تم إيقاف حجب DNS المدمج.", Toast.LENGTH_LONG).show()
+            render()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("حجب الإعلانات فقط")
+            .setMessage("سيستخدم ClickNoor اتصال VPN المحلي لفلترة DNS. سيحل محل أي VPN آخر أثناء تشغيله، ولا يخفي IP. قد لا يحجب الإعلانات التي تستخدم DNS مشفرًا داخل التطبيق.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("تشغيل الحجب") { _, _ ->
+                val consent = android.net.VpnService.prepare(this)
+                if (consent != null) startActivityForResult(consent, 6202)
+                else {
+                    val intent = Intent(this, ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                    learning.edit().putBoolean("clickNoorDnsVpnEnabled", true)
+                        .putBoolean("clickNoorDnsVpnConsentGranted", true)
+                        .putString("protectionMode", "ad_block_only").apply()
+                    render()
+                }
+            }.show()
+    }
+
     /** True when Android reports an active VPN as the current default network. */
     private fun isExternalVpnConnected(): Boolean {
         // ClickNoor's DNS-only tunnel must never be presented as IP hiding.
@@ -614,26 +653,15 @@ class MainActivity : Activity() {
             Triple((if (overlayGuardEnabled) "◉" else "○") to (if (overlayGuardEnabled) "فحص الأغطية: يعمل" else "فحص الأغطية: متوقف"), Color.rgb(22, 125, 116), {
                 learning.edit().putBoolean("overlayGuardEnabled", !learning.getBoolean("overlayGuardEnabled", true)).apply(); render()
             }),
-            Triple((if (isExternalVpnConnected()) "🛡" else "○") to
-                (if (isExternalVpnConnected()) "إخفاء IP الحقيقي: يعمل" else "تشغيل إخفاء IP الحقيقي"),
-                Color.rgb(25, 125, 155), {
-                    val connected = isExternalVpnConnected()
-                    val message = if (connected)
-                        "اتصال VPN نشط حاليًا. لإيقاف إخفاء IP افصل تطبيق VPN من إعدادات VPN."
-                        else
-                        "اختر تطبيق VPN الذي تستخدمه واتصل به. بعد الاتصال سيتغير عنوان IP الظاهر للمواقع إلى عنوان خادم VPN. ClickNoor لا ينشئ خادم VPN ولا يتصل بمزوّد غير محدد."
-                    AlertDialog.Builder(this)
-                        .setTitle(if (connected) "إخفاء IP الحقيقي يعمل" else "تشغيل إخفاء IP الحقيقي")
-                        .setMessage(message)
-                        .setNegativeButton("إغلاق", null)
-                        .setPositiveButton(if (connected) "إعدادات VPN / إيقاف" else "إعدادات VPN / تشغيل") { _, _ ->
-                            try {
-                                startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
-                            } catch (_: Exception) {
-                                try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
-                            }
-                        }.show()
-                }),
+            Triple("🛡" to "إخفاء IP فقط", Color.rgb(25, 105, 165), {
+                showWireGuardNotConfigured("إخفاء IP فقط")
+            }),
+            Triple((if (learning.getBoolean("clickNoorDnsVpnEnabled", false)) "🧱" else "○") to
+                (if (learning.getBoolean("clickNoorDnsVpnEnabled", false)) "إيقاف حجب الإعلانات فقط" else "حجب الإعلانات فقط"),
+                Color.rgb(24, 125, 112), { toggleDnsAdBlocking() }),
+            Triple("🛡+" to "إخفاء IP + حجب الإعلانات", Color.rgb(111, 74, 190), {
+                showWireGuardNotConfigured("إخفاء IP + حجب الإعلانات")
+            }),
             Triple((if (learning.getBoolean("protectionAndAdBlockEnabled", true)) "🛡" else "○") to
                 (if (learning.getBoolean("protectionAndAdBlockEnabled", true)) "حماية المسار عند انقطاع VPN: تعمل" else "حماية المسار عند انقطاع VPN: متوقفة"),
                 Color.rgb(35, 105, 145), {
