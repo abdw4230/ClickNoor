@@ -3092,6 +3092,7 @@ class MainActivity : Activity() {
                                 approved.put(copy)
                             }
                             owner.put("alwaysApprovedFallbackSteps", approved)
+                                .put("fallbackEnabled", approved.length() > 0)
                                 .put("alwaysApprovedFallbackScope", when (scope) { 0 -> "click"; 2 -> "route_matching"; else -> "step" })
                                 .put("alwaysApprovedFallbackType", owner.optString("type"))
                                 .put("alwaysApprovedFallbackSourceIndex", index)
