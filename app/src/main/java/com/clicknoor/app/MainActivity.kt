@@ -524,6 +524,8 @@ class MainActivity : Activity() {
 
     /** True when Android reports an active VPN as the current default network. */
     private fun isExternalVpnConnected(): Boolean {
+        // ClickNoor's DNS-only tunnel must never be presented as IP hiding.
+        if (learning.getBoolean("clickNoorDnsVpnEnabled", false)) return false
         return try {
             val manager = getSystemService(android.net.ConnectivityManager::class.java)
             val network = manager?.activeNetwork ?: return false
