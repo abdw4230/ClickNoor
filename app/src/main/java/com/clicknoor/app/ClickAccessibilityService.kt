@@ -3972,269 +3972,48 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   if(profiles.length()==0)return null
   val assignments=try{org.json.JSONObject(prefs.getString("externalVpnPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  val countries=listOf(
-   "Afghanistan" to "Afghanistan",
-   "Albania" to "Albania",
-   "Algeria" to "Algeria",
-   "Andorra" to "Andorra",
-   "Angola" to "Angola",
-   "Antigua and Barbuda" to "Antigua and Barbuda",
-   "Argentina" to "Argentina",
-   "Armenia" to "Armenia",
-   "Australia" to "Australia",
-   "Austria" to "Austria",
-   "Azerbaijan" to "Azerbaijan",
-   "Bahamas" to "Bahamas",
-   "Bahrain" to "Bahrain",
-   "Bangladesh" to "Bangladesh",
-   "Barbados" to "Barbados",
-   "Belarus" to "Belarus",
-   "Belgium" to "Belgium",
-   "Belize" to "Belize",
-   "Benin" to "Benin",
-   "Bhutan" to "Bhutan",
-   "Bolivia" to "Bolivia",
-   "Bosnia and Herzegovina" to "Bosnia and Herzegovina",
-   "Botswana" to "Botswana",
-   "Brazil" to "Brazil",
-   "Brunei" to "Brunei",
-   "Bulgaria" to "Bulgaria",
-   "Burkina Faso" to "Burkina Faso",
-   "Burundi" to "Burundi",
-   "Cabo Verde" to "Cabo Verde",
-   "Cambodia" to "Cambodia",
-   "Cameroon" to "Cameroon",
-   "Canada" to "Canada",
-   "Central African Republic" to "Central African Republic",
-   "Chad" to "Chad",
-   "Chile" to "Chile",
-   "China" to "China",
-   "Colombia" to "Colombia",
-   "Comoros" to "Comoros",
-   "Congo" to "Congo",
-   "Costa Rica" to "Costa Rica",
-   "Côte d'Ivoire" to "Côte d'Ivoire",
-   "Croatia" to "Croatia",
-   "Cuba" to "Cuba",
-   "Cyprus" to "Cyprus",
-   "Czechia" to "Czechia",
-   "Democratic Republic of the Congo" to "Democratic Republic of the Congo",
-   "Denmark" to "Denmark",
-   "Djibouti" to "Djibouti",
-   "Dominica" to "Dominica",
-   "Dominican Republic" to "Dominican Republic",
-   "Ecuador" to "Ecuador",
-   "Egypt" to "Egypt",
-   "El Salvador" to "El Salvador",
-   "Equatorial Guinea" to "Equatorial Guinea",
-   "Eritrea" to "Eritrea",
-   "Estonia" to "Estonia",
-   "Eswatini" to "Eswatini",
-   "Ethiopia" to "Ethiopia",
-   "Fiji" to "Fiji",
-   "Finland" to "Finland",
-   "France" to "France",
-   "Gabon" to "Gabon",
-   "Gambia" to "Gambia",
-   "Georgia" to "Georgia",
-   "Germany" to "Germany",
-   "Ghana" to "Ghana",
-   "Greece" to "Greece",
-   "Grenada" to "Grenada",
-   "Guatemala" to "Guatemala",
-   "Guinea" to "Guinea",
-   "Guinea-Bissau" to "Guinea-Bissau",
-   "Guyana" to "Guyana",
-   "Haiti" to "Haiti",
-   "Honduras" to "Honduras",
-   "Hungary" to "Hungary",
-   "Iceland" to "Iceland",
-   "India" to "India",
-   "Indonesia" to "Indonesia",
-   "Iran" to "Iran",
-   "Iraq" to "Iraq",
-   "Ireland" to "Ireland",
-   "Israel" to "Israel",
-   "Italy" to "Italy",
-   "Jamaica" to "Jamaica",
-   "Japan" to "Japan",
-   "Jordan" to "Jordan",
-   "Kazakhstan" to "Kazakhstan",
-   "Kenya" to "Kenya",
-   "Kiribati" to "Kiribati",
-   "Kuwait" to "Kuwait",
-   "Kyrgyzstan" to "Kyrgyzstan",
-   "Laos" to "Laos",
-   "Latvia" to "Latvia",
-   "Lebanon" to "Lebanon",
-   "Lesotho" to "Lesotho",
-   "Liberia" to "Liberia",
-   "Libya" to "Libya",
-   "Liechtenstein" to "Liechtenstein",
-   "Lithuania" to "Lithuania",
-   "Luxembourg" to "Luxembourg",
-   "Madagascar" to "Madagascar",
-   "Malawi" to "Malawi",
-   "Malaysia" to "Malaysia",
-   "Maldives" to "Maldives",
-   "Mali" to "Mali",
-   "Malta" to "Malta",
-   "Marshall Islands" to "Marshall Islands",
-   "Mauritania" to "Mauritania",
-   "Mauritius" to "Mauritius",
-   "Mexico" to "Mexico",
-   "Micronesia" to "Micronesia",
-   "Moldova" to "Moldova",
-   "Monaco" to "Monaco",
-   "Mongolia" to "Mongolia",
-   "Montenegro" to "Montenegro",
-   "Morocco" to "Morocco",
-   "Mozambique" to "Mozambique",
-   "Myanmar" to "Myanmar",
-   "Namibia" to "Namibia",
-   "Nauru" to "Nauru",
-   "Nepal" to "Nepal",
-   "Netherlands" to "Netherlands",
-   "New Zealand" to "New Zealand",
-   "Nicaragua" to "Nicaragua",
-   "Niger" to "Niger",
-   "Nigeria" to "Nigeria",
-   "North Korea" to "North Korea",
-   "North Macedonia" to "North Macedonia",
-   "Norway" to "Norway",
-   "Oman" to "Oman",
-   "Pakistan" to "Pakistan",
-   "Palau" to "Palau",
-   "Palestine" to "Palestine",
-   "Panama" to "Panama",
-   "Papua New Guinea" to "Papua New Guinea",
-   "Paraguay" to "Paraguay",
-   "Peru" to "Peru",
-   "Philippines" to "Philippines",
-   "Poland" to "Poland",
-   "Portugal" to "Portugal",
-   "Qatar" to "Qatar",
-   "Romania" to "Romania",
-   "Russia" to "Russia",
-   "Rwanda" to "Rwanda",
-   "Saint Kitts and Nevis" to "Saint Kitts and Nevis",
-   "Saint Lucia" to "Saint Lucia",
-   "Saint Vincent and the Grenadines" to "Saint Vincent and the Grenadines",
-   "Samoa" to "Samoa",
-   "San Marino" to "San Marino",
-   "Sao Tome and Principe" to "Sao Tome and Principe",
-   "Saudi Arabia" to "Saudi Arabia",
-   "Senegal" to "Senegal",
-   "Serbia" to "Serbia",
-   "Seychelles" to "Seychelles",
-   "Sierra Leone" to "Sierra Leone",
-   "Singapore" to "Singapore",
-   "Slovakia" to "Slovakia",
-   "Slovenia" to "Slovenia",
-   "Solomon Islands" to "Solomon Islands",
-   "Somalia" to "Somalia",
-   "South Africa" to "South Africa",
-   "South Korea" to "South Korea",
-   "South Sudan" to "South Sudan",
-   "Spain" to "Spain",
-   "Sri Lanka" to "Sri Lanka",
-   "Sudan" to "Sudan",
-   "Suriname" to "Suriname",
-   "Sweden" to "Sweden",
-   "Switzerland" to "Switzerland",
-   "Syria" to "Syria",
-   "Taiwan" to "Taiwan",
-   "Tajikistan" to "Tajikistan",
-   "Tanzania" to "Tanzania",
-   "Thailand" to "Thailand",
-   "Timor-Leste" to "Timor-Leste",
-   "Togo" to "Togo",
-   "Tonga" to "Tonga",
-   "Trinidad and Tobago" to "Trinidad and Tobago",
-   "Tunisia" to "Tunisia",
-   "Turkey" to "Turkey",
-   "Turkmenistan" to "Turkmenistan",
-   "Tuvalu" to "Tuvalu",
-   "Uganda" to "Uganda",
-   "Ukraine" to "Ukraine",
-   "United Arab Emirates" to "United Arab Emirates",
-   "United Kingdom" to "United Kingdom",
-   "United States" to "United States",
-   "Uruguay" to "Uruguay",
-   "Uzbekistan" to "Uzbekistan",
-   "Vanuatu" to "Vanuatu",
-   "Vatican City" to "Vatican City",
-   "Venezuela" to "Venezuela",
-   "Vietnam" to "Vietnam",
-   "Yemen" to "Yemen",
-   "Zambia" to "Zambia",
-   "Zimbabwe" to "Zimbabwe",
-   "United States" to "الولايات المتحدة",
-   "United Kingdom" to "المملكة المتحدة",
-   "United Arab Emirates" to "الإمارات",
-   "Saudi Arabia" to "السعودية",
-   "Egypt" to "مصر",
-   "Germany" to "ألمانيا",
-   "France" to "فرنسا",
-   "Netherlands" to "هولندا",
-   "Turkey" to "تركيا",
-   "Canada" to "كندا",
-   "Australia" to "أستراليا",
-   "Japan" to "اليابان",
-   "Singapore" to "سنغافورة",
-   "India" to "الهند",
-   "Brazil" to "البرازيل",
-   "Spain" to "إسبانيا",
-   "Italy" to "إيطاليا",
-   "Sweden" to "السويد",
-   "Norway" to "النرويج",
-   "Switzerland" to "سويسرا",
-   "South Korea" to "كوريا الجنوبية",
-   "Hong Kong" to "هونغ كونغ",
-   "Taiwan" to "تايوان",
-   "Indonesia" to "إندونيسيا",
-   "Malaysia" to "ماليزيا",
-   "Thailand" to "تايلاند",
-   "Vietnam" to "فيتنام",
-   "Pakistan" to "باكستان",
-   "South Africa" to "جنوب أفريقيا",
-   "Mexico" to "المكسيك",
-   "Ireland" to "أيرلندا",
-   "Portugal" to "البرتغال",
-   "Greece" to "اليونان",
-   "Finland" to "فنلندا",
-   "Denmark" to "الدنمارك",
-   "Austria" to "النمسا",
-   "Czechia" to "التشيك",
-   "New Zealand" to "نيوزيلندا",
-   "Qatar" to "قطر",
-   "Kuwait" to "الكويت",
-   "Bahrain" to "البحرين"
-  )
-  val selections=ArrayList<Pair<Int,String>>()
-  for(i in 0 until steps.length()){
-   val step=steps.optJSONObject(i)?:continue
-   val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
-    .map{step.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
-   if(label.isBlank())continue
-   val match=countries.firstOrNull{(en,ar)->
-    Regex("(^|[^a-z])"+Regex.escape(en.lowercase(java.util.Locale.ROOT))+"([^a-z]|$)").containsMatchIn(label)||label.contains(ar.lowercase(java.util.Locale.ROOT))
+  val paths=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE).getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  for(offset in 1..profiles.length()){
+   val index=((afterIndex+offset)%profiles.length()).let{if(it<0)it+profiles.length() else it}
+   val profile=profiles.optJSONObject(index)?:continue
+   val pkg=profile.optString("package").trim()
+   if(pkg.isBlank()||(tested.has(pkg)&&!tested.optBoolean(pkg,false)))continue
+   val routeName=assignments.optString(pkg,"").trim()
+   val savedRoute=paths.optJSONArray(routeName)?:continue
+   if(savedRoute.length()==0)continue
+   val route=org.json.JSONArray(savedRoute.toString())
+   autoMarkVpnCountrySegments(route)
+   return Triple(route,pkg,index)
+  }
+  return null
+ }
+
+ private fun launchExternalVpnProfile(pkg:String,steps:org.json.JSONArray){
+  if(pkg.isBlank()||!aiPlanRunning)return
+  try{
+   val launch=packageManager.getLaunchIntentForPackage(pkg)
+   if(launch==null){
+    statusLabel?.text="تطبيق VPN غير متاح — الانتقال للتطبيق التالي"
+    val next=prepareNextExternalVpnCycle(aiVpnBaseRouteSteps?:steps,aiVpnProfileIndex,aiVpnBaseStartIndex)
+    if(next!=null){
+     aiVpnProfileIndex=next.third;aiActiveSteps=next.first;aiPlanStartIndex=0;aiCurrentStepIndex=0
+     h.postDelayed({if(aiPlanRunning)launchExternalVpnProfile(next.second,next.first)},350L)
+    }else h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},350L)
+    return
    }
-   if(match!=null&&(selections.isEmpty()||!selections.last().second.equals(match.first,true)))selections.add(i to match.first)
+   launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+   startActivity(launch)
+   statusLabel?.text="فتح تطبيق VPN: "+pkg
+   h.postDelayed({if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)runAiStep(steps,0)},1300L)
+  }catch(e:Exception){
+   android.util.Log.w("ClickNoor","Unable to launch external VPN profile $pkg",e)
+   statusLabel?.text="تعذر فتح تطبيق VPN — تجربة التطبيق التالي"
+   val next=prepareNextExternalVpnCycle(aiVpnBaseRouteSteps?:steps,aiVpnProfileIndex,aiVpnBaseStartIndex)
+   if(next!=null){
+    aiVpnProfileIndex=next.third;aiActiveSteps=next.first;aiPlanStartIndex=0;aiCurrentStepIndex=0
+    h.postDelayed({if(aiPlanRunning)launchExternalVpnProfile(next.second,next.first)},350L)
+   }else h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},350L)
   }
-  if(selections.isEmpty())return 0
-  var marked=0
-  for(n in selections.indices){
-   val selected=selections[n].first
-   val country=selections[n].second
-   val start=(selected+1).coerceAtMost(steps.length()-1)
-   val end=if(n+1<selections.size)selections[n+1].first-1 else steps.length()-1
-   if(start>end)continue
-   steps.optJSONObject(start)?.put("vpnCountryBoundary","start")?.put("vpnCountryName",country)
-   steps.optJSONObject(end)?.put("vpnCountryBoundary","end")?.put("vpnCountryName",country)
-   marked++
-  }
-  return marked
  }
 
  // Verify the public exit IP and country through the VPN network itself.
@@ -5644,18 +5423,11 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      }
      val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
      val results=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-     var previousExitIp=""
-     var previousExitAt=0L
-     val previousKeys=results.keys()
-     while(previousKeys.hasNext()){
-      val previous=results.optJSONObject(previousKeys.next())?:continue
-      if(previous.optString("package")!=pkg)continue
-      val at=previous.optLong("checkedAt",0L)
-      if(at>previousExitAt){previousExitAt=at;previousExitIp=previous.optString("exitIp")}
-     }
-     val duplicateExit=actualExitIp.isNotBlank() && actualExitIp==previousExitIp
+     // Compare globally with the last accepted public exit, across VPN apps.
+     // Failed, duplicate, and unknown checks never replace the accepted address.
+     val previousExitIp=prefs.getString("externalVpnLastAcceptedExitIp","").orEmpty()
+     val duplicateExit=actualExitIp.isNotBlank() && previousExitIp.isNotBlank() && actualExitIp==previousExitIp
      val exitUsable=exit.optString("exitCheckStatus")=="verified"
-     val countryMatches=exitUsable && !duplicateExit
      val baseResult=org.json.JSONObject()
       .put("country",countryName).put("package",pkg).put("passed",vpn&&internet&&(!exitUsable||!duplicateExit))
       .put("vpnConnected",vpn).put("internetValidated",internet)
@@ -5665,7 +5437,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      val exitKeys=exit.keys()
      while(exitKeys.hasNext()){val exitKey=exitKeys.next();baseResult.put(exitKey,exit.get(exitKey))}
      results.put("$pkg|$countryName",baseResult)
-     prefs.edit().putString("externalVpnCountryPreflightResults",results.toString()).apply()
+     val resultEdit=prefs.edit().putString("externalVpnCountryPreflightResults",results.toString())
+     if(vpn&&internet&&exitUsable&&!duplicateExit)resultEdit.putString("externalVpnLastAcceptedExitIp",actualExitIp)
+     resultEdit.apply()
      statusLabel?.text=when{!vpn->"فشل اتصال VPN لدولة $countryName";!internet->"لا يوجد إنترنت عبر VPN لدولة $countryName";duplicateExit->"عنوان الخروج مكرر ("+actualExitIp+") — استبعاد هذا الخروج وتجربة التالي";!exitUsable->"تعذر قراءة IP الخروج؛ الاتصال مستمر ويُقبل دون مقارنة الدولة";else->"اتصال ناجح — خروج "+actualExitIp+" ("+actualCountry.ifBlank{"دولة غير محددة"}+") — قياس الاستجابة والسرعة"}
      if(aiVpnProfileTestMode && vpn && internet && (!exitUsable || !duplicateExit)){
       Thread {
