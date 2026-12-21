@@ -695,7 +695,7 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
      android.widget.Toast.makeText(this,"لا توجد خطوة لتشغيلها",android.widget.Toast.LENGTH_SHORT).show()
     }else{
      val one=org.json.JSONArray().put(steps.getJSONObject(steps.length()-1))
-     statusLabel?.text="تشغيل آخر خطوة";executeAiPlan(one.toString(),1)
+     statusLabel?.text="تشغيل آخر خطوة";executeAiPlan(one.toString(),1,preserveActiveRouteSnapshot=true)
     }
    }),
    Triple("▶","تشغيل المسار بالكامل",{
@@ -4390,7 +4390,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   },1500L)
  }
 
- private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1){
+ private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1,preserveActiveRouteSnapshot:Boolean=false){
   try{
    val originalSteps=org.json.JSONArray(raw)
    val baseSteps=expandVpnServerNavigationSteps(org.json.JSONArray(originalSteps.toString()))
@@ -4419,17 +4419,20 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     learningPrefs.edit().putBoolean("vpnFailClosedEnabled",true)
      .putBoolean("protectionAndAdBlockEnabled",true).apply()
    }
-   // Keep the exact route being executed as the active editable snapshot so a manually captured alternative is saved back to this route.
-   learningPrefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
-   if(learningPrefs.getString("activeSavedPath","").orEmpty().isBlank()){
-    val libraryPrefs=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
-    val savedPaths=try{org.json.JSONObject(libraryPrefs.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-    val keys=savedPaths.keys()
-    while(keys.hasNext()){
-     val name=keys.next()
-     if(savedPaths.optJSONArray(name)?.toString()==steps.toString()){
-      learningPrefs.edit().putString("activeSavedPath",name).apply()
-      break
+   // Playback can use a temporary one-step or expanded array. Do not let it replace
+   // the full editable route or change the active saved-path identity.
+   if(!preserveActiveRouteSnapshot){
+    learningPrefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+    if(learningPrefs.getString("activeSavedPath","").orEmpty().isBlank()){
+     val libraryPrefs=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+     val savedPaths=try{org.json.JSONObject(libraryPrefs.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+     val keys=savedPaths.keys()
+     while(keys.hasNext()){
+      val name=keys.next()
+      if(savedPaths.optJSONArray(name)?.toString()==steps.toString()){
+       learningPrefs.edit().putString("activeSavedPath",name).apply()
+       break
+      }
      }
     }
    }
