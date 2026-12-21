@@ -3026,12 +3026,11 @@ class MainActivity : Activity() {
         return android.widget.Button(this).apply {
             animateButtonColors(this, Color.rgb(35, 145, 125))
             isAllCaps = false
-            text = if (step.optJSONArray("alwaysApprovedFallbackSteps")?.length() ?: 0 > 0)
+            text = if ((step.optJSONArray("alwaysApprovedFallbackSteps")?.length() ?: 0) > 0)
                 "✓ تنفيذ هذا الحل دائمًا — تعديل النطاق"
             else "✓ تنفيذ هذا الحل دائمًا"
             setOnClickListener {
                 val choices = arrayOf("هذه النقرة فقط", "هذه الخطوة بكل إجراءاتها وإعداداتها", "المسار كله — المواضع المطابقة فقط")
-                val selected = intArrayOf(1)
                 val scopeGroup = RadioGroup(this@MainActivity).apply {
                     orientation = RadioGroup.VERTICAL
                     choices.forEachIndexed { pos, label ->
@@ -3545,6 +3544,11 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("vpnServerSelectStep", false)
         }
+        val temporaryAdProtectionStep = CheckBox(this).apply {
+            text = "🛡️ فعّل الحجب المدمج مؤقتًا أثناء هذه الخطوة الإعلانية"
+            setTextColor(white)
+            isChecked = step.optBoolean("temporaryAdProtectionStep", false)
+        }
         val vpnServerName = editField(step.optString("vpnServerName"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اسم السيرفر اختياري — مثال: USA 2"
         }
@@ -3586,6 +3590,7 @@ class MainActivity : Activity() {
                 .put("androidPermissionStep", androidPermissionStep.isChecked)
                 .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
                 .put("vpnServerSelectStep", vpnServerSelectStep.isChecked)
+                .put("temporaryAdProtectionStep", temporaryAdProtectionStep.isChecked)
                 .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                 .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
@@ -3604,6 +3609,9 @@ class MainActivity : Activity() {
                 .put("stopWhenFound", searchStopMode.checkedRadioButtonId == (searchStopMode.tag as List<*>)[0])
                 .put("autoScrollSearch", true)
                 .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
+            if (step.optString("type") != "word_search") {
+                step.put("repeatStepCount", (repeatStepCount.text.toString().toIntOrNull() ?: 1).coerceIn(1, 100))
+            }
             steps.put(index, step)
             saveEditedSteps(steps, savedName)
         }
@@ -3666,6 +3674,10 @@ class MainActivity : Activity() {
                 }
             })
             addView(preDelayEditor.first)
+            if (step.optString("type") != "word_search") {
+                addView(fieldLabel("عدد مرات تكرار هذه الخطوة كاملة"))
+                addView(repeatStepCount)
+            }
             addView(stepEnabled)
             addView(vpnServerMenuStep)
             addView(androidPermissionStep)
@@ -3676,6 +3688,8 @@ class MainActivity : Activity() {
             addView(note("فعّل العلامة على الخطوة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت بإحداثيات فقط. الاسم اختياري."))
             addView(vpnServerSelectStep)
             addView(vpnServerName)
+            addView(temporaryAdProtectionStep)
+            addView(note("حدد هذه العلامة للخطوة التي تحتوي على إعلان؛ سيعمل الحجب لهذه الخطوة فقط ثم يستعيد اتصال VPN الخارجي."))
             addView(note("فعّل علامة السيرفر على النقرة التي تختار خادمًا مثل USA 1 أو USA 2. سيعتبره التطبيق اختيار خروج مستقلًا ويفحصه مثل اختيار الدولة."))
             addView(fieldLabel("الخطوات البديلة عند عدم ظهور هدف هذه الخطوة"))
             addView(android.widget.Button(this@MainActivity).apply {
