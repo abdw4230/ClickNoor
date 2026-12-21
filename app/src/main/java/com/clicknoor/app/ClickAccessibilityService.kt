@@ -1105,100 +1105,6 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
     else android.widget.Toast.makeText(this,"تعذر فتح ClickNoor",android.widget.Toast.LENGTH_SHORT).show()
    })
   ))
-  // External VPNs route traffic for all apps. This control reflects the real
-  // VPN transport state and opens Android's VPN controls for connect/disconnect.
-  addTileRow(listOf(
-   Triple("🛡","حماية IP وإعداد VPN",{
-    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("vpnFailClosedEnabled",true).apply()
-    val vpnActive=isExternalVpnConnected()
-    setFloatingMenuVisible(false)
-    val vpnSettings=Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try{
-     startActivity(vpnSettings)
-     android.widget.Toast.makeText(this,
-      if(vpnActive)"فحص VPN مفعّل: إذا فصل VPN سيتوقف مسار ClickNoor حتى يعود الاتصال. فعّل أيضًا Always-on وBlock connections without VPN من إعدادات أندرويد لحجب الإنترنت عن بقية التطبيقات."
-      else "تم تفعيل إيقاف المسار عند سقوط VPN. اتصل بتطبيق VPN خارجي، وفعّل Always-on وBlock connections without VPN من إعدادات أندرويد.",
-      android.widget.Toast.LENGTH_LONG).show()
-    }catch(_:Exception){
-     android.widget.Toast.makeText(this,"تعذر فتح إعدادات VPN — افتح إعدادات الهاتف يدويًا. يلزم تفعيل Always-on وBlock connections without VPN.",android.widget.Toast.LENGTH_LONG).show()
-    }
-   })
-  ))
-  val controlPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val protectionEnabled=controlPrefs.getBoolean("protectionAndAdBlockEnabled",true)
-  val vpnManagerEnabled=controlPrefs.getBoolean("vpnManagerEnabled",true)
-  addTileRow(listOf(
-   Triple(if(protectionEnabled)"🛡" else "⚪",if(protectionEnabled)"إيقاف حماية المسار عند انقطاع VPN" else "تشغيل حماية المسار عند انقطاع VPN",{
-    val next=!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("protectionAndAdBlockEnabled",true)
-    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-     .putBoolean("protectionAndAdBlockEnabled",next)
-     .putBoolean("vpnFailClosedEnabled",next)
-     .apply()
-    android.widget.Toast.makeText(this,
-     if(next)"تم تشغيل حماية المسار عند انقطاع VPN وفحص VPN." else "تم إيقاف حماية المسار عند انقطاع VPN. هذا لا يغيّر إعداد DNS في أندرويد.",
-     android.widget.Toast.LENGTH_LONG).show()
-    setFloatingMenuVisible(false)
-   }),
-   Triple(if(vpnManagerEnabled)"🌐" else "🚫",if(vpnManagerEnabled)"تعطيل VPN لجميع المسارات" else "تشغيل VPN للمسارات",{
-    val next=!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("vpnManagerEnabled",true)
-    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("vpnManagerEnabled",next).apply()
-    android.widget.Toast.makeText(this,
-     if(next)"تم تفعيل إدارة VPN للمسارات." else "تم تعطيل تشغيل VPN بواسطة ClickNoor. ستعمل المسارات دون أن يفتح ClickNoor تطبيقات VPN؛ أي VPN متصل بالفعل لن يفصله التطبيق.",
-     android.widget.Toast.LENGTH_LONG).show()
-    setFloatingMenuVisible(false)
-   })
-  ))
-  addTileRow(listOf(
-   Triple("🚫","إعداد حجب الإعلانات (Private DNS)",{
-    val recommendedHost="dns.adguard-dns.com"
-    val dnsMode=try{android.provider.Settings.Global.getString(contentResolver,"private_dns_mode").orEmpty()}catch(_:Exception){""}
-    val dnsHost=try{android.provider.Settings.Global.getString(contentResolver,"private_dns_specifier").orEmpty()}catch(_:Exception){""}
-    val privateDnsStatus=when(dnsMode.lowercase()){
-     "hostname"->if(dnsHost.isNotBlank())"محدد باسم مضيف: $dnsHost" else "وضع اسم المضيف مفعّل لكن العنوان غير ظاهر"
-     "opportunistic"->"تلقائي (لا يضمن استخدام DNS حاجب للإعلانات)"
-     "off"->"متوقف"
-     else->"لم يتمكن Android من إظهار حالة Private DNS"
-    }
-    val vpnDns=try{
-     val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-     val vpn=cm.allNetworks.firstOrNull{n->
-      val caps=cm.getNetworkCapabilities(n)
-      caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-     }
-     val lp=if(vpn!=null)cm.getLinkProperties(vpn) else null
-     lp?.dnsServers?.mapNotNull{it.hostAddress}?.distinct()?.joinToString(", ")?.takeIf{it.isNotBlank()}
-    }catch(_:Exception){null}
-    val hostConfigured=dnsMode.equals("hostname",true) && dnsHost.equals(recommendedHost,true)
-    val msg=buildString{
-     append("حالة Private DNS في Android: $privateDnsStatus\n")
-     append(if(hostConfigured)"عنوان AdGuard مضبوط في إعدادات Android." else "عنوان AdGuard غير مضبوط حاليًا في إعدادات Private DNS.")
-     append("\n\nالعنوان المقترح: $recommendedHost")
-     append("\n\nDNS الذي يعلنه نفق VPN الحالي: ")
-     append(vpnDns ?: "لا توجد بيانات DNS ظاهرة من Android.")
-     append("\n\nلتجربة الحجب: افتح إعدادات Private DNS واختر اسم مضيف مزود DNS الخاص، ثم أدخل العنوان المقترح.")
-     append("\n\nتنبيه: هذا يقرأ إعداد Android فقط؛ لا يثبت أن تطبيق VPN الخارجي يستخدم Private DNS. قد يستبدل تطبيق VPN إعداد DNS داخل نفقه. إذا لم يدعم التطبيق DNS مخصصًا أو تمرير Private DNS، فلن يستطيع ClickNoor فرض الحجب داخله. كما أن DNS لا يحجب كل أنواع الإعلانات.")
-     append("\n\nلا يستطيع ClickNoor تغيير إعداد Private DNS المحمي تلقائيًا أو تشغيل VPN محلي بالتوازي مع VPN خارجي.")
-    }
-    android.app.AlertDialog.Builder(this)
-     .setTitle(if(hostConfigured)"إعداد DNS موجود — تحقق من توافق VPN" else "إعداد حجب الإعلانات عبر Private DNS")
-     .setMessage(msg)
-     .setPositiveButton("فتح إعدادات Private DNS"){_,_->
-      try{startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
-      catch(_:Exception){try{startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}catch(_:Exception){}}
-     }
-     .setNeutralButton("نسخ عنوان AdGuard"){_,_->
-      try{
-       val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-       clipboard.setPrimaryClip(ClipData.newPlainText("AdGuard Private DNS",recommendedHost))
-       android.widget.Toast.makeText(this,"تم نسخ $recommendedHost",android.widget.Toast.LENGTH_LONG).show()
-      }catch(_:Exception){
-       android.widget.Toast.makeText(this,"تعذر نسخ عنوان DNS",android.widget.Toast.LENGTH_SHORT).show()
-      }
-     }
-     .setNegativeButton("إغلاق",null)
-     .show()
-   })
-  ))
   addTileRow(listOf(
    Triple("−","تصغير الأزرار",{resizeFloatingMenu(-1)}),
    Triple("+","تكبير الأزرار",{resizeFloatingMenu(1)})
@@ -1235,7 +1141,8 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
    "استبدال خطوة برقم","تسجيل الخطوة التالية","تسجيل نقرة مطولة","خطوة سحب يدوي",
    "إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي","إعداد تمرير للمسار",
    "إضافة تخطي داخل المسار","إضافة نقرات متعددة للمسار",
-   "توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد"
+   "توليد ولصق نص عشوائي أو مخصص","كلمات محفوظة للصق","بدء مسار جديد",
+   "لصق اسم بنت","لصق اسم ولد","استبدال الاسم"
   )
   val runNames=setOf("تشغيل/إيقاف رصد الخطوة التالية")
   val directRunItems=pendingTiles.filter{it.second in setOf("تشغيل آخر خطوة","تشغيل المسار بالكامل")}
