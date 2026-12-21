@@ -2579,6 +2579,11 @@ class MainActivity : Activity() {
         val vpnCountryName = editField(step.optString("vpnCountryName"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اسم الدولة اختياري — مثال: Germany"
         }
+        val vpnCountryOnceForServers = CheckBox(this).apply {
+            text = "✓ اختر الدولة مرة واحدة فقط عند وجود عدة سيرفرات"
+            setTextColor(white)
+            isChecked = step.optBoolean("vpnCountryOnceForServers", true)
+        }
         val vpnServerSelectStep = CheckBox(this).apply {
             text = "🖧 هذه الخطوة تختار سيرفر VPN"
             setTextColor(white)
@@ -2729,6 +2734,7 @@ class MainActivity : Activity() {
                     .put("vpnServerMenuStep", vpnServerMenuStep.isChecked)
                     .put("androidPermissionStep", androidPermissionStep.isChecked)
                     .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
+                    .put("vpnCountryOnceForServers", vpnCountryOnceForServers.isChecked)
                     .put("vpnServerSelectStep", vpnServerSelectStep.isChecked)
                     .put("temporaryAdProtectionStep", temporaryAdProtectionStep.isChecked)
                     .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
@@ -2826,6 +2832,8 @@ class MainActivity : Activity() {
             addView(note("سجّل فتح القائمة مرة واحدة فقط؛ سيعيد ClickNoor فتحها تلقائيًا عند تبديل السيرفر أو الدولة."))
             addView(vpnCountrySelectStep)
             addView(vpnCountryName)
+            addView(vpnCountryOnceForServers)
+            addView(note("عند التفعيل تُختار الدولة مرة واحدة ثم تتغير السيرفرات فقط. عند إلغاء التحديد يعاد اختيار الدولة قبل كل سيرفر."))
             addView(note("فعّل العلامة على النقرة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت نقرة بإحداثيات فقط. الاسم اختياري للتعريف بنتيجة الدولة."))
             addView(vpnServerSelectStep)
             addView(temporaryAdProtectionStep)
@@ -3507,6 +3515,11 @@ class MainActivity : Activity() {
         val vpnCountryName = editField(step.optString("vpnCountryName"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اسم الدولة اختياري — مثال: Germany"
         }
+        val vpnCountryOnceForServers = CheckBox(this).apply {
+            text = "✓ اختر الدولة مرة واحدة فقط عند وجود عدة سيرفرات"
+            setTextColor(white)
+            isChecked = step.optBoolean("vpnCountryOnceForServers", true)
+        }
         val vpnServerSelectStep = CheckBox(this).apply {
             text = "🖧 هذه الخطوة تختار سيرفر VPN"
             setTextColor(white)
@@ -3557,6 +3570,7 @@ class MainActivity : Activity() {
                 .put("vpnServerMenuStep", vpnServerMenuStep.isChecked)
                 .put("androidPermissionStep", androidPermissionStep.isChecked)
                 .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
+                .put("vpnCountryOnceForServers", vpnCountryOnceForServers.isChecked)
                 .put("vpnServerSelectStep", vpnServerSelectStep.isChecked)
                 .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                 .apply { if (optString("type") != "word_search") put("temporaryAdProtectionStep", temporaryAdProtectionStep.isChecked) }
@@ -3654,6 +3668,8 @@ class MainActivity : Activity() {
             addView(note("سجّل فتح القائمة مرة واحدة فقط؛ سيعيد ClickNoor فتحها تلقائيًا عند تبديل السيرفر أو الدولة."))
             addView(vpnCountrySelectStep)
             addView(vpnCountryName)
+            addView(vpnCountryOnceForServers)
+            addView(note("عند التفعيل تُختار الدولة مرة واحدة ثم تتغير السيرفرات فقط. عند إلغاء التحديد يعاد اختيار الدولة قبل كل سيرفر."))
             addView(note("فعّل العلامة على الخطوة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت بإحداثيات فقط. الاسم اختياري."))
             addView(vpnServerSelectStep)
             addView(vpnServerName)
