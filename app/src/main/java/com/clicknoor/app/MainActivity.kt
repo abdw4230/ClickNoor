@@ -603,6 +603,33 @@ class MainActivity : Activity() {
         }, 2200L)
     }
 
+    private fun toggleBuiltInDnsBlocking() {
+        val active = learning.getBoolean("clickNoorDnsVpnEnabled", false)
+        if (active) {
+            startService(Intent(this, ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))
+            learning.edit().putBoolean("clickNoorDnsVpnEnabled", false).putString("protectionMode", "off").apply()
+            Toast.makeText(this, "تم إيقاف حجب DNS المدمج. يمكن تشغيل VPN خارجي الآن.", Toast.LENGTH_LONG).show()
+            render()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("تشغيل حجب DNS المدمج")
+            .setMessage("سيحل ClickNoor مؤقتًا محل أي VPN آخر لأن أندرويد يسمح باتصال VPN واحد فقط. سيحجب نطاقات إعلانية عبر DNS فقط، ولا يخفي عنوان IP ولا يحجب إعلانات DNS المشفر داخل التطبيقات. عند تشغيل VPN خارجي سيتوقف هذا الحجب.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("متابعة") { _, _ ->
+                val consent = android.net.VpnService.prepare(this)
+                if (consent != null) startActivityForResult(consent, 6202)
+                else {
+                    val intent = Intent(this, ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                    learning.edit().putBoolean("clickNoorDnsVpnEnabled", true)
+                        .putBoolean("clickNoorDnsVpnConsentGranted", true)
+                        .putString("protectionMode", "ad_block_only").apply()
+                    render()
+                }
+            }.show()
+    }
+
     /** True when Android reports an active VPN as the current default network. */
     private fun isExternalVpnConnected(): Boolean {
         // ClickNoor's DNS-only tunnel must never be presented as IP hiding.
@@ -709,6 +736,9 @@ class MainActivity : Activity() {
                         Toast.LENGTH_LONG).show()
                     render()
                 }),
+            Triple((if (learning.getBoolean("clickNoorDnsVpnEnabled", false)) "🧱" else "○") to
+                (if (learning.getBoolean("clickNoorDnsVpnEnabled", false)) "إيقاف الحجب المدمج" else "تشغيل الحجب المدمج"),
+                Color.rgb(24, 125, 112), { toggleBuiltInDnsBlocking() }),
             Triple((if (learning.getBoolean("vpnManagerEnabled", true)) "🌐" else "🚫") to
                 (if (learning.getBoolean("vpnManagerEnabled", true)) "إدارة VPN للمسارات: تعمل" else "إدارة VPN للمسارات: متوقفة"),
                 Color.rgb(95, 75, 155), {
@@ -4144,6 +4174,18 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 6202) {
+            if (resultCode == RESULT_OK) {
+                val intent = Intent(this, ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                learning.edit().putBoolean("clickNoorDnsVpnEnabled", true)
+                    .putBoolean("clickNoorDnsVpnConsentGranted", true)
+                    .putString("protectionMode", "ad_block_only").apply()
+                Toast.makeText(this, "بدأ حجب DNS المدمج. لن يعمل بالتزامن مع VPN خارجي.", Toast.LENGTH_LONG).show()
+                render()
+            } else Toast.makeText(this, "لم يتم منح إذن VPN؛ لم يبدأ الحجب.", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         when (requestCode) {
