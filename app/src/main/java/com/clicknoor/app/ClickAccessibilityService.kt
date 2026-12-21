@@ -4038,29 +4038,11 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
 
  private fun stopDnsFilterBeforeExternalVpn(onStopped:()->Unit):Boolean{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  if(!prefs.getBoolean("clickNoorDnsVpnConsentGranted",false))return false
-  val active=prefs.getBoolean("clickNoorDnsVpnEnabled",false)
-  if(!active){
-   // User-approved temporary DNS filtering window before handing the single
-   // Android VPN slot to the selected external VPN application.
-   try{
-    val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
-    if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
-    prefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).apply()
-   }catch(e:Exception){android.util.Log.w("ClickNoor","Unable to start temporary DNS filter",e)}
-   statusLabel?.text="تشغيل حجب DNS المدمج مؤقتًا قبل تسليم الاتصال إلى VPN الخارجي…"
-   h.postDelayed({
-    prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).apply()
-    try{startService(Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}catch(e:Exception){android.util.Log.w("ClickNoor","Unable to stop temporary DNS filter",e)}
-    h.postDelayed({if(aiPlanRunning)onStopped()},350L)
-   },900L)
-   return true
-  }
+  if(!prefs.getBoolean("clickNoorDnsVpnEnabled",false))return false
   prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).apply()
-  try{startService(Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}catch(e:Exception){
-   android.util.Log.w("ClickNoor","Unable to stop DNS-only VPN before external VPN",e)
-  }
-  statusLabel?.text="إيقاف حجب DNS المدمج لتسليم اتصال VPN إلى التطبيق الخارجي…"
+  try{startService(Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}
+  catch(e:Exception){android.util.Log.w("ClickNoor","Unable to stop DNS filter before external VPN",e)}
+  statusLabel?.text="إيقاف الحجب المدمج وتسليم اتصال VPN إلى التطبيق الخارجي…"
   h.postDelayed({if(aiPlanRunning)onStopped()},700L)
   return true
  }
@@ -5846,6 +5828,45 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    runPrefs.getBoolean("vpnManagerEnabled",true) &&
    runPrefs.getBoolean("vpnFailClosedEnabled",true) &&
    !aiVpnProfileTestMode
+  // A marked ad step temporarily takes Android's single VPN slot for
+  // ClickNoor DNS filtering. After that step, restore the selected external
+  // VPN through the user's recorded reconnect route before resuming the path.
+  if(index>0 && steps.optJSONObject(index-1)?.optBoolean("temporaryAdProtectionStep",false)==true &&
+     runPrefs.getBoolean("vpnAdProtectionStepActive",false)){
+   runPrefs.edit().putBoolean("vpnAdProtectionStepActive",false).apply()
+   statusLabel?.text="انتهت خطوة الإعلانات — إيقاف الحجب واستعادة VPN الخارجي"
+   if(startRecordedVpnRecovery(steps,index))return
+   aiPlanPaused=true;aiPausedAtIndex=index
+   persistAiResumeCheckpoint(index,"لا يوجد مسار استعادة VPN محفوظ بعد خطوة الحجب")
+   statusLabel?.text="توقف آمن: لم يُعثر على مسار إعادة اتصال محفوظ لهذا الـVPN"
+   return
+  }
+  if(currentVpnStep?.optBoolean("temporaryAdProtectionStep",false)==true &&
+     !runPrefs.getBoolean("vpnAdProtectionStepActive",false)){
+   if(!routeUsesExternalVpn){
+    aiPlanPaused=true;aiPausedAtIndex=index
+    statusLabel?.text="خطوة الحجب المؤقت تتطلب تشغيل ملف VPN خارجي في هذا المسار"
+    return
+   }
+   if(!runPrefs.getBoolean("clickNoorDnsVpnConsentGranted",false)){
+    aiPlanPaused=true;aiPausedAtIndex=index
+    statusLabel?.text="توقف آمن: فعّل الحجب المدمج وامنح إذن VPN من إعدادات ClickNoor أولاً"
+    return
+   }
+   try{
+    val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+    if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
+    runPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).putBoolean("vpnAdProtectionStepActive",true).commit()
+    statusLabel?.text="الحجب المدمج يعمل لهذه الخطوة فقط — تنفيذ خطوة الإعلانات"
+    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},900L)
+   }catch(e:Exception){
+    runPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).putBoolean("vpnAdProtectionStepActive",false).apply()
+    aiPlanPaused=true;aiPausedAtIndex=index
+    statusLabel?.text="تعذر تشغيل الحجب المدمج — أوقف المسار بأمان"
+    android.util.Log.e("ClickNoor","Failed to start temporary DNS protection",e)
+   }
+   return
+  }
   // Recorded VPN navigation/reconnect actions may run during a tunnel change;
   // ordinary route actions wait until Android validates Internet over VPN.
   if(vpnProtectionRequired && index>=aiVpnSetupStepsCount &&
