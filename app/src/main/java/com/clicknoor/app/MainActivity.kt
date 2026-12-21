@@ -374,8 +374,10 @@ class MainActivity : Activity() {
         } catch (_: Exception) { emptyList<JSONObject>() }
         val apps = allLaunchableApps.filter { chosenPackages.contains(it.optString("package")) }
         if (apps.isEmpty()) {
-            ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي").setMessage("لم يتم العثور على تطبيقات قابلة للتشغيل.")
-                .setPositiveButton("إغلاق", null).show(); return
+            ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي")
+                .setMessage("لم تحدد تطبيقات بعد. افتح قائمة اختيار التطبيقات وابحث عن تطبيق VPN وحدده ليظهر هنا.")
+                .setPositiveButton("اختيار التطبيقات") { _, _ -> showExternalVpnAppPicker() }
+                .setNegativeButton("إغلاق", null).show(); return
         }
         val oldAssignments = try { JSONObject(prefs.getString("externalVpnPathAssignments", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         val paths = try { JSONObject(library.getString("paths", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
