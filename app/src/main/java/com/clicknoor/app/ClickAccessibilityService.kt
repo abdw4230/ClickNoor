@@ -3891,7 +3891,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    if(!aiPlanRunning)return
    if(aiVpnRecoveryActive){
     aiPausedAtIndex=stepIndex;aiPlanPaused=true;aiPlanPauseRequested=false;stopAiStepTouchGuard()
-    persistAiResumeCheckpoint(aiVpnRecoveryResumeIndex,"تعذر تنفيذ خطوة إعادة اتصال VPN — انتظار تدخل المستخدم")
+    // Preserve the already committed main-route checkpoint; do not replace it with the temporary VPN route.
     statusLabel?.text="تعطلت خطوة إعادة اتصال VPN — تم إيقاف المسار دون تخطيها أو الانتقال لاتصال غير محمي"
     return
    }
