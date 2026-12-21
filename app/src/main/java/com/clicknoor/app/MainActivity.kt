@@ -2668,7 +2668,10 @@ class MainActivity : Activity() {
                                 val original = steps.optJSONObject(sourceIndex) ?: JSONObject()
                                 val copy = JSONObject(original.toString())
                                 copy.put("_sourceStepIndex", sourceIndex).put("_isAdditionalStep", true)
-                                    .put("_additionalStepKind", "missing_target_fallback").put("_additionalStepOwnerIndex", index)
+                                    .put("_stepRole", "additional")
+                                    .put("_additionalStepKind", "missing_target_fallback")
+                                    .put("_additionalStepOwnerIndex", index)
+                                    .put("_additionalStepOrder", chosen.length())
                                 chosen.put(copy)
                                 original.put("fallbackOnly", true).put("conditionalOnly", true)
                                     .put("_conditionalOwnerIndex", index).put("_additionalStepKind", "missing_target_fallback")
@@ -3011,14 +3014,44 @@ class MainActivity : Activity() {
     }
 
     private fun saveEditedSteps(steps: JSONArray, savedName: String?) {
+        // Persist a complete, self-describing route snapshot on every edit/capture.
+        // Additional branches are metadata-tagged and never confused with primary route steps.
+        for (ownerIndex in 0 until steps.length()) {
+            val owner = steps.optJSONObject(ownerIndex) ?: continue
+            for ((key, kind) in listOf(
+                "fallbackSteps" to "missing_target_fallback",
+                "searchBranchFound" to "search_found",
+                "searchBranchMissing" to "search_missing"
+            )) {
+                val branch = owner.optJSONArray(key) ?: continue
+                for (branchIndex in 0 until branch.length()) {
+                    val extra = branch.optJSONObject(branchIndex) ?: continue
+                    extra.put("_isAdditionalStep", true)
+                        .put("_stepRole", "additional")
+                        .put("_additionalStepKind", kind)
+                        .put("_additionalStepOwnerIndex", ownerIndex)
+                        .put("_additionalStepOrder", branchIndex)
+                    branch.put(branchIndex, extra)
+                }
+                owner.put(key, branch)
+            }
+            steps.put(ownerIndex, owner)
+        }
+        refreshConditionalOnlyFlags(steps)
+        val snapshot = steps.toString()
+        val now = System.currentTimeMillis()
         if (savedName == null) {
-            learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+            learning.edit().putString("steps", snapshot).putInt("stepCount", steps.length())
+                .putString("lastAutoSavedRouteSnapshot", snapshot)
+                .putLong("lastAutoSavedRouteAt", now).apply()
         } else {
             val all = readLibrary()
             all.put(savedName, steps)
             library.edit().putString("paths", all.toString()).apply()
             if (editingSavedPath == savedName) {
-                learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length()).apply()
+                learning.edit().putString("steps", snapshot).putInt("stepCount", steps.length())
+                    .putString("lastAutoSavedRouteSnapshot", snapshot)
+                    .putLong("lastAutoSavedRouteAt", now).apply()
             }
         }
     }
@@ -3220,11 +3253,32 @@ class MainActivity : Activity() {
         }
         for (i in 0 until steps.length()) {
             val item = steps.optJSONObject(i) ?: continue
-            if (i in referenced) item.put("conditionalOnly", true)
-            else {
+            if (i in referenced) {
+                item.put("conditionalOnly", true).put("_isAdditionalStep", true).put("_stepRole", "additional")
+                for (ownerIndex in 0 until steps.length()) {
+                    val owner = steps.optJSONObject(ownerIndex) ?: continue
+                    for ((key, kind) in listOf("fallbackSteps" to "missing_target_fallback", "searchBranchFound" to "search_found", "searchBranchMissing" to "search_missing")) {
+                        val branch = owner.optJSONArray(key) ?: continue
+                        for (branchIndex in 0 until branch.length()) {
+                            val extra = branch.optJSONObject(branchIndex) ?: continue
+                            if (extra.optInt("_sourceStepIndex", -1) == i) {
+                                item.put("_conditionalOwnerIndex", ownerIndex)
+                                    .put("_conditionalBranch", kind)
+                                    .put("_additionalStepKind", kind)
+                                    .put("_additionalStepOwnerIndex", ownerIndex)
+                                extra.put("_isAdditionalStep", true).put("_stepRole", "additional")
+                                    .put("_additionalStepKind", kind).put("_additionalStepOwnerIndex", ownerIndex)
+                                    .put("_additionalStepOrder", branchIndex)
+                                branch.put(branchIndex, extra)
+                            }
+                        }
+                    }
+                }
+            } else if (!item.optBoolean("_isAdditionalStep", false)) {
                 item.remove("conditionalOnly")
                 item.remove("_conditionalOwnerIndex")
                 item.remove("_conditionalBranch")
+                item.put("_isAdditionalStep", false).put("_stepRole", "primary")
             }
             steps.put(i, item)
         }
@@ -3256,8 +3310,15 @@ class MainActivity : Activity() {
                     if (selected[pos]) {
                         val original = steps.optJSONObject(sourceIndex) ?: JSONObject()
                         val copy = JSONObject(original.toString()).put("_sourceStepIndex", sourceIndex)
+                            .put("_isAdditionalStep", true).put("_stepRole", "additional")
+                            .put("_additionalStepKind", "missing_target_fallback")
+                            .put("_additionalStepOwnerIndex", index).put("_additionalStepOrder", chosen.length())
                         chosen.put(copy)
-                        original.put("conditionalOnly", true).put("_conditionalOwnerIndex", index)
+                        original.put("conditionalOnly", true).put("_isAdditionalStep", true)
+                            .put("_stepRole", "additional").put("_conditionalOwnerIndex", index)
+                            .put("_conditionalBranch", "missing_target_fallback")
+                            .put("_additionalStepKind", "missing_target_fallback")
+                            .put("_additionalStepOwnerIndex", index)
                         steps.put(sourceIndex, original)
                     }
                 }
