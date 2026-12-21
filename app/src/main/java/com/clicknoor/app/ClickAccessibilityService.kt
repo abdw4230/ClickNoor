@@ -1878,6 +1878,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  }
  private fun restoreCheckpointAppThenResume(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning || aiPlanPaused)return
+  markPreviousStepRepeatHandled(steps,index)
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val target=prefs.getString("interruptedRunPackage","").orEmpty()
   val current=currentForegroundPackageName()
@@ -3588,6 +3589,7 @@ private fun isPageLoadingOverlayVisible():Boolean{
    if(requested==null || requested !in 1..total){android.widget.Toast.makeText(this,"أدخل رقمًا من 1 إلى "+total,android.widget.Toast.LENGTH_LONG).show();return@setOnClickListener}
    aiPlanCycles=total;aiPlanCyclesDone=requested-1;aiPlanFreshRun=(prefs.getInt("interruptedRunStartIndex",0)==0 && requested==1);aiPlanFailedCycles.clear();aiCycleFailureKey=""
    aiPlanStartIndex=prefs.getInt("interruptedRunStartIndex",0).coerceIn(0,steps.length()-1)
+   resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
    aiPlanRunning=true;aiPlanPaused=false;aiPlanPauseRequested=false;aiWaitingForInternet=false;aiInternetAppInPath=false;aiActiveSteps=steps
      beginAiRunTracking()
     hideFloatingMenuAfterRun()
@@ -3610,6 +3612,7 @@ private fun isPageLoadingOverlayVisible():Boolean{
   if(aiPlanCyclesDone>=aiPlanCycles){prefs.edit().putBoolean("interruptedRunPending",false).apply();return false}
   aiPlanStartIndex=prefs.getInt("interruptedRunStartIndex",0).coerceIn(0,steps.length()-1)
   val resumeAt=prefs.getInt("interruptedRunStepIndex",aiPlanStartIndex).coerceIn(0,steps.length()-1)
+  markPreviousStepRepeatHandled(steps,resumeAt)
   aiPlanFreshRun=false
   aiPlanFailedCycles.clear()
   aiPlanRunning=true
@@ -4359,7 +4362,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    if(!aiVpnProfileTestMode) selectedVpn=prepareNextExternalVpnCycle(baseSteps,-1,aiVpnBaseStartIndex)
    val steps=selectedVpn?.first?:baseSteps
    // Runtime counters must never leak between route cycles or saved executions.
-   for(stepIndex in 0 until steps.length()) steps.optJSONObject(stepIndex)?.remove("_repeatDoneRuntime")
+   resetAiStepRepeatRuntime(steps,startIndex.coerceIn(0,steps.length()-1))
    aiVpnProfileIndex=selectedVpn?.third?:-1
    if(selectedVpn!=null){
     // Fail closed for every run assigned to an external VPN profile.
@@ -5641,6 +5644,28 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   statusLabel?.text="خطوة إذن Android: انتظار نافذة VPN الصحيحة لتحديد زر الموافقة"
   h.post(waitForPrompt)
  }
+ private fun resetAiStepRepeatRuntime(steps:org.json.JSONArray,startIndex:Int){
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   step.remove("_repeatDoneRuntime")
+   step.remove("_repeatCheckedAtNextIndex")
+   steps.put(i,step)
+  }
+  if(startIndex>0){
+   val previous=steps.optJSONObject(startIndex-1)
+   if(previous!=null){
+    previous.put("_repeatCheckedAtNextIndex",startIndex)
+    steps.put(startIndex-1,previous)
+   }
+  }
+ }
+ private fun markPreviousStepRepeatHandled(steps:org.json.JSONArray,nextIndex:Int){
+  if(nextIndex<=0)return
+  val previous=steps.optJSONObject(nextIndex-1)?:return
+  previous.remove("_repeatDoneRuntime")
+  previous.put("_repeatCheckedAtNextIndex",nextIndex)
+  steps.put(nextIndex-1,previous)
+ }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
   // Repeat the entire previous action, not just its tap count. This boundary is
@@ -5648,7 +5673,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   // steps retain their existing dedicated search/branch behavior unchanged.
   if(index>0){
    val previous=steps.optJSONObject(index-1)
-   if(previous!=null && previous.optString("type")!="word_search"){
+   if(previous!=null && previous.optString("type")!="word_search" &&
+      previous.optInt("_repeatCheckedAtNextIndex",-1)!=index){
     val total=previous.optInt("repeatStepCount",1).coerceIn(1,100)
     val done=previous.optInt("_repeatDoneRuntime",0)
     if(done<total-1){
@@ -5656,7 +5682,11 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      statusLabel?.text="تكرار الخطوة رقم ${index} — ${done+2} من $total"
      runAiStep(steps,index-1)
      return
-    }else if(previous.has("_repeatDoneRuntime")){previous.remove("_repeatDoneRuntime");steps.put(index-1,previous)}
+    }else{
+     previous.remove("_repeatDoneRuntime")
+     previous.put("_repeatCheckedAtNextIndex",index)
+     steps.put(index-1,previous)
+    }
    }
   }
   if(aiVpnRecoveryActive && isExternalVpnReady()){completeRecordedVpnRecovery();return}
@@ -6128,6 +6158,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     h.postDelayed({
      if(aiPlanRunning){
       statusLabel?.text="بدء التكرار التالي"
+      resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
       runAiStep(steps,aiPlanStartIndex)
      }
     },700L)
