@@ -5735,6 +5735,45 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    runPrefs.getBoolean("vpnManagerEnabled",true) &&
    runPrefs.getBoolean("vpnFailClosedEnabled",true) &&
    !aiVpnProfileTestMode
+  // Temporarily enable ClickNoor DNS ad filtering while navigating an
+  // external VPN's country/server menus. Android only permits one VPN at a
+  // time, so stop the DNS tunnel after the selection and wait for the external
+  // VPN to reconnect before continuing ordinary route steps.
+  val vpnNavigationStep=currentVpnStep?.let{isVpnControlStep(it)}==true
+  val vpnSwitchFilterActive=runPrefs.getBoolean("vpnSwitchAdProtectionActive",false)
+  if(vpnSwitchFilterActive && !vpnNavigationStep){
+   runPrefs.edit().putBoolean("vpnSwitchAdProtectionActive",false)
+    .putBoolean("clickNoorDnsVpnEnabled",false).commit()
+   aiCurrentStepIndex=index;aiPausedAtIndex=index
+   persistAiResumeCheckpoint(index,"انتهى تبديل الدولة/السيرفر — إيقاف الحجب المؤقت وانتظار عودة VPN الخارجي")
+   statusLabel?.text="اكتمل اختيار الدولة/السيرفر — إيقاف الحجب والانتظار حتى يعود VPN الخارجي"
+   if(stopDnsFilterBeforeExternalVpn{if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)waitForExternalVpn(steps,index)}){
+    return
+   }
+   waitForExternalVpn(steps,index)
+   return
+  }
+  if(vpnNavigationStep && vpnProtectionRequired && !vpnSwitchFilterActive){
+   if(!runPrefs.getBoolean("clickNoorDnsVpnConsentGranted",false)){
+    aiPlanPaused=true;aiPausedAtIndex=index
+    statusLabel?.text="توقف آمن: امنح ClickNoor إذن VPN مرة واحدة لتفعيل الحجب المؤقت أثناء تبديل الدول والسيرفرات"
+    return
+   }
+   try{
+    val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+    if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
+    runPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true)
+     .putBoolean("vpnSwitchAdProtectionActive",true).commit()
+    statusLabel?.text="حجب DNS المؤقت يعمل أثناء تبديل الدولة/السيرفر"
+    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},900L)
+   }catch(e:Exception){
+    runPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).putBoolean("vpnSwitchAdProtectionActive",false).apply()
+    aiPlanPaused=true;aiPausedAtIndex=index
+    statusLabel?.text="تعذر تشغيل الحجب أثناء تبديل VPN — أوقف المسار بأمان"
+    android.util.Log.e("ClickNoor","Failed to start VPN-switch DNS protection",e)
+   }
+   return
+  }
   // A marked ad step temporarily takes Android's single VPN slot for
   // ClickNoor DNS filtering. After that step, restore the selected external
   // VPN through the user's recorded reconnect route before resuming the path.
