@@ -4364,6 +4364,11 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    if(!aiVpnProfileTestMode) selectedVpn=prepareNextExternalVpnCycle(baseSteps,-1,aiVpnBaseStartIndex)
    val steps=selectedVpn?.first?:baseSteps
    aiVpnProfileIndex=selectedVpn?.third?:-1
+   if(selectedVpn!=null){
+    // Fail closed for every run assigned to an external VPN profile.
+    learningPrefs.edit().putBoolean("vpnFailClosedEnabled",true)
+     .putBoolean("protectionAndAdBlockEnabled",true).apply()
+   }
    // Keep the exact route being executed as the active editable snapshot so a manually captured alternative is saved back to this route.
    learningPrefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
    if(learningPrefs.getString("activeSavedPath","").orEmpty().isBlank()){
@@ -5438,18 +5443,27 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   }
   h.postDelayed(poll,120L)
  }
- private fun isExternalVpnConnected():Boolean{
+ private fun externalVpnNetwork(requireValidated:Boolean=true):android.net.Network?{
   return try{
    val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-   // activeNetwork is not consistently reported as the VPN on every Android/OEM build.
-   // Inspect all visible networks and require a VPN transport with an Internet capability.
-   cm.allNetworks.any { network ->
+   cm.allNetworks.firstOrNull { network ->
     val caps=cm.getNetworkCapabilities(network)
-    caps!=null &&
-     caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
-     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+     (!requireValidated || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
    }
-  }catch(_:Exception){false}
+  }catch(_:Exception){null}
+ }
+ private fun isExternalVpnConnected():Boolean=externalVpnNetwork(false)!=null
+ private fun isExternalVpnReady():Boolean=externalVpnNetwork(true)!=null
+ private fun isVpnControlStep(step:org.json.JSONObject?):Boolean{
+  if(step==null)return false
+  return step.optBoolean("vpnServerMenuStep",false) ||
+   step.optBoolean("vpnServerSelectStep",false) ||
+   step.optBoolean("vpnCountrySelectStep",false) ||
+   step.optBoolean("vpnNavigationExpanded",false) ||
+   step.optBoolean("vpnNavigationReplayClone",false) ||
+   step.optString("vpnCountryBoundary").isNotBlank()
  }
  private fun waitForExternalVpn(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning || aiWaitingForInternet)return
@@ -5699,8 +5713,16 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     }
    }
   }
-  if(runPrefs.getBoolean("vpnManagerEnabled",true) &&
-     runPrefs.getBoolean("vpnFailClosedEnabled",false) && index>=aiVpnSetupStepsCount && !aiVpnProfileTestMode && !isExternalVpnConnected()){
+  val currentVpnStep=steps.optJSONObject(index)
+  val routeUsesExternalVpn=aiVpnProfileIndex>=0 || aiVpnSetupStepsCount>0
+  val vpnProtectionRequired=routeUsesExternalVpn &&
+   runPrefs.getBoolean("vpnManagerEnabled",true) &&
+   runPrefs.getBoolean("vpnFailClosedEnabled",true) &&
+   !aiVpnProfileTestMode
+  // Recorded VPN navigation/reconnect actions may run during a tunnel change;
+  // ordinary route actions wait until Android validates Internet over VPN.
+  if(vpnProtectionRequired && index>=aiVpnSetupStepsCount &&
+     !isVpnControlStep(currentVpnStep) && !isExternalVpnReady()){
    waitForExternalVpn(steps,index)
    return
   }
