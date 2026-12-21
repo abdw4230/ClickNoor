@@ -1311,19 +1311,25 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
   val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
   val all=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   var list=steps?:try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-  // A delayed capture callback can arrive with an old/partial snapshot.
-  // For the same saved route, never let that stale snapshot truncate its steps.
-  if(savedPath!=null){
-   val persisted=all.optJSONArray(savedPath)
-   if(persisted!=null && persisted.length()>list.length())list=org.json.JSONArray(persisted.toString())
-  }
   val replaceIndex=prefs.getInt("replaceStepIndex",-1)
   val insertIndex=prefs.getInt("insertStepIndex",-1)
-  val replacing=replaceIndex in 0 until list.length()
-  val inserting=!replacing && insertIndex in 0..list.length()
+  val replacing=replaceIndex>=0
+  val inserting=!replacing && insertIndex>=0
+  // Appending must start from the latest persisted active route, never from
+  // a stale in-memory snapshot, even when both snapshots have equal length.
+  if(savedPath!=null && !replacing && !inserting){
+   val persisted=all.optJSONArray(savedPath)
+   if(persisted!=null)list=org.json.JSONArray(persisted.toString())
+  }
+  val validReplace=replacing && replaceIndex in 0 until list.length()
+  val validInsert=inserting && insertIndex in 0..list.length()
+  if((replacing && !validReplace) || (inserting && !validInsert)){
+   android.util.Log.w("ClickNoor","Rejected stale route edit index; preserving active route")
+   return 0
+  }
   val finalIndex=when{
-   replacing->{list.put(replaceIndex,step);replaceIndex}
-   inserting->{
+   validReplace->{list.put(replaceIndex,step);replaceIndex}
+   validInsert->{
     val updated=org.json.JSONArray()
     for(i in 0..list.length()){
      if(i==insertIndex)updated.put(step)
