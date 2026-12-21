@@ -2529,9 +2529,9 @@ class MainActivity : Activity() {
             isChecked = !step.optBoolean("monitor", true) || step.optBoolean("coordinateOnly", false)
         }
         val captureNumericId = CheckBox(this).apply {
-            text = "التقاط المعرّف الرقمي المتغير بعد هذه النقرة وحفظه"
+            text = "التقاط المعرّف المتغير بعد هذه النقرة (رقم أو اسم أو نص)"
             setTextColor(white)
-            isChecked = step.optBoolean("captureNumericId", false)
+            isChecked = step.optBoolean("captureNumericId", false) || step.optBoolean("dynamicTargetMatch", false)
         }
         val numberedFileByCycle = CheckBox(this).apply {
             text = "تغيير رقم الملف تلقائيًا حسب رقم التكرار"
@@ -2593,6 +2593,7 @@ class MainActivity : Activity() {
                     .put("monitor", !coordinatesOnly)
                     .put("coordinateOnly", coordinatesOnly)
                     .put("captureNumericId", captureNumericId.isChecked)
+                    .put("dynamicTargetMatch", captureNumericId.isChecked)
                     .put("numberedFileByCycle", numberedFileByCycle.isChecked)
                     .put("numberedFirstName", if (numberedFileByCycle.isChecked) firstFile else "")
                     .put("numberedLastName", if (numberedFileByCycle.isChecked) lastFile else "")
