@@ -3956,6 +3956,35 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  private fun launchExternalVpnProfile(pkg:String,steps:org.json.JSONArray){
   if(pkg.isBlank()||!aiPlanRunning)return
   if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
+  val vpnPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val protectBeforeEntering=vpnPrefs.getBoolean("vpnManagerEnabled",true) &&
+   vpnPrefs.getBoolean("vpnFailClosedEnabled",true) && !aiVpnProfileTestMode
+  if(protectBeforeEntering && !vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
+   if(!vpnPrefs.getBoolean("clickNoorDnsVpnConsentGranted",false)){
+    aiPlanPaused=true;aiPausedAtIndex=0
+    statusLabel?.text="توقف آمن: امنح ClickNoor إذن VPN لتشغيل الحجب قبل فتح تطبيق VPN الخارجي"
+    return
+   }
+   try{
+    val filter=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+    if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(filter) else startService(filter)
+    vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true)
+     .putBoolean("vpnSwitchAdProtectionActive",true).commit()
+    statusLabel?.text="تشغيل الحجب المؤقت أولاً — ثم فتح تطبيق VPN الخارجي"
+    h.postDelayed({if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)launchExternalVpnProfileNow(pkg,steps)},900L)
+   }catch(e:Exception){
+    vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",false)
+     .putBoolean("vpnSwitchAdProtectionActive",false).apply()
+    aiPlanPaused=true;aiPausedAtIndex=0
+    statusLabel?.text="تعذر تشغيل الحجب قبل فتح VPN الخارجي — تم إيقاف المسار بأمان"
+    android.util.Log.e("ClickNoor","Failed to start DNS protection before external VPN launch",e)
+   }
+   return
+  }
+  launchExternalVpnProfileNow(pkg,steps)
+ }
+ private fun launchExternalVpnProfileNow(pkg:String,steps:org.json.JSONArray){
+  if(pkg.isBlank()||!aiPlanRunning)return
   try{
    val launch=packageManager.getLaunchIntentForPackage(pkg)
    if(launch==null){
@@ -3969,7 +3998,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    }
    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
    startActivity(launch)
-   statusLabel?.text="فتح تطبيق VPN: "+pkg
+   statusLabel?.text="فتح تطبيق VPN بعد تفعيل الحجب المؤقت: "+pkg
    h.postDelayed({if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)runAiStep(steps,0)},1300L)
   }catch(e:Exception){
    android.util.Log.w("ClickNoor","Unable to launch external VPN profile $pkg",e)
