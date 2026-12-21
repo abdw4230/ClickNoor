@@ -4340,6 +4340,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    var selectedVpn:Triple<org.json.JSONArray,String,Int>?=null
    if(!aiVpnProfileTestMode) selectedVpn=prepareNextExternalVpnCycle(baseSteps,-1,aiVpnBaseStartIndex)
    val steps=selectedVpn?.first?:baseSteps
+   // Runtime counters must never leak between route cycles or saved executions.
+   for(stepIndex in 0 until steps.length()) steps.optJSONObject(stepIndex)?.remove("_repeatDoneRuntime")
    aiVpnProfileIndex=selectedVpn?.third?:-1
    if(selectedVpn!=null){
     // Fail closed for every run assigned to an external VPN profile.
@@ -5623,6 +5625,22 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
  }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  // Repeat the entire previous action, not just its tap count. This boundary is
+  // shared by taps, long presses, swipes and other completed actions. Search
+  // steps retain their existing dedicated search/branch behavior unchanged.
+  if(index>0){
+   val previous=steps.optJSONObject(index-1)
+   if(previous!=null && previous.optString("type")!="word_search"){
+    val total=previous.optInt("repeatStepCount",1).coerceIn(1,100)
+    val done=previous.optInt("_repeatDoneRuntime",0)
+    if(done<total-1){
+     previous.put("_repeatDoneRuntime",done+1);steps.put(index-1,previous)
+     statusLabel?.text="تكرار الخطوة رقم ${index} — ${done+2} من $total"
+     runAiStep(steps,index-1)
+     return
+    }else if(previous.has("_repeatDoneRuntime")){previous.remove("_repeatDoneRuntime");steps.put(index-1,previous)}
+   }
+  }
   if(aiVpnRecoveryActive && isExternalVpnReady()){completeRecordedVpnRecovery();return}
   // androidPermissionStep is metadata only: replay this recorded tap/gesture
   // through the ordinary route engine at its exact position. It does not grant
