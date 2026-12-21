@@ -2594,16 +2594,6 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("vpnOpenOncePerEntry", true)
         }
-        val vpnOpenStep = CheckBox(this).apply {
-            text = "▶ هذه خطوة Open/تشغيل اتصال VPN"
-            setTextColor(white)
-            isChecked = step.optBoolean("vpnOpenStep", false)
-        }
-        val vpnOpenOncePerEntry = CheckBox(this).apply {
-            text = "↪ نفّذ Open مرة عند دخول تطبيق VPN فقط"
-            setTextColor(white)
-            isChecked = step.optBoolean("vpnOpenOncePerEntry", true)
-        }
         val vpnServerSelectStep = CheckBox(this).apply {
             text = "🖧 هذه الخطوة تختار سيرفر VPN"
             setTextColor(white)
@@ -2859,9 +2849,6 @@ class MainActivity : Activity() {
             addView(vpnOpenStep)
             addView(vpnOpenOncePerEntry)
             addView(note("علّم نقرة Open/تشغيل فقط إن كانت موجودة. لو التطبيق يتصل تلقائيًا بعد اختيار السيرفر، اتركها غير محددة وسيكمل المسار طبيعيًا."))
-            addView(vpnOpenStep)
-            addView(vpnOpenOncePerEntry)
-            addView(note("علّم نقرة Open/تشغيل فقط إن كانت موجودة. عند عدم وجودها، يظل الاتصال التلقائي بعد اختيار السيرفر يعمل دون انتظار خطوة تشغيل."))
             addView(note("فعّل العلامة على النقرة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت نقرة بإحداثيات فقط. الاسم اختياري للتعريف بنتيجة الدولة."))
             addView(vpnServerSelectStep)
             addView(temporaryAdProtectionStep)
@@ -3548,6 +3535,16 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("vpnCountryOnceForServers", true)
         }
+        val vpnOpenStep = CheckBox(this).apply {
+            text = "▶ هذه خطوة Open/تشغيل اتصال VPN"
+            setTextColor(white)
+            isChecked = step.optBoolean("vpnOpenStep", false)
+        }
+        val vpnOpenOncePerEntry = CheckBox(this).apply {
+            text = "↪ نفّذ Open مرة عند دخول تطبيق VPN فقط"
+            setTextColor(white)
+            isChecked = step.optBoolean("vpnOpenOncePerEntry", true)
+        }
         val vpnServerSelectStep = CheckBox(this).apply {
             text = "🖧 هذه الخطوة تختار سيرفر VPN"
             setTextColor(white)
@@ -3700,6 +3697,9 @@ class MainActivity : Activity() {
             addView(vpnCountryName)
             addView(vpnCountryOnceForServers)
             addView(note("عند التفعيل تُختار الدولة مرة واحدة ثم تتغير السيرفرات فقط. عند إلغاء التحديد يعاد اختيار الدولة قبل كل سيرفر."))
+            addView(vpnOpenStep)
+            addView(vpnOpenOncePerEntry)
+            addView(note("علّم نقرة Open/تشغيل فقط إن كانت موجودة. لو التطبيق يتصل تلقائيًا بعد اختيار السيرفر، اتركها غير محددة وسيكمل المسار طبيعيًا."))
             addView(note("فعّل العلامة على الخطوة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت بإحداثيات فقط. الاسم اختياري."))
             addView(vpnServerSelectStep)
             addView(vpnServerName)
