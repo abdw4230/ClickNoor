@@ -4393,9 +4393,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1,preserveActiveRouteSnapshot:Boolean=false){
   try{
    val originalSteps=org.json.JSONArray(raw)
-   val baseSteps=expandVpnServerNavigationSteps(org.json.JSONArray(originalSteps.toString()))
-   val inferredCountrySegments=autoMarkVpnCountrySegments(baseSteps)
+   val detectedSource=org.json.JSONArray(originalSteps.toString())
+   val inferredCountrySegments=autoMarkVpnCountrySegments(detectedSource)
+   val inferredOpenSteps=autoMarkVpnOpenSteps(detectedSource)
    if(inferredCountrySegments>0)android.util.Log.i("ClickNoor","Auto-detected $inferredCountrySegments VPN country segments from recorded labels")
+   if(inferredOpenSteps>0)android.util.Log.i("ClickNoor","Auto-enabled $inferredOpenSteps VPN Open steps from recorded labels")
+   val baseSteps=expandVpnServerNavigationSteps(detectedSource)
    if(baseSteps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    val originalActiveRoute=learningPrefs.getString("activeSavedPath","").orEmpty()
