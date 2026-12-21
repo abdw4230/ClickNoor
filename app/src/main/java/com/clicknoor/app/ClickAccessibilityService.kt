@@ -3808,6 +3808,8 @@ private fun clearDeferredAiTarget(){
  }
 private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
   val reason="لم يظهر الهدف خلال 7 ثوانٍ بعد البحث والانتظار"
+  val missingStep=steps.optJSONObject(stepIndex)
+  if(startMissingTargetFallback(steps,stepIndex,missingStep,description.ifBlank{targetName},reason))return
   skipFailedAiStep(steps,stepIndex,targetName.ifBlank{description},reason)
  }
   private fun advanceAiPastFailedCycle(steps:org.json.JSONArray,stepIndex:Int,labelInput:String,reason:String){
