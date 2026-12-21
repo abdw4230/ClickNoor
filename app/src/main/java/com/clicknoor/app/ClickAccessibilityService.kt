@@ -5833,12 +5833,18 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   // VPN through the user's recorded reconnect route before resuming the path.
   if(index>0 && steps.optJSONObject(index-1)?.optBoolean("temporaryAdProtectionStep",false)==true &&
      runPrefs.getBoolean("vpnAdProtectionStepActive",false)){
-   runPrefs.edit().putBoolean("vpnAdProtectionStepActive",false).apply()
-   statusLabel?.text="انتهت خطوة الإعلانات — إيقاف الحجب واستعادة VPN الخارجي"
-   if(startRecordedVpnRecovery(steps,index))return
-   aiPlanPaused=true;aiPausedAtIndex=index
-   persistAiResumeCheckpoint(index,"لا يوجد مسار استعادة VPN محفوظ بعد خطوة الحجب")
-   statusLabel?.text="توقف آمن: لم يُعثر على مسار إعادة اتصال محفوظ لهذا الـVPN"
+   runPrefs.edit().putBoolean("vpnAdProtectionStepActive",false).commit()
+   // Persist the exact next step BEFORE disconnecting the temporary DNS VPN.
+   // If Android restores the external VPN by itself, resume here. If not,
+   // waitForExternalVpn starts the recorded recovery route after its timeout.
+   aiCurrentStepIndex=index
+   aiPausedAtIndex=index
+   persistAiResumeCheckpoint(index,"انتهت خطوة الحجب — انتظار عودة VPN واستكمال نفس موضع المسار")
+   statusLabel?.text="انتهت خطوة الإعلانات — إيقاف الحجب والعودة إلى آخر موضع محفوظ"
+   if(stopDnsFilterBeforeExternalVpn{if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)waitForExternalVpn(steps,index)}){
+    return
+   }
+   waitForExternalVpn(steps,index)
    return
   }
   if(currentVpnStep?.optBoolean("temporaryAdProtectionStep",false)==true &&
