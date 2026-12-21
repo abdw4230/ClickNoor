@@ -2194,7 +2194,10 @@ class MainActivity : Activity() {
                 "end" -> "نهاية دولة: " + step.optString("vpnCountryName")
                 else -> ""
             }
-            Triple(index, category, (index + 1).toString() + " ـ " + detail + "  •  " + referenceStatus + if (countryMarker.isNotBlank()) "  •  " + countryMarker else "")
+            val explicitCountryMarker = if (step.optBoolean("vpnCountrySelectStep", false)) "اختيار دولة VPN" else ""
+            Triple(index, category, (index + 1).toString() + " ـ " + detail + "  •  " + referenceStatus +
+                (if (explicitCountryMarker.isNotBlank()) "  •  " + explicitCountryMarker else "") +
+                (if (countryMarker.isNotBlank()) "  •  " + countryMarker else ""))
         }
 
         val categories = listOf("الجميع", "النقرات", "السحب", "أزرار النظام", "اللصق")
@@ -2419,6 +2422,14 @@ class MainActivity : Activity() {
             setTextColor(white)
             isChecked = step.optBoolean("enabled", true)
         }
+        val vpnCountrySelectStep = CheckBox(this).apply {
+            text = "🌐 هذه الخطوة تختار دولة VPN"
+            setTextColor(white)
+            isChecked = step.optBoolean("vpnCountrySelectStep", false)
+        }
+        val vpnCountryName = editField(step.optString("vpnCountryName"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "اسم الدولة اختياري — مثال: Germany"
+        }
         val waitForTarget = CheckBox(this).apply {
             text = "انتظر ظهور الهدف لهذه الخطوة إذا لم يظهر"
             setTextColor(white)
@@ -2543,6 +2554,8 @@ class MainActivity : Activity() {
                     .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 2 -> 2; 3 -> 5; else -> 1 })
                     .put("preDelayIncrementMs", listOf(100, 1000, 2000, 5000)[(preDelayEditor.first.tag as Spinner).selectedItemPosition.coerceIn(0, 3)])
                     .put("enabled", stepEnabled.isChecked)
+                    .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
+                    .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else "")
                     .put("waitForTarget", waitForTarget.isChecked && !coordinatesOnly)
                     .put("verifyAppExit", verifyAppExit.isChecked)
                     .put("fallbackEnabled", false)
@@ -2626,6 +2639,9 @@ class MainActivity : Activity() {
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(preDelayEditor.first)
             addView(stepEnabled)
+            addView(vpnCountrySelectStep)
+            addView(vpnCountryName)
+            addView(note("فعّل العلامة على النقرة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت نقرة بإحداثيات فقط. الاسم اختياري للتعريف بنتيجة الدولة."))
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(waitForTarget)
             addView(verifyAppExit)
@@ -3157,6 +3173,8 @@ class MainActivity : Activity() {
                 .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 2 -> 2; 3 -> 5; else -> 1 })
                     .put("preDelayIncrementMs", listOf(100, 1000, 2000, 5000)[(preDelayEditor.first.tag as Spinner).selectedItemPosition.coerceIn(0, 3)])
                 .put("enabled", stepEnabled.isChecked)
+                .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
+                .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else "")
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("waitForTarget", waitForTarget.isChecked)
                 .put("fallbackEnabled", false)
@@ -3235,6 +3253,9 @@ class MainActivity : Activity() {
             })
             addView(preDelayEditor.first)
             addView(stepEnabled)
+            addView(vpnCountrySelectStep)
+            addView(vpnCountryName)
+            addView(note("فعّل العلامة على الخطوة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت بإحداثيات فقط. الاسم اختياري."))
             addView(fieldLabel("الخطوات البديلة عند عدم ظهور هدف هذه الخطوة"))
             addView(android.widget.Button(this@MainActivity).apply {
                 animateButtonColors(this, Color.rgb(65, 125, 190)); isAllCaps = false
