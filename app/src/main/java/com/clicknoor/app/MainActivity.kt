@@ -2874,6 +2874,7 @@ class MainActivity : Activity() {
             addView(waitForTarget)
             addView(fieldLabel("الخطوات الإضافية عند عدم ظهور الهدف"))
             addView(fallbackPicker)
+            buildAlwaysSolutionButton(steps, index, step, savedName, fallbackSteps)?.let { addView(it) }
             addView(restartCycleAfterFallback)
             addView(note("هذه خطوات فرعية مرتبطة بهذه النقرة فقط؛ لا تدخل في مطابقة ترتيب المسار الأساسي، وتُنفذ فقط عند غياب الهدف."))
             addView(verifyAppExit)
@@ -3015,6 +3016,93 @@ class MainActivity : Activity() {
         val step = steps.optJSONObject(index) ?: return
         if (step.optString("type") == "tap") editTapStep(steps, index, step, savedName)
         else editStepCondition(steps, index, step, savedName)
+    }
+
+
+    private fun buildAlwaysSolutionButton(
+        steps: JSONArray, index: Int, step: JSONObject, savedName: String?, fallbackSteps: JSONArray
+    ): android.widget.Button? {
+        if (step.optString("type") == "word_search" || fallbackSteps.length() == 0) return null
+        return android.widget.Button(this).apply {
+            animateButtonColors(this, Color.rgb(35, 145, 125))
+            isAllCaps = false
+            text = if (step.optJSONArray("alwaysApprovedFallbackSteps")?.length() ?: 0 > 0)
+                "✓ تنفيذ هذا الحل دائمًا — تعديل النطاق"
+            else "✓ تنفيذ هذا الحل دائمًا"
+            setOnClickListener {
+                val choices = arrayOf("هذه النقرة فقط", "هذه الخطوة بكل إجراءاتها وإعداداتها", "المسار كله — المواضع المطابقة فقط")
+                val selected = intArrayOf(1)
+                val scopeGroup = RadioGroup(this@MainActivity).apply {
+                    orientation = RadioGroup.VERTICAL
+                    choices.forEachIndexed { pos, label ->
+                        addView(RadioButton(this@MainActivity).apply {
+                            id = View.generateViewId()
+                            text = label
+                            setTextColor(white)
+                            tag = pos
+                        })
+                    }
+                    check(getChildAt(1).id)
+                }
+                val content = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(18), dp(8), dp(18), dp(8))
+                    addView(note("سيُحفظ الحل المحدد تلقائيًا بعد التأكيد، ولن يُستخدم إلا عند عدم ظهور الهدف الأصلي."))
+                    addView(scopeGroup)
+                    addView(note("نطاق المسار يطبّق الحل على الخطوات ذات هوية الهدف ونوع الإجراء المتطابقين فقط، ولا يغيّر خطوة البحث."))
+                }
+                ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                    .setTitle("اعتماد الحل البديل دائمًا")
+                    .setView(content)
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("تأكيد وحفظ دائم") { _, _ ->
+                        val checked = scopeGroup.findViewById<RadioButton>(scopeGroup.checkedRadioButtonId)
+                        val scope = (checked?.tag as? Int ?: 1)
+                        val identityLabel = listOf("targetLabel", "text", "contentDescription", "recognizedImageName", "imageLabel")
+                            .map { step.optString(it).trim().lowercase(java.util.Locale.ROOT) }
+                            .firstOrNull { it.isNotBlank() }.orEmpty()
+                        val identityView = step.optString("viewIdResourceName").ifBlank { step.optString("viewId") }
+                        fun matches(candidate: JSONObject): Boolean {
+                            if (candidate.optString("type") == "word_search") return false
+                            if (candidate.optString("type") != step.optString("type")) return false
+                            val candidateLabel = listOf("targetLabel", "text", "contentDescription", "recognizedImageName", "imageLabel")
+                                .map { candidate.optString(it).trim().lowercase(java.util.Locale.ROOT) }
+                                .firstOrNull { it.isNotBlank() }.orEmpty()
+                            val candidateView = candidate.optString("viewIdResourceName").ifBlank { candidate.optString("viewId") }
+                            return if (identityLabel.isNotBlank()) candidateLabel == identityLabel
+                                else identityView.isNotBlank() && candidateView == identityView
+                        }
+                        val targets = if (scope == 2 && (identityLabel.isNotBlank() || identityView.isNotBlank()))
+                            (0 until steps.length()).filter { it == index || matches(steps.optJSONObject(it) ?: JSONObject()) }
+                        else listOf(index)
+                        targets.forEach { targetIndex ->
+                            val owner = steps.optJSONObject(targetIndex) ?: return@forEach
+                            val approved = JSONArray()
+                            for (branchIndex in 0 until fallbackSteps.length()) {
+                                val extra = fallbackSteps.optJSONObject(branchIndex) ?: continue
+                                val copy = JSONObject(extra.toString())
+                                copy.put("_isAdditionalStep", true)
+                                    .put("_stepRole", "additional")
+                                    .put("_additionalStepKind", "approved_missing_target_solution")
+                                    .put("_additionalStepOwnerIndex", targetIndex)
+                                    .put("_additionalStepOrder", approved.length())
+                                approved.put(copy)
+                            }
+                            owner.put("alwaysApprovedFallbackSteps", approved)
+                                .put("alwaysApprovedFallbackScope", when (scope) { 0 -> "click"; 2 -> "route_matching"; else -> "step" })
+                                .put("alwaysApprovedFallbackType", owner.optString("type"))
+                                .put("alwaysApprovedFallbackSourceIndex", index)
+                            steps.put(targetIndex, owner)
+                        }
+                        saveEditedSteps(steps, savedName)
+                        Toast.makeText(this@MainActivity,
+                            if (scope == 2) "تم اعتماد الحل دائمًا للمواضع المطابقة في المسار"
+                            else if (scope == 0) "تم اعتماد الحل دائمًا لهذه النقرة"
+                            else "تم اعتماد الحل دائمًا لهذه الخطوة بكل إجراءاتها",
+                            Toast.LENGTH_LONG).show()
+                    }.show()
+            }
+        }
     }
 
     private fun saveEditedSteps(steps: JSONArray, savedName: String?) {
@@ -3604,6 +3692,7 @@ class MainActivity : Activity() {
                     }
                 }
             })
+            buildAlwaysSolutionButton(steps, index, step, savedName, fallbackSteps)?.let { addView(it) }
             addView(restartCycleAfterFallback)
             addView(note("الخطوات المختارة هنا تُستبعد تلقائيًا من المسار الأساسي، ولا تُنفذ إلا إذا لم يظهر هدف هذه الخطوة."))
             if (step.optString("type") == "paste") {
