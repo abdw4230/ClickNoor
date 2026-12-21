@@ -3995,6 +3995,9 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     val routeName=assignments.optString(pkg,"").trim()
     val savedRoute=paths.optJSONArray(routeName)?:continue
     if(savedRoute.length()==0)continue
+    // A normal wrap from the last configured profile back to the first
+    // starts a fresh uniqueness round after every profile was visited.
+    if(pass==0 && index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
     val route=org.json.JSONArray(savedRoute.toString())
     autoMarkVpnCountrySegments(route)
     return Triple(route,pkg,index)
