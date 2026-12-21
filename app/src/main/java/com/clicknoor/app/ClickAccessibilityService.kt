@@ -1156,14 +1156,17 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
     // VPN app's tunnel DNS configuration.
     val detectedDns=try{
      val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-     val network=cm.activeNetwork
+     val network=cm.allNetworks.firstOrNull{candidate->
+       val caps=cm.getNetworkCapabilities(candidate)
+       caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+      }
      val lp=if(network!=null)cm.getLinkProperties(network) else null
      lp?.dnsServers?.map{it.hostAddress}?.distinct()?.joinToString("\\n")?.takeIf{it.isNotBlank()}
     }catch(_:Exception){null}
-    val dnsSummary=detectedDns ?: "لم يعرض أندرويد خوادم DNS لهذا الاتصال."
+    val dnsSummary=detectedDns ?: "لم يعرض أندرويد خوادم DNS خاصة بنفق VPN الحالي."
     val dialog=android.app.AlertDialog.Builder(this)
      .setTitle("فحص DNS ودمج الحجب مع VPN")
-     .setMessage("خوادم DNS التي يعرضها أندرويد للاتصال الحالي:\\n$dnsSummary\\n\\nDNS المقترح للحجب: $host\\n\\nيمكننا قراءة خوادم DNS الظاهرة، لكن لا يستطيع ClickNoor استبدال أو إضافة DNS داخل نفق VPN يملكه تطبيق آخر. جرّب عنوان DNS من إعداد Private DNS أو إعدادات تطبيق VPN إذا كان يدعم DNS مخصصًا. إذا تجاهل VPN إعداد Private DNS، فلا يوجد دمج مضمون دون دعم التطبيق نفسه.\\n\\nهذا فحص إعدادات فقط وليس إثباتًا أن طلبات DNS تمر عبر الخادم المقترح. حجب DNS يقلل إعلانات كثيرة لكنه لا يحجب كل الإعلانات.")
+     .setMessage("خوادم DNS التي يعرضها أندرويد لنفق VPN الحالي:\\n$dnsSummary\\n\\nDNS المقترح للحجب: $host\\n\\nيمكننا قراءة خوادم DNS الظاهرة، لكن لا يستطيع ClickNoor استبدال أو إضافة DNS داخل نفق VPN يملكه تطبيق آخر. جرّب عنوان DNS من إعداد Private DNS أو إعدادات تطبيق VPN إذا كان يدعم DNS مخصصًا. إذا تجاهل VPN إعداد Private DNS، فلا يوجد دمج مضمون دون دعم التطبيق نفسه.\\n\\nهذا فحص لخوادم DNS المعلنة داخل شبكة VPN فقط، وليس اختبار تسريب DNS مستقلًا ولا إثباتًا أن الطلبات الفعلية تمر عبر الخادم المقترح. حجب DNS يقلل إعلانات كثيرة لكنه لا يحجب كل الإعلانات.")
      .setPositiveButton("فتح إعدادات DNS"){_,_->
       try{startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
       catch(_:Exception){try{startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}catch(_:Exception){}}
