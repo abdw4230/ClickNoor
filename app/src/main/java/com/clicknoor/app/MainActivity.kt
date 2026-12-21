@@ -2582,6 +2582,16 @@ class MainActivity : Activity() {
         }
         return container to value
     }
+    private fun repeatIncrementButton(label: String, field: EditText, max: Int): android.widget.Button {
+        return action(label, cyan) {
+            val current = field.text.toString().toIntOrNull()?.coerceIn(1, max) ?: 1
+            val next = (current + 1).coerceAtMost(max)
+            field.setText(next.toString())
+            field.setSelection(field.text.length)
+            Toast.makeText(this, "عدد التكرار الآن: $next", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun editTapStep(steps: JSONArray, index: Int, step: JSONObject, savedName: String?) {
         val x = editField(step.optDouble("x", 0.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val y = editField(step.optDouble("y", 0.0).toString(), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
@@ -2849,7 +2859,9 @@ class MainActivity : Activity() {
             addView(fieldLabel("موضع X")); addView(x)
             addView(fieldLabel("موضع Y")); addView(y)
             addView(fieldLabel("عدد الضغطات داخل النقرة الواحدة")); addView(count)
+            addView(repeatIncrementButton("＋ كرر النقرة مرة إضافية", count, 20))
             addView(fieldLabel("عدد مرات تكرار هذه الخطوة كاملة")); addView(repeatStepCount)
+            addView(repeatIncrementButton("＋ كرر الخطوة كاملة مرة إضافية", repeatStepCount, 100))
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(preDelayEditor.first)
             addView(stepEnabled)
@@ -3678,6 +3690,7 @@ class MainActivity : Activity() {
             if (step.optString("type") != "word_search") {
                 addView(fieldLabel("عدد مرات تكرار هذه الخطوة كاملة"))
                 addView(repeatStepCount)
+                addView(repeatIncrementButton("＋ كرر الخطوة كاملة مرة إضافية", repeatStepCount, 100))
             }
             addView(stepEnabled)
             addView(vpnServerMenuStep)
