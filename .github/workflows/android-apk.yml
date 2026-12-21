@@ -60,3 +60,5 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+# Final rebuild trigger: 2026-12-21T22:26:25.306Z
