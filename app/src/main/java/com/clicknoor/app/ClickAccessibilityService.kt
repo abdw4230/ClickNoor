@@ -3973,17 +3973,35 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val assignments=try{org.json.JSONObject(prefs.getString("externalVpnPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val paths=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE).getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  for(offset in 1..profiles.length()){
-   val index=((afterIndex+offset)%profiles.length()).let{if(it<0)it+profiles.length() else it}
-   val profile=profiles.optJSONObject(index)?:continue
-   val pkg=profile.optString("package").trim()
-   if(pkg.isBlank()||(tested.has(pkg)&&!tested.optBoolean(pkg,false)))continue
-   val routeName=assignments.optString(pkg,"").trim()
-   val savedRoute=paths.optJSONArray(routeName)?:continue
-   if(savedRoute.length()==0)continue
-   val route=org.json.JSONArray(savedRoute.toString())
-   autoMarkVpnCountrySegments(route)
-   return Triple(route,pkg,index)
+  // First pass prefers profiles that passed preflight. If every configured exit
+  // has been exhausted/marked failed, a second pass starts the rotation again.
+  for(pass in 0..1){
+   for(offset in 1..profiles.length()){
+    val index=((afterIndex+offset)%profiles.length()).let{if(it<0)it+profiles.length() else it}
+    val profile=profiles.optJSONObject(index)?:continue
+    val pkg=profile.optString("package").trim()
+    if(pkg.isBlank())continue
+    if(pass==0 && tested.has(pkg) && !tested.optBoolean(pkg,false))continue
+    val routeName=assignments.optString(pkg,"").trim()
+    val savedRoute=paths.optJSONArray(routeName)?:continue
+    if(savedRoute.length()==0)continue
+    // Crossing the end of the configured list starts a fresh exit-uniqueness
+    // round. This permits the first exit to be used again after all choices.
+    if(index<=afterIndex){
+     prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
+     if(pass==1){
+      val refreshed=org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())
+      for(i in 0 until profiles.length()){
+       val oldPkg=profiles.optJSONObject(i)?.optString("package").orEmpty()
+       if(oldPkg.isNotBlank())refreshed.remove(oldPkg)
+      }
+      prefs.edit().putString("externalVpnTestedProfiles",refreshed.toString()).apply()
+     }
+    }
+    val route=org.json.JSONArray(savedRoute.toString())
+    autoMarkVpnCountrySegments(route)
+    return Triple(route,pkg,index)
+   }
   }
   return null
  }
