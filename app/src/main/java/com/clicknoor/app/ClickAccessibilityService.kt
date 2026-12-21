@@ -4357,6 +4357,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   prefs.edit().putInt("externalVpnPreflightIndex",nextIndex).apply()
   val assignments=try{org.json.JSONObject(prefs.getString("externalVpnPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val routeName=assignments.optString(pkg,"")
+  if(routeName.isNotBlank())prefs.edit().putString("activeReferenceRouteName",routeName).apply()
   val paths=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE).getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val route=paths.optJSONArray(routeName)
   if(pkg.isBlank() || route==null || route.length()==0){
@@ -4395,7 +4396,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    if(baseSteps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    val originalActiveRoute=learningPrefs.getString("activeSavedPath","").orEmpty()
-   learningPrefs.edit().putString("activeReferenceRouteName",originalActiveRoute).apply()
+   val referenceRoute=if(aiVpnProfileTestMode){
+    learningPrefs.getString("activeReferenceRouteName","").orEmpty()
+     .ifBlank{learningPrefs.getString("externalVpnTestPath","").orEmpty()}
+     .ifBlank{originalActiveRoute}
+   }else originalActiveRoute
+   learningPrefs.edit().putString("activeReferenceRouteName",referenceRoute).apply()
    aiVpnBaseRouteSteps=org.json.JSONArray(originalSteps.toString())
    aiVpnCountryCheckKeys.clear()
    aiVpnBaseStartIndex=startIndex.coerceIn(0,baseSteps.length())
