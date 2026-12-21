@@ -3991,6 +3991,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     if(pass==0 && index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
     val route=expandVpnServerNavigationSteps(org.json.JSONArray(savedRoute.toString()))
     autoMarkVpnCountrySegments(route)
+    prefs.edit().putString("activeReferenceRouteName",routeName).apply()
     return Triple(route,pkg,index)
    }
   }
@@ -4181,7 +4182,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
       currentCountry?.let{expanded.put(cloneStep(it,true))}
      }
     }
-    expanded.put(cloneStep(original))
+    expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
     if(isServer)serverCountInCountry++
    }
    return expanded
@@ -4393,6 +4394,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    if(inferredCountrySegments>0)android.util.Log.i("ClickNoor","Auto-detected $inferredCountrySegments VPN country segments from recorded labels")
    if(baseSteps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val originalActiveRoute=learningPrefs.getString("activeSavedPath","").orEmpty()
+   learningPrefs.edit().putString("activeReferenceRouteName",originalActiveRoute).apply()
    aiVpnBaseRouteSteps=org.json.JSONArray(originalSteps.toString())
    aiVpnCountryCheckKeys.clear()
    aiVpnBaseStartIndex=startIndex.coerceIn(0,baseSteps.length())
@@ -6968,13 +6971,14 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   if(!aiPlanRunning || after.isBlank())return
   val cycle=aiPlanCyclesDone+1
   val step=aiCurrentStepIndex
+  val stepData=aiActiveSteps?.optJSONObject(step)
+  val referenceStepIndex=stepData?.optInt("_referenceSourceIndex",step) ?: step
   val change=classifyAiScreenChange(before,after)
   val next=org.json.JSONArray()
   for(i in 0 until aiRouteScreenObservations.length()){
    val item=aiRouteScreenObservations.optJSONObject(i)?:continue
    if(item.optInt("cycle")!=cycle || item.optInt("stepIndex")!=step)next.put(item)
   }
-  val stepData=aiActiveSteps?.optJSONObject(step)
   val pageReference=org.json.JSONObject()
    .put("kind","page").put("package",currentForegroundPackageName())
    .put("beforeSignature",before.take(6500)).put("afterSignature",after.take(6500))
@@ -7009,15 +7013,16 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
     val paths=org.json.JSONObject(library.getString("paths","{}").orEmpty())
     val savedSteps=paths.optJSONArray(route)
-    if(savedSteps!=null && step in 0 until savedSteps.length()){
+    if(savedSteps!=null && referenceStepIndex in 0 until savedSteps.length()){
      val profiles=org.json.JSONObject(library.getString("screenProfiles","{}").orEmpty())
      val profile=org.json.JSONObject(profiles.optJSONObject(route)?.toString() ?: "{}")
      val savedTransitions=org.json.JSONArray()
      val previous=profile.optJSONArray("transitions") ?: org.json.JSONArray()
      for(i in 0 until previous.length()){
       val old=previous.optJSONObject(i) ?: continue
-      if(old.optInt("stepIndex",-1)!=step)savedTransitions.put(old)
+      if(old.optInt("stepIndex",-1)!=referenceStepIndex)savedTransitions.put(old)
      }
+     transition.put("stepIndex",referenceStepIndex)
      savedTransitions.put(org.json.JSONObject(transition.toString()))
      while(savedTransitions.length()>savedSteps.length()*3 && savedTransitions.length()>0)savedTransitions.remove(0)
      profile.put("routeName",route)
@@ -7115,12 +7120,13 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    val savedPaths=org.json.JSONObject(library.getString("paths","{}").orEmpty())
    val currentSteps=savedPaths.optJSONArray(route) ?: return null
    val transitions=profile.optJSONArray("transitions")?:return null
-   // Keep references that still point to an existing step. The route hash is
-   // refreshed whenever a new step reference is learned; an unrelated edit
-   // must not disable every other step's already-saved reference.
-   if(stepIndex !in 0 until currentSteps.length())return null
+   // Expanded VPN navigation steps retain their original route index so every
+   // country/server replay clone uses the matching saved reference.
+   val runtimeStep=aiActiveSteps?.optJSONObject(stepIndex)
+   val referenceIndex=runtimeStep?.optInt("_referenceSourceIndex",stepIndex) ?: stepIndex
+   if(referenceIndex !in 0 until currentSteps.length())return null
    (0 until transitions.length()).mapNotNull{transitions.optJSONObject(it)}
-    .lastOrNull{it.optInt("stepIndex",-1)==stepIndex}
+    .lastOrNull{it.optInt("stepIndex",-1)==referenceIndex}
   }catch(_:Exception){null}
  }
  private fun screenProfileSimilarity(expected:String,actual:String):Float{
