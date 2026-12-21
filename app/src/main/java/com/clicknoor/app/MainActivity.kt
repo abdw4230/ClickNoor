@@ -3061,6 +3061,10 @@ class MainActivity : Activity() {
                             .map { step.optString(it).trim().lowercase(java.util.Locale.ROOT) }
                             .firstOrNull { it.isNotBlank() }.orEmpty()
                         val identityView = step.optString("viewIdResourceName").ifBlank { step.optString("viewId") }
+                        if (scope == 2 && identityLabel.isBlank() && identityView.isBlank()) {
+                            Toast.makeText(this@MainActivity, "لا يمكن اعتماد الحل للمسار دون اسم هدف أو معرّف عنصر ثابت لهذه الخطوة", Toast.LENGTH_LONG).show()
+                            return@setPositiveButton
+                        }
                         fun matches(candidate: JSONObject): Boolean {
                             if (candidate.optString("type") == "word_search") return false
                             if (candidate.optString("type") != step.optString("type")) return false
@@ -3590,8 +3594,8 @@ class MainActivity : Activity() {
                 .put("androidPermissionStep", androidPermissionStep.isChecked)
                 .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
                 .put("vpnServerSelectStep", vpnServerSelectStep.isChecked)
-                .put("temporaryAdProtectionStep", temporaryAdProtectionStep.isChecked)
                 .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
+                .apply { if (optString("type") != "word_search") put("temporaryAdProtectionStep", temporaryAdProtectionStep.isChecked) }
                 .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("waitForTarget", waitForTarget.isChecked)
@@ -3688,8 +3692,10 @@ class MainActivity : Activity() {
             addView(note("فعّل العلامة على الخطوة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت بإحداثيات فقط. الاسم اختياري."))
             addView(vpnServerSelectStep)
             addView(vpnServerName)
-            addView(temporaryAdProtectionStep)
-            addView(note("حدد هذه العلامة للخطوة التي تحتوي على إعلان؛ سيعمل الحجب لهذه الخطوة فقط ثم يستعيد اتصال VPN الخارجي."))
+            if (step.optString("type") != "word_search") {
+                addView(temporaryAdProtectionStep)
+                addView(note("حدد هذه العلامة للخطوة التي تحتوي على إعلان؛ سيعمل الحجب لهذه الخطوة فقط ثم يستعيد اتصال VPN الخارجي."))
+            }
             addView(note("فعّل علامة السيرفر على النقرة التي تختار خادمًا مثل USA 1 أو USA 2. سيعتبره التطبيق اختيار خروج مستقلًا ويفحصه مثل اختيار الدولة."))
             addView(fieldLabel("الخطوات البديلة عند عدم ظهور هدف هذه الخطوة"))
             addView(android.widget.Button(this@MainActivity).apply {
