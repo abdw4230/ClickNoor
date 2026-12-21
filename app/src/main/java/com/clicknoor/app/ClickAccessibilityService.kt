@@ -2572,6 +2572,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var lastNumberedScrollAt=0L
    var lastNumberedSignature=""
    var unchangedNumberedPolls=0
+   var lastVpnSelectionScrollAt=0L
+   var lastVpnSelectionSignature=""
+   var unchangedVpnSelectionPolls=0
+   var vpnSelectionScrollReversed=false
+   var vpnSelectionScrollAttempts=0
    var numberedScrollForward=true
    var numberedDirectionReversed=false
    val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel) &&
@@ -2718,6 +2723,33 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      }
     }
     if(handleTransientOverlay(steps,index))return
+    // VPN country/server items may be outside the visible list. Search by the
+    // saved semantic label first; while absent, scroll the current list in both
+    // directions. The normal target matcher remains the only code allowed to tap.
+    val vpnSelectionStep=step.optBoolean("vpnCountrySelectStep",false)||step.optBoolean("vpnServerSelectStep",false)
+    if(vpnSelectionStep && semanticLabels.isNotEmpty()){
+     val wantedVisible=semanticLabels.any{currentBoundsCenter(it,step.optString("viewIdResourceName").ifBlank{step.optString("viewId")})!=null}
+     val scrollNow=android.os.SystemClock.elapsedRealtime()
+     if(!wantedVisible && scrollNow-lastVpnSelectionScrollAt>=850L && vpnSelectionScrollAttempts<22){
+      val signature=aiWindowSignature()
+      if(signature==lastVpnSelectionSignature)unchangedVpnSelectionPolls++ else {unchangedVpnSelectionPolls=0;lastVpnSelectionSignature=signature}
+      if(unchangedVpnSelectionPolls>=7 && !vpnSelectionScrollReversed){
+       vpnSelectionScrollReversed=true
+       unchangedVpnSelectionPolls=0
+      }
+      val root=rootInActiveWindow
+      var scrollNode:AccessibilityNodeInfo?=null
+      val moved=try{
+       if(root!=null){scrollNode=findScrollable(root);scrollNode?.performAction(if(vpnSelectionScrollReversed)AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)==true}else false
+      }catch(_:Exception){false}
+      finally{scrollNode?.recycle();root?.recycle()}
+      lastVpnSelectionScrollAt=scrollNow
+      if(moved){
+       vpnSelectionScrollAttempts++
+       statusLabel?.text="أبحث عن "+(if(step.optBoolean("vpnCountrySelectStep",false))"الدولة " else "السيرفر ")+semanticLabels.first()+" — تمرير القائمة تلقائيًا"
+      }
+     }
+    }
     // Last-millisecond cover check: do not send the tap if another banner appeared
     // after the initial wait. Poll quickly so the tap follows the banner's disappearance.
     if(coverWaitEnabled &&
@@ -4142,7 +4174,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      hasAnyCountry=true
     }else if(isServer && serverCountInCountry>0){
      expanded.put(cloneStep(menuTemplate,true))
-     currentCountry?.let{expanded.put(cloneStep(it,true))}
+     // Default: select the country once, then switch only between its servers.
+     // If the user disables the option on the country step, repeat its tap
+     // before every subsequent server selection.
+     if(currentCountry?.optBoolean("vpnCountryOnceForServers",true)==false){
+      currentCountry?.let{expanded.put(cloneStep(it,true))}
+     }
     }
     expanded.put(cloneStep(original))
     if(isServer)serverCountInCountry++
