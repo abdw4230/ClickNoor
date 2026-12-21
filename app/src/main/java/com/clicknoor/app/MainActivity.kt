@@ -3201,11 +3201,13 @@ class MainActivity : Activity() {
             val all = readLibrary()
             all.put(savedName, steps)
             library.edit().putString("paths", all.toString()).apply()
-            if (editingSavedPath == savedName) {
-                learning.edit().putString("steps", snapshot).putInt("stepCount", steps.length())
-                    .putString("lastAutoSavedRouteSnapshot", snapshot)
-                    .putLong("lastAutoSavedRouteAt", now).apply()
-            }
+            // Editing any saved route makes that exact route the active route immediately.
+            // Keep the editor snapshot, active identity, and library copy in sync on every edit.
+            learning.edit().putString("steps", snapshot).putInt("stepCount", steps.length())
+                .putString("activeSavedPath", savedName)
+                .putString("lastAutoSavedRouteSnapshot", snapshot)
+                .putLong("lastAutoSavedRouteAt", now).apply()
+            editingSavedPath = savedName
         }
     }
 
