@@ -3041,6 +3041,7 @@ class MainActivity : Activity() {
         }
         dialog.show()
         dialog.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs"))
+        attachImmediateStepAutoSave(compactScroll) { saveTapEdits() }
     }
 
     private fun openStepEditorAt(steps: JSONArray, index: Int, savedName: String?) {
@@ -3139,6 +3140,30 @@ class MainActivity : Activity() {
                     }.show()
             }
         }
+    }
+
+    private fun attachImmediateStepAutoSave(root: View, save: () -> Unit) {
+        // Every editable control writes through the same route-save function as the Save button.
+        // Listeners are attached only after the dialog is shown, so initial values are not treated as edits.
+        fun attach(view: View) {
+            when (view) {
+                is EditText -> view.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(editable: android.text.Editable?) { save() }
+                })
+                is CheckBox -> view.setOnCheckedChangeListener { _, _ -> save() }
+                is RadioGroup -> view.setOnCheckedChangeListener { _, _ -> save() }
+                is android.widget.Spinner -> view.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                    override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                    override fun onItemSelected(parent: android.widget.AdapterView<*>?, selected: View?, position: Int, id: Long) { save() }
+                }
+            }
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) attach(view.getChildAt(i))
+            }
+        }
+        root.post { attach(root) }
     }
 
     private fun saveEditedSteps(steps: JSONArray, savedName: String?) {
@@ -3840,13 +3865,14 @@ class MainActivity : Activity() {
                 addView(note("إذا كانت الكلمة موجودة ينفذ ClickNoor الخطوة، وإذا لم يجدها يتخطى هذه الخطوة والعدد التالي الذي تحدده. اترك الكلمة فارغة لإلغاء الشرط."))
             }
         }
-        conditionDialogRef = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("تعديل الخطوة " + (index + 1))
+        conditionDialogRef = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_MATERIAL_DIALOG_ALERT)).setTitle("تعديل الخطوة " + (index + 1))
             .setView(form).setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ التعديل") { _, _ ->
                 saveCondition()
                 Toast.makeText(this, "تم حفظ تعديل الخطوة", Toast.LENGTH_SHORT).show()
                 render()
             }.create().also { it.show(); it.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs")) }
+        attachImmediateStepAutoSave(form) { saveCondition() }
     }
     private fun parseNumber(value: String, fallback: Int): Int {
         val normalized = value.trim()
