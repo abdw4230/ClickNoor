@@ -650,6 +650,8 @@ class MainActivity : Activity() {
         } catch (_: Exception) { emptyList<JSONObject>() }
         val issuesCount = issueRows.size
         val movedIssuesCount = issueRows.count { it.optString("status") == "moved" }
+        val screenWidthDp = resources.configuration.screenWidthDp
+        val screenHeightDp = resources.configuration.screenHeightDp
         val stabilityEnabled = learning.getBoolean("monitorUiStability", true)
         val overlayGuardEnabled = learning.getBoolean("overlayGuardEnabled", true)
         // Keep the two help entry points as the first adjacent square icon tiles.
