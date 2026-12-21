@@ -2385,7 +2385,14 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    .map{step.optString(it).trim()}
   val ids=listOf("viewIdResourceName","viewId")
    .map{step.optString(it).trim().substringAfterLast("/").substringAfterLast(":")}
-  return (readable+ids).filter{isReliableTargetLabel(it)}.distinct()
+  val dynamicMatch=step.optBoolean("dynamicTargetMatch",false) || step.optBoolean("captureNumericId",false)
+  // For marked variable identifiers, match stable words rather than the full changing value.
+  // This supports numeric IDs, server/country names, filenames, account labels and other text.
+  val stableAnchors=if(dynamicMatch) readable.flatMap{raw->
+   normalizeTargetLabel(raw).split(Regex("[^\\p{L}\\p{N}]+"))
+    .filter{it.length>=3 && isReliableTargetLabel(it)}
+  } else emptyList()
+  return (readable+ids+stableAnchors).filter{isReliableTargetLabel(it)}.distinct()
  }
  private fun stepStrategyKey(step:org.json.JSONObject,index:Int):String{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
