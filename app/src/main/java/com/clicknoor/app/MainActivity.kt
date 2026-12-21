@@ -637,7 +637,7 @@ class MainActivity : Activity() {
                                 else {
                                     val intent = Intent(this, ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
                                     if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-                                    learning.edit().putBoolean("clickNoorDnsVpnEnabled", true).apply()
+                                    learning.edit().putBoolean("clickNoorDnsVpnEnabled", true).putBoolean("clickNoorDnsVpnConsentGranted", true).apply()
                                     render()
                                 }
                             }.show()
@@ -3870,7 +3870,7 @@ class MainActivity : Activity() {
             if (resultCode == RESULT_OK) {
                 val intent = Intent(this, ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-                learning.edit().putBoolean("clickNoorDnsVpnEnabled", true).apply()
+                learning.edit().putBoolean("clickNoorDnsVpnEnabled", true).putBoolean("clickNoorDnsVpnConsentGranted", true).apply()
                 Toast.makeText(this, "بدأ حجب DNS المدمج. تذكّر أنه لا يعمل بالتزامن مع VPN خارجي.", Toast.LENGTH_LONG).show()
                 render()
             } else Toast.makeText(this, "لم يتم منح إذن VPN؛ لم يبدأ الحجب.", Toast.LENGTH_SHORT).show()
