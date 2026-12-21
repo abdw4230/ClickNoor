@@ -23,6 +23,7 @@
   <activity android:name=".ClickNoorChatActivity" android:exported="false"/>
   <activity android:name=".AccountActivity" android:exported="false"/>
   <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+  <service android:name=".ClickNoorDnsVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="true" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="DNS filtering for user-requested ad-domain blocking; routes DNS requests only."/><intent-filter><action android:name="android.net.VpnService"/></intent-filter></service>
   <service android:name=".ClickAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true" android:label="ClickNoor" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keep a user-started accessibility automation route and its floating stop controls running while the user switches apps."/><intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service_config"/></service>
 
     </application>
