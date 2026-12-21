@@ -3250,16 +3250,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val monitor=prefs.getBoolean("monitorNextStep",true)
   val count=tapCount.coerceIn(1,20)
   val interval=aiAdaptiveDelayMs.coerceIn(220L,1600L)
-  val previous=steps.optJSONObject(steps.length()-1)
-  if(prefs.getInt("replaceStepIndex",-1)<0 && count==1 && previous!=null && previous.optString("type")=="tap" &&
-     previous.optBoolean("monitor",true)==monitor &&
-     kotlin.math.abs(previous.optDouble("x")-x.toDouble())<=40.0 &&
-     kotlin.math.abs(previous.optDouble("y")-y.toDouble())<=40.0){
-   previous.put("tapCount",(previous.optInt("tapCount",1)+1).coerceAtMost(20))
-   if(previous.optString("targetLabel").isBlank() && label.isNotBlank())previous.put("targetLabel",label).put("text",label)
-   persistAiLearningSteps(steps)
-   return steps.length()
-  }
+  // Every physical tap is a distinct route step. Never merge nearby taps into
+  // tapCount: doing so hides recorded clicks from the step editor and breaks
+  // route boundaries when users tap the same control repeatedly.
   return commitPathStep(org.json.JSONObject().put("type","tap").put("monitor",monitor).put("coordinateOnly",!monitor)
    .put("x",x.toDouble()).put("y",y.toDouble())
    .put("screenWidth",realScreenMetrics().widthPixels).put("screenHeight",realScreenMetrics().heightPixels)
