@@ -2642,7 +2642,11 @@ class MainActivity : Activity() {
             isAllCaps = false
             text = "اختيار خطوات إضافية عند عدم العثور (" + fallbackSteps.length() + ")"
             setOnClickListener {
-                val candidateIndexes = (0 until steps.length()).filter { it != index }
+                val candidateIndexes = (0 until steps.length()).filter { candidateIndex ->
+                    candidateIndex != index && steps.optJSONObject(candidateIndex)?.optString("type") != "word_search" &&
+                        (steps.optJSONObject(candidateIndex)?.optBoolean("conditionalOnly", false) != true ||
+                            (0 until fallbackSteps.length()).any { fallbackSteps.optJSONObject(it)?.optInt("_sourceStepIndex", -1) == candidateIndex })
+                }
                 val labels = candidateIndexes.map { candidateIndex ->
                     val candidate = steps.optJSONObject(candidateIndex) ?: JSONObject()
                     val label = listOf("targetLabel", "text", "contentDescription", "recognizedImageName")
@@ -3289,7 +3293,11 @@ class MainActivity : Activity() {
         val owner = steps.optJSONObject(index) ?: return
         val existing = owner.optJSONArray("fallbackSteps") ?: JSONArray()
         val currentlySelected = (0 until existing.length()).mapNotNull { existing.optJSONObject(it)?.optInt("_sourceStepIndex", -1) }.toSet()
-        val candidates = (0 until steps.length()).filter { it != index && (steps.optJSONObject(it)?.optBoolean("conditionalOnly", false) != true || it in currentlySelected) }
+        val candidates = (0 until steps.length()).filter { candidateIndex ->
+            candidateIndex != index &&
+                steps.optJSONObject(candidateIndex)?.optString("type") != "word_search" &&
+                (steps.optJSONObject(candidateIndex)?.optBoolean("conditionalOnly", false) != true || candidateIndex in currentlySelected)
+        }
         val labels = candidates.map { sourceIndex ->
             val candidate = steps.optJSONObject(sourceIndex) ?: JSONObject()
             val label = listOf("targetLabel", "text", "contentDescription", "recognizedImageName", "imageLabel")
