@@ -690,11 +690,12 @@ class MainActivity : Activity() {
         parent.addView(primary, LinearLayout.LayoutParams(dp(if (compactUi) 112 else 120), dp(if (compactUi) 76 else 86)).apply {
             gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(3)
         })
+        // Keep the two help entry points as the first adjacent square icon tiles.
         val cards = listOf(
+            Triple("✦" to "مميزات التطبيق", Color.rgb(75, 104, 174), { showFeaturesDialog(firstLaunch = false) }),
+            Triple("▤" to "طريقة الاستخدام", Color.rgb(24, 132, 151), { showUsageGuideDialog() }),
             Triple("▣" to "حفظ هذه", Color.rgb(24, 142, 128), { showLearningReviewDialog() }),
             Triple("AI" to "مساعد ClickNoor الذكي", cyan, { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }),
-            Triple("ⓘ" to "مميزات التطبيق", Color.rgb(75, 104, 174), { showFeaturesDialog(firstLaunch = false) }),
-            Triple("📖" to "طريقة الاستخدام", Color.rgb(24, 132, 151), { showUsageGuideDialog() }),
             Triple("♙" to "الحساب والاشتراك", Color.rgb(28, 125, 155), { startActivity(Intent(this, AccountActivity::class.java)) }),
             Triple("▤" to "إدارة المسارات", Color.rgb(35, 135, 115), { showRouteFilesDialog() }),
             Triple("▶" to "تشغيل المسار الحالي", Color.rgb(22, 145, 116), { runCurrentPath() }),
