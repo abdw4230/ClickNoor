@@ -262,6 +262,18 @@ async function handle(request: Request, env: Env): Promise<Response> {
       .bind(id,user.id,plan,amountMinor,sender,senderName,proof).run();
     return json({submitted:true,id,status:"pending",equivalentMonths,message:"طلبك قيد المراجعة وسيظل معلقًا حتى قرار الإدارة"});
   }
+  if (path==="/v1/builds/register" && method==="POST") {
+    const b=await request.json() as any;
+    const buildId=String(b.buildId||"");
+    if (!/^\\d{6}$/.test(buildId)) return fail("رقم البناء غير صالح");
+    await env.DB.prepare("INSERT INTO app_builds(build_id,version_code,version_name) VALUES(?,?,?) ON CONFLICT(build_id) DO NOTHING")
+      .bind(buildId,Number(b.versionCode||0),String(b.versionName||"").slice(0,80)).run();
+    return json({registered:true,buildId});
+  }
+  if (user.role==="owner" && path==="/v1/admin/builds" && method==="GET") {
+    const rows=await env.DB.prepare("SELECT build_id,version_code,version_name,created_at FROM app_builds ORDER BY created_at DESC").all<any>();
+    return json({builds:rows.results||[]});
+  }
   if (user.role==="owner" && path==="/v1/admin/kill-switch" && method==="POST") {
     const b=await request.json() as any;
     if (typeof b.stopped!=="boolean") return fail("حالة الإيقاف غير صالحة");
