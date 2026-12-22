@@ -296,7 +296,7 @@ class AccountActivity : Activity() {
   val link=input("رابط اختياري قابل للنقر").apply{setText(x.optString("link_url"));inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI}
   val start=input("بداية الظهور ISO مثل 2026-12-22T10:00:00Z").apply{setText(x.optString("starts_at"))}
   val end=input("نهاية الظهور ISO مثل 2026-12-31T23:59:00Z").apply{setText(x.optString("ends_at"))}
-  val mode=Spinner(this).apply{adapter=ArrayAdapter(this@AccountActivity,android.R.layout.simple_spinner_dropdown_item,listOf("زر تخطي","إجباري بدون تخطي","زر إغلاق"));setSelection(when(x.optString("skip_mode","skip")){"mandatory"->1;"close"->2;else->0})}
+  val mode=Spinner(this).apply{adapter=ArrayAdapter(this@AccountActivity,android.R.layout.simple_spinner_dropdown_item,listOf("زر تخطي","إجباري بدون أي أزرار","زر إغلاق"));setSelection(when(x.optString("skip_mode","skip")){"mandatory"->1;"close"->2;else->0})}
   val frequency=Spinner(this).apply{adapter=ArrayAdapter(this@AccountActivity,android.R.layout.simple_spinner_dropdown_item,listOf("مرة واحدة","عند كل فتح"));setSelection(if(x.optString("frequency")=="every_open")1 else 0)}
   val enabled=CheckBox(this).apply{text="تفعيل الرسالة لهذا البناء";setTextColor(white);isChecked=x.optInt("enabled")==1}
   listOf(label("نص الرسالة"),message,label("الرابط"),link,label("بداية الظهور"),start,label("نهاية الظهور"),end,label("طريقة الإغلاق"),mode,label("تكرار الظهور"),frequency,enabled).forEach{box.addView(it)}
