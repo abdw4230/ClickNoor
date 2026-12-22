@@ -174,7 +174,8 @@ object GalleryImageRotation {
                 val restoredDoc = DocumentFile.fromSingleUri(context, moved)
                 if (restoredDoc?.name != null && restoredDoc.name != expectedName) {
                     // Never silently rename an original photo to resolve a collision.
-                    move(context, moved, originalParent, sourceParent)
+                    val rolledBack = move(context, moved, originalParent, sourceParent)
+                    if (rolledBack != null) item.put("currentUri", rolledBack.toString())
                     remaining.put(item); blocked++
                 } else restored++
             } else { remaining.put(item); blocked++ }
