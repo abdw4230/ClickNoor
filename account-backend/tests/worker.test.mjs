@@ -38,6 +38,19 @@ test("unknown unauthenticated routes are rejected by the auth guard", async () =
   assert.deepEqual(await response.json(), { error: "يلزم تسجيل الدخول" });
 });
 
+test("CI build registration is checked before user login and rejects an invalid registration token", async () => {
+  const response = await call("/v1/builds/register-ci", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "X-Build-Registration-Token": "wrong-token",
+    },
+    body: JSON.stringify({ buildId: "1515", versionCode: 1, versionName: "test" }),
+  });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "غير مصرح بتسجيل البناء" });
+});
+
 
 test("speed test endpoints require an authenticated account token", async () => {
   const down = await call("/v1/speedtest/down?bytes=65536");
