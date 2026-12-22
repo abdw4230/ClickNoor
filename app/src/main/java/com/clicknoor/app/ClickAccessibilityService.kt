@@ -4142,8 +4142,10 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  }
  private fun launchExternalVpnProfile(pkg:String,steps:org.json.JSONArray){
   if(pkg.isBlank()||!aiPlanRunning)return
-  if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
   val vpnPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  // Each newly selected VPN profile starts a fresh connection attempt.
+  vpnPrefs.edit().putBoolean("vpnExternalConnectPending",false).apply()
+  if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
   val protectBeforeEntering=vpnPrefs.getBoolean("vpnManagerEnabled",true) &&
    vpnPrefs.getBoolean("vpnFailClosedEnabled",true) && !aiVpnProfileTestMode
   if(protectBeforeEntering && !vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
