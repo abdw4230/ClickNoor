@@ -122,7 +122,10 @@ class AccountActivity : Activity() {
    }}
   }};dialog.show()
  }
- private fun profile(){apiCall("/v1/me","GET",null){r->if(r!=null){prefs.edit().putString("user",r.optJSONObject("user")?.toString()).putString("subscription",r.optJSONObject("subscription")?.toString() ?: "").apply();render()}}}
+ private fun registerCurrentBuild(){
+  apiCall("/v1/builds/register","POST",JSONObject().put("buildId",BuildConfig.ADMIN_BUILD_ID).put("versionCode",BuildConfig.VERSION_CODE).put("versionName",BuildConfig.VERSION_NAME)){ }
+ }
+ private fun profile(){apiCall("/v1/me","GET",null){r->if(r!=null){prefs.edit().putString("user",r.optJSONObject("user")?.toString()).putString("subscription",r.optJSONObject("subscription")?.toString() ?: "").apply();registerCurrentBuild();render()}}}
  private fun monthlyCardState(monthly:Button,yearly:Button,isMonthly:Boolean){monthly.setBackgroundColor(if(isMonthly)accent else panel);yearly.setBackgroundColor(if(isMonthly)panel else accent)}
  private fun payment(){
   apiCall("/v1/config","GET",null){cfg->if(cfg==null)return@apiCall
@@ -198,6 +201,13 @@ class AccountActivity : Activity() {
      }.show()
    }
    box.addView(emergencyButton)
+   box.addView(btn("سجل إصدارات APK",cyan){
+    apiCall("/v1/admin/builds","GET",null){r->if(r!=null){
+     val arr=r.optJSONArray("builds")?:JSONArray()
+     val rows=(0 until arr.length()).map{i->val x=arr.getJSONObject(i);x.optString("build_id")+" • Android "+x.optInt("version_code")+" • "+x.optString("created_at")}
+     AlertDialog.Builder(this).setTitle("إصدارات APK المسجلة").setItems(rows.toTypedArray(),null).setPositiveButton("إغلاق",null).show()
+    }}
+   })
    listOf(wallet,network,telegram).forEach{box.addView(it)}
    AlertDialog.Builder(this).setTitle("إعدادات المالك").setView(box)
     .setPositiveButton("حفظ"){_,_->
