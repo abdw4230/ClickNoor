@@ -4376,22 +4376,20 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      val explicitServerCountry=original.optString("vpnServerCountryName").trim()
      val wantedKey=normalizeCountry(explicitServerCountry)
      val currentKey=normalizeCountry(currentCountryName)
+     // Always open the saved country/server list before every marked server,
+     // including the first server and later servers in the same country.
+     expanded.put(cloneStep(menuTemplate,true))
      if(wantedKey.isNotBlank()&&wantedKey!=currentKey){
       val countryTemplate=countryTemplates[wantedKey]
       if(countryTemplate!=null){
-       // Re-open the country/server menu, then select the server's explicitly
-       // assigned country. The original Open and all other route steps remain
-       // in their recorded positions and are never removed or reordered.
-       expanded.put(cloneStep(menuTemplate,true))
+       // Select the server's explicitly assigned country after opening the list.
        expanded.put(cloneStep(countryTemplate,true))
        currentCountryName=explicitServerCountry
        currentCountryStep=countryTemplate
        serverCountInCountry=0
       }
      }else if(serverCountInCountry>0){
-      expanded.put(cloneStep(menuTemplate,true))
-      // Keep the original one-time country-selection behavior. Only repeat
-      // the country tap when its own marker explicitly disables once-per-servers.
+      // Preserve once-per-country behavior when the country is already selected.
       if(currentCountryStep?.optBoolean("vpnCountryOnceForServers",false)==false){
        currentCountryStep?.let{expanded.put(cloneStep(it,true))}
       }
