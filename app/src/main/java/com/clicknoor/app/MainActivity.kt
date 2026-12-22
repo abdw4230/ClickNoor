@@ -2929,8 +2929,8 @@ class MainActivity : Activity() {
                     .put("waitForCoverToPass", waitForCover.isChecked && !coordinatesOnly)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipIfWordPresent", skipPresentWords.text.toString().trim())
-                    .remove("skipIfWordPresent2")
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
+                    step.remove("skipIfWordPresent2")
             if (step.optString("type") != "word_search") step.put("repeatStepCount", (repeatStepCount.text.toString().toIntOrNull() ?: 1).coerceIn(1,100))
                     steps.put(index, step)
                     saveEditedSteps(steps, savedName)
@@ -3800,7 +3800,6 @@ class MainActivity : Activity() {
                 .put("fallbackRestartCycleOnSuccess", restartCycleAfterFallback.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
                 .put("skipIfWordPresent", skipPresentWords.text.toString().trim())
-                .remove("skipIfWordPresent2")
                 .put("searchWord", searchWord.text.toString().trim())
                 .put("searchMode", if (searchMode.checkedRadioButtonId == (searchMode.tag as Pair<*, *>).second) "element" else "word")
                 .put("searchStopMode", when (searchStopMode.checkedRadioButtonId) {
@@ -3811,6 +3810,7 @@ class MainActivity : Activity() {
                 .put("stopWhenFound", searchStopMode.checkedRadioButtonId == (searchStopMode.tag as List<*>)[0])
                 .put("autoScrollSearch", true)
                 .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
+            step.remove("skipIfWordPresent2")
             if (step.optString("type") != "word_search") {
                 step.put("repeatStepCount", (repeatStepCount.text.toString().toIntOrNull() ?: 1).coerceIn(1, 100))
             }
