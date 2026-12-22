@@ -6021,6 +6021,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     }
     val key="$aiVpnTestPackage|$countryName|$index"
     if(hasStart && aiVpnCountryCheckKeys.add(key)){
+     Thread {
      val vpn=isExternalVpnConnected()
      val internet=hasValidatedInternet()
      val cmExit=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -6056,20 +6057,21 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      val resultEdit=prefs.edit().putString("externalVpnCountryPreflightResults",results.toString())
      if(vpn&&internet&&exitUsable&&!duplicateExit)resultEdit.putString("externalVpnLastAcceptedExitIp",actualExitIp)
      resultEdit.apply()
-     statusLabel?.text=when{
+     val connectionStatus=when{
       !vpn->"فشل اتصال VPN لدولة $countryName"
       !internet->"لا يوجد إنترنت عبر VPN لدولة $countryName"
       duplicateExit->"عنوان الخروج مكرر ("+actualExitIp+") — استبعاد هذا الخروج وتجربة التالي"
       !exitUsable->"تعذر قراءة IP الخروج؛ الاتصال مستمر ويُقبل دون مقارنة الدولة"
       else->"اتصال ناجح — خروج "+actualExitIp+" ("+actualCountry.ifBlank{"دولة غير محددة"}+") — قياس الاستجابة والسرعة"
      }
+     h.post{if(aiPlanRunning||aiVpnProfileTestMode)statusLabel?.text=connectionStatus}
      if(aiPlanRunning && (!vpn || !internet)){
       val runtimePoor=try{org.json.JSONObject(prefs.getString("externalVpnRuntimePoorCountries","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
       runtimePoor.put(pkg+"|"+countryName,org.json.JSONObject()
        .put("reason",if(!vpn)"vpn_disconnected" else "vpn_internet_unavailable")
        .put("vpnConnected",vpn).put("internetValidated",internet).put("checkedAt",System.currentTimeMillis()))
       prefs.edit().putString("externalVpnRuntimePoorCountries",runtimePoor.toString()).apply()
-      statusLabel?.text="اتصال VPN/الإنترنت غير متاح في $countryName — متابعة اختيار السيرفر/الدولة التالية المسجلة"
+      h.post{if(aiPlanRunning)statusLabel?.text="اتصال VPN/الإنترنت غير متاح في $countryName — متابعة اختيار السيرفر/الدولة التالية المسجلة"}
      }
      if(vpn && internet && ((aiVpnProfileTestMode && (!exitUsable || !duplicateExit)) || aiPlanRunning)){
       Thread {
@@ -6146,9 +6148,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
         // continued synchronously and must never be re-entered from this worker.
        }
       }.start()
-      // Do not return here. Continue the current route immediately while the
-      // VPN probes and throughput samples run on this background thread.
-     }
+      }
+     }.start()
     }else if(!hasStart){
      statusLabel?.text="مقطع الدولة $countryName بلا علامة بداية؛ لم تُسجل له نتيجة منفصلة"
     }
