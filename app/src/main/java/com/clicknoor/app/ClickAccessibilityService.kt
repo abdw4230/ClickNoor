@@ -2876,17 +2876,17 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        vpnSelectionScrollReversed=true
        unchangedVpnSelectionPolls=0
       }
-      val root=rootInActiveWindow
-      var scrollNode:AccessibilityNodeInfo?=null
-      val moved=try{
-       if(root!=null){scrollNode=findScrollable(root);scrollNode?.performAction(if(vpnSelectionScrollReversed)AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)==true}else false
-      }catch(_:Exception){false}
-      finally{scrollNode?.recycle();root?.recycle()}
+      // VPN country/server search must move vertically only. Do not use
+      // ACTION_SCROLL on an arbitrary scrollable node: some VPN apps expose
+      // horizontal carousels first, which sends the search sideways.
       lastVpnSelectionScrollAt=scrollNow
-      if(moved){
-       vpnSelectionScrollAttempts++
-       statusLabel?.text="أبحث عن "+(if(step.optBoolean("vpnCountrySelectStep",false))"الدولة " else "السيرفر ")+semanticLabels.first()+" — تمرير القائمة تلقائيًا"
+      vpnSelectionScrollAttempts++
+      val verticalDirection=if(vpnSelectionScrollReversed)"up" else "down"
+      statusLabel?.text="أبحث عن "+(if(step.optBoolean("vpnCountrySelectStep",false))"الدولة " else "السيرفر ")+semanticLabels.first()+" — تمرير رأسي "+(if(verticalDirection=="down")"للأسفل" else "للأعلى")
+      runScrollGestures(verticalDirection,1,260){
+       if(aiPlanRunning && aiCurrentStepIndex==index)h.post(this)
       }
+      return
      }
     }
     // Last-millisecond cover check: do not send the tap if another banner appeared
