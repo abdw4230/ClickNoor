@@ -165,7 +165,14 @@ object GalleryImageRotation {
                 continue
             }
             val moved = move(context, current, sourceParent, originalParent)
-            if (moved != null) restored++ else { remaining.put(item); blocked++ }
+            if (moved != null) {
+                val restoredDoc = DocumentFile.fromSingleUri(context, moved)
+                if (restoredDoc?.name != null && restoredDoc.name != expectedName) {
+                    // Never silently rename an original photo to resolve a collision.
+                    move(context, moved, originalParent, sourceParent)
+                    remaining.put(item); blocked++
+                } else restored++
+            } else { remaining.put(item); blocked++ }
         }
         save(context, remaining, "")
         if (remaining.length() == 0) prefs(context).edit().putBoolean(ENABLED, false).apply()
