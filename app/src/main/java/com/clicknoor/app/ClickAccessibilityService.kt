@@ -6171,7 +6171,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      }
     }else r.put("status","timeout").put("failureReason","لم يتصل السيرفر خلال المهلة")
     val down=r.optDouble("downloadMbps",0.0);val latency=r.optDouble("latencyAverageMs",99999.0);val stable=r.optInt("probeSuccessPercent",0)
-    r.put("grade",if(!ready)"فشل" else if(latency<250&&down>=10&&stable>=90)"ممتاز" else if(latency<700&&down>=2&&stable>=60)"متوسط" else "ضعيف")
+    r.put("grade",if(!ready)"فشل" else if(latency<250&&down>=10&&stable>=90)"ممتاز" else if(latency<400&&down>=5&&stable>=80)"قوي" else if(latency<700&&down>=2&&stable>=60)"متوسط" else "ضعيف")
     h.post{val p=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE);val all=try{org.json.JSONObject(p.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
      all.put(key,r);p.edit().putString("externalVpnCountryPreflightResults",all.toString()).apply();statusLabel?.text="$name: "+r.optString("grade")
      if(aiPlanRunning||aiVpnProfileTestMode)runAiStep(steps,resumeIndex)}
@@ -6311,7 +6311,16 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
        h.post{
         val latest=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
         val record=latest.optJSONObject("$pkg|$countryName")?:org.json.JSONObject(baseResult.toString())
-        record.put("latencyAverageMs",if(average>=0)average else org.json.JSONObject.NULL)
+        val countryDown=throughput.optDouble("downloadMbps",0.0)
+         val countryGrade=when {
+          !record.optBoolean("passed",false) -> "فشل"
+          average<250 && countryDown>=10 && stability>=90 -> "ممتاز"
+          average<400 && countryDown>=5 && stability>=80 -> "قوي"
+          average<700 && countryDown>=2 && stability>=60 -> "متوسط"
+          else -> "ضعيف"
+         }
+         record.put("grade",countryGrade).put("country",countryName).put("unit",countryName)
+         record.put("latencyAverageMs",if(average>=0)average else org.json.JSONObject.NULL)
          .put("latencyJitterMs",if(jitter>=0)jitter else org.json.JSONObject.NULL)
          .put("probeSuccessPercent",stability).put("latencySamples",samples.size)
         val speedKeys=throughput.keys()
