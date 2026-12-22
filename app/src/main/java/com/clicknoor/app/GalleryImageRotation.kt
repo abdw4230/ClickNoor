@@ -129,7 +129,7 @@ object GalleryImageRotation {
             save(context, items)
         }
 
-        var unseen = (0 until items.length()).filter { !items.optJSONObject(it).optBoolean("seen", false) }
+        var unseen = (0 until items.length()).filter { items.optJSONObject(it)?.optBoolean("seen", false) != true }
         if (unseen.isEmpty()) {
             for (i in 0 until items.length()) items.optJSONObject(i)?.put("seen", false)
             unseen = (0 until items.length()).toList()
@@ -148,7 +148,7 @@ object GalleryImageRotation {
         val selectedKey = key(item)
         save(context, items, selectedKey)
         return Result(true, "تم إظهار صورة جديدة. المتبقي في هذه الدورة: " +
-            (0 until items.length()).count { !items.optJSONObject(it).optBoolean("seen", false) } +
+            (0 until items.length()).count { items.optJSONObject(it)?.optBoolean("seen", false) != true } +
             " من " + items.length(), items.length())
     }
 
