@@ -6215,41 +6215,83 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   steps.put(nextIndex-1,previous)
  }
   private fun waitAndMeasureVpnTestUnit(steps:org.json.JSONArray,resumeIndex:Int,key:String,name:String,country:String){
-  val began=android.os.SystemClock.elapsedRealtime()
-  val limit=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
-  val connectedKeyword=vpnConnectedKeywordForWait(steps,resumeIndex)
-  statusLabel?.text="اختبار $name: انتظار تأكيد الاتصال ثم بدء فحص السرعة فورًا"
-  val poll=object:Runnable{override fun run(){
-   if(!aiPlanRunning&&!aiVpnProfileTestMode)return
-   val elapsed=android.os.SystemClock.elapsedRealtime()-began
-   val keywordSeen=connectedKeyword.isBlank()||isVpnConnectedKeywordVisible(connectedKeyword)
-   val tunnelReady=isExternalVpnReady()
-   val ready=keywordSeen&&tunnelReady&&hasValidatedInternet()
-   if(!ready&&elapsed<limit){h.postDelayed(this,if(connectedKeyword.isNotBlank())150L else 500L);return}
-   Thread{
-    val r=org.json.JSONObject().put("unit",name).put("unitKey",key).put("country",country).put("expectedCountry",country).put("connectedKeyword",connectedKeyword).put("keywordConfirmed",keywordSeen).put("checkedAt",System.currentTimeMillis()).put("connectWaitMs",elapsed).put("timeoutMs",limit).put("vpnConnected",isExternalVpnConnected()).put("internetValidated",hasValidatedInternet()).put("passed",ready)
-    if(ready){val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-     val net=cm.allNetworks.firstOrNull{n->val c=cm.getNetworkCapabilities(n);c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}
-     if(net!=null){val exit=inspectVpnExit(net);val ek=exit.keys();while(ek.hasNext()){val k=ek.next();r.put(k,exit.get(k))}
-      val samples=ArrayList<Long>();repeat(3){var c:java.net.HttpURLConnection?=null;try{val t=android.os.SystemClock.elapsedRealtime()
-       c=net.openConnection(java.net.URL("https://connectivitycheck.gstatic.com/generate_204")) as java.net.HttpURLConnection
-       c.requestMethod="GET";c.connectTimeout=2500;c.readTimeout=2500;c.useCaches=false
-       if(c.responseCode in 200..299)samples.add(android.os.SystemClock.elapsedRealtime()-t)
-      }catch(_:Exception){}finally{try{c?.disconnect()}catch(_:Exception){}}}
-      val avg=if(samples.isNotEmpty())samples.average() else -1.0;val jitter=if(samples.size>1)samples.zipWithNext().map{kotlin.math.abs(it.second-it.first).toDouble()}.average() else -1.0
-      r.put("latencyAverageMs",if(avg>=0)avg else org.json.JSONObject.NULL).put("latencyJitterMs",if(jitter>=0)jitter else org.json.JSONObject.NULL).put("probeSuccessPercent",samples.size*100/3).put("latencySamples",samples.size)
-      val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty();val speed=measureVpnThroughput(net,token);val sk=speed.keys();while(sk.hasNext()){val k=sk.next();r.put(k,speed.get(k))}
-     }
-    }else r.put("status","timeout").put("failureReason","لم يتصل السيرفر خلال المهلة")
-    val down=r.optDouble("downloadMbps",0.0);val latency=r.optDouble("latencyAverageMs",99999.0);val stable=r.optInt("probeSuccessPercent",0)
-    r.put("grade",if(!ready)"فشل" else if(latency<250&&down>=10&&stable>=90)"ممتاز" else if(latency<400&&down>=5&&stable>=80)"قوي" else if(latency<700&&down>=2&&stable>=60)"متوسط" else "ضعيف")
-    h.post{val p=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE);val all=try{org.json.JSONObject(p.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-     all.put(key,r);p.edit().putString("externalVpnCountryPreflightResults",all.toString()).apply();statusLabel?.text="$name: "+r.optString("grade")
-     if(aiPlanRunning||aiVpnProfileTestMode)runAiStep(steps,resumeIndex)}
-   }.start()
-  }};h.post(poll)
- }
- private fun rotateGalleryImageThen(after:()->Unit){
+   val began=android.os.SystemClock.elapsedRealtime()
+   val limit=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
+   val connectedKeyword=vpnConnectedKeywordForWait(steps,resumeIndex)
+   statusLabel?.text="اختبار $name: انتظار اتصال VPN الحقيقي — علامة VPN وحدها لا تكفي"
+   val poll=object:Runnable{
+    var checking=false
+    override fun run(){
+     if(!aiPlanRunning&&!aiVpnProfileTestMode)return
+     if(checking)return
+     val elapsed=android.os.SystemClock.elapsedRealtime()-began
+     checking=true
+     Thread{
+      var verifiedExit=org.json.JSONObject()
+      var vpnNetwork:android.net.Network?=null
+      try{
+       val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+       vpnNetwork=cm.allNetworks.firstOrNull{n->val caps=cm.getNetworkCapabilities(n);caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}
+       if(vpnNetwork!=null)verifiedExit=inspectVpnExit(vpnNetwork!!)
+      }catch(_:Exception){}
+      val actualVpnReady=verifiedExit.optString("exitCheckStatus")=="verified"&&verifiedExit.optString("exitIp").isNotBlank()
+      h.post{
+       checking=false
+       if(!aiPlanRunning&&!aiVpnProfileTestMode)return@post
+       val keywordSeen=connectedKeyword.isBlank()||isVpnConnectedKeywordVisible(connectedKeyword)
+       if(actualVpnReady&&keywordSeen&&vpnNetwork!=null){
+        Thread{
+         val r=org.json.JSONObject().put("unit",name).put("unitKey",key).put("country",country).put("expectedCountry",country)
+          .put("connectedKeyword",connectedKeyword).put("keywordConfirmed",keywordSeen).put("checkedAt",System.currentTimeMillis())
+          .put("connectWaitMs",elapsed).put("timeoutMs",limit).put("vpnConnected",true).put("internetValidated",true).put("passed",true)
+         val exitKeys=verifiedExit.keys();while(exitKeys.hasNext()){val k=exitKeys.next();r.put(k,verifiedExit.get(k))}
+         val samples=ArrayList<Long>()
+         repeat(3){var connection:java.net.HttpURLConnection?=null
+          try{val t=android.os.SystemClock.elapsedRealtime()
+           connection=vpnNetwork!!.openConnection(java.net.URL("https://connectivitycheck.gstatic.com/generate_204")) as java.net.HttpURLConnection
+           connection.requestMethod="GET";connection.connectTimeout=4000;connection.readTimeout=4000;connection.useCaches=false
+           if(connection.responseCode in 200..299)samples.add(android.os.SystemClock.elapsedRealtime()-t)
+          }catch(_:Exception){}finally{try{connection?.disconnect()}catch(_:Exception){}}
+         }
+         val avg=if(samples.isNotEmpty())samples.average() else -1.0
+         val jitter=if(samples.size>1)samples.zipWithNext().map{kotlin.math.abs(it.second-it.first).toDouble()}.average() else -1.0
+         val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
+         val speed=measureVpnThroughput(vpnNetwork!!,token)
+         val down=speed.optDouble("downloadMbps",0.0);val stable=samples.size*100/3
+         val grade=if(samples.size<2)"غير مكتمل" else if(avg<250&&down>=10&&stable>=90)"ممتاز" else if(avg<400&&down>=5&&stable>=80)"قوي" else if(avg<700&&down>=2&&stable>=60)"متوسط" else "ضعيف"
+         r.put("latencyAverageMs",if(avg>=0)avg else org.json.JSONObject.NULL).put("latencyJitterMs",if(jitter>=0)jitter else org.json.JSONObject.NULL)
+          .put("probeSuccessPercent",stable).put("latencySamples",samples.size).put("grade",grade)
+         val sk=speed.keys();while(sk.hasNext()){val k=sk.next();r.put(k,speed.get(k))}
+         h.post{
+          val p=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+          val all=try{org.json.JSONObject(p.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+          all.put(key,r);p.edit().putString("externalVpnCountryPreflightResults",all.toString()).apply()
+          refreshExternalVpnCountryRanking(aiVpnTestPackage)
+          statusLabel?.text="$name: $grade — تم تأكيد الاتصال الحقيقي"
+          if(aiPlanRunning||aiVpnProfileTestMode)runAiStep(steps,resumeIndex)
+         }
+        }.start()
+       }else if(elapsed<limit){
+        statusLabel?.text="اختبار $name: جاري الاتصال — لم يبدأ قياس الجودة بعد"
+        h.postDelayed(this,1000L)
+       }else{
+        val r=org.json.JSONObject().put("unit",name).put("unitKey",key).put("country",country).put("expectedCountry",country)
+         .put("checkedAt",System.currentTimeMillis()).put("connectWaitMs",elapsed).put("timeoutMs",limit)
+         .put("vpnConnected",false).put("internetValidated",false).put("passed",false).put("grade","غير مكتمل")
+         .put("status","connection_not_confirmed").put("failureReason","انتهت مهلة الانتظار دون تأكيد اتصال VPN الحقيقي؛ لم يتم تقييم السرعة")
+        val p=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+        val all=try{org.json.JSONObject(p.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+        all.put(key,r);p.edit().putString("externalVpnCountryPreflightResults",all.toString()).apply()
+        statusLabel?.text="$name: لم يكتمل الاتصال — غير مصنف ضعيفًا"
+        if(aiPlanRunning||aiVpnProfileTestMode)runAiStep(steps,resumeIndex)
+       }
+      }
+     }.start()
+    }
+   }
+   h.post(poll)
+  }
+  private fun rotateGalleryImageThen(after:()->Unit){
   if(!GalleryImageRotation.isEnabled(this)){after();return}
   Thread{
    val result=GalleryImageRotation.rotateForNextCycle(this)
