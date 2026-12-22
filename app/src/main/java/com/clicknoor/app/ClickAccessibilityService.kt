@@ -6057,7 +6057,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      if(vpn&&internet&&exitUsable&&!duplicateExit)resultEdit.putString("externalVpnLastAcceptedExitIp",actualExitIp)
      resultEdit.apply()
      statusLabel?.text=when{!vpn->"فشل اتصال VPN لدولة $countryName";!internet->"لا يوجد إنترنت عبر VPN لدولة $countryName";duplicateExit->"عنوان الخروج مكرر ("+actualExitIp+") — استبعاد هذا الخروج وتجربة التالي";!exitUsable->"تعذر قراءة IP الخروج؛ الاتصال مستمر ويُقبل دون مقارنة الدولة";else->"اتصال ناجح — خروج "+actualExitIp+" ("+actualCountry.ifBlank{"دولة غير محددة"}+") — قياس الاستجابة والسرعة"}
-     if(aiVpnProfileTestMode && vpn && internet && (!exitUsable || !duplicateExit)){
+     if((aiVpnProfileTestMode || aiPlanRunning) && vpn && internet && (!exitUsable || !duplicateExit)){
       Thread {
        val samples=ArrayList<Long>()
        repeat(3){
@@ -6104,7 +6104,30 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
         val down=throughput.optDouble("downloadMbps",0.0)
         val up=throughput.optDouble("uploadMbps",0.0)
         val speedText=if(down>0&&up>0)" • تنزيل "+String.format(java.util.Locale.US,"%.1f",down)+" Mbps / رفع "+String.format(java.util.Locale.US,"%.1f",up)+" Mbps" else " • السرعة: "+throughput.optString("speedStatus","غير متاحة")
-        statusLabel?.text=if(samples.isNotEmpty())"دولة "+countryName+": استجابة "+average.toLong()+" ms — ثبات "+stability+"%"+speedText else "تعذر قياس استجابة دولة "+countryName+speedText
+        // During an actual route, distinguish severe unusable performance from
+        // ordinary/slight slowness. Only severe measurements trigger a switch
+        // to the next already-recorded VPN server/country in this route.
+        val severeLatency=average>=1800.0
+        val severeStability=samples.size<2
+        val severeThroughput=down>0.0 && up>0.0 && down<0.75 && up<0.75
+        val severeRuntime=aiPlanRunning && (severeLatency || severeStability || severeThroughput)
+        if(severeRuntime){
+         val reason=when{
+          severeLatency->"استجابة شديدة البطء ("+average.toLong()+" ms)"
+          severeStability->"اتصال غير مستقر"
+          else->"سرعة تنزيل ورفع منخفضة جدًا"
+         }
+         statusLabel?.text="أداء VPN ضعيف جدًا في "+countryName+" — "+reason+"؛ الانتقال للسيرفر/الدولة التالية المسجلة"
+         val runtimePrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+         val poor=try{org.json.JSONObject(runtimePrefs.getString("externalVpnRuntimePoorCountries","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+         poor.put(pkg+"|"+countryName,org.json.JSONObject().put("reason",reason)
+          .put("latencyAverageMs",if(average>=0)average else org.json.JSONObject.NULL)
+          .put("probeSuccessPercent",stability).put("downloadMbps",if(down>0)down else org.json.JSONObject.NULL)
+          .put("uploadMbps",if(up>0)up else org.json.JSONObject.NULL).put("checkedAt",System.currentTimeMillis()))
+         runtimePrefs.edit().putString("externalVpnRuntimePoorCountries",poor.toString()).apply()
+        }else{
+         statusLabel?.text=if(samples.isNotEmpty())"دولة "+countryName+": استجابة "+average.toLong()+" ms — ثبات "+stability+"%"+speedText else "تعذر قياس استجابة دولة "+countryName+speedText
+        }
         if(aiPlanRunning)runAiStep(steps,index)
        }
       }.start()
