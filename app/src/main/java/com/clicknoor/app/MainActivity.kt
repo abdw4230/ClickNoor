@@ -4093,8 +4093,8 @@ class MainActivity : Activity() {
             .put("runHistoryMetadata", runHistorySnapshot)
             .put("issueMetadata", issueSnapshot)
         exportJson = payload.toString(2)
-        exportName = name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
-        showExportFileNameDialog()
+        exportName = safeRouteExportFileName(name)
+        continueExportToFolder()
     }
 
     private fun safeRouteExportFileName(routeName: String): String {
