@@ -182,7 +182,7 @@ object GalleryImageRotation {
         val remaining = JSONArray()
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
-            val current = Uri.parse(item.optString("currentUri"))
+            val current = treeScoped(context, Uri.parse(item.optString("currentUri")))
             val sourceParent = if (item.optBoolean("revealed", false)) Uri.parse(item.optString("originalParent")) else Uri.parse(item.optString("hiddenParent"))
             val targetUri = targetRoot!!.uri
             if (sourceParent.toString() == targetUri.toString()) {
