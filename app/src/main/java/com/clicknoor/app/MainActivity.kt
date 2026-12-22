@@ -399,9 +399,6 @@ class MainActivity : Activity() {
         val testedLabel = LinkedHashMap<String, TextView>()
         fun save(): Boolean {
             val selected = JSONArray(); val assignments = JSONObject()
-            val list = countries.text.toString().split(',', '،', '\n', ';', '؛')
-                .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase(java.util.Locale.ROOT) }
-            if (list.isEmpty()) { Toast.makeText(this, "أدخل الدول بالترتيب داخل مسار التطبيق", Toast.LENGTH_LONG).show(); return false }
             for (app in apps) {
                 val pkg = app.optString("package")
                 if (checks[pkg]?.isChecked == true) {
@@ -413,11 +410,32 @@ class MainActivity : Activity() {
                 }
             }
             if (selected.length() == 0) { Toast.makeText(this, "اختر تطبيق VPN واحدًا على الأقل", Toast.LENGTH_LONG).show(); return false }
+            // Read countries from marked route steps in their actual execution order.
+            // Open/menu and server steps are ignored; one country or zero servers is valid.
+            val orderedCountries = LinkedHashMap<String, String>()
+            for (app in apps) {
+                val pkg = app.optString("package")
+                val routeName = assignments.optString(pkg).trim()
+                val routeSteps = paths.optJSONArray(routeName) ?: continue
+                for (stepIndex in 0 until routeSteps.length()) {
+                    val routeStep = routeSteps.optJSONObject(stepIndex) ?: continue
+                    if (!routeStep.optBoolean("vpnCountrySelectStep", false)) continue
+                    val countryName = routeStep.optString("vpnCountryName").trim()
+                        .ifBlank { routeStep.optString("targetLabel").trim() }
+                        .ifBlank { routeStep.optString("text").trim() }
+                    if (countryName.isNotBlank()) {
+                        val key = countryName.lowercase(java.util.Locale.ROOT)
+                        if (!orderedCountries.containsKey(key)) orderedCountries[key] = countryName
+                    }
+                }
+            }
+            val list = orderedCountries.values.toList()
+            val normalizedCountries = list.joinToString(", ")
+            countries.setText(normalizedCountries)
             val retained = JSONObject()
             val retainedProfileResults = JSONObject()
             val retainedCountryResults = JSONObject()
             val oldCountries = prefs.getString("externalVpnTestedCountries", "").orEmpty()
-            val normalizedCountries = list.joinToString(", ")
             val keys = assignments.keys()
             while (keys.hasNext()) {
                 val pkg = keys.next()
@@ -451,8 +469,9 @@ class MainActivity : Activity() {
                 text = "＋ اختيار التطبيقات وإدارتها"
                 setOnClickListener { showExternalVpnAppPicker() }
             }, full())
-            addView(note("لكل تطبيق VPN اختر مسارًا واحدًا كاملًا. سجّل داخله خطوات اختيار الدولة 1 ثم 2 ثم بقية الدول بالترتيب. لا تنشئ مسارًا منفصلًا لكل دولة."))
-            addView(countries, full())
+            addView(note("اختر مسار التطبيق فقط. سيقرأ ClickNoor علامات «اختيار دولة VPN» و«اختيار سيرفر VPN» من الخطوات نفسها وبترتيب ظهورها داخل المسار، ويتجاهل خطوات Open وفتح القوائم. لا تحتاج إلى كتابة الدول أو ترتيبها هنا، ويُقبل وجود دولة واحدة أو عدة دول، كما يُقبل عدم وجود سيرفرات."))
+            addView(note("الدول المستخرجة تلقائيًا من المسارات المحددة:"))
+            addView(countries.apply { isFocusable = false; isFocusableInTouchMode = false; isEnabled = false }, full())
             addView(note("اختبار المسار الكامل يشغّل المسار المحفوظ لهذا التطبيق مرة واحدة أمامك. يحاول ClickNoor اكتشاف اسم الدولة تلقائيًا من نصوص خطوات اختيار الدولة، ثم يحدد مقطعها داخل نسخة الاختبار دون تغيير المسار المحفوظ. إذا لم يظهر اسم الدولة في بيانات الخطوة، تظل علامات البداية والنهاية اليدوية متاحة كحل احتياطي. بعد كل دولة يقيس الاستجابة والثبات والتنزيل والرفع عبر اتصال VPN نفسه، ثم يرتب الدول الناجحة كترشيحات."))
             addView(Button(this@MainActivity).apply {
                 text = "فحص جميع تطبيقات VPN المحددة بالتتابع"
@@ -3242,8 +3261,7 @@ class MainActivity : Activity() {
     }
 
     private fun saveEditedSteps(steps: JSONArray, savedName: String?) {
-        // Persist a complete, self-describing route snapshot on every edit/capture.
-        // Additional branches are metadata-tagged and never confused with primary route steps.
+        // Every confirmed edit writes the full route snapshot, including marker flags and names.
         for (ownerIndex in 0 until steps.length()) {
             val owner = steps.optJSONObject(ownerIndex) ?: continue
             for ((key, kind) in listOf(
@@ -3254,10 +3272,8 @@ class MainActivity : Activity() {
                 val branch = owner.optJSONArray(key) ?: continue
                 for (branchIndex in 0 until branch.length()) {
                     val extra = branch.optJSONObject(branchIndex) ?: continue
-                    extra.put("_isAdditionalStep", true)
-                        .put("_stepRole", "additional")
-                        .put("_additionalStepKind", kind)
-                        .put("_additionalStepOwnerIndex", ownerIndex)
+                    extra.put("_isAdditionalStep", true).put("_stepRole", "additional")
+                        .put("_additionalStepKind", kind).put("_additionalStepOwnerIndex", ownerIndex)
                         .put("_additionalStepOrder", branchIndex)
                     branch.put(branchIndex, extra)
                 }
@@ -3268,22 +3284,20 @@ class MainActivity : Activity() {
         refreshConditionalOnlyFlags(steps)
         val snapshot = steps.toString()
         val now = System.currentTimeMillis()
-        if (savedName == null) {
-            learning.edit().putString("steps", snapshot).putInt("stepCount", steps.length())
-                .putString("lastAutoSavedRouteSnapshot", snapshot)
-                .putLong("lastAutoSavedRouteAt", now).apply()
-        } else {
-            val all = readLibrary()
-            all.put(savedName, steps)
+        val all = readLibrary()
+        val activeName = savedName?.takeIf { it.isNotBlank() }
+            ?: learning.getString("activeSavedPath", "").orEmpty().trim()
+        val persistedName = activeName.takeIf { it.isNotBlank() && all.has(it) }
+        if (persistedName != null) {
+            all.put(persistedName, steps)
             library.edit().putString("paths", all.toString()).apply()
-            // Editing any saved route makes that exact route the active route immediately.
-            // Keep the editor snapshot, active identity, and library copy in sync on every edit.
-            learning.edit().putString("steps", snapshot).putInt("stepCount", steps.length())
-                .putString("activeSavedPath", savedName)
-                .putString("lastAutoSavedRouteSnapshot", snapshot)
-                .putLong("lastAutoSavedRouteAt", now).apply()
-            editingSavedPath = savedName
+            editingSavedPath = persistedName
         }
+        val editor = learning.edit().putString("steps", snapshot).putInt("stepCount", steps.length())
+            .putString("lastAutoSavedRouteSnapshot", snapshot)
+            .putLong("lastAutoSavedRouteAt", now)
+        if (persistedName != null) editor.putString("activeSavedPath", persistedName)
+        editor.apply()
     }
 
     private fun showMoveStepDialog(steps: JSONArray, index: Int, savedName: String?) {
