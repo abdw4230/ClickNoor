@@ -711,6 +711,7 @@ class MainActivity : Activity() {
         }
         rows.sortBy { it.first.lowercase(java.util.Locale.ROOT) }
         if (rows.isEmpty()) list.addView(note("لا توجد نتائج محفوظة حاليًا. شغّل الفحص لبدء تسجيل النتائج."))
+        val serverOrderByCountry = HashMap<String, Int>()
         rows.forEach { (_, item, key) ->
             val pkg = key.substringBefore("|")
             val country = item.optString("country").ifBlank { key.substringAfter("|", "").substringBefore("|").ifBlank { "دولة غير محددة" } }
@@ -751,7 +752,9 @@ class MainActivity : Activity() {
             })
             card.addView(head)
             card.addView(note("اسم الدولة: $country"))
-            val orderedServer = if (serverIndex != null) "السيرفر رقم ${serverIndex + 1}: $serverName" else "اسم السيرفر: لا يوجد سرفر"
+            val orderKey = pkg + "|" + country
+            val serverOrder = if (serverIndex != null) (serverOrderByCountry.getOrDefault(orderKey, 0) + 1).also { serverOrderByCountry[orderKey] = it } else 0
+            val orderedServer = if (serverIndex != null) "السيرفر رقم $serverOrder: $serverName" else "اسم السيرفر: لا يوجد سرفر"
             card.addView(note(orderedServer))
             val latency = if (!latencyValue.isNaN() && latencyValue >= 0) String.format(java.util.Locale.US, "%.0f ms", latencyValue) else "غير متاحة"
             val down = if (!downValue.isNaN() && downValue >= 0) String.format(java.util.Locale.US, "%.1f Mbps", downValue) else "غير متاحة"
