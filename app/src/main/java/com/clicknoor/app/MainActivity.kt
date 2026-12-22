@@ -2992,7 +2992,7 @@ class MainActivity : Activity() {
             ))
             layoutParams = android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                minOf(dp(390), (resources.displayMetrics.heightPixels * 0.52f).toInt())
+                minOf(dp(620), (resources.displayMetrics.heightPixels * 0.78f).toInt())
             )
         }
         var allowUnmatchedLabelSave = false
@@ -3867,14 +3867,33 @@ class MainActivity : Activity() {
                 addView(note("إذا كانت الكلمة موجودة ينفذ ClickNoor الخطوة، وإذا لم يجدها يتخطى هذه الخطوة والعدد التالي الذي تحدده. اترك الكلمة فارغة لإلغاء الشرط."))
             }
         }
+        // Keep the complete step editor reachable on short screens: fallback choices,
+        // search branches and the remaining controls must be inside a scroll container.
+        val conditionScroll = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(6))
+            setBackgroundColor(bg)
+            addView(form, android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
         conditionDialogRef = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("تعديل الخطوة " + (index + 1))
-            .setView(form).setNegativeButton("إلغاء", null)
+            .setView(conditionScroll).setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ التعديل") { _, _ ->
                 saveCondition()
                 Toast.makeText(this, "تم حفظ تعديل الخطوة", Toast.LENGTH_SHORT).show()
                 render()
-            }.create().also { it.show(); it.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs")) }
-        attachImmediateStepAutoSave(form) { saveCondition() }
+            }.create()
+        conditionDialogRef?.show()
+        conditionDialogRef?.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs"))
+        conditionDialogRef?.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(32)).coerceAtLeast(dp(280)),
+            minOf(dp(620), (resources.displayMetrics.heightPixels * 0.78f).toInt())
+        )
+        attachImmediateStepAutoSave(conditionScroll) { saveCondition() }
     }
     private fun parseNumber(value: String, fallback: Int): Int {
         val normalized = value.trim()
