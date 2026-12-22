@@ -4365,10 +4365,9 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     val isServer=original.optBoolean("vpnServerSelectStep",false)
     if(isCountry){
      val name=countryName(original)
-     val key=normalizeCountry(name)
-     if(currentCountryName.isNotBlank()&&key.isNotBlank()&&key!=normalizeCountry(currentCountryName)){
-      expanded.put(cloneStep(menuTemplate,true))
-     }
+     // Open the country/server picker before every explicit country selection.
+     // This does not change the country's own once-per-country selection flag.
+     expanded.put(cloneStep(menuTemplate,true))
      currentCountryName=name
      currentCountryStep=original
      serverCountInCountry=0
@@ -4376,24 +4375,29 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      val explicitServerCountry=original.optString("vpnServerCountryName").trim()
      val wantedKey=normalizeCountry(explicitServerCountry)
      val currentKey=normalizeCountry(currentCountryName)
-     // Always open the saved country/server list before every marked server,
-     // including the first server and later servers in the same country.
-     expanded.put(cloneStep(menuTemplate,true))
      if(wantedKey.isNotBlank()&&wantedKey!=currentKey){
       val countryTemplate=countryTemplates[wantedKey]
       if(countryTemplate!=null){
-       // Select the server's explicitly assigned country after opening the list.
+       // Open the picker before changing to the server's assigned country.
+       expanded.put(cloneStep(menuTemplate,true))
        expanded.put(cloneStep(countryTemplate,true))
        currentCountryName=explicitServerCountry
        currentCountryStep=countryTemplate
        serverCountInCountry=0
       }
      }else if(serverCountInCountry>0){
-      // Preserve once-per-country behavior when the country is already selected.
+      // Keep the original once-per-country rule: do not reselect a country
+      // for each server when vpnCountryOnceForServers is enabled.
       if(currentCountryStep?.optBoolean("vpnCountryOnceForServers",false)==false){
-       currentCountryStep?.let{expanded.put(cloneStep(it,true))}
+       currentCountryStep?.let{
+        expanded.put(cloneStep(menuTemplate,true))
+        expanded.put(cloneStep(it,true))
+       }
       }
      }
+     // Always reopen the picker immediately before the actual server choice.
+     // This is separate from opening it before an optional country change above.
+     expanded.put(cloneStep(menuTemplate,true))
     }
     expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
     if(isServer)serverCountInCountry++
