@@ -6348,16 +6348,17 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     val key="$aiVpnTestPackage|$countryName|$index"
     if(hasStart && aiVpnCountryCheckKeys.add(key)){
      Thread {
-     val vpn=isExternalVpnConnected()
-     val internet=hasValidatedInternet()
      val cmExit=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
      val vpnExitNetwork=cmExit.allNetworks.firstOrNull{network->
       val caps=cmExit.getNetworkCapabilities(network)
       caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
      }
-     val exit=if(vpn && internet && vpnExitNetwork!=null)inspectVpnExit(vpnExitNetwork)
+     val internet=hasValidatedInternet()
+     val exit=if(vpnExitNetwork!=null)inspectVpnExit(vpnExitNetwork)
       else org.json.JSONObject().put("exitCheckStatus","vpn_or_internet_unavailable")
+     // The notification icon/network allocation may precede a real tunnel connection.
+     val vpn=exit.optString("exitCheckStatus")=="verified"&&exit.optString("exitIp").isNotBlank()&&internet
      val actualCountry=exit.optString("exitCountry")
      val actualExitIp=exit.optString("exitIp")
      val pkg=if(aiVpnTestPackage.isNotBlank())aiVpnTestPackage else {
