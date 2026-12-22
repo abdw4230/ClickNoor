@@ -670,7 +670,7 @@ class MainActivity : Activity() {
         val managerScroll = ScrollView(this).apply {
             isFillViewport = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            addView(box, ScrollView.LayoutParams(-1, -2))
+            addView(box, LinearLayout.LayoutParams(-1, -2))
         }
         val managerMaxHeight = (resources.displayMetrics.heightPixels * 0.72f).toInt()
             .coerceAtMost(dp(600)).coerceAtLeast(dp(280))
