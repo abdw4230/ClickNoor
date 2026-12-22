@@ -4126,6 +4126,19 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   for(i in 0 until route.length()){
    val step=route.optJSONObject(i)?:continue
    if(step.optString("vpnCountryBoundary")=="start")country=step.optString("vpnCountryName").trim()
+   if(step.optBoolean("vpnCountrySelectStep",false)){
+    val selectedCountry=step.optString("vpnCountryName").ifBlank{step.optString("targetLabel")}.trim()
+    val countryStart=(i until route.length()).firstOrNull{j->route.optJSONObject(j)?.optString("vpnCountryBoundary")=="start"&&route.optJSONObject(j)?.optString("vpnCountryName")==selectedCountry}?:-1
+    val countryEnd=if(countryStart>=0)(countryStart+1 until route.length()).firstOrNull{j->route.optJSONObject(j)?.optString("vpnCountryBoundary")=="end"&&route.optJSONObject(j)?.optString("vpnCountryName")==selectedCountry}?:-1 else -1
+    val hasServers=if(countryStart>=0&&countryEnd>countryStart)(countryStart..countryEnd).any{j->route.optJSONObject(j)?.optBoolean("vpnServerSelectStep",false)==true}else false
+    if(!hasServers){
+     val countryResult=results.optJSONObject("$pkg|$selectedCountry|country-only")
+     val countryGrade=countryResult?.optString("grade").orEmpty()
+     if(countryGrade=="ضعيف"||countryGrade=="فشل"){
+      step.put("enabled",false).put("_vpnSkippedByPreflight",true);route.put(i,step);skipped++
+     }
+    }
+   }
    if(step.optBoolean("vpnServerSelectStep",false)){
     val key="$pkg|$country|server:$i"
     val result=results.optJSONObject(key)?:continue
