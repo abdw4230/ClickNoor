@@ -4384,7 +4384,7 @@ class MainActivity : Activity() {
                 for (i in 0 until mergedPending.length()) known.add(mergedPending.optJSONObject(i)?.toString().orEmpty())
                 for (i in 0 until importedPending.length()) {
                     val item = importedPending.optJSONObject(i) ?: continue
-                    if (item.optString("routeName") == name && known.add(item.toString())) mergedPending.put(JSONObject(item.toString()))
+                    if (item.optString("routeName") == sourceName) { val copy = JSONObject(item.toString()).put("routeName", name); if (known.add(copy.toString())) mergedPending.put(copy) }
                 }
                 learning.edit().putString("pendingLearningRuns", mergedPending.toString()).apply()
             }
