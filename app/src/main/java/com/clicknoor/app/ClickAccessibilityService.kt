@@ -7796,16 +7796,29 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    if(!aiGestureDispatchInProgress) when(event.eventType){
     AccessibilityEvent.TYPE_TOUCH_INTERACTION_START->{
      aiManualTouchActive=true
-     statusLabel?.text="تم لمس الشاشة يدويًا — إيقاف النقر مؤقتًا حتى رفع الإصبع"
+     if(aiPlanRunning && !aiGestureDispatchInProgress){
+      // Treat an actual user touch as a possible route deviation. Preserve the
+      // current step and the foreground app before allowing any further action.
+      aiPausedAtIndex=aiCurrentStepIndex.coerceAtLeast(0)
+      aiManualTouchResumeRequired=true
+      persistAiResumeCheckpoint(aiPausedAtIndex,"تدخل يدوي على الشاشة")
+     }
+     statusLabel?.text="تم لمس الشاشة يدويًا — تجميد المسار وفحص المرجع بعد رفع الإصبع"
     }
     AccessibilityEvent.TYPE_TOUCH_INTERACTION_END->{
      if(aiManualTouchActive){
       aiManualTouchActive=false
-      statusLabel?.text="انتهى اللمس اليدوي — استكمال نفس الخطوة"
+      statusLabel?.text="انتهى اللمس اليدوي — انتظار استقرار الشاشة ومطابقة المسار"
       if(aiManualTouchResumeRequired){
        aiManualTouchResumeRequired=false
        val resumeIndex=aiPausedAtIndex
-       h.post{if(aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested)runAiStep(aiActiveSteps?:return@post,resumeIndex)}
+       h.postDelayed({
+        if(aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested &&
+           !aiManualTouchActive && !aiWaitingForInternet && !aiCallPauseActive){
+         val steps=aiActiveSteps
+         if(steps!=null)restoreCheckpointAppThenResume(steps,resumeIndex)
+        }
+       },650L)
       }
      }
     }
