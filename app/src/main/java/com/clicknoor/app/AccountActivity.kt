@@ -201,6 +201,7 @@ class AccountActivity : Activity() {
      }.show()
    }
    box.addView(emergencyButton)
+   box.addView(btn("رسائل وتنبيهات كل إصدار",Color.rgb(125,78,190)){buildMessages()})
    box.addView(btn("سجل إصدارات APK",cyan){
     apiCall("/v1/admin/builds","GET",null){r->if(r!=null){
      val arr=r.optJSONArray("builds")?:JSONArray()
@@ -279,4 +280,31 @@ class AccountActivity : Activity() {
   }catch(_:Exception){runOnUiThread{toast("تعذر الاتصال بالخدمة الخلفية");done(null)}}}.start()
  }
  private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
+ private fun buildMessages(){
+  apiCall("/v1/admin/build-messages","GET",null){r->if(r==null)return@apiCall
+   val arr=r.optJSONArray("builds")?:JSONArray()
+   if(arr.length()==0){toast("لا توجد بناءات مسجلة بعد");return@apiCall}
+   val labels=(0 until arr.length()).map{i->val x=arr.getJSONObject(i);x.optString("build_id")+" • "+x.optString("version_name")+" • "+if(x.optInt("enabled")==1)"رسالة مفعلة" else "بدون رسالة"}
+   AlertDialog.Builder(this).setTitle("اختر البناء لإدارة رسالته").setItems(labels.toTypedArray()){_,i->editBuildMessage(arr.getJSONObject(i))}.setNegativeButton("إغلاق",null).show()
+  }
+ }
+ private fun editBuildMessage(x:JSONObject){
+  val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),0);background=android.graphics.drawable.GradientDrawable().apply{setColor(panel);cornerRadius=dp(14).toFloat()}}
+  box.addView(label("البناء الإداري: "+x.optString("build_id"),15f,cyan))
+  val message=EditText(this).apply{hint="اكتب رسالة هذا البناء";setText(x.optString("message"));setTextColor(white);setHintTextColor(muted);minLines=3;gravity=Gravity.TOP;setBackgroundColor(bg)}
+  box.addView(message)
+  val link=input("رابط اختياري قابل للنقر").apply{setText(x.optString("link_url"));inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI}
+  val start=input("بداية الظهور ISO مثل 2026-12-22T10:00:00Z").apply{setText(x.optString("starts_at"))}
+  val end=input("نهاية الظهور ISO مثل 2026-12-31T23:59:00Z").apply{setText(x.optString("ends_at"))}
+  val mode=Spinner(this).apply{adapter=ArrayAdapter(this@AccountActivity,android.R.layout.simple_spinner_dropdown_item,listOf("زر تخطي","إجباري بدون تخطي","زر إغلاق"));setSelection(when(x.optString("skip_mode","skip")){"mandatory"->1;"close"->2;else->0})}
+  val frequency=Spinner(this).apply{adapter=ArrayAdapter(this@AccountActivity,android.R.layout.simple_spinner_dropdown_item,listOf("مرة واحدة","عند كل فتح"));setSelection(if(x.optString("frequency")=="every_open")1 else 0)}
+  val enabled=CheckBox(this).apply{text="تفعيل الرسالة لهذا البناء";setTextColor(white);isChecked=x.optInt("enabled")==1}
+  listOf(label("نص الرسالة"),message,label("الرابط"),link,label("بداية الظهور"),start,label("نهاية الظهور"),end,label("طريقة الإغلاق"),mode,label("تكرار الظهور"),frequency,enabled).forEach{box.addView(it)}
+  AlertDialog.Builder(this).setTitle("إدارة رسالة البناء "+x.optString("build_id")).setView(ScrollView(this).apply{addView(box)}).setNegativeButton("إلغاء",null).setPositiveButton("حفظ"){_,_->
+   val skip=when(mode.selectedItemPosition){1->"mandatory";2->"close";else->"skip"}
+   val freq=if(frequency.selectedItemPosition==1)"every_open" else "once"
+   apiCall("/v1/admin/build-messages","PUT",JSONObject().put("buildId",x.optString("build_id")).put("message",message.text.toString()).put("linkUrl",link.text.toString()).put("startsAt",start.text.toString()).put("endsAt",end.text.toString()).put("skipMode",skip).put("frequency",freq).put("enabled",enabled.isChecked)){if(it!=null)toast("تم حفظ رسالة البناء "+x.optString("build_id"))}
+  }.show()
+ }
+
 }
