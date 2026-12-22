@@ -8323,8 +8323,10 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     val textValue=node.text?.toString()?.trim().orEmpty()
     val descValue=node.contentDescription?.toString()?.trim().orEmpty()
     val value=(textValue+" "+descValue).lowercase(java.util.Locale.ROOT)
-    if(value.contains("متصل") || value.contains("connected") ||
-       value.contains("disconnect") || value.contains("إيقاف الاتصال"))hasConnectedText=true
+    val reportsDisconnected=value.contains("غير متصل") || value.contains("not connected") ||
+     value.contains("disconnected") || value.contains("لا يوجد اتصال")
+    if(!reportsDisconnected && (value.contains("متصل") || value.contains("connected") ||
+       value.contains("disconnect") || value.contains("إيقاف الاتصال")))hasConnectedText=true
     if(node.isVisibleToUser && (textValue=="المحدد" || descValue=="المحدد")){
      hasSelectedLabel=true
      if(selectedNode==null){
