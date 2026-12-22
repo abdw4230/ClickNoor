@@ -430,6 +430,10 @@ class MainActivity : Activity() {
                 }
             }
             val list = orderedCountries.values.toList()
+            if (list.isEmpty()) {
+                Toast.makeText(this, "لم أجد خطوة محددة بعلامة «اختيار دولة VPN» داخل المسار المحدد. حدّد علامة الدولة في خطوة واحدة على الأقل ثم احفظها.", Toast.LENGTH_LONG).show()
+                return false
+            }
             val normalizedCountries = list.joinToString(", ")
             countries.setText(normalizedCountries)
             val retained = JSONObject()
