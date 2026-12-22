@@ -3233,7 +3233,7 @@ class MainActivity : Activity() {
                     .put("temporaryAdProtectionStep", temporaryAdProtectionStep.isChecked)
                     .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                     .put("vpnServerCountryName", if (vpnServerSelectStep.isChecked) vpnServerCountryName.text.toString().trim() else "")
-                    .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
+                    .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerCountryName.text.toString().trim() else "")
                     .put("vpnConnectedKeyword", when { vpnServerSelectStep.isChecked -> vpnServerConnectedKeyword.text.toString().trim(); vpnCountrySelectStep.isChecked -> vpnCountryConnectedKeyword.text.toString().trim(); else -> "" })
                     .put("waitForTarget", waitForTarget.isChecked && !coordinatesOnly)
                     .put("verifyAppExit", verifyAppExit.isChecked)
@@ -4161,7 +4161,7 @@ class MainActivity : Activity() {
                 .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                     .put("vpnServerCountryName", if (vpnServerSelectStep.isChecked) vpnServerCountryName.text.toString().trim() else "")
                 .apply { if (optString("type") != "word_search") put("temporaryAdProtectionStep", temporaryAdProtectionStep.isChecked) }
-                .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
+                .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerCountryName.text.toString().trim() else "")
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
                 .put("waitForTarget", waitForTarget.isChecked)
                 .put("fallbackEnabled", fallbackSteps.length() > 0)
