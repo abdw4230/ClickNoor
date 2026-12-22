@@ -591,8 +591,7 @@ class MainActivity : Activity() {
                 text = "🔔 نتائج السيرفرات والدول — التفاصيل والتصنيف"
                 setOnClickListener { showVpnServerCountryResults() }
             }, full())
-            addView(ScrollView(this@MainActivity).apply {
-                addView(LinearLayout(this@MainActivity).apply {
+            addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     for (app in apps) {
                         val pkg = app.optString("package")
@@ -666,11 +665,17 @@ class MainActivity : Activity() {
                         }, full())
                         addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
                     }
-                })
-                layoutParams = LinearLayout.LayoutParams(-1, dp(420))
-            })
+            }, full())
         }
-        ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي").setView(box)
+        val managerScroll = ScrollView(this).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(box, ScrollView.LayoutParams(-1, -2))
+        }
+        val managerMaxHeight = (resources.displayMetrics.heightPixels * 0.72f).toInt()
+            .coerceAtMost(dp(600)).coerceAtLeast(dp(280))
+        managerScroll.layoutParams = ViewGroup.LayoutParams(-1, managerMaxHeight)
+        ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي").setView(managerScroll)
             .setNegativeButton("إغلاق", null)
             .setPositiveButton("حفظ إعدادات التطبيقات") { _, _ ->
                 if (save()) Toast.makeText(this, "تم حفظ مسار واحد كامل لكل تطبيق", Toast.LENGTH_LONG).show()
