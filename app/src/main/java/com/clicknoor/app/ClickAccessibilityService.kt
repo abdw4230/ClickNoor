@@ -3993,8 +3993,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     // starts a fresh uniqueness round after every profile was visited.
     if(pass==0 && index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
     val route=expandVpnServerNavigationSteps(org.json.JSONArray(savedRoute.toString()))
-    autoMarkVpnCountrySegments(route)
-    prefs.edit().putString("activeReferenceRouteName",routeName).apply()
+     prefs.edit().putString("activeReferenceRouteName",routeName).apply()
     return Triple(route,pkg,index)
    }
   }
@@ -4181,7 +4180,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      // Default: select the country once, then switch only between its servers.
      // If the user disables the option on the country step, repeat its tap
      // before every subsequent server selection.
-     if(currentCountry?.optBoolean("vpnCountryOnceForServers",true)==false){
+     if(currentCountry?.optBoolean("vpnCountryOnceForServers",false)==false){
       currentCountry?.let{expanded.put(cloneStep(it,true))}
      }
     }
@@ -4460,10 +4459,6 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   try{
    val originalSteps=org.json.JSONArray(raw)
    val detectedSource=org.json.JSONArray(originalSteps.toString())
-   val inferredCountrySegments=autoMarkVpnCountrySegments(detectedSource)
-   val inferredOpenSteps=autoMarkVpnOpenSteps(detectedSource)
-   if(inferredCountrySegments>0)android.util.Log.i("ClickNoor","Auto-detected $inferredCountrySegments VPN country segments from recorded labels")
-   if(inferredOpenSteps>0)android.util.Log.i("ClickNoor","Auto-enabled $inferredOpenSteps VPN Open steps from recorded labels")
    val baseSteps=expandVpnServerNavigationSteps(detectedSource)
    if(baseSteps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -5600,7 +5595,6 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   if(pkg.isBlank()||saved.length()==0)return false
   val route=expandVpnServerNavigationSteps(org.json.JSONArray(saved.toString()))
   if(route.length()==0)return false
-  autoMarkVpnCountrySegments(route)
   aiVpnRecoveryMainSteps=org.json.JSONArray(mainSteps.toString())
   aiVpnRecoveryResumeIndex=resumeIndex.coerceIn(0,(mainSteps.length()-1).coerceAtLeast(0))
   aiVpnRecoveryOriginalSetupCount=aiVpnSetupStepsCount
@@ -6173,7 +6167,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     aiVpnOpenEntryGeneration++
    }
   }
-  if(activeStep?.optBoolean("vpnOpenStep",false)==true && activeStep.optBoolean("vpnOpenOncePerEntry",true)){
+  if(activeStep?.optBoolean("vpnOpenStep",false)==true && activeStep.optBoolean("vpnOpenOncePerEntry",false)){
    val openPackage=activePackage
    if(openPackage.isNotBlank() && aiVpnOpenExecutedEntries[openPackage]==aiVpnOpenEntryGeneration){
     statusLabel?.text="تم تنفيذ Open بالفعل في دخول تطبيق VPN الحالي — تخطي التكرار"
