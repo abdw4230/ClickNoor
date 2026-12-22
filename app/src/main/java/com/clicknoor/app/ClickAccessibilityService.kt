@@ -7015,7 +7015,7 @@ notifyMovedRepeatedPathButton(step,index)
     val count=if(step.optBoolean("toEnd",false))30 else step.optInt("amount",1).coerceIn(1,100)
     statusLabel?.text="تمرير "+direction+" ("+(if(step.optBoolean("toEnd",false))"حتى النهاية" else count.toString()+" درجات")+")"
     val adaptiveScrollDuration=aiAdaptiveDelayMs.coerceIn(280L,900L).toInt()
-    runScrollGestures(direction,count,adaptiveScrollDuration){
+    runScrollGestures(direction,count,adaptiveScrollDuration,0.5f,220L){
      if(aiPlanRunning)waitForUiSettled(signatureBefore,true,null,250L,{
       pauseAiStepForConfirmation(steps,index,text,"اكتمل التمرير لكن لم يصل حدث يؤكد تغير موضع الصفحة")
      }){if(aiPlanRunning)runAiStep(steps,index+1)}
@@ -7942,7 +7942,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
      restoreAiTouchBarrierAfterGesture(restoreBarrier,path=path)
      completed++
-     h.postDelayed(next,220L)
+     h.postDelayed(next,pauseAfterMs.coerceIn(100L,2000L))
     }
     override fun onCancelled(gestureDescription:GestureDescription?){
      aiGestureDispatchInProgress=false
