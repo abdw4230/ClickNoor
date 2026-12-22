@@ -43,7 +43,11 @@ object GalleryImageRotation {
     }
 
     private fun move(context: Context, source: Uri, from: Uri, to: Uri): Uri? = try {
-        DocumentsContract.moveDocument(context.contentResolver, source, from, to)
+        val moved = DocumentsContract.moveDocument(context.contentResolver, source, from, to)
+        if (moved != null) {
+            try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
+        }
+        moved
     } catch (_: Exception) { null }
 
     private fun ensureHiddenFolder(parent: DocumentFile): DocumentFile? {
@@ -82,7 +86,7 @@ object GalleryImageRotation {
         var moved = 0
         var failed = 0
         for ((parent, file) in candidates) {
-            val id = file.uri.toString()
+            val id = parent.uri.toString() + "/" + file.name.orEmpty()
             if (known.contains(id)) continue
             val hidden = ensureHiddenFolder(parent)
             if (hidden == null) { failed++; continue }
@@ -164,6 +168,7 @@ object GalleryImageRotation {
                 restored++
                 continue
             }
+            val expectedName = item.optString("name")
             val moved = move(context, current, sourceParent, originalParent)
             if (moved != null) {
                 val restoredDoc = DocumentFile.fromSingleUri(context, moved)
