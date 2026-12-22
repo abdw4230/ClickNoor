@@ -265,7 +265,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path==="/v1/builds/register" && method==="POST") {
     const b=await request.json() as any;
     const buildId=String(b.buildId||"");
-    if (!/^\\d{6}$/.test(buildId)) return fail("رقم البناء غير صالح");
+    if (!/^\d{6}$/.test(buildId)) return fail("رقم البناء غير صالح");
     await env.DB.prepare("INSERT INTO app_builds(build_id,version_code,version_name) VALUES(?,?,?) ON CONFLICT(build_id) DO NOTHING")
       .bind(buildId,Number(b.versionCode||0),String(b.versionName||"").slice(0,80)).run();
     return json({registered:true,buildId});
