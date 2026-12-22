@@ -56,6 +56,24 @@ jobs:
             if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi
           done
           exit 1
+      - name: Register successful build in owner control center
+        if: success()
+        shell: bash
+        env:
+          BUILD_ID: ${{ github.run_number }}
+          WORKER_URL: https://clicknoor-accounts.bdw423058.workers.dev
+        run: |
+          set -euo pipefail
+          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n1)"
+          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          test -n "$VERSION_CODE"
+          test -n "$VERSION_NAME"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 \
+            -X POST "$WORKER_URL/v1/builds/register" \
+            -H "Content-Type: application/json" \
+            --data "$(jq -n --arg id "$BUILD_ID" --argjson vc "$VERSION_CODE" --arg vn "$VERSION_NAME" '{buildId:$id,versionCode:$vc,versionName:$vn}')"
+          echo "Registered administrative build ID $BUILD_ID in owner control center." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload complete release APK
         uses: actions/upload-artifact@v4
         with:
