@@ -2863,8 +2863,7 @@ class MainActivity : Activity() {
         }
         val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         skipWord.hint = "مثال: تسجيل الدخول"
-        val skipPresentWord1 = editField(step.optString("skipIfWordPresent"), InputType.TYPE_CLASS_TEXT).apply { hint = "مثال: إعلان" }
-        val skipPresentWord2 = editField(step.optString("skipIfWordPresent2"), InputType.TYPE_CLASS_TEXT).apply { hint = "مثال: تخطي الإعلان" }
+        val skipPresentWords = editField(step.optString("skipIfWordPresent"), InputType.TYPE_CLASS_TEXT).apply { hint = "مثال: إعلان | تخطي الإعلان" }
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
         var editDialogRef: AlertDialog? = null
@@ -2929,8 +2928,8 @@ class MainActivity : Activity() {
                     .put("numberedWidth", if (numberedFileByCycle.isChecked) Regex("[0-9]+(?!.*[0-9])").find(firstFile)?.value?.length ?: 1 else 1)
                     .put("waitForCoverToPass", waitForCover.isChecked && !coordinatesOnly)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
-                    .put("skipIfWordPresent", skipPresentWord1.text.toString().trim())
-                    .put("skipIfWordPresent2", skipPresentWord2.text.toString().trim())
+                    .put("skipIfWordPresent", skipPresentWords.text.toString().trim())
+                    .remove("skipIfWordPresent2")
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
             if (step.optString("type") != "word_search") step.put("repeatStepCount", (repeatStepCount.text.toString().toIntOrNull() ?: 1).coerceIn(1,100))
                     steps.put(index, step)
@@ -3057,8 +3056,9 @@ class MainActivity : Activity() {
             addView(coordinateOnly)
             addView(note("عند تفعيل منع الرصد، لن يبحث التطبيق عن الكلمة أو يحاول نقل النقرة إلى مكان العنصر؛ سينفّذ X وY المحفوظين مباشرة. يتوقف انتظار ظهور الكلمة/مرور الغطاء لهذه الخطوة."))
             addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة")); addView(skipWord)
-            addView(fieldLabel("لا تنفّذ هذه النقرة إذا ظهر أيٌّ من النصين التاليين (يكفي ظهور واحد)")); addView(skipPresentWord1); addView(skipPresentWord2)
-            addView(note("يمكنك كتابة شرط واحد في كل خانة، أو عدة شروط في خانة واحدة والفصل بينها بفاصلة أو | أو سطر جديد. ظهور أي شرط يمنع تنفيذ النقرة."))
+            addView(fieldLabel("لا تنفّذ هذه النقرة إذا ظهر أي نص من النصوص التالية"))
+            addView(skipPresentWords)
+            addView(note("اكتب كل النصوص في خانة واحدة وافصل بينها بعلامة | فقط. إذا ظهر أي نص منها، يتم تخطي النقرة."))
             addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها")); addView(skipFollowing)
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this)
@@ -3649,8 +3649,7 @@ class MainActivity : Activity() {
         val repeatStepCount = editField(step.optInt("repeatStepCount", 1).coerceIn(1,100).toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "1 = مرة واحدة، حتى 100 مرة" }
         val word = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         word.hint = "مثال: متابعة"
-        val skipPresentWord1 = editField(step.optString("skipIfWordPresent"), InputType.TYPE_CLASS_TEXT).apply { hint = "مثال: إعلان" }
-        val skipPresentWord2 = editField(step.optString("skipIfWordPresent2"), InputType.TYPE_CLASS_TEXT).apply { hint = "مثال: تخطي الإعلان" }
+        val skipPresentWords = editField(step.optString("skipIfWordPresent"), InputType.TYPE_CLASS_TEXT).apply { hint = "إعلان | تخطي الإعلان" }
         val searchWord = editField(step.optString("searchWord"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اكتب الكلمة أو اسم العنصر أو معرّف الزر"
         }
@@ -3800,8 +3799,8 @@ class MainActivity : Activity() {
                 .put("fallbackSteps", fallbackSteps)
                 .put("fallbackRestartCycleOnSuccess", restartCycleAfterFallback.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
-                .put("skipIfWordPresent", skipPresentWord1.text.toString().trim())
-                .put("skipIfWordPresent2", skipPresentWord2.text.toString().trim())
+                .put("skipIfWordPresent", skipPresentWords.text.toString().trim())
+                .remove("skipIfWordPresent2")
                 .put("searchWord", searchWord.text.toString().trim())
                 .put("searchMode", if (searchMode.checkedRadioButtonId == (searchMode.tag as Pair<*, *>).second) "element" else "word")
                 .put("searchStopMode", when (searchStopMode.checkedRadioButtonId) {
@@ -3985,10 +3984,9 @@ class MainActivity : Activity() {
             if (step.optString("type") != "word_search") {
                 addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة التالية على الشاشة"))
                 addView(word)
-                addView(fieldLabel("لا تنفّذ هذه الخطوة إذا ظهر أيٌّ من النصين التاليين (يكفي ظهور واحد)"))
-                addView(skipPresentWord1)
-                addView(skipPresentWord2)
-                addView(note("يمكنك كتابة شرط واحد في كل خانة، أو عدة شروط في خانة واحدة والفصل بينها بفاصلة أو | أو سطر جديد. ظهور أي شرط يمنع تنفيذ هذه الخطوة."))
+                addView(fieldLabel("لا تنفّذ هذه الخطوة إذا ظهر أي نص من النصوص التالية"))
+                addView(skipPresentWords)
+                addView(note("اكتب كل النصوص في خانة واحدة وافصل بينها بعلامة | فقط. إذا ظهر أي نص منها، يتم تخطي الخطوة."))
                 addView(fieldLabel("عدد الخطوات التالية التي تريد تخطيها معها"))
                 addView(skipFollowing)
             }
