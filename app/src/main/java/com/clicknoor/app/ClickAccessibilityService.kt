@@ -1957,19 +1957,22 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     android.widget.Toast.makeText(this,"انتهى المسار. التكرارات التي بها أخطاء: "+aiPlanFailedCycles.joinToString(", "),android.widget.Toast.LENGTH_LONG).show()
     return
    }
-   val nextCycle=aiPlanCyclesDone+1
-   aiCurrentStepIndex=aiPlanStartIndex
-   aiPausedAtIndex=aiPlanStartIndex
-   aiSkipThroughIndex=-1
-   aiLastStepStartedAt=0L
-   aiStepTimingKey=""
-   aiStepStartedAtMs=0L
-   aiRouteScreenObservations=org.json.JSONArray()
-   // A failed real repetition keeps the same VPN app, country and server.
-   // VPN rotation happens only after a successful repetition.
-   resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
-   statusLabel?.text="تم تسجيل خطأ التكرار "+cycleNumber+" — إعادة التكرار التالي بنفس الدولة والسيرفر"
-   h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,aiPlanStartIndex)},700L)
+   rotateGalleryImageThen{
+    if(aiPlanRunning && !aiPlanPaused){
+     aiCurrentStepIndex=aiPlanStartIndex
+     aiPausedAtIndex=aiPlanStartIndex
+     aiSkipThroughIndex=-1
+     aiLastStepStartedAt=0L
+     aiStepTimingKey=""
+     aiStepStartedAtMs=0L
+     aiRouteScreenObservations=org.json.JSONArray()
+     // A failed real repetition keeps the same VPN app, country and server.
+     // VPN rotation happens only after a successful repetition.
+     resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
+     statusLabel?.text="تم تسجيل خطأ التكرار "+cycleNumber+" — إعادة التكرار التالي بنفس الدولة والسيرفر"
+     h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,aiPlanStartIndex)},700L)
+    }
+   }
    return
   }
   aiReferenceRestartUsed=true
@@ -4110,10 +4113,14 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     android.widget.Toast.makeText(this,"انتهت التكرارات. تم تسجيل أسماء الخطوات وأرقام التكرارات المتعثرة في سجل الأخطاء.",android.widget.Toast.LENGTH_LONG).show()
     return
    }
-   statusLabel?.text="العودة للرئيسية — إعادة التكرار بنفس تطبيق VPN والدولة والسيرفر"
-   // A failed real repetition must not advance the VPN rotation.
-   resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
-   h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
+   rotateGalleryImageThen{
+    if(aiPlanRunning){
+     statusLabel?.text="العودة للرئيسية — إعادة التكرار بنفس تطبيق VPN والدولة والسيرفر"
+     // A failed real repetition must not advance the VPN rotation.
+     resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
+     h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
+    }
+   }
   }
 
  // Apply cached per-server test grades only to the temporary playback copy.
@@ -6229,6 +6236,17 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }.start()
   }};h.post(poll)
  }
+ private fun rotateGalleryImageThen(after:()->Unit){
+  if(!GalleryImageRotation.isEnabled(this)){after();return}
+  Thread{
+   val result=GalleryImageRotation.rotateForNextCycle(this)
+   h.post{
+    if(!result.ok)android.widget.Toast.makeText(this,result.message,android.widget.Toast.LENGTH_LONG).show()
+    after()
+   }
+  }.start()
+ }
+
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
   if(!aiVpnProfileTestMode&&!aiVpnRecoveryActive)ensureAiVpnBackgroundMonitor(steps)
@@ -6819,25 +6837,29 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     statusLabel?.text=if(aiPlanFailedCycles.isEmpty()) "اكتمل المسار" else "اكتمل مع "+aiPlanFailedCycles.size+" تعثر"
     return
    }
-   aiRouteScreenObservations=org.json.JSONArray()
-   val baseForNext=aiVpnBaseRouteSteps
-    // Successful repetition boundary: continue normal rotation across apps/countries/servers.
-    // Same-cycle recovery does not enter this branch and keeps its current VPN profile.
-    val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
-   if(nextVpn!=null){
-    aiActiveSteps=nextVpn.first
-    aiPlanStartIndex=0
-    aiCurrentStepIndex=0
-    aiVpnProfileIndex=nextVpn.third
-    launchExternalVpnProfile(nextVpn.second,nextVpn.first)
-   }else{
-    h.postDelayed({
-     if(aiPlanRunning){
-      statusLabel?.text="بدء التكرار التالي"
-      resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
-      runAiStep(steps,aiPlanStartIndex)
+   rotateGalleryImageThen{
+    if(aiPlanRunning){
+     aiRouteScreenObservations=org.json.JSONArray()
+     val baseForNext=aiVpnBaseRouteSteps
+     // Successful repetition boundary: continue normal rotation across apps/countries/servers.
+     // Same-cycle recovery does not enter this branch and keeps its current VPN profile.
+     val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
+     if(nextVpn!=null){
+      aiActiveSteps=nextVpn.first
+      aiPlanStartIndex=0
+      aiCurrentStepIndex=0
+      aiVpnProfileIndex=nextVpn.third
+      launchExternalVpnProfile(nextVpn.second,nextVpn.first)
+     }else{
+      h.postDelayed({
+       if(aiPlanRunning){
+        statusLabel?.text="بدء التكرار التالي"
+        resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
+        runAiStep(steps,aiPlanStartIndex)
+       }
+      },700L)
      }
-    },700L)
+    }
    }
    return
   }
