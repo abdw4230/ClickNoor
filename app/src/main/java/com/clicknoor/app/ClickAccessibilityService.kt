@@ -2882,7 +2882,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        // explicitly associated country once (some VPN apps close the server
        // list when returning to the screen), then perform one full second scan.
        if(!vpnServerCountryReopenAttempted){
-        val countryName=step.optString("vpnServerCountryName").trim()
+        var countryName=step.optString("vpnServerCountryName").trim()
+        if(countryName.isBlank()){
+         for(countryIndex in index-1 downTo 0){
+          val previous=steps.optJSONObject(countryIndex)?:continue
+          if(previous.optBoolean("vpnCountrySelectStep",false)){
+           countryName=previous.optString("vpnCountryName").trim()
+            .ifBlank{previous.optString("targetLabel").trim()}
+            .ifBlank{previous.optString("text").trim()}
+           if(countryName.isNotBlank())break
+          }
+         }
+        }
         vpnServerCountryReopenAttempted=true
         if(countryName.isNotBlank() && clickTextAcrossInteractiveWindows(countryName)){
          vpnServerSearchPass=1
