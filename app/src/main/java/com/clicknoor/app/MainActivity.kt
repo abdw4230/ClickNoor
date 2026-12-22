@@ -2297,7 +2297,6 @@ class MainActivity : Activity() {
     }
 
     private fun showGalleryImageManager() {
-        val prefs = getSharedPreferences("clicknoor_gallery_images", MODE_PRIVATE)
         val status = TextView(this).apply {
             setTextColor(white); textSize = 13f
             text = "الصور المخفية: ${GalleryImageRotation.count(this@MainActivity)}\n" +
@@ -2337,7 +2336,6 @@ class MainActivity : Activity() {
                 }.start()
             }
         }
-        dialog.show()
         val enabledButton = Button(this).apply {
             text = if (GalleryImageRotation.isEnabled(this@MainActivity)) "إيقاف التدوير التلقائي" else "تشغيل التدوير التلقائي"
             isAllCaps = false
@@ -2353,6 +2351,7 @@ class MainActivity : Activity() {
             }
         }
         box.addView(enabledButton, LinearLayout.LayoutParams(-1, dp(48)))
+        dialog.show()
     }
 
     private fun showPathsDialog() {
