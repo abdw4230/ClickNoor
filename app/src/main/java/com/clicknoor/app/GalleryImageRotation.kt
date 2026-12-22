@@ -22,6 +22,7 @@ object GalleryImageRotation {
     private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "tif", "tiff", "dng")
 
     data class Result(val ok: Boolean, val message: String, val count: Int = 0)
+    data class HiddenImage(val name: String, val uri: Uri, val revealed: Boolean)
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun read(context: Context): JSONArray = try {
@@ -171,9 +172,17 @@ object GalleryImageRotation {
             val current = Uri.parse(item.optString("currentUri"))
             val sourceParent = if (item.optBoolean("revealed", false)) Uri.parse(item.optString("originalParent")) else Uri.parse(item.optString("hiddenParent"))
             val targetUri = targetRoot!!.uri
-            if (sourceParent.toString() == targetUri.toString()) { restored++; continue }
-            val moved = move(context, current, sourceParent, targetUri)
-            if (moved != null) restored++ else { remaining.put(item); blocked++ }
+            if (sourceParent.toString() == targetUri.toString()) {
+                val existing = try { DocumentFile.fromSingleUri(context, current)?.exists() == true } catch (_: Exception) { false }
+                if (existing) restored++ else { remaining.put(item); blocked++ }
+                continue
+            }
+            val existing = try { DocumentFile.fromSingleUri(context, current)?.exists() == true } catch (_: Exception) { false }
+            val moved = if (existing) move(context, current, sourceParent, targetUri) else null
+            if (moved != null) {
+                item.put("currentUri", moved.toString())
+                restored++
+            } else { remaining.put(item); blocked++ }
         }
         save(context, remaining, "")
         if (remaining.length() == 0) prefs(context).edit().putBoolean(ENABLED, false).remove(SELECTED_ROOT).apply()
@@ -184,5 +193,21 @@ object GalleryImageRotation {
         prefs(context).edit().putBoolean(ENABLED, enabled).apply()
     }
     fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(ENABLED, false)
+    fun listHiddenImages(context: Context): List<HiddenImage> {
+        val items = read(context)
+        val result = ArrayList<HiddenImage>(items.length())
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val raw = item.optString("currentUri")
+            if (raw.isBlank()) continue
+            val uri = try { Uri.parse(raw) } catch (_: Exception) { continue }
+            val doc = try { DocumentFile.fromSingleUri(context, uri) } catch (_: Exception) { null }
+            if (doc != null && doc.exists()) {
+                result.add(HiddenImage(item.optString("name", doc.name ?: "صورة"), uri, item.optBoolean("revealed", false)))
+            }
+        }
+        return result
+    }
+
     fun count(context: Context): Int = read(context).length()
 }
