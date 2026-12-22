@@ -164,11 +164,6 @@ object GalleryImageRotation {
                 restored++
                 continue
             }
-            val parent = DocumentFile.fromTreeUri(context, originalParent)
-            val expectedName = item.optString("name")
-            if (parent?.findFile(expectedName) != null) {
-                remaining.put(item); blocked++; continue
-            }
             val moved = move(context, current, sourceParent, originalParent)
             if (moved != null) restored++ else { remaining.put(item); blocked++ }
         }
