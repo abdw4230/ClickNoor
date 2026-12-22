@@ -212,7 +212,18 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({ ok:true, receivedBytes:body.byteLength, serverMs:Date.now()-started, userId:user.id }, 200);
   }
 
-  const user=await currentUser(request,env);
+  if ((path==="/v1/builds/register" || path==="/v1/builds/register-ci") && method==="POST") {
+    if (path==="/v1/builds/register-ci") {
+      const registrationToken=request.headers.get("X-Build-Registration-Token")||"";
+      if (!env.ADMIN_BOOTSTRAP_TOKEN || registrationToken!==env.ADMIN_BOOTSTRAP_TOKEN) return fail("غير مصرح بتسجيل البناء",401);
+    }
+    const b=await request.json() as any;
+    const buildId=String(b.buildId||"");
+    if (!/^\d{1,10}$/.test(buildId)) return fail("رقم البناء غير صالح");
+    await env.DB.prepare("INSERT INTO app_builds(build_id,version_code,version_name) VALUES(?,?,?) ON CONFLICT(build_id) DO NOTHING")
+      .bind(buildId,Number(b.versionCode||0),String(b.versionName||"").slice(0,80)).run();
+    return json({registered:true,buildId});
+  }  const user=await currentUser(request,env);
   if (path==="/v1/config" && method==="GET") {
     const s=await settings(env);
     const buildId=String(url.searchParams.get("buildId")||"").trim();
@@ -268,18 +279,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       .bind(id,user.id,plan,amountMinor,sender,senderName,proof).run();
     return json({submitted:true,id,status:"pending",equivalentMonths,message:"طلبك قيد المراجعة وسيظل معلقًا حتى قرار الإدارة"});
   }
-  if ((path==="/v1/builds/register" || path==="/v1/builds/register-ci") && method==="POST") {
-    if (path==="/v1/builds/register-ci") {
-      const registrationToken=request.headers.get("X-Build-Registration-Token")||"";
-      if (!env.ADMIN_BOOTSTRAP_TOKEN || registrationToken!==env.ADMIN_BOOTSTRAP_TOKEN) return fail("غير مصرح بتسجيل البناء",401);
-    }
-    const b=await request.json() as any;
-    const buildId=String(b.buildId||"");
-    if (!/^\d{1,10}$/.test(buildId)) return fail("رقم البناء غير صالح");
-    await env.DB.prepare("INSERT INTO app_builds(build_id,version_code,version_name) VALUES(?,?,?) ON CONFLICT(build_id) DO NOTHING")
-      .bind(buildId,Number(b.versionCode||0),String(b.versionName||"").slice(0,80)).run();
-    return json({registered:true,buildId});
-  }
+
   if (user.role==="owner" && path==="/v1/admin/builds" && method==="GET") {
     const rows=await env.DB.prepare("SELECT build_id,version_code,version_name,created_at FROM app_builds ORDER BY created_at DESC").all<any>();
     return json({builds:rows.results||[]});
