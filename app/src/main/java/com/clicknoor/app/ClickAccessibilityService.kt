@@ -1968,7 +1968,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val baseForNext=aiVpnBaseRouteSteps
    // The failed repeat retry kept its exact app/country/server. Now that this
    // cycle is definitively failed, apply the normal rotation for the NEW cycle.
-   val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
+   val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex,repeatSingleProfileOnWrap=true)else null
    if(nextVpn!=null){
     aiActiveSteps=nextVpn.first
     aiPlanStartIndex=0
@@ -4132,7 +4132,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     launchExternalVpnProfile(nextVpn.second,nextVpn.first)
    }else h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
   }
- private fun prepareNextExternalVpnCycle(base:org.json.JSONArray,afterIndex:Int,baseStartIndex:Int=0):Triple<org.json.JSONArray,String,Int>?{
+ private fun prepareNextExternalVpnCycle(base:org.json.JSONArray,afterIndex:Int,baseStartIndex:Int=0,repeatSingleProfileOnWrap:Boolean=false):Triple<org.json.JSONArray,String,Int>?{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   aiVpnSetupStepsCount=0
   if(!prefs.getBoolean("vpnManagerEnabled",true))return null
@@ -4141,6 +4141,21 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val assignments=try{org.json.JSONObject(prefs.getString("externalVpnPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val paths=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE).getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  // A successful full pass through the only configured external VPN app is
+  // a complete country/server round. Start that same saved route from step 0
+  // for the next repetition instead of ending rotation because no next app exists.
+  if(repeatSingleProfileOnWrap && afterIndex>=0 && profiles.length()==1){
+   val profile=profiles.optJSONObject(0)
+   val pkg=profile?.optString("package").orEmpty().trim()
+   val routeName=if(pkg.isNotBlank())assignments.optString(pkg,"").trim() else ""
+   val savedRoute=if(routeName.isNotBlank())paths.optJSONArray(routeName) else null
+   if(pkg.isNotBlank() && savedRoute!=null && savedRoute.length()>0){
+    prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
+    val route=expandVpnServerNavigationSteps(org.json.JSONArray(savedRoute.toString()))
+    prefs.edit().putString("activeReferenceRouteName",routeName).apply()
+    return Triple(route,pkg,0)
+   }
+  }
   // Prefer profiles that passed preflight. If all configured exits are
   // exhausted, restart at profile zero and clear the preflight exclusions.
   for(pass in 0..1){
