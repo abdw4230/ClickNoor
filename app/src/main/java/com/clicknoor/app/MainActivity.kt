@@ -574,7 +574,7 @@ class MainActivity : Activity() {
                         }
                         testedLabel[pkg] = state; row.addView(state)
                         row.addView(Button(this@MainActivity).apply {
-                            text = "تشغيل اختبار المسار بالكامل"
+                            text = "⚡ الفحص الفوري — كل السيرفرات"
                             setOnClickListener {
                                 if (!check.isChecked || !save()) return@setOnClickListener
                                 runVpnRouteTest(pkg, spinner.selectedItem.toString(), 0)
