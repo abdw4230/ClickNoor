@@ -33,6 +33,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Generate unique administrative build ID
+        shell: bash
+        run: |
+          ID="$(python3 -c 'import secrets; print(f"{secrets.randbelow(1000000):06d}")')"
+          echo "CLICKNOOR_ADMIN_BUILD_ID=$ID" >> "$GITHUB_ENV"
+          echo "Administrative build ID: $ID"
       - name: Build complete debug and release APKs
         shell: bash
         run: |
