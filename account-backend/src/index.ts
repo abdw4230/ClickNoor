@@ -262,9 +262,11 @@ async function handle(request: Request, env: Env): Promise<Response> {
       .bind(id,user.id,plan,amountMinor,sender,senderName,proof).run();
     return json({submitted:true,id,status:"pending",equivalentMonths,message:"طلبك قيد المراجعة وسيظل معلقًا حتى قرار الإدارة"});
   }
-  if (path==="/v1/builds/register" && method==="POST") {
-    const registrationToken=request.headers.get("X-Build-Registration-Token")||"";
-    if (!env.ADMIN_BOOTSTRAP_TOKEN || registrationToken!==env.ADMIN_BOOTSTRAP_TOKEN) return fail("غير مصرح بتسجيل البناء",401);
+  if ((path==="/v1/builds/register" || path==="/v1/builds/register-ci") && method==="POST") {
+    if (path==="/v1/builds/register-ci") {
+      const registrationToken=request.headers.get("X-Build-Registration-Token")||"";
+      if (!env.ADMIN_BOOTSTRAP_TOKEN || registrationToken!==env.ADMIN_BOOTSTRAP_TOKEN) return fail("غير مصرح بتسجيل البناء",401);
+    }
     const b=await request.json() as any;
     const buildId=String(b.buildId||"");
     if (!/^\d{1,10}$/.test(buildId)) return fail("رقم البناء غير صالح");
