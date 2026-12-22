@@ -5730,9 +5730,29 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   return step.optBoolean("vpnServerMenuStep",false) ||
    step.optBoolean("vpnServerSelectStep",false) ||
    step.optBoolean("vpnCountrySelectStep",false) ||
+   step.optBoolean("vpnOpenStep",false) ||
    step.optBoolean("vpnNavigationExpanded",false) ||
    step.optBoolean("vpnNavigationReplayClone",false) ||
    step.optString("vpnCountryBoundary").isNotBlank()
+ }
+ // Identify the action that actually initiates the external tunnel.
+ // DNS protection remains active while menus are browsed. If an Open action
+ // follows a country/server selection in the same country segment, Open wins;
+ // otherwise the server selection (or country-only selection) starts it.
+ private fun isVpnConnectionTriggerStep(steps:org.json.JSONArray,index:Int):Boolean{
+  val step=steps.optJSONObject(index)?:return false
+  if(step.optBoolean("vpnOpenStep",false))return true
+  val isCountry=step.optBoolean("vpnCountrySelectStep",false)
+  val isServer=step.optBoolean("vpnServerSelectStep",false)
+  if(!isCountry&&!isServer)return false
+  for(j in index+1 until steps.length()){
+   val next=steps.optJSONObject(j)?:continue
+   if(next.optBoolean("vpnOpenStep",false))return false
+   if(next.optBoolean("vpnCountrySelectStep",false) ||
+      next.optString("vpnCountryBoundary")=="start")return true
+   if(isCountry && next.optBoolean("vpnServerSelectStep",false))return false
+  }
+  return true
  }
  private fun startRecordedVpnRecovery(mainSteps:org.json.JSONArray,resumeIndex:Int):Boolean{
   if(!aiPlanRunning || aiVpnRecoveryActive)return false
@@ -6102,8 +6122,23 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   // external VPN's country/server menus. Android only permits one VPN at a
   // time, so stop the DNS tunnel after the selection and wait for the external
   // VPN to reconnect before continuing ordinary route steps.
+  // Clear the hand-off latch only after Android confirms the external VPN tunnel.
+  if(runPrefs.getBoolean("vpnExternalConnectPending",false) && isExternalVpnReady()){
+   runPrefs.edit().putBoolean("vpnExternalConnectPending",false).commit()
+  }
   val vpnNavigationStep=currentVpnStep?.let{isVpnControlStep(it)}==true
   val vpnSwitchFilterActive=runPrefs.getBoolean("vpnSwitchAdProtectionActive",false)
+  val vpnExternalConnectPending=runPrefs.getBoolean("vpnExternalConnectPending",false)
+  if(vpnSwitchFilterActive && isVpnConnectionTriggerStep(steps,index) && !vpnExternalConnectPending){
+   // Stop the built-in VPN immediately before the country/server/Open tap that
+   // starts the external connection. The latch prevents DNS from restarting
+   // when this exact same route step is resumed after the stop delay.
+   runPrefs.edit().putBoolean("vpnExternalConnectPending",true)
+    .putBoolean("vpnSwitchAdProtectionActive",false).commit()
+   if(stopDnsFilterBeforeExternalVpn{if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)runAiStep(steps,index)}){
+    return
+   }
+  }
   if(vpnSwitchFilterActive && !vpnNavigationStep){
    runPrefs.edit().putBoolean("vpnSwitchAdProtectionActive",false)
     .putBoolean("clickNoorDnsVpnEnabled",false).commit()
