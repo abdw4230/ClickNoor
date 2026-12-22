@@ -6058,16 +6058,15 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       .putBoolean("vpnFailClosedEnabled",true)
       .putBoolean("protectionAndAdBlockEnabled",true).apply()
     }
-    val keywordConfirmed=isVpnConnectedKeywordVisible(connectedKeyword)
-    if(isExternalVpnReady() || keywordConfirmed){
-     if(aiVpnRecoveryActive){
-      if(isExternalVpnReady()){completeRecordedVpnRecovery();return}
-      // Visual confirmation alone never bypasses Android's VPN tunnel validation.
-     }
+    val keywordConfirmed=connectedKeyword.isNotBlank()&&isVpnConnectedKeywordVisible(connectedKeyword)
+    val tunnelReady=isExternalVpnReady()
+    val connectionConfirmed=tunnelReady&&(connectedKeyword.isBlank()||keywordConfirmed)
+    if(connectionConfirmed){
+     if(aiVpnRecoveryActive){completeRecordedVpnRecovery();return}
      aiWaitingForInternet=false
      aiInternetWaitRunnable=null
      releaseInternetWaitScreen()
-     statusLabel?.text=if(keywordConfirmed&&!isExternalVpnReady())"ظهرت كلمة الاتصال «$connectedKeyword» — تأكيد نفق VPN من Android قبل الاستكمال" else "عاد اتصال VPN — استعادة التطبيق واستكمال المسار"
+     statusLabel?.text=if(connectedKeyword.isNotBlank())"تأكد ظهور «$connectedKeyword» واتصال VPN — استعادة التطبيق واستكمال المسار" else "عاد اتصال VPN تلقائيًا — استعادة التطبيق واستكمال المسار"
      restoreCheckpointAppThenResume(steps,index)
     }else{
      val waited=android.os.SystemClock.elapsedRealtime()-waitStartedAt
