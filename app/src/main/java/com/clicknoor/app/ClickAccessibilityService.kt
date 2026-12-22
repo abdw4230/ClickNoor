@@ -6998,7 +6998,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    .distinct()
   val matchedSkipWord=presentWords.firstOrNull{screenContainsWord(it)}
   if(matchedSkipWord!=null){
-   val following=step.optInt("skipFollowingCount",0).coerceIn(0,100)
+   val following=step.optInt("skipIfWordPresentFollowingCount",step.optInt("skipFollowingCount",0)).coerceIn(0,100)
    aiSkipThroughIndex=maxOf(aiSkipThroughIndex,index+following)
    statusLabel?.text="ظهر النص «"+matchedSkipWord+"» — تخطي هذه الخطوة و"+following+" خطوة بعدها"
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},180L)
