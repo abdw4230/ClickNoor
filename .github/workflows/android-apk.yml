@@ -33,12 +33,16 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Generate unique administrative build ID
+      - name: Use GitHub Actions run number as administrative build ID
         shell: bash
         run: |
-          ID="$(python3 -c 'import secrets; print(f"{secrets.randbelow(1000000):06d}")')"
+          ID="$GITHUB_RUN_NUMBER"
+          if ! [[ "$ID" =~ ^[0-9]+$ ]]; then
+            echo "Invalid GitHub Actions run number: $ID" >&2
+            exit 1
+          fi
           echo "CLICKNOOR_ADMIN_BUILD_ID=$ID" >> "$GITHUB_ENV"
-          echo "Administrative build ID: $ID"
+          echo "Administrative build ID (same as build number): $ID"
       - name: Build complete debug and release APKs
         shell: bash
         run: |
@@ -67,4 +71,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Final rebuild trigger: 2026-12-21T22:26:25.306Z
+# Administrative build ID always matches GITHUB_RUN_NUMBER.
