@@ -1931,12 +1931,43 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  private var aiReferenceRestartUsed=false
  private fun restartLatestRepeatedRouteFromHome(steps:org.json.JSONArray){
   if(!aiPlanRunning || aiPlanPaused)return
+  val cycleNumber=aiPlanCyclesDone+1
   if(aiReferenceRestartUsed){
-   aiPlanPaused=true
-   aiPausedAtIndex=aiPlanStartIndex.coerceIn(0,steps.length().coerceAtLeast(1)-1)
-   persistAiResumeCheckpoint(aiPausedAtIndex,"فشل تطابق المراجع بعد إعادة المسار")
-   statusLabel?.text="فشلت المطابقة حتى بعد إعادة المسار من الرئيسية — تم الإيقاف لتجنب النقر العشوائي"
-   stopAiStepTouchGuard()
+   val failedStep=aiPausedAtIndex.coerceIn(0,steps.length().coerceAtLeast(1)-1)
+   val reason="فشلت مطابقة الشاشة بعد الرجوع للرئيسية وإعادة المسار من أوله؛ تم تسجيل التكرار رقم "+cycleNumber+" كخطأ والانتقال للتكرار التالي"
+   recordAiCycleIssue(cycleNumber,failedStep,"فشل استعادة مرجع الشاشة",reason,null,"cycle_failed")
+   if(!aiPlanFailedCycles.contains(cycleNumber))aiPlanFailedCycles.add(cycleNumber)
+   aiPlanCyclesDone++
+   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+    .putInt("interruptedRunCyclesDone",aiPlanCyclesDone)
+    .putInt("interruptedRunCycles",aiPlanCycles)
+    .putInt("interruptedRunStartIndex",aiPlanStartIndex)
+    .putInt("interruptedRunStepIndex",aiPlanStartIndex)
+    .putString("interruptedRunSteps",steps.toString())
+    .putBoolean("interruptedRunPending",aiPlanCyclesDone<aiPlanCycles).apply()
+   aiReferenceRestartUsed=false
+   if(aiPlanCyclesDone>=aiPlanCycles){
+    aiPlanRunning=false
+    stopAiRouteForeground()
+    stopAiStepTouchGuard()
+    finishAiRunTracking()
+    aiPlanTimer?.let{h.removeCallbacks(it)}
+    countdownLabel?.text="اكتمل: "+aiPlanCyclesDone+"/"+aiPlanCycles
+    statusLabel?.text="انتهى المسار مع أخطاء في التكرارات: "+aiPlanFailedCycles.joinToString(", ")
+    android.widget.Toast.makeText(this,"انتهى المسار. التكرارات التي بها أخطاء: "+aiPlanFailedCycles.joinToString(", "),android.widget.Toast.LENGTH_LONG).show()
+    return
+   }
+   val nextCycle=aiPlanCyclesDone+1
+   aiCurrentStepIndex=aiPlanStartIndex
+   aiPausedAtIndex=aiPlanStartIndex
+   aiSkipThroughIndex=-1
+   aiLastStepStartedAt=0L
+   aiStepTimingKey=""
+   aiStepStartedAtMs=0L
+   aiRouteScreenObservations=org.json.JSONArray()
+   resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
+   statusLabel?.text="تم تسجيل خطأ التكرار "+cycleNumber+" — بدء التكرار التالي رقم "+nextCycle
+   h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,aiPlanStartIndex)},700L)
    return
   }
   aiReferenceRestartUsed=true
@@ -1948,14 +1979,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   aiLastStepStartedAt=0L
   aiStepTimingKey=""
   aiStepStartedAtMs=0L
-  persistAiResumeCheckpoint(first,"فشل المطابقة — الرجوع للرئيسية وإعادة آخر مسار مكرر")
-  statusLabel?.text="فشلت المطابقة؛ الرجوع للرئيسية وإعادة نفس المسار المكرر من أوله"
+  persistAiResumeCheckpoint(first,"فشل المطابقة — الرجوع للرئيسية وإعادة نفس التكرار")
+  statusLabel?.text="فشلت المطابقة؛ الرجوع للشاشة الرئيسية وإعادة نفس التكرار رقم "+cycleNumber+" من أوله"
   try{
    val home=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
    startActivity(home)
   }catch(_:Exception){
-   aiPlanPaused=true
-   statusLabel?.text="تعذر فتح الشاشة الرئيسية — المسار محفوظ دون نقر"
+   h.post{if(aiPlanRunning && !aiPlanPaused)restartLatestRepeatedRouteFromHome(steps)}
    return
   }
   h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,first)},1200L)
