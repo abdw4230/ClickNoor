@@ -410,8 +410,10 @@ class MainActivity : Activity() {
                 }
             }
             if (selected.length() == 0) { Toast.makeText(this, "اختر تطبيق VPN واحدًا على الأقل", Toast.LENGTH_LONG).show(); return false }
-            // Read countries from marked route steps in their actual execution order.
-            // Open/menu and server steps are ignored; one country or zero servers is valid.
+            // Build the country list from explicit per-step metadata.
+            // Server steps carry their own country name, so their association does
+            // not depend on neighboring steps or the position of Open/menu actions.
+            // Legacy country-selection markers remain supported and are not removed.
             val orderedCountries = LinkedHashMap<String, String>()
             for (app in apps) {
                 val pkg = app.optString("package")
@@ -419,13 +421,19 @@ class MainActivity : Activity() {
                 val routeSteps = paths.optJSONArray(routeName) ?: continue
                 for (stepIndex in 0 until routeSteps.length()) {
                     val routeStep = routeSteps.optJSONObject(stepIndex) ?: continue
-                    if (!routeStep.optBoolean("vpnCountrySelectStep", false)) continue
-                    val countryName = routeStep.optString("vpnCountryName").trim()
-                        .ifBlank { routeStep.optString("targetLabel").trim() }
-                        .ifBlank { routeStep.optString("text").trim() }
+                    val countryName = when {
+                        routeStep.optBoolean("vpnServerSelectStep", false) ->
+                            routeStep.optString("vpnServerCountryName").trim()
+                        routeStep.optBoolean("vpnCountrySelectStep", false) ->
+                            routeStep.optString("vpnCountryName").trim()
+                                .ifBlank { routeStep.optString("targetLabel").trim() }
+                                .ifBlank { routeStep.optString("text").trim() }
+                        else -> ""
+                    }
                     if (countryName.isNotBlank()) {
-                        val key = countryName.lowercase(java.util.Locale.ROOT)
-                        if (!orderedCountries.containsKey(key)) orderedCountries[key] = countryName
+                        val normalized = countryName.lowercase(java.util.Locale.ROOT)
+                            .replace(Regex("\\s+"), " ").trim()
+                        if (!orderedCountries.containsKey(normalized)) orderedCountries[normalized] = countryName
                     }
                 }
             }
@@ -2751,6 +2759,9 @@ class MainActivity : Activity() {
         val vpnServerName = editField(step.optString("vpnServerName"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اسم السيرفر اختياري — مثال: USA 2"
         }
+        val vpnServerCountryName = editField(step.optString("vpnServerCountryName"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "الدولة التابعة لهذا السيرفر — عربي أو English"
+        }
         val waitForTarget = CheckBox(this).apply {
             text = "انتظر ظهور الهدف لهذه الخطوة إذا لم يظهر"
             setTextColor(white)
@@ -2894,6 +2905,7 @@ class MainActivity : Activity() {
                     .put("vpnServerSelectStep", vpnServerSelectStep.isChecked)
                     .put("temporaryAdProtectionStep", temporaryAdProtectionStep.isChecked)
                     .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
+                    .put("vpnServerCountryName", if (vpnServerSelectStep.isChecked) vpnServerCountryName.text.toString().trim() else "")
                     .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                     .put("waitForTarget", waitForTarget.isChecked && !coordinatesOnly)
                     .put("verifyAppExit", verifyAppExit.isChecked)
@@ -2999,6 +3011,8 @@ class MainActivity : Activity() {
             addView(note("حدد هذه العلامة للخطوة التي تحتوي على إعلانات. يلزم ربطها بمحرك التبديل والاستعادة قبل ضمان التنفيذ التلقائي."))
 
             addView(vpnServerName)
+            addView(fieldLabel("الدولة التابعة لهذا السيرفر (اكتبها بالعربي أو الإنجليزي)"))
+            addView(vpnServerCountryName)
             addView(note("فعّل علامة السيرفر على النقرة التي تختار خادمًا مثل USA 1 أو USA 2. سيعتبره التطبيق اختيار خروج مستقلًا ويفحصه مثل اختيار الدولة."))
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(waitForTarget)
@@ -3724,6 +3738,9 @@ class MainActivity : Activity() {
         val vpnServerName = editField(step.optString("vpnServerName"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اسم السيرفر اختياري — مثال: USA 2"
         }
+        val vpnServerCountryName = editField(step.optString("vpnServerCountryName"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "الدولة التابعة لهذا السيرفر — عربي أو English"
+        }
         val waitForTarget = CheckBox(this).apply {
             text = "انتظر ظهور الهدف لهذه الخطوة إذا لم يظهر"
             setTextColor(white)
@@ -3766,6 +3783,7 @@ class MainActivity : Activity() {
                 .put("vpnOpenOncePerEntry", vpnOpenOncePerEntry.isChecked)
                 .put("vpnServerSelectStep", vpnServerSelectStep.isChecked)
                 .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
+                    .put("vpnServerCountryName", if (vpnServerSelectStep.isChecked) vpnServerCountryName.text.toString().trim() else "")
                 .apply { if (optString("type") != "word_search") put("temporaryAdProtectionStep", temporaryAdProtectionStep.isChecked) }
                 .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                 .apply { if(optString("type")=="paste") put("pasteMode", if(pasteSource.checkedRadioButtonId==(pasteSource.tag as Pair<*,*>).second) "phone_clipboard" else "saved") }
@@ -3869,6 +3887,8 @@ class MainActivity : Activity() {
             addView(note("فعّل العلامة على الخطوة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت بإحداثيات فقط. الاسم اختياري."))
             addView(vpnServerSelectStep)
             addView(vpnServerName)
+            addView(fieldLabel("الدولة التابعة لهذا السيرفر (اكتبها بالعربي أو الإنجليزي)"))
+            addView(vpnServerCountryName)
             if (step.optString("type") != "word_search") {
                 addView(temporaryAdProtectionStep)
                 addView(note("حدد هذه العلامة للخطوة التي تحتوي على إعلان؛ سيعمل الحجب لهذه الخطوة فقط ثم يستعيد اتصال VPN الخارجي."))
