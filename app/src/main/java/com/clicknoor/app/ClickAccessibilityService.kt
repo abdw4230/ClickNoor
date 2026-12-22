@@ -1965,9 +1965,24 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    aiStepTimingKey=""
    aiStepStartedAtMs=0L
    aiRouteScreenObservations=org.json.JSONArray()
-   resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
-   statusLabel?.text="تم تسجيل خطأ التكرار "+cycleNumber+" — بدء التكرار التالي رقم "+nextCycle
-   h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,aiPlanStartIndex)},700L)
+   val baseForNext=aiVpnBaseRouteSteps
+   // The failed repeat retry kept its exact app/country/server. Now that this
+   // cycle is definitively failed, apply the normal rotation for the NEW cycle.
+   val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
+   if(nextVpn!=null){
+    aiActiveSteps=nextVpn.first
+    aiPlanStartIndex=0
+    aiCurrentStepIndex=0
+    aiPausedAtIndex=0
+    aiVpnProfileIndex=nextVpn.third
+    resetAiStepRepeatRuntime(nextVpn.first,0)
+    statusLabel?.text="تم تسجيل خطأ التكرار "+cycleNumber+" — تجهيز التطبيق والدولة والسيرفر للتكرار التالي "+nextCycle
+    h.postDelayed({if(aiPlanRunning && !aiPlanPaused)launchExternalVpnProfile(nextVpn.second,nextVpn.first)},700L)
+   }else{
+    resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
+    statusLabel?.text="تم تسجيل خطأ التكرار "+cycleNumber+" — بدء التكرار التالي رقم "+nextCycle
+    h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,aiPlanStartIndex)},700L)
+   }
    return
   }
   aiReferenceRestartUsed=true
