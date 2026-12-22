@@ -888,6 +888,8 @@ class MainActivity : Activity() {
             content.addView(section, full())
             content.addView(space(9))
         }
+        content.addView(note("أزرار القائمة الرئيسية: «مميزات التطبيق» يفتح هذا الدليل، «طريقة الاستخدام» يشرح خطوات العمل، «حفظ هذه» يراجع سجل التعلم، «مساعد ClickNoor الذكي» يفتح المساعد، «الحساب والاشتراك» لإدارة الحساب، «إدارة المسارات» لفتح/حفظ/استيراد/تصدير المسارات، «تشغيل المسار الحالي» للتنفيذ، «تعديل النقرات» لتحرير الخطوات، «حفظ المسار الحالي» لحفظ الاسم والبيانات، «الخلفيات» لتخصيص المظهر، «رسائل الأخطاء» و«أخطاء الزر المنقول» لمراجعة الأعطال، «التكرارات الناجحة» لمراجعة النتائج، «إشعارات التشغيل» لسجل التنفيذ، «السرعة والتكرار» لضبط الأداء، «مدير VPN الخارجي» لإعداد تطبيقات VPN، وأزرار أذونات Android والاستقرار وفحص الأغطية والحماية وDNS وإدارة VPN لتشغيل هذه الوظائف أو إيقافها، و«إعدادات إضافية» للإعدادات المتقدمة، و«إيقاف التنفيذ» لإيقاف المسار."));
+        content.addView(note("القائمة العائمة: زر الفقاعة يفتح القائمة أو يعيد إظهارها بعد إخفائها/تصغيرها. اضغط مطولًا على أي زر داخل القائمة لعرض اسمه لمدة قصيرة؛ كما يظهر الاسم عند الإتاحة في وصف الزر. زر إخفاء/تصغير القائمة يخفي اللوحة مؤقتًا ويُبقي فقاعة الفتح. أزرار القائمة تشمل تسجيل الخطوة التالية، تشغيل المسار أو آخر خطوة أو من رقم محدد، الإيقاف المؤقت والاستئناف والإيقاف، إضافة/استبدال/إدراج خطوة، النقر المتعدد والضغط المطول والسحب والتمرير، لصق الكلمات المحفوظة والنص العشوائي وأسماء الأولاد والبنات، الرجوع والرئيسية والتطبيقات الأخيرة والإشعارات ووضع الطيران وفتح التطبيقات، واختيار مسار محفوظ وإعداد التكرار والسرعة."));
         content.addView(note("ملاحظة: الميزات التي تتعامل مع تطبيقات خارجية تعتمد على واجهة التطبيق المستهدف وإصدار Android. لا يمكن ضمان العثور على كل عنصر أو إغلاق كل إعلان في جميع التطبيقات."))
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -910,17 +912,17 @@ class MainActivity : Activity() {
         content.addView(title("طريقة الاستخدام — من البداية إلى مسار كامل"))
         content.addView(note("اتبع الخطوات بالترتيب مرة واحدة، ثم اختبر المسار قبل الاعتماد عليه للتكرار."))
         val steps = listOf(
-            "١ ـ جهّز ClickNoor" to "فعّل خدمة إمكانية الوصول والظهور فوق التطبيقات. ارجع للتطبيق حتى تظهر لوحة التحكم.",
-            "٢ ـ أنشئ مسارًا جديدًا" to "اضغط زر (+) «بدء مسار جديد». إذا كان لديك مسار حالي، احفظه أولًا قبل فتح مسار فارغ.",
+            "١ ـ جهّز ClickNoor" to "فعّل خدمة إمكانية الوصول والظهور فوق التطبيقات. بعد السماح بالأذونات تظهر لوحة التحكم، وتجد في أولها أيقونتي «مميزات التطبيق» و«طريقة الاستخدام».",
+            "٢ ـ ابدأ التسجيل من القائمة العائمة" to "بعد منح الأذونات ستظهر القائمة العائمة فوق التطبيقات. استخدم أزرار التشغيل والنظام والتحكم؛ ابدأ مسارًا جديدًا من زر (+) في القائمة، أو تابع المسار الحالي. لا تبدأ مسارًا جديدًا إذا كنت تريد إضافة خطوات للمسار المفتوح.",
             "٣ ـ افتح التطبيق المستهدف" to "من القائمة العائمة استخدم فتح التطبيق أو انتقل إليه بنفسك. ابدأ من الشاشة التي تريد أن يبدأ منها المسار.",
-            "٤ ـ سجّل خطواتك الحقيقية" to "نفّذ بنفسك كل نقرة أو ضغط مطوّل أو سحب بالترتيب المطلوب. ClickNoor يسجل اللمسات ولا ينفذ نقرة بدلًا منك أثناء التسجيل.",
+            "٤ ـ أضف كل أنواع الخطوات" to "من زر الخطوات والتحكم أضف نقرة عادية أو ضغطًا مطولًا أو سحبًا، واستبدل خطوة موجودة أو أدرج خطوة بين خطوتين. يمكنك إضافة خطوة لصق نص عشوائي، أو كلمة محفوظة تختارها، أو اسم ولد أو بنت، وتحديد عدد مرات التكرار؛ ويمكن استبدال النص الموجود في الخانة بهذه القيم.",
             "٥ ـ أضف خطوات التطبيقات وVPN عند الحاجة" to "إذا كان المسار يستخدم VPN خارجيًا، اختر تطبيقه في مدير VPN أولًا، ثم سجّل فتحه واختيار الدولة والسيرفر. اضبط خطوة Open وخيار اختيار الدولة حسب طريقة عمل التطبيق. إذا كان الاتصال تلقائيًا فلا تضف خطوة Open غير موجودة.",
             "٦ ـ أوقف التسجيل وراجع الخطوات" to "افتح «تعديل النقرات». تأكد من ترتيب الخطوات وأسمائها، وأن كل نقرة مرتبطة بالهدف والصفحة الصحيحين، واضبط التأخير قبل الخطوات البطيئة.",
             "٧ ـ راجع المراجع التلقائية" to "يحفظ ClickNoor مرجع الشاشة والهدف تلقائيًا مع كل خطوة أثناء التشغيل، بما في ذلك خطوات VPN والدولة والسيرفر. لا تحتاج إلى اعتماد المرجع؛ يمكنك إضافة نص أو صورة يدويًا عند الحاجة.",
             "٨ ـ جرّب البديل بنفسك" to "من تعديل الخطوة اختر الحل البديل وشغّل المسار للاختبار. إذا نجح الحل، ارجع إلى التعديل واضغط «تنفيذ هذا الحل دائمًا»، ثم اختر هل الاعتماد للنقرة أو الخطوة أو المسار.",
             "٩ ـ اختبر المسار كاملًا" to "شغّل المسار مرة واحدة من بدايته. راقب الانتقال بين الشاشات والدول والسيرفرات، وتأكد أن النقر لا يحدث قبل مطابقة الصفحة والهدف. أصلح أي خطوة غير دقيقة قبل التكرار.",
-            "١٠ ـ احفظ المسار وكرره" to "اضغط «حفظ هذه» لمراجعة واعتماد ما تعلمه التطبيق، ثم احفظ المسار باسم واضح. اضبط السرعة والتكرار، وابدأ بعد ذلك التشغيل المتكرر.",
-            "١١ ـ احتفظ بنسخة احتياطية" to "من إدارة المسارات صدّر المسار إلى ملف JSON. استخدم الاستيراد لاستعادته لاحقًا أو نقله إلى الهاتف."
+            "١٠ ـ احفظ المسار وكرره" to "اضغط «حفظ المسار الحالي» ليظهر الاسم المحفوظ به. غيّر الاسم إذا أردت تحديثه، ثم اضبط السرعة والتكرار وشغّل المسار. زر «حفظ هذه» مخصص لمراجعة سجل التعلم وليس بديلًا عن حفظ المسار.",
+            "١١ ـ استورد وصدّر بأمان" to "من إدارة المسارات صدّر ملف JSON باسم المسار. عند استيراد مسار اسمه موجود بالفعل اختر «استبدال» لتحديث النسخة الحالية، أو «الاحتفاظ بالاثنين» ليُضاف تلقائيًا باسم مثل «اسم المسار 1» ثم 2 و3 دون الكتابة فوق القديم."
         )
         steps.forEachIndexed { index, pair ->
             val item = LinearLayout(this).apply {
@@ -4284,17 +4286,34 @@ class MainActivity : Activity() {
         prefs.edit().putString(arrayKey, trimmed.toString()).apply()
     }
 
-    private fun importPathContent(raw: String) {
+    private fun importPathContent(raw: String, resolvedName: String? = null, replaceExisting: Boolean = false) {
         val rootValue = org.json.JSONTokener(raw).nextValue()
         val parsed = rootValue as? JSONObject
         val steps = if (rootValue is JSONArray) rootValue else parsed?.optJSONArray("steps") ?: JSONArray()
-        val name = parsed?.optString("name").orEmpty().ifBlank { "مسار مستورد " + System.currentTimeMillis().toString().takeLast(5) }
+        val sourceName = parsed?.optString("name").orEmpty().ifBlank { "مسار مستورد " + System.currentTimeMillis().toString().takeLast(5) }
         if (steps.length() == 0) throw IllegalArgumentException("الملف لا يحتوي على خطوات")
         val upgradedImport = upgradeLegacyTapSteps(steps).first
         val all = readLibrary()
-        if (all.has(name)) {
-            throw IllegalArgumentException("يوجد مسار محفوظ بنفس الاسم («$name»). غيّر اسم الملف أو أعد تسميته قبل الاستيراد حتى لا يُستبدل مسارك الحالي.")
+        if (resolvedName == null && all.has(sourceName)) {
+            val collisionDialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("يوجد مسار بنفس الاسم")
+                .setMessage("المسار «$sourceName» موجود بالفعل. هل تريد استبداله أم الاحتفاظ بالمسارين؟")
+                .setNegativeButton("إلغاء", null)
+                .setNeutralButton("الاحتفاظ بالاثنين") { _, _ ->
+                    var suffix = 1
+                    var uniqueName = "$sourceName $suffix"
+                    while (all.has(uniqueName)) { suffix++; uniqueName = "$sourceName $suffix" }
+                    importPathContent(raw, uniqueName, false)
+                }
+                .setPositiveButton("استبدال") { _, _ -> importPathContent(raw, sourceName, true) }
+                .create()
+            collisionDialog.show()
+            collisionDialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Color.rgb(190, 65, 75))
+            collisionDialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(cyan)
+            return
         }
+        val name = resolvedName ?: sourceName
+        if (all.has(name) && !replaceExisting) throw IllegalArgumentException("تعذر اختيار اسم فريد للمسار المستورد.")
         all.put(name, upgradedImport)
         val libraryEditor = library.edit().putString("paths", all.toString())
         val repeatCounts = readPathRepeatCounts()
@@ -4319,7 +4338,7 @@ class MainActivity : Activity() {
             val profileSnapshot = libraryMetadata.optJSONObject("screenProfiles")
             if (profileSnapshot != null) {
                 val mergedProfiles = try { JSONObject(library.getString("screenProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-                val routeProfile = profileSnapshot.optJSONObject(name)
+                val routeProfile = profileSnapshot.optJSONObject(sourceName)
                 if (routeProfile != null) {
                     val restoredProfile = JSONObject(routeProfile.toString())
                         .put("stepsHash", upgradedImport.toString().hashCode())
@@ -4336,7 +4355,7 @@ class MainActivity : Activity() {
                 for (i in 0 until mergedBackups.length()) known.add(mergedBackups.optJSONObject(i)?.toString().orEmpty())
                 for (i in 0 until importedBackups.length()) {
                     val item = importedBackups.optJSONObject(i) ?: continue
-                    if (item.optString("routeName") == name && known.add(item.toString())) mergedBackups.put(JSONObject(item.toString()))
+                    if (item.optString("routeName") == sourceName && known.add(item.toString())) mergedBackups.put(JSONObject(item.toString()))
                 }
                 while (mergedBackups.length() > 100) mergedBackups.remove(0)
                 library.edit().putString("learningBackups", mergedBackups.toString()).apply()
@@ -4345,11 +4364,11 @@ class MainActivity : Activity() {
 
         val runHistoryMetadata = parsed?.optJSONObject("runHistoryMetadata")
         if (runHistoryMetadata != null) {
-            mergeImportedRouteArray("clicknoor_run_history", "history", runHistoryMetadata, name, 100)
+            mergeImportedRouteArray("clicknoor_run_history", "history", runHistoryMetadata, sourceName, 100)
         }
         val issueMetadata = parsed?.optJSONObject("issueMetadata")
         if (issueMetadata != null) {
-            mergeImportedRouteArray("clicknoor_ai_issues", "issues", issueMetadata, name, 1000)
+            mergeImportedRouteArray("clicknoor_ai_issues", "issues", issueMetadata, sourceName, 1000)
         }
         val learningMetadata = parsed?.optJSONObject("learningMetadata")
         if (learningMetadata != null) {
@@ -4369,7 +4388,7 @@ class MainActivity : Activity() {
             val importedApproved = learningMetadata.optJSONObject("approvedLearningProfiles")
             if (importedApproved != null) {
                 val mergedApproved = try { JSONObject(learning.getString("approvedLearningProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-                importedApproved.optJSONArray(name)?.let { mergedApproved.put(name, JSONArray(it.toString())) }
+                importedApproved.optJSONArray(sourceName)?.let { mergedApproved.put(name, JSONArray(it.toString())) }
                 learning.edit().putString("approvedLearningProfiles", mergedApproved.toString()).apply()
             }
         }
