@@ -6354,11 +6354,11 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
      }
-     val internet=hasValidatedInternet()
      val exit=if(vpnExitNetwork!=null)inspectVpnExit(vpnExitNetwork)
       else org.json.JSONObject().put("exitCheckStatus","vpn_or_internet_unavailable")
-     // The notification icon/network allocation may precede a real tunnel connection.
-     val vpn=exit.optString("exitCheckStatus")=="verified"&&exit.optString("exitIp").isNotBlank()&&internet
+     // A successful public-IP request through the VPN network proves usable connectivity.
+     val internet=exit.optString("exitCheckStatus")=="verified"&&exit.optString("exitIp").isNotBlank()
+     val vpn=internet
      val actualCountry=exit.optString("exitCountry")
      val actualExitIp=exit.optString("exitIp")
      val pkg=if(aiVpnTestPackage.isNotBlank())aiVpnTestPackage else {
