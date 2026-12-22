@@ -3186,8 +3186,12 @@ class MainActivity : Activity() {
         }
         val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         skipWord.hint = "مثال: تسجيل الدخول"
+        val skipPresentWord = editField(step.optString("skipIfWordPresent"), InputType.TYPE_CLASS_TEXT)
+        skipPresentWord.hint = "مثال: متصل"
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
+        val skipPresentFollowing = editField(step.optInt("skipIfWordPresentFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
+        skipPresentFollowing.hint = "0 = تخطي هذه الخطوة فقط"
         var editDialogRef: AlertDialog? = null
         val saveTapEdits: () -> Boolean = {
             val nx = x.text.toString().toDoubleOrNull()
@@ -3251,10 +3255,9 @@ class MainActivity : Activity() {
                     .put("numberedWidth", if (numberedFileByCycle.isChecked) Regex("[0-9]+(?!.*[0-9])").find(firstFile)?.value?.length ?: 1 else 1)
                     .put("waitForCoverToPass", waitForCover.isChecked && !coordinatesOnly)
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
+                    .put("skipIfWordPresent", skipPresentWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
-                    step.remove("skipIfWordPresent")
-            step.remove("skipIfWordPresent")
-            step.remove("skipIfWordPresent2")
+                    .put("skipIfWordPresentFollowingCount", parseNumber(skipPresentFollowing.text.toString(), 0).coerceIn(0, 100))
             if (step.optString("type") != "word_search") step.put("repeatStepCount", (repeatStepCount.text.toString().toIntOrNull() ?: 1).coerceIn(1,100))
                     steps.put(index, step)
                     saveEditedSteps(steps, savedName)
@@ -3395,6 +3398,10 @@ class MainActivity : Activity() {
             addView(coordinateOnly)
             addView(note("عند تفعيل منع الرصد، لن يبحث التطبيق عن الكلمة أو يحاول نقل النقرة إلى مكان العنصر؛ سينفّذ X وY المحفوظين مباشرة. يتوقف انتظار ظهور الكلمة/مرور الغطاء لهذه الخطوة."))
             addView(fieldLabel("نفّذ هذه النقرة فقط إذا ظهرت الكلمة أو العبارة التالية على الشاشة")); addView(skipWord)
+            addView(note("إذا لم تظهر الكلمة، يتم تخطي النقرة وعدد الخطوات التالية المحدد."))
+            addView(fieldLabel("لا تنفّذ هذه النقرة إذا ظهرت الكلمة أو العبارة التالية على الشاشة")); addView(skipPresentWord)
+            addView(note("إذا ظهرت الكلمة، يتم تخطي النقرة وعدد الخطوات التالية المحدد."))
+            addView(fieldLabel("عدد الخطوات التالية التي يتم تخطيها عند ظهور الكلمة الممنوعة")); addView(skipPresentFollowing)
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this)
                 text = "استبدال هذه الخطوة بحركة جديدة"
@@ -4008,6 +4015,10 @@ class MainActivity : Activity() {
         val repeatStepCount = editField(step.optInt("repeatStepCount", 1).coerceIn(1,100).toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "1 = مرة واحدة، حتى 100 مرة" }
         val word = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         word.hint = "مثال: متابعة"
+        val skipPresentWord = editField(step.optString("skipIfWordPresent"), InputType.TYPE_CLASS_TEXT)
+        skipPresentWord.hint = "مثال: متصل"
+        val skipPresentFollowing = editField(step.optInt("skipIfWordPresentFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
+        skipPresentFollowing.hint = "0 = تخطي هذه الخطوة فقط"
         val searchWord = editField(step.optString("searchWord"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اكتب الكلمة أو اسم العنصر أو معرّف الزر"
         }
@@ -4157,6 +4168,8 @@ class MainActivity : Activity() {
                 .put("fallbackSteps", fallbackSteps)
                 .put("fallbackRestartCycleOnSuccess", restartCycleAfterFallback.isChecked)
                 .put("skipIfWordMissing", word.text.toString().trim())
+                .put("skipIfWordPresent", skipPresentWord.text.toString().trim())
+                .put("skipIfWordPresentFollowingCount", parseNumber(skipPresentFollowing.text.toString(), 0).coerceIn(0, 100))
                 .put("searchWord", searchWord.text.toString().trim())
                 .put("searchMode", if (searchMode.checkedRadioButtonId == (searchMode.tag as Pair<*, *>).second) "element" else "word")
                 .put("searchStopMode", when (searchStopMode.checkedRadioButtonId) {
@@ -4356,6 +4369,11 @@ class MainActivity : Activity() {
                 addView(note("إذا لم تظهر الكلمة، يتخطى ClickNoor هذه الخطوة والعدد المحدد من الخطوات التالية. إذا ظهرت، ينفّذ الخطوة بشكل طبيعي."))
                 addView(fieldLabel("عدد الخطوات التالية التي يتم تخطيها إذا لم تظهر الكلمة"))
                 addView(skipFollowing)
+                addView(fieldLabel("لا تنفّذ هذه الخطوة إذا ظهرت الكلمة أو العبارة التالية على الشاشة"))
+                addView(skipPresentWord)
+                addView(note("إذا ظهرت الكلمة، يتخطى ClickNoor هذه الخطوة وعدد الخطوات التالية المحدد."))
+                addView(fieldLabel("عدد الخطوات التالية التي يتم تخطيها عند ظهور الكلمة"))
+                addView(skipPresentFollowing)
             }
         }
         // Keep the complete step editor reachable on short screens: fallback choices,
