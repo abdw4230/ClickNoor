@@ -18,6 +18,7 @@ object GalleryImageRotation {
     private const val ITEMS = "items"
     private const val LAST = "lastRevealed"
     private const val ENABLED = "autoRotate"
+    private const val SELECTED_ROOT = "selectedRootUri"
     private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "tif", "tiff", "dng")
 
     data class Result(val ok: Boolean, val message: String, val count: Int = 0)
@@ -81,6 +82,7 @@ object GalleryImageRotation {
         collectImages(root, candidates)
         if (candidates.isEmpty()) return Result(false, "لم يتم العثور على صور داخل المجلد المحدد.")
         val items = read(context)
+        prefs(context).edit().putString(SELECTED_ROOT, treeUri.toString()).commit()
         val known = HashSet<String>()
         for (i in 0 until items.length()) known.add(key(items.optJSONObject(i) ?: JSONObject()))
         var moved = 0
@@ -152,38 +154,30 @@ object GalleryImageRotation {
             " من " + items.length(), items.length())
     }
 
+    /** Restore every managed image into the exact folder tree selected by the user. */
     @Synchronized
     fun restoreAll(context: Context): Result {
         val items = read(context)
+        val rootText = prefs(context).getString(SELECTED_ROOT, null).orEmpty()
+        val targetRoot = if (rootText.isNotBlank()) DocumentFile.fromTreeUri(context, Uri.parse(rootText)) else null
+        if (items.length() > 0 && (targetRoot == null || !targetRoot.isDirectory || !targetRoot.canWrite())) {
+            return Result(false, "تعذر الوصول إلى المجلد الذي اخترته أول مرة. أعد اختيار المجلد نفسه وامنح التطبيق صلاحية الكتابة.", items.length())
+        }
         var restored = 0
         var blocked = 0
         val remaining = JSONArray()
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             val current = Uri.parse(item.optString("currentUri"))
-            val originalParent = Uri.parse(item.optString("originalParent"))
-            val sourceParent = if (item.optBoolean("revealed", false)) originalParent
-                else Uri.parse(item.optString("hiddenParent"))
-            if (item.optBoolean("revealed", false)) {
-                restored++
-                continue
-            }
-            val expectedName = item.optString("name")
-            val moved = move(context, current, sourceParent, originalParent)
-            if (moved != null) {
-                val restoredDoc = DocumentFile.fromSingleUri(context, moved)
-                if (restoredDoc?.name != null && restoredDoc.name != expectedName) {
-                    // Never silently rename an original photo to resolve a collision.
-                    val rolledBack = move(context, moved, originalParent, sourceParent)
-                    if (rolledBack != null) item.put("currentUri", rolledBack.toString())
-                    remaining.put(item); blocked++
-                } else restored++
-            } else { remaining.put(item); blocked++ }
+            val sourceParent = if (item.optBoolean("revealed", false)) Uri.parse(item.optString("originalParent")) else Uri.parse(item.optString("hiddenParent"))
+            val targetUri = targetRoot!!.uri
+            if (sourceParent.toString() == targetUri.toString()) { restored++; continue }
+            val moved = move(context, current, sourceParent, targetUri)
+            if (moved != null) restored++ else { remaining.put(item); blocked++ }
         }
         save(context, remaining, "")
-        if (remaining.length() == 0) prefs(context).edit().putBoolean(ENABLED, false).apply()
-        return Result(blocked == 0, "تمت استعادة $restored صورة إلى مجلداتها الأصلية." +
-            if (blocked > 0) " بقيت $blocked صورة مخفية بسبب تعارض اسم أو تعذر الوصول للمجلد." else "", remaining.length())
+        if (remaining.length() == 0) prefs(context).edit().putBoolean(ENABLED, false).remove(SELECTED_ROOT).apply()
+        return Result(blocked == 0, "تم استخراج $restored صورة إلى المجلد الذي اخترته." + if (blocked > 0) " تعذر نقل $blocked صورة؛ ستظل محفوظة في مكانها الحالي ويمكن إعادة المحاولة." else "", remaining.length())
     }
 
     fun setEnabled(context: Context, enabled: Boolean) {
