@@ -467,10 +467,24 @@ class MainActivity : Activity() {
             setTextColor(white); setHintTextColor(muted); setPadding(dp(12), dp(12), dp(12), dp(12))
             background = shape(panel2, 12); minLines = 2; maxLines = 4
         }
+        val connectTimeoutSeconds = EditText(this).apply {
+            setText((prefs.getLong("externalVpnServerConnectTimeoutMs", 30000L) / 1000L).coerceIn(5L, 120L).toString())
+            hint = "30"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            setTextColor(white); setHintTextColor(muted); setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = shape(panel2, 12)
+        }
         val checks = LinkedHashMap<String, CheckBox>()
         val spinners = LinkedHashMap<String, Spinner>()
         val testedLabel = LinkedHashMap<String, TextView>()
         fun save(): Boolean {
+            val timeoutSeconds = connectTimeoutSeconds.text.toString().trim().toLongOrNull()
+            if (timeoutSeconds == null || timeoutSeconds !in 5L..120L) {
+                connectTimeoutSeconds.error = "أدخل مهلة من 5 إلى 120 ثانية"
+                Toast.makeText(this, "مهلة انتظار الاتصال يجب أن تكون بين 5 و120 ثانية", Toast.LENGTH_LONG).show()
+                return false
+            }
             val selected = JSONArray(); val assignments = JSONObject()
             for (app in apps) {
                 val pkg = app.optString("package")
@@ -537,7 +551,8 @@ class MainActivity : Activity() {
                     retainedCountryResults.put(key, oldCountryResults.get(key))
                 }
             }
-            prefs.edit().putString("externalVpnProfiles", selected.toString())
+            prefs.edit().putLong("externalVpnServerConnectTimeoutMs", timeoutSeconds * 1000L)
+                .putString("externalVpnProfiles", selected.toString())
                 .putString("externalVpnCountries", normalizedCountries)
                 .putString("externalVpnTestedCountries", normalizedCountries)
                 .putString("externalVpnPathAssignments", assignments.toString())
@@ -555,6 +570,8 @@ class MainActivity : Activity() {
                 setOnClickListener { showExternalVpnAppPicker() }
             }, full())
             addView(note("اختر مسار التطبيق فقط. سيقرأ ClickNoor علامات «اختيار دولة VPN» و«اختيار سيرفر VPN» من الخطوات نفسها وبترتيب ظهورها داخل المسار، ويتجاهل خطوات Open وفتح القوائم. لا تحتاج إلى كتابة الدول أو ترتيبها هنا، ويُقبل وجود دولة واحدة أو عدة دول، كما يُقبل عدم وجود سيرفرات."))
+            addView(note("مهلة انتظار اتصال VPN الحقيقي قبل بدء قياس السيرفر (بالثواني) — من 5 إلى 120 ثانية. لا تُحسب علامة VPN وحدها اتصالًا ناجحًا."))
+            addView(connectTimeoutSeconds, full())
             addView(note("الدول المستخرجة تلقائيًا من المسارات المحددة:"))
             addView(countries.apply { isFocusable = false; isFocusableInTouchMode = false; isEnabled = false }, full())
             addView(note("اختبار المسار الكامل يشغّل المسار المحفوظ لهذا التطبيق مرة واحدة أمامك. يحاول ClickNoor اكتشاف اسم الدولة تلقائيًا من نصوص خطوات اختيار الدولة، ثم يحدد مقطعها داخل نسخة الاختبار دون تغيير المسار المحفوظ. إذا لم يظهر اسم الدولة في بيانات الخطوة، تظل علامات البداية والنهاية اليدوية متاحة كحل احتياطي. بعد كل دولة يقيس الاستجابة والثبات والتنزيل والرفع عبر اتصال VPN نفسه، ثم يرتب الدول الناجحة كترشيحات."))
