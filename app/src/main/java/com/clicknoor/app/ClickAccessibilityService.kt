@@ -5916,10 +5916,10 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      }catch(_:Exception){}
      val down=speed.optDouble("downloadMbps",-1.0)
      val up=speed.optDouble("uploadMbps",-1.0)
-     val severe=!vpnReady||successes==0||(avg>2200.0&&successes<2)||(checkSpeed&&down>0&&up>0&&down<0.35&&up<0.20)
+     val severe=!vpnReady||successes==0||(avg>2200.0&&successes<3)||(checkSpeed&&down>0&&up>0&&down<0.35&&up<0.20)
      h.post{
       if(!aiPlanRunning||aiVpnRecoveryActive||aiWaitingForInternet)return@post
-      if(!severe){aiVpnBackgroundBadSamples=0;statusLabel?.text="مراقبة VPN بالخلفية: الاتصال مستقر";h.postDelayed(this,12000L);return@post}
+      if(!severe){aiVpnBackgroundBadSamples=0;h.postDelayed(this,12000L);return@post}
       aiVpnBackgroundBadSamples++
       if(aiVpnBackgroundBadSamples<2){statusLabel?.text="مراقبة VPN: ضعف شديد — إعادة التحقق قبل التبديل";h.postDelayed(this,8000L);return@post}
       val key="$pkg|$country|server:$serverIndex"
