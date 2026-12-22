@@ -23,6 +23,8 @@ import android.widget.*
 import android.text.InputType
 import org.json.JSONArray
 import org.json.JSONObject
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 // The touch barrier is configurable here and only guards active route playback.
 class MainActivity : Activity() {
@@ -81,10 +83,78 @@ class MainActivity : Activity() {
         upgradeSavedRoutesForSemanticPlayback()
         render()
         handleFailedStepEditorIntent(intent)
+        window.decorView.post { checkBuildAnnouncement() }
         if (!learning.getBoolean("features_intro_seen", false)) {
             learning.edit().putBoolean("features_intro_seen", true).apply()
             window.decorView.post { showFeaturesDialog(firstLaunch = true) }
         }
+    }
+
+
+    private fun checkBuildAnnouncement() {
+        val buildId = BuildConfig.ADMIN_BUILD_ID
+        if (buildId.isBlank() || buildId == "000000") return
+        Thread {
+            try {
+                val request = Request.Builder()
+                    .url("https://clicknoor-accounts.bdw423058.workers.dev/v1/config?buildId=" + Uri.encode(buildId))
+                    .get().build()
+                OkHttpClient().newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use
+                    val config = JSONObject(response.body?.string().orEmpty())
+                    val notice = config.optJSONObject("buildMessage") ?: return@use
+                    val message = notice.optString("message").trim()
+                    if (message.isBlank()) return@use
+                    val frequency = notice.optString("frequency", "once")
+                    val prefs = getSharedPreferences("clicknoor_build_notices", MODE_PRIVATE)
+                    val seenKey = "seen_" + buildId
+                    if (frequency == "once" && prefs.getBoolean(seenKey, false)) return@use
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        val content = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(20), dp(16), dp(20), dp(8))
+                            setBackgroundColor(panel)
+                        }
+                        val text = TextView(this).apply {
+                            this.text = message
+                            textSize = 16f
+                            setTextColor(white)
+                            autoLinkMask = android.text.util.Linkify.WEB_URLS
+                            movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                            setPadding(0, 0, 0, dp(12))
+                        }
+                        content.addView(text)
+                        val link = notice.optString("link_url").trim()
+                        if (link.isNotBlank()) {
+                            val linkView = TextView(this).apply {
+                                this.text = "فتح الرابط"
+                                textSize = 15f
+                                setTextColor(cyan)
+                                setOnClickListener {
+                                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } catch (_:Exception) {}
+                                }
+                            }
+                            content.addView(linkView)
+                        }
+                        val builder = ThemedAppAlertBuilder(this)
+                            .setTitle("رسالة من إدارة ClickNoor • " + buildId)
+                            .setView(content)
+                        when (notice.optString("skip_mode", "skip")) {
+                            "mandatory" -> builder.setCancelable(false).setPositiveButton("فهمت", null)
+                            "close" -> builder.setPositiveButton("إغلاق", null)
+                            else -> builder.setNegativeButton("تخطي", null)
+                        }
+                        val dialog = builder.create()
+                        dialog.setCanceledOnTouchOutside(false)
+                        dialog.setOnDismissListener {
+                            if (frequency == "once") prefs.edit().putBoolean(seenKey, true).apply()
+                        }
+                        dialog.show()
+                    }
+                }
+            } catch (_:Exception) { }
+        }.start()
     }
 
     override fun onResume() {
