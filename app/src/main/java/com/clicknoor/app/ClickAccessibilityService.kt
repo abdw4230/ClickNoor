@@ -4708,8 +4708,11 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     var country=""
     for(i in 0 until baseSteps.length()){
      val st=baseSteps.optJSONObject(i)?:continue
-     if(st.optString("vpnCountryBoundary")=="start")country=st.optString("vpnCountryName")
+     if(st.optString("vpnCountryBoundary")=="start")country=st.optString("vpnCountryName").trim()
      if(st.optBoolean("vpnServerSelectStep",false)){
+      // Prefer the country explicitly assigned to this server over the last country boundary.
+      val assignedCountry=st.optString("vpnServerCountryName").trim()
+      if(assignedCountry.isNotBlank())country=assignedCountry
       val server=listOf("vpnServerName","targetLabel","text","contentDescription","label").map{st.optString(it).trim()}.firstOrNull{it.isNotBlank()}?:("سيرفر "+(i+1))
       var trigger=i
       for(j in i+1 until baseSteps.length()){val n=baseSteps.optJSONObject(j)?:continue
@@ -4717,6 +4720,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
        if(n.optBoolean("vpnOpenStep",false)){trigger=j;break}}
       val t=baseSteps.optJSONObject(trigger)?:continue
       t.put("_vpnTestUnitBoundary",true).put("_vpnTestUnitName",if(country.isBlank())server else "$country / $server")
+       .put("_vpnTestUnitCountry",country)
        .put("_vpnTestUnitKey","$aiVpnTestPackage|$country|server:$i");baseSteps.put(trigger,t)
      }
     }
@@ -6210,7 +6214,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   previous.put("_repeatCheckedAtNextIndex",nextIndex)
   steps.put(nextIndex-1,previous)
  }
-  private fun waitAndMeasureVpnTestUnit(steps:org.json.JSONArray,resumeIndex:Int,key:String,name:String){
+  private fun waitAndMeasureVpnTestUnit(steps:org.json.JSONArray,resumeIndex:Int,key:String,name:String,country:String){
   val began=android.os.SystemClock.elapsedRealtime()
   val limit=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
   val connectedKeyword=vpnConnectedKeywordForWait(steps,resumeIndex)
@@ -6223,7 +6227,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    val ready=keywordSeen&&tunnelReady&&hasValidatedInternet()
    if(!ready&&elapsed<limit){h.postDelayed(this,if(connectedKeyword.isNotBlank())150L else 500L);return}
    Thread{
-    val r=org.json.JSONObject().put("unit",name).put("unitKey",key).put("connectedKeyword",connectedKeyword).put("keywordConfirmed",keywordSeen).put("checkedAt",System.currentTimeMillis()).put("connectWaitMs",elapsed).put("timeoutMs",limit).put("vpnConnected",isExternalVpnConnected()).put("internetValidated",hasValidatedInternet()).put("passed",ready)
+    val r=org.json.JSONObject().put("unit",name).put("unitKey",key).put("country",country).put("expectedCountry",country).put("connectedKeyword",connectedKeyword).put("keywordConfirmed",keywordSeen).put("checkedAt",System.currentTimeMillis()).put("connectWaitMs",elapsed).put("timeoutMs",limit).put("vpnConnected",isExternalVpnConnected()).put("internetValidated",hasValidatedInternet()).put("passed",ready)
     if(ready){val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
      val net=cm.allNetworks.firstOrNull{n->val c=cm.getNetworkCapabilities(n);c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}
      if(net!=null){val exit=inspectVpnExit(net);val ek=exit.keys();while(ek.hasNext()){val k=ek.next();r.put(k,exit.get(k))}
@@ -6288,7 +6292,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   if(index>0 && aiVpnProfileTestMode){
    val done=steps.optJSONObject(index-1)
    if(done?.optBoolean("_vpnTestUnitBoundary",false)==true){val key=done.optString("_vpnTestUnitKey")
-    if(key.isNotBlank()&&aiVpnCountryCheckKeys.add("unit:"+key)){waitAndMeasureVpnTestUnit(steps,index,key,done.optString("_vpnTestUnitName").ifBlank{"وحدة VPN"});return}}
+    if(key.isNotBlank()&&aiVpnCountryCheckKeys.add("unit:"+key)){waitAndMeasureVpnTestUnit(steps,index,key,done.optString("_vpnTestUnitName").ifBlank{"وحدة VPN"},done.optString("_vpnTestUnitCountry").trim());return}}
   }
   if(index>0 && !aiVpnProfileTestMode){
    val endStep=steps.optJSONObject(index-1)
@@ -6342,7 +6346,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       !internet->"لا يوجد إنترنت عبر VPN لدولة $countryName"
       duplicateExit->"عنوان الخروج مكرر ("+actualExitIp+") — استبعاد هذا الخروج وتجربة التالي"
       !exitUsable->"تعذر قراءة IP الخروج؛ الاتصال مستمر ويُقبل دون مقارنة الدولة"
-      else->"اتصال ناجح — خروج "+actualExitIp+" ("+actualCountry.ifBlank{"دولة غير محددة"}+") — قياس الاستجابة والسرعة"
+      else->"اتصال ناجح — خروج "+actualExitIp+" ("+actualCountry.ifBlank{countryName.ifBlank{"دولة غير محددة"}}+") — قياس الاستجابة والسرعة"
      }
      h.post{if(aiPlanRunning||aiVpnProfileTestMode)statusLabel?.text=connectionStatus}
      if(aiPlanRunning && (!vpn || !internet)){
