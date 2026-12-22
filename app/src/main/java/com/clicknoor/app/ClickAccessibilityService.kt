@@ -6056,8 +6056,22 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      val resultEdit=prefs.edit().putString("externalVpnCountryPreflightResults",results.toString())
      if(vpn&&internet&&exitUsable&&!duplicateExit)resultEdit.putString("externalVpnLastAcceptedExitIp",actualExitIp)
      resultEdit.apply()
-     statusLabel?.text=when{!vpn->"فشل اتصال VPN لدولة $countryName";!internet->"لا يوجد إنترنت عبر VPN لدولة $countryName";duplicateExit->"عنوان الخروج مكرر ("+actualExitIp+") — استبعاد هذا الخروج وتجربة التالي";!exitUsable->"تعذر قراءة IP الخروج؛ الاتصال مستمر ويُقبل دون مقارنة الدولة";else->"اتصال ناجح — خروج "+actualExitIp+" ("+actualCountry.ifBlank{"دولة غير محددة"}+") — قياس الاستجابة والسرعة"}
-     if((aiVpnProfileTestMode || aiPlanRunning) && vpn && internet && (!exitUsable || !duplicateExit)){
+     statusLabel?.text=when{
+      !vpn->"فشل اتصال VPN لدولة $countryName"
+      !internet->"لا يوجد إنترنت عبر VPN لدولة $countryName"
+      duplicateExit->"عنوان الخروج مكرر ("+actualExitIp+") — استبعاد هذا الخروج وتجربة التالي"
+      !exitUsable->"تعذر قراءة IP الخروج؛ الاتصال مستمر ويُقبل دون مقارنة الدولة"
+      else->"اتصال ناجح — خروج "+actualExitIp+" ("+actualCountry.ifBlank{"دولة غير محددة"}+") — قياس الاستجابة والسرعة"
+     }
+     if(aiPlanRunning && (!vpn || !internet)){
+      val runtimePoor=try{org.json.JSONObject(prefs.getString("externalVpnRuntimePoorCountries","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+      runtimePoor.put(pkg+"|"+countryName,org.json.JSONObject()
+       .put("reason",if(!vpn)"vpn_disconnected" else "vpn_internet_unavailable")
+       .put("vpnConnected",vpn).put("internetValidated",internet).put("checkedAt",System.currentTimeMillis()))
+      prefs.edit().putString("externalVpnRuntimePoorCountries",runtimePoor.toString()).apply()
+      statusLabel?.text="اتصال VPN/الإنترنت غير متاح في $countryName — متابعة اختيار السيرفر/الدولة التالية المسجلة"
+     }
+     if(vpn && internet && ((aiVpnProfileTestMode && (!exitUsable || !duplicateExit)) || aiPlanRunning)){
       Thread {
        val samples=ArrayList<Long>()
        repeat(3){
