@@ -4332,10 +4332,10 @@ class MainActivity : Activity() {
             // It can contain device-wide UI/AI settings unrelated to this route.
             // Route-scoped profiles, backups, repeats and learning records are merged below.
             val importedRepeatCounts = try { JSONObject(libraryMetadata.optString("pathRepeatCounts", "{}")) } catch (_: Exception) { JSONObject() }
-            if (parsed?.has("routeRepeatCount") == true) importedRepeatCounts.put(name, parsed.optInt("routeRepeatCount", 1).coerceIn(1, 100000))
+            if (parsed?.has("routeRepeatCount") == true) importedRepeatCounts.put(sourceName, parsed.optInt("routeRepeatCount", 1).coerceIn(1, 100000))
             if (importedRepeatCounts.length() > 0) {
                 val mergedRepeatCounts = readPathRepeatCounts()
-                importedRepeatCounts.opt(name)?.let { mergedRepeatCounts.put(name, it) }
+                importedRepeatCounts.opt(sourceName)?.let { mergedRepeatCounts.put(name, it) }
                 library.edit().putString("pathRepeatCounts", mergedRepeatCounts.toString()).apply()
             }
             val profileSnapshot = libraryMetadata.optJSONObject("screenProfiles")
