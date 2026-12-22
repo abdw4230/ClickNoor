@@ -4385,14 +4385,13 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
        currentCountryStep=countryTemplate
        serverCountInCountry=0
       }
-     }else if(serverCountInCountry>0){
-      // Keep the original once-per-country rule: do not reselect a country
-      // for each server when vpnCountryOnceForServers is enabled.
-      if(currentCountryStep?.optBoolean("vpnCountryOnceForServers",false)==false){
-       currentCountryStep?.let{
-        expanded.put(cloneStep(menuTemplate,true))
-        expanded.put(cloneStep(it,true))
-       }
+     }else if(currentCountryStep?.optBoolean("vpnCountryOnceForServers",false)==false){
+      // When once-per-country is disabled, automatically repeat the country
+      // selection before EVERY server, including the first one. The picker
+      // is opened first; the picker is reopened below before the server tap.
+      currentCountryStep?.let{
+       expanded.put(cloneStep(menuTemplate,true))
+       expanded.put(cloneStep(it,true))
       }
      }
      // Always reopen the picker immediately before the actual server choice.
