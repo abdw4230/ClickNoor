@@ -57,7 +57,7 @@ jobs:
           done
           exit 1
       - name: Register successful build in owner control center
-        if: success()
+        if: success() && github.event_name != 'pull_request'
         shell: bash
         env:
           BUILD_ID: ${{ github.run_number }}
