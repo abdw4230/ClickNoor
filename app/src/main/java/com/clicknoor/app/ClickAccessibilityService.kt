@@ -4282,9 +4282,17 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    val menuIndex=(0 until source.length()).firstOrNull{source.optJSONObject(it)?.optBoolean("vpnServerMenuStep",false)==true}?:return source
    val menuTemplate=source.optJSONObject(menuIndex)?:return source
    val expanded=org.json.JSONArray()
-   var currentCountry:org.json.JSONObject?=null
+   var currentCountryName=""
+   var currentCountryStep:org.json.JSONObject?=null
    var serverCountInCountry=0
-   var hasAnyCountry=false
+   val countryTemplates=LinkedHashMap<String,org.json.JSONObject>()
+   fun normalizeCountry(value:String):String = value.trim()
+    .lowercase(java.util.Locale.ROOT)
+    .replace(Regex("\\s+")," ")
+   fun countryName(step:org.json.JSONObject):String =
+    step.optString("vpnCountryName").trim()
+     .ifBlank{step.optString("targetLabel").trim()}
+     .ifBlank{step.optString("text").trim()}
    fun cloneStep(step:org.json.JSONObject,asNavigationClone:Boolean=false):org.json.JSONObject{
     val copy=org.json.JSONObject(step.toString())
     if(asNavigationClone){
@@ -4296,22 +4304,51 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     copy.put("vpnNavigationExpanded",true)
     return copy
    }
+   // Build a lookup from explicitly marked country-selection steps. This lets
+   // a server refer to its country by name even when route steps are interleaved.
+   for(i in 0 until source.length()){
+    val step=source.optJSONObject(i)?:continue
+    if(!step.optBoolean("vpnCountrySelectStep",false))continue
+    val name=countryName(step)
+    val key=normalizeCountry(name)
+    if(key.isNotBlank()&&!countryTemplates.containsKey(key))countryTemplates[key]=step
+   }
    for(i in 0 until source.length()){
     val original=source.optJSONObject(i)?:continue
     val isCountry=original.optBoolean("vpnCountrySelectStep",false)
     val isServer=original.optBoolean("vpnServerSelectStep",false)
     if(isCountry){
-     if(hasAnyCountry)expanded.put(cloneStep(menuTemplate,true))
-     currentCountry=original
+     val name=countryName(original)
+     val key=normalizeCountry(name)
+     if(currentCountryName.isNotBlank()&&key.isNotBlank()&&key!=normalizeCountry(currentCountryName)){
+      expanded.put(cloneStep(menuTemplate,true))
+     }
+     currentCountryName=name
+     currentCountryStep=original
      serverCountInCountry=0
-     hasAnyCountry=true
-    }else if(isServer && serverCountInCountry>0){
-     expanded.put(cloneStep(menuTemplate,true))
-     // Default: select the country once, then switch only between its servers.
-     // If the user disables the option on the country step, repeat its tap
-     // before every subsequent server selection.
-     if(currentCountry?.optBoolean("vpnCountryOnceForServers",false)==false){
-      currentCountry?.let{expanded.put(cloneStep(it,true))}
+    }else if(isServer){
+     val explicitServerCountry=original.optString("vpnServerCountryName").trim()
+     val wantedKey=normalizeCountry(explicitServerCountry)
+     val currentKey=normalizeCountry(currentCountryName)
+     if(wantedKey.isNotBlank()&&wantedKey!=currentKey){
+      val countryTemplate=countryTemplates[wantedKey]
+      if(countryTemplate!=null){
+       // Re-open the country/server menu, then select the server's explicitly
+       // assigned country. The original Open and all other route steps remain
+       // in their recorded positions and are never removed or reordered.
+       expanded.put(cloneStep(menuTemplate,true))
+       expanded.put(cloneStep(countryTemplate,true))
+       currentCountryName=explicitServerCountry
+       currentCountryStep=countryTemplate
+       serverCountInCountry=0
+      }
+     }else if(serverCountInCountry>0){
+      expanded.put(cloneStep(menuTemplate,true))
+      // Keep the original one-time country-selection behavior. Only repeat
+      // the country tap when its own marker explicitly disables once-per-servers.
+      if(currentCountryStep?.optBoolean("vpnCountryOnceForServers",false)==false){
+       currentCountryStep?.let{expanded.put(cloneStep(it,true))}
+      }
      }
     }
     expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
