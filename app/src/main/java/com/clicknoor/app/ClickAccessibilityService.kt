@@ -1889,11 +1889,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val safeCheckpoint=checkpointIndex.coerceIn(0,steps.length().coerceAtLeast(1)-1)
   val currentPackage=currentForegroundPackageName()
   val currentSignature=aiWindowSignature()
-  if(currentPackage.isBlank() || currentSignature.isBlank())return safeCheckpoint
+  if(currentPackage.isBlank() || currentSignature.isBlank())return -1
   data class ScreenCandidate(val resumeIndex:Int,val score:Float,val source:String)
   val candidates=ArrayList<ScreenCandidate>()
   val lastCompleted=safeCheckpoint.coerceAtMost(steps.length()-1)
-  for(stepIndex in 0..lastCompleted){
+  for(stepIndex in lastCompleted downTo 0){
    val reference=savedScreenProfileTransition(stepIndex)?:continue
    val expectedPackage=reference.optString("package").orEmpty()
    if(expectedPackage.isNotBlank() && expectedPackage!=currentPackage)continue
@@ -1913,8 +1913,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    }
   }
   if(candidates.isEmpty()){
-   statusLabel?.text="مرجع الشاشة لم يجد تطابقًا موثوقًا — الاستكمال من نقطة الحفظ دون تخطي خطوات"
-   return safeCheckpoint
+   statusLabel?.text="تعذر العثور على تطابق موثوق في مراجع المسار"
+   return -1
   }
   val ranked=candidates.groupBy{it.resumeIndex}.map{entry->
    entry.value.maxByOrNull{it.score}!!
@@ -1922,11 +1922,43 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val best=ranked.first()
   val second=ranked.getOrNull(1)
   if(second!=null && best.score-second.score<0.08f){
-   statusLabel?.text="وجد المرجع أكثر من موضع متشابه — الاستكمال من نقطة الحفظ لتجنب تخطي أي خطوة"
-   return safeCheckpoint
+   statusLabel?.text="المراجع متشابهة ولا يمكن تحديد موضع آمن"
+   return -1
   }
   statusLabel?.text="مرجع الشاشة طابق المسار عند الخطوة ${best.resumeIndex+1} — استكمال تلقائي من الموضع المطابق"
   return best.resumeIndex.coerceIn(0,safeCheckpoint)
+ }
+ private var aiReferenceRestartUsed=false
+ private fun restartLatestRepeatedRouteFromHome(steps:org.json.JSONArray){
+  if(!aiPlanRunning || aiPlanPaused)return
+  if(aiReferenceRestartUsed){
+   aiPlanPaused=true
+   aiPausedAtIndex=aiPlanStartIndex.coerceIn(0,steps.length().coerceAtLeast(1)-1)
+   persistAiResumeCheckpoint(aiPausedAtIndex,"فشل تطابق المراجع بعد إعادة المسار")
+   statusLabel?.text="فشلت المطابقة حتى بعد إعادة المسار من الرئيسية — تم الإيقاف لتجنب النقر العشوائي"
+   stopAiStepTouchGuard()
+   return
+  }
+  aiReferenceRestartUsed=true
+  val first=aiPlanStartIndex.coerceIn(0,steps.length().coerceAtLeast(1)-1)
+  resetAiStepRepeatRuntime(steps,first)
+  aiCurrentStepIndex=first
+  aiPausedAtIndex=first
+  aiSkipThroughIndex=-1
+  aiLastStepStartedAt=0L
+  aiStepTimingKey=""
+  aiStepStartedAtMs=0L
+  persistAiResumeCheckpoint(first,"فشل المطابقة — الرجوع للرئيسية وإعادة آخر مسار مكرر")
+  statusLabel?.text="فشلت المطابقة؛ الرجوع للرئيسية وإعادة نفس المسار المكرر من أوله"
+  try{
+   val home=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+   startActivity(home)
+  }catch(_:Exception){
+   aiPlanPaused=true
+   statusLabel?.text="تعذر فتح الشاشة الرئيسية — المسار محفوظ دون نقر"
+   return
+  }
+  h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,first)},1200L)
  }
  private fun restoreCheckpointAppThenResume(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning || aiPlanPaused)return
@@ -1936,6 +1968,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val current=currentForegroundPackageName()
   if(target.isBlank() || target==packageName || current==target){
    val matchedIndex=reconcileResumeIndexWithScreen(steps,index)
+   if(matchedIndex<0){restartLatestRepeatedRouteFromHome(steps);return}
+   aiReferenceRestartUsed=false
    aiCurrentStepIndex=matchedIndex
    aiPausedAtIndex=matchedIndex
    if(matchedIndex!=index)persistAiResumeCheckpoint(matchedIndex,"مطابقة مرجع الشاشة عند العودة")
@@ -1963,10 +1997,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(!aiPlanRunning || aiPlanPaused)return
     if(currentForegroundPackageName()==target){
      val matchedIndex=reconcileResumeIndexWithScreen(steps,index)
+     if(matchedIndex<0){restartLatestRepeatedRouteFromHome(steps);return}
+     aiReferenceRestartUsed=false
      aiCurrentStepIndex=matchedIndex
      aiPausedAtIndex=matchedIndex
      if(matchedIndex!=index)persistAiResumeCheckpoint(matchedIndex,"مطابقة مرجع الشاشة عند العودة")
-     statusLabel?.text="عاد التطبيق السابق — تم فحص مرجع الشاشة والاستكمال من الخطوة "+(matchedIndex+1)
+     statusLabel?.text="عاد التطبيق السابق — تطابقت الشاشة مع الخطوة "+(matchedIndex+1)
      h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,matchedIndex)},350L)
     }else if(android.os.SystemClock.elapsedRealtime()-started<18000L){
      h.postDelayed(this,450L)
@@ -4552,6 +4588,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     }
    }
    aiPlanStartIndex=startIndex.coerceIn(0,steps.length()-1)
+    aiReferenceRestartUsed=false
    aiVpnOpenObservedPackage=""; aiVpnOpenEntryGeneration=0L; aiVpnOpenExecutedEntries.clear(); aiVpnOpenPendingStepIndex=-1; aiVpnOpenPendingPackage=""; aiVpnOpenPendingGeneration=0L
    aiRouteScreenObservations=org.json.JSONArray()
    hideFloatingMenuAfterRun()
