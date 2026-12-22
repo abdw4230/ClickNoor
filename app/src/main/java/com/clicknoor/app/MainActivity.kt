@@ -2863,7 +2863,7 @@ class MainActivity : Activity() {
         }
         val skipWord = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         skipWord.hint = "مثال: تسجيل الدخول"
-        val skipPresentWords = editField(step.optString("skipIfWordPresent"), InputType.TYPE_CLASS_TEXT).apply { hint = "مثال: إعلان | تخطي الإعلان" }
+        val skipPresentWords = editField(listOf(step.optString("skipIfWordPresent"), step.optString("skipIfWordPresent2")).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(" | "), InputType.TYPE_CLASS_TEXT).apply { hint = "مثال: إعلان | تخطي الإعلان" }
         val skipFollowing = editField(step.optInt("skipFollowingCount", 0).toString(), InputType.TYPE_CLASS_NUMBER)
         skipFollowing.hint = "0 = تخطي هذه الخطوة فقط"
         var editDialogRef: AlertDialog? = null
@@ -3649,7 +3649,7 @@ class MainActivity : Activity() {
         val repeatStepCount = editField(step.optInt("repeatStepCount", 1).coerceIn(1,100).toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "1 = مرة واحدة، حتى 100 مرة" }
         val word = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         word.hint = "مثال: متابعة"
-        val skipPresentWords = editField(step.optString("skipIfWordPresent"), InputType.TYPE_CLASS_TEXT).apply { hint = "إعلان | تخطي الإعلان" }
+        val skipPresentWords = editField(listOf(step.optString("skipIfWordPresent"), step.optString("skipIfWordPresent2")).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(" | "), InputType.TYPE_CLASS_TEXT).apply { hint = "إعلان | تخطي الإعلان" }
         val searchWord = editField(step.optString("searchWord"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اكتب الكلمة أو اسم العنصر أو معرّف الزر"
         }
