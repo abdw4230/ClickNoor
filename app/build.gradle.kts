@@ -44,6 +44,7 @@ dependencies {
     // Retain OpenCV native runtime bundled in the full-size ClickNoor APK.
     implementation("org.opencv:opencv:4.10.0")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
