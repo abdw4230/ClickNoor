@@ -665,7 +665,7 @@ class MainActivity : Activity() {
             Triple("▤" to "إدارة المسارات", Color.rgb(35, 135, 115), { showRouteFilesDialog() }),
             Triple("▶" to "تشغيل المسار الحالي", Color.rgb(22, 145, 116), { runCurrentPath() }),
             Triple("✎" to "تعديل النقرات", panel2, { showStepEditor(null) }),
-            Triple("＋" to "حفظ المسار الحالي", accent, { saveCurrentPathDialog() }),
+            Triple("＋" to (learning.getString("activeSavedPath", "").orEmpty().takeIf { it.isNotBlank() }?.let { "حفظ: $it" } ?: "حفظ المسار الحالي"), accent, { saveCurrentPathDialog() }),
             Triple("▧" to "الخلفيات", Color.rgb(91, 82, 175), { showHomeBackgroundDialog() }),
             Triple("⚠ $issuesCount" to "رسائل الأخطاء", Color.rgb(135, 48, 68), { showPathIssuesDialog() }),
             Triple("✓" to "التكرارات الناجحة", Color.rgb(25, 135, 105), { showSuccessfulCyclesDialog() }),
@@ -1996,34 +1996,107 @@ class MainActivity : Activity() {
             Toast.makeText(this, "لا توجد خطوات لحفظها", Toast.LENGTH_SHORT).show()
             return
         }
-        if (!freePlanAllowed(steps, learning.getString("activeSavedPath", "").orEmpty().ifBlank { null })) return
+        val all = readLibrary()
+        val activeName = learning.getString("activeSavedPath", "").orEmpty().trim()
+        val previousName = when {
+            activeName.isNotBlank() && all.has(activeName) -> activeName
+            !editingSavedPath.isNullOrBlank() && all.has(editingSavedPath!!) -> editingSavedPath!!
+            else -> ""
+        }
+        if (!freePlanAllowed(steps, previousName.ifBlank { null })) return
         val input = EditText(this).apply {
             hint = "اسم المسار"
-            setText("مسار " + System.currentTimeMillis().toString().takeLast(6))
+            setText(previousName.ifBlank { "المسار الحالي" })
             setSingleLine(true)
+            setSelection(text.length)
         }
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("حفظ المسار على الهاتف")
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(
+            if (previousName.isBlank()) "حفظ المسار الحالي" else "حفظ التعديلات على: $previousName"
+        )
             .setView(input).setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ") { _, _ ->
                 val name = input.text.toString().trim()
-                if (name.isBlank()) return@setPositiveButton
-                val all = readLibrary()
-                if (!hasActivePaidSubscription() && all.length() >= 1 && !all.has(name)) {
+                if (name.isBlank()) {
+                    Toast.makeText(this, "اكتب اسمًا للمسار", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val latest = readLibrary()
+                if (!hasActivePaidSubscription() && latest.length() >= 1 && previousName.isBlank() && !latest.has(name)) {
                     ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
                         .setTitle("حدود الخطة المجانية").setMessage("الخطة المجانية تسمح بحفظ مسار واحد فقط. اشترك لإضافة مسارات أخرى.")
                         .setPositiveButton("عرض الاشتراكات") { _, _ -> startActivity(Intent(this, AccountActivity::class.java)) }
                         .setNegativeButton("إلغاء", null).show()
                     return@setPositiveButton
                 }
-                all.put(name, steps)
-                val repeatCounts = readPathRepeatCounts()
-                repeatCounts.put(name, learning.getInt("repeatCount", 1).coerceIn(1, 100000))
-                library.edit().putString("paths", all.toString())
-                    .putString("pathRepeatCounts", repeatCounts.toString()).apply()
-                Toast.makeText(this, "تم حفظ المسار داخل ClickNoor. اختر مكانًا لحفظ نسخة في تخزين الهاتف.", Toast.LENGTH_LONG).show()
-                render()
-                exportPath(name)
+                if (name != previousName && latest.has(name)) {
+                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("الاسم مستخدم بالفعل")
+                        .setMessage("يوجد مسار محفوظ بهذا الاسم. هل تريد استبداله بالمسار الحالي؟")
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("استبدال") { _, _ -> persistCurrentPath(name, previousName, steps) }
+                        .show()
+                    return@setPositiveButton
+                }
+                persistCurrentPath(name, previousName, steps)
             }.show()
+    }
+
+    private fun persistCurrentPath(name: String, previousName: String, steps: JSONArray) {
+        val all = readLibrary()
+        val repeats = readPathRepeatCounts()
+        val previousRepeat = if (previousName.isNotBlank()) repeats.optInt(previousName, learning.getInt("repeatCount", 1)) else learning.getInt("repeatCount", 1)
+        if (previousName.isNotBlank() && previousName != name) {
+            all.remove(previousName)
+            repeats.remove(previousName)
+            renameRouteObjectKey("screenProfiles", previousName, name)
+            val approvals = try { JSONObject(learning.getString("approvedLearningProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+            if (approvals.has(previousName)) {
+                val value = approvals.opt(previousName)
+                approvals.remove(previousName)
+                approvals.put(name, value)
+            }
+            learning.edit().putString("approvedLearningProfiles", approvals.toString()).apply()
+            renameRouteArrayOwners(library, "learningBackups", previousName, name)
+            renameRouteArrayOwners(learning, "pendingLearningRuns", previousName, name)
+            renameRouteArrayOwners(getSharedPreferences("clicknoor_run_history", MODE_PRIVATE), "history", previousName, name)
+            renameRouteArrayOwners(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE), "issues", previousName, name)
+        }
+        all.put(name, steps)
+        repeats.put(name, previousRepeat.coerceIn(1, 100000))
+        library.edit().putString("paths", all.toString())
+            .putString("pathRepeatCounts", repeats.toString()).apply()
+        learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length())
+            .putString("activeSavedPath", name).putInt("repeatCount", repeats.optInt(name, previousRepeat))
+            .putString("lastAutoSavedRouteSnapshot", steps.toString()).apply()
+        editingSavedPath = name
+        Toast.makeText(this, "تم حفظ المسار باسم: $name", Toast.LENGTH_LONG).show()
+        render()
+        exportPath(name)
+    }
+
+    private fun renameRouteObjectKey(preferencesKey: String, oldName: String, newName: String) {
+        val obj = try { JSONObject(library.getString(preferencesKey, "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        if (obj.has(oldName)) {
+            val value = obj.opt(oldName)
+            obj.remove(oldName)
+            obj.put(newName, value)
+            library.edit().putString(preferencesKey, obj.toString()).apply()
+        }
+    }
+
+    private fun renameRouteArrayOwners(
+        prefs: android.content.SharedPreferences, key: String, oldName: String, newName: String
+    ) {
+        try {
+            val source = JSONArray(prefs.getString(key, "[]").orEmpty())
+            var changed = false
+            for (i in 0 until source.length()) {
+                val item = source.optJSONObject(i) ?: continue
+                if (item.optString("routeName") == oldName) { item.put("routeName", newName); changed = true }
+                if (item.optString("pathName") == oldName) { item.put("pathName", newName); changed = true }
+            }
+            if (changed) prefs.edit().putString(key, source.toString()).apply()
+        } catch (_: Exception) {}
     }
 
     private fun readLibrary(): JSONObject = try {
@@ -4024,26 +4097,30 @@ class MainActivity : Activity() {
         showExportFileNameDialog()
     }
 
+    private fun safeRouteExportFileName(routeName: String): String {
+        val cleaned = routeName.trim()
+            .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "-")
+            .trim().trim('.')
+            .ifBlank { "ClickNoor-path" }
+        return if (cleaned.endsWith(".json", true)) cleaned else "$cleaned.json"
+    }
+
+    private fun continueExportToFolder() {
+        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+            showPhoneFileBrowser()
+            return
+        }
+        if (Build.VERSION.SDK_INT in 23..29 &&
+            checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 7103)
+            return
+        }
+        browseExportDirectory(Environment.getExternalStorageDirectory())
+    }
+
     private fun showExportFileNameDialog() {
-        val input = editField(exportName.removeSuffix(".json"), InputType.TYPE_CLASS_TEXT)
-        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("اسم ملف التصدير")
-            .setView(input)
-            .setNegativeButton("إلغاء", null)
-            .setPositiveButton("اختيار مجلد الحفظ") { _, _ ->
-                val base = input.text.toString().trim().ifBlank { "ClickNoor-path" }
-                exportName = if (base.endsWith(".json", true)) base else "$base.json"
-                if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
-                    showPhoneFileBrowser()
-                    return@setPositiveButton
-                }
-                if (Build.VERSION.SDK_INT in 23..29 &&
-                    checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 7103)
-                    return@setPositiveButton
-                }
-                browseExportDirectory(Environment.getExternalStorageDirectory())
-            }.show()
+        // Kept as a compatibility entry point: exported files always use the saved route name.
+        continueExportToFolder()
     }
 
     private fun browseExportDirectory(directory: File) {
