@@ -2296,6 +2296,70 @@ class MainActivity : Activity() {
         return names.sorted().toTypedArray()
     }
 
+    private fun showHiddenGalleryImages() {
+        val images = GalleryImageRotation.listHiddenImages(this)
+        if (images.isEmpty()) {
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("الصور المخفية")
+                .setMessage("لا توجد صور مسجلة حاليًا. اختر مجلدًا وأخفِ صوره أولًا.")
+                .setPositiveButton("حسنًا", null).show()
+            return
+        }
+        val scroll = ScrollView(this)
+        val grid = GridLayout(this).apply {
+            columnCount = 3
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            useDefaultMargins = true
+        }
+        val size = dp(104)
+        images.forEachIndexed { index, item ->
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(4), dp(4), dp(8))
+                background = shape(panel2, 12)
+            }
+            val preview = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(size, size)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(panel)
+            }
+            try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                val sample = BitmapFactory.Options().apply {
+                    inSampleSize = maxOf(1, minOf(bounds.outWidth / 220, bounds.outHeight / 220))
+                }
+                contentResolver.openInputStream(item.uri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, sample)?.let { preview.setImageBitmap(it) }
+                }
+            } catch (_: Exception) {}
+            val label = TextView(this).apply {
+                text = item.name + if (item.revealed) "\n(ظاهرة حاليًا)" else ""
+                setTextColor(white)
+                textSize = 10f
+                gravity = Gravity.CENTER
+                maxLines = 2
+                setPadding(0, dp(4), 0, 0)
+            }
+            cell.addView(preview)
+            cell.addView(label, LinearLayout.LayoutParams(-1, -2))
+            val params = GridLayout.LayoutParams().apply {
+                width = 0
+                height = -2
+                columnSpec = GridLayout.spec(index % 3, 1f)
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            }
+            grid.addView(cell, params)
+        }
+        scroll.addView(grid)
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("كل الصور المخفية (" + images.size + ")")
+            .setView(scroll)
+            .setPositiveButton("إغلاق", null)
+            .show()
+    }
+
     private fun showGalleryImageManager() {
         val status = TextView(this).apply {
             setTextColor(white); textSize = 13f
@@ -2308,6 +2372,11 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(8), dp(16), dp(4))
             addView(status)
             addView(note("اختر مجلد الصور مثل DCIM أو Pictures. ينقل ClickNoor الملفات الأصلية إلى مجلد مخفي داخل كل مجلد، دون إنشاء نسخ. يمكنك استعادتها إلى أماكنها الأصلية في أي وقت."))
+            addView(Button(this@MainActivity).apply {
+                text = "عرض جميع الصور المخفية"
+                isAllCaps = false
+                setOnClickListener { showHiddenGalleryImages() }
+            }, LinearLayout.LayoutParams(-1, dp(46)))
         }
         val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("إدارة صور المعرض")
