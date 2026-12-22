@@ -2701,7 +2701,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var lastVpnSelectionScrollAt=0L
    var lastVpnSelectionSignature=""
    var unchangedVpnSelectionPolls=0
-   var vpnSelectionScrollReversed=false
+   var vpnSelectionScrollReversed=true
    var vpnSelectionScrollAttempts=0
    var vpnServerSearchPass=0
    var vpnServerCountryReopenAttempted=false
@@ -2861,10 +2861,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      if(!wantedVisible && scrollNow-lastVpnSelectionScrollAt>=110L && vpnSelectionScrollAttempts<80){
       val signature=aiWindowSignature()
       if(signature==lastVpnSelectionSignature)unchangedVpnSelectionPolls++ else {unchangedVpnSelectionPolls=0;lastVpnSelectionSignature=signature}
-      if(unchangedVpnSelectionPolls>=7 && !vpnSelectionScrollReversed){
-       vpnSelectionScrollReversed=true
+      if(unchangedVpnSelectionPolls>=7 && vpnSelectionScrollReversed){
+       // First scan is bottom-to-top. Once the top is reached, reverse
+       // direction and perform the second scan from top to bottom.
+       vpnSelectionScrollReversed=false
        unchangedVpnSelectionPolls=0
-      }else if(unchangedVpnSelectionPolls>=7 && vpnSelectionScrollReversed && step.optBoolean("vpnServerSelectStep",false)){
+       lastVpnSelectionSignature=""
+      }else if(unchangedVpnSelectionPolls>=7 && !vpnSelectionScrollReversed && step.optBoolean("vpnServerSelectStep",false)){
        // A complete down+up scan did not reveal the server. Re-tap the
        // explicitly associated country once (some VPN apps close the server
        // list when returning to the screen), then perform one full second scan.
@@ -2884,7 +2887,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         vpnServerCountryReopenAttempted=true
         if(countryName.isNotBlank() && clickTextAcrossInteractiveWindows(countryName)){
          vpnServerSearchPass=1
-         vpnSelectionScrollReversed=false
+         vpnSelectionScrollReversed=true
          vpnSelectionScrollAttempts=0
          unchangedVpnSelectionPolls=0
          lastVpnSelectionSignature=""
@@ -2895,7 +2898,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         }
         statusLabel?.text="لم أتمكن من إعادة فتح قائمة الدولة — سأجري محاولة البحث الثانية دون نقر عشوائي"
         vpnServerSearchPass=1
-        vpnSelectionScrollReversed=false
+        vpnSelectionScrollReversed=true
         vpnSelectionScrollAttempts=0
         unchangedVpnSelectionPolls=0
         lastVpnSelectionSignature=""
