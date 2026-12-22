@@ -6006,6 +6006,33 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   }
   h.postDelayed(poll,1200L)
  }
+ private fun vpnConnectedKeywordForWait(steps:org.json.JSONArray,index:Int):String{
+  for(i in (index-1).coerceAtLeast(0) downTo 0){
+   val step=steps.optJSONObject(i)?:continue
+   if(step.optBoolean("vpnServerSelectStep",false)||step.optBoolean("vpnCountrySelectStep",false)||step.optBoolean("vpnOpenStep",false)){
+    val keyword=step.optString("vpnConnectedKeyword").trim()
+    if(keyword.isNotBlank())return keyword
+   }
+  }
+  return ""
+ }
+ private fun isVpnConnectedKeywordVisible(keyword:String):Boolean{
+  if(keyword.isBlank())return false
+  val root=rootInActiveWindow?:return false
+  val target=keyword.trim().lowercase(java.util.Locale.ROOT)
+  val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
+  queue.add(root)
+  var visited=0
+  try{
+   while(queue.isNotEmpty()&&visited<1200){
+    val node=queue.removeFirst();visited++
+    val text=(node.text?.toString().orEmpty()+" "+node.contentDescription?.toString().orEmpty()).lowercase(java.util.Locale.ROOT)
+    if(text.contains(target))return true
+    for(i in 0 until node.childCount){node.getChild(i)?.let{queue.add(it)}}
+   }
+  }catch(_:Exception){}finally{try{root.recycle()}catch(_:Exception){}}
+  return false
+ }
  private fun waitForExternalVpn(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning || aiWaitingForInternet)return
   aiWaitingForInternet=true
@@ -6014,6 +6041,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   statusLabel?.text="اتصال VPN انقطع — المسار متوقف عند الخطوة "+(index+1)
   countdownLabel?.text="انتظار عودة VPN؛ لن يستكمل المسار عبر الاتصال العادي"
   val waitStartedAt=android.os.SystemClock.elapsedRealtime()
+  val connectedKeyword=vpnConnectedKeywordForWait(steps,index)
   var recoveryRouteStarted=false
   val wait=object:Runnable{
    override fun run(){
@@ -6030,12 +6058,16 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       .putBoolean("vpnFailClosedEnabled",true)
       .putBoolean("protectionAndAdBlockEnabled",true).apply()
     }
-    if(isExternalVpnReady()){
-     if(aiVpnRecoveryActive){completeRecordedVpnRecovery();return}
+    val keywordConfirmed=isVpnConnectedKeywordVisible(connectedKeyword)
+    if(isExternalVpnReady() || keywordConfirmed){
+     if(aiVpnRecoveryActive){
+      if(isExternalVpnReady()){completeRecordedVpnRecovery();return}
+      // Visual confirmation alone never bypasses Android's VPN tunnel validation.
+     }
      aiWaitingForInternet=false
      aiInternetWaitRunnable=null
      releaseInternetWaitScreen()
-     statusLabel?.text="عاد اتصال VPN — استعادة التطبيق واستكمال المسار"
+     statusLabel?.text=if(keywordConfirmed&&!isExternalVpnReady())"ظهرت كلمة الاتصال «$connectedKeyword» — تأكيد نفق VPN من Android قبل الاستكمال" else "عاد اتصال VPN — استعادة التطبيق واستكمال المسار"
      restoreCheckpointAppThenResume(steps,index)
     }else{
      val waited=android.os.SystemClock.elapsedRealtime()-waitStartedAt
