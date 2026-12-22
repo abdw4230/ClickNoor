@@ -44,12 +44,25 @@ object GalleryImageRotation {
         return ext in imageExtensions || file.type?.startsWith("image/") == true
     }
 
+    private fun treeScoped(context: Context, uri: Uri): Uri {
+        val tree = prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) } ?: return uri
+        return try {
+            val documentId = DocumentsContract.getDocumentId(uri)
+            DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+        } catch (_: Exception) { uri }
+    }
+
     private fun move(context: Context, source: Uri, from: Uri, to: Uri): Uri? = try {
-        val moved = DocumentsContract.moveDocument(context.contentResolver, source, from, to)
+        // moveDocument returns a plain document URI on some providers. Rebuild it
+        // under the persisted tree grant before moving it again or opening it.
+        val scopedSource = treeScoped(context, source)
+        val scopedFrom = treeScoped(context, from)
+        val scopedTo = treeScoped(context, to)
+        val moved = DocumentsContract.moveDocument(context.contentResolver, scopedSource, scopedFrom, scopedTo)
         if (moved != null) {
             try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
         }
-        moved
+        moved?.let { treeScoped(context, it) }
     } catch (_: Exception) { null }
 
     private fun ensureHiddenFolder(parent: DocumentFile): DocumentFile? {
@@ -126,7 +139,7 @@ object GalleryImageRotation {
             if (!item.optBoolean("revealed", false)) continue
             val from = Uri.parse(item.optString("originalParent"))
             val to = Uri.parse(item.optString("hiddenParent"))
-            val current = Uri.parse(item.optString("currentUri"))
+            val current = treeScoped(context, Uri.parse(item.optString("currentUri")))
             val moved = move(context, current, from, to) ?: return Result(false, "تعذر إخفاء الصورة السابقة؛ لم يتم تغيير الصورة الحالية.", items.length())
             item.put("currentUri", moved.toString()).put("revealed", false)
             save(context, items)
@@ -201,9 +214,10 @@ object GalleryImageRotation {
             val raw = item.optString("currentUri")
             if (raw.isBlank()) continue
             val uri = try { Uri.parse(raw) } catch (_: Exception) { continue }
-            val doc = try { DocumentFile.fromSingleUri(context, uri) } catch (_: Exception) { null }
+            val scoped = treeScoped(context, uri)
+            val doc = try { DocumentFile.fromSingleUri(context, scoped) } catch (_: Exception) { null }
             if (doc != null && doc.exists()) {
-                result.add(HiddenImage(item.optString("name", doc.name ?: "صورة"), uri, item.optBoolean("revealed", false)))
+                result.add(HiddenImage(item.optString("name", doc.name ?: "صورة"), scoped, item.optBoolean("revealed", false)))
             }
         }
         return result
