@@ -141,11 +141,13 @@ class MainActivity : Activity() {
                             .setTitle("رسالة من إدارة ClickNoor • " + buildId)
                             .setView(content)
                         when (notice.optString("skip_mode", "skip")) {
-                            "mandatory" -> builder.setCancelable(false).setPositiveButton("فهمت", null)
+                            // Mandatory notices intentionally have no action buttons at all.
+                            "mandatory" -> builder.setCancelable(false)
                             "close" -> builder.setPositiveButton("إغلاق", null)
                             else -> builder.setNegativeButton("تخطي", null)
                         }
                         val dialog = builder.create()
+                        dialog.setCancelable(notice.optString("skip_mode", "skip") != "mandatory")
                         dialog.setCanceledOnTouchOutside(false)
                         dialog.setOnDismissListener {
                             if (frequency == "once") prefs.edit().putBoolean(seenKey, true).apply()
