@@ -1978,16 +1978,16 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   statusLabel?.text="إعادة فتح التطبيق الذي كان المسار يعمل داخله…"
   val launch=try{packageManager.getLaunchIntentForPackage(target)}catch(_:Exception){null}
   if(launch==null){
-   statusLabel?.text="تعذر فتح التطبيق السابق — المسار محفوظ عند الخطوة "+(index+1)
-   aiPlanPaused=true
+   statusLabel?.text="تعذر فتح التطبيق السابق — تجربة الاستعادة من الشاشة الرئيسية"
+   restartLatestRepeatedRouteFromHome(steps)
    return
   }
   try{
    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
    startActivity(launch)
   }catch(_:Exception){
-   statusLabel?.text="تعذر الرجوع للتطبيق السابق — المسار محفوظ"
-   aiPlanPaused=true
+   statusLabel?.text="تعذر الرجوع للتطبيق السابق — تجربة الاستعادة من الشاشة الرئيسية"
+   restartLatestRepeatedRouteFromHome(steps)
    return
   }
   lateinit var poll:Runnable
@@ -2007,10 +2007,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }else if(android.os.SystemClock.elapsedRealtime()-started<18000L){
      h.postDelayed(this,450L)
     }else{
-     aiPlanPaused=true
-     aiPausedAtIndex=index
-     persistAiResumeCheckpoint(index,"تعذر إعادة التطبيق السابق تلقائيًا")
-     statusLabel?.text="لم تعد صفحة التطبيق السابق بعد — المسار محفوظ عند الخطوة "+(index+1)
+     restartLatestRepeatedRouteFromHome(steps)
     }
    }
   }
