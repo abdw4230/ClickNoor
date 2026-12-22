@@ -6679,11 +6679,14 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
    statusLabel?.text="الكلمة موجودة — متابعة المسار"
   }
-  val presentWord=step.optString("skipIfWordPresent").trim()
-  if(presentWord.isNotBlank() && screenContainsWord(presentWord)){
+  val presentWords=listOf(step.optString("skipIfWordPresent"),step.optString("skipIfWordPresent2"))
+   .flatMap{raw->raw.split(Regex("[,،;|\\n]+")).map{it.trim()}.filter{it.isNotBlank()}}
+   .distinct()
+  val matchedSkipWord=presentWords.firstOrNull{screenContainsWord(it)}
+  if(matchedSkipWord!=null){
    val following=step.optInt("skipFollowingCount",0).coerceIn(0,100)
    aiSkipThroughIndex=maxOf(aiSkipThroughIndex,index+following)
-   statusLabel?.text="الكلمة موجودة — تخطي الإجراء المشروط و"+following+" خطوة بعدها"
+   statusLabel?.text="ظهر النص «"+matchedSkipWord+"» — تخطي هذه الخطوة و"+following+" خطوة بعدها"
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},180L)
    return
   }
