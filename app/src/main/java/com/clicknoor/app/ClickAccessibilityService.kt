@@ -6181,14 +6181,17 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   private fun waitAndMeasureVpnTestUnit(steps:org.json.JSONArray,resumeIndex:Int,key:String,name:String){
   val began=android.os.SystemClock.elapsedRealtime()
   val limit=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
-  statusLabel?.text="اختبار $name: انتظار الاتصال حتى "+(limit/1000)+" ثانية"
+  val connectedKeyword=vpnConnectedKeywordForWait(steps,resumeIndex)
+  statusLabel?.text="اختبار $name: انتظار تأكيد الاتصال ثم بدء فحص السرعة فورًا"
   val poll=object:Runnable{override fun run(){
    if(!aiPlanRunning&&!aiVpnProfileTestMode)return
    val elapsed=android.os.SystemClock.elapsedRealtime()-began
-   val ready=isExternalVpnReady()&&hasValidatedInternet()
-   if(!ready&&elapsed<limit){h.postDelayed(this,500L);return}
+   val keywordSeen=connectedKeyword.isBlank()||isVpnConnectedKeywordVisible(connectedKeyword)
+   val tunnelReady=isExternalVpnReady()
+   val ready=keywordSeen&&tunnelReady&&hasValidatedInternet()
+   if(!ready&&elapsed<limit){h.postDelayed(this,if(connectedKeyword.isNotBlank())150L else 500L);return}
    Thread{
-    val r=org.json.JSONObject().put("unit",name).put("unitKey",key).put("checkedAt",System.currentTimeMillis()).put("connectWaitMs",elapsed).put("timeoutMs",limit).put("vpnConnected",isExternalVpnConnected()).put("internetValidated",hasValidatedInternet()).put("passed",ready)
+    val r=org.json.JSONObject().put("unit",name).put("unitKey",key).put("connectedKeyword",connectedKeyword).put("keywordConfirmed",keywordSeen).put("checkedAt",System.currentTimeMillis()).put("connectWaitMs",elapsed).put("timeoutMs",limit).put("vpnConnected",isExternalVpnConnected()).put("internetValidated",hasValidatedInternet()).put("passed",ready)
     if(ready){val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
      val net=cm.allNetworks.firstOrNull{n->val c=cm.getNetworkCapabilities(n);c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}
      if(net!=null){val exit=inspectVpnExit(net);val ek=exit.keys();while(ek.hasNext()){val k=ek.next();r.put(k,exit.get(k))}
