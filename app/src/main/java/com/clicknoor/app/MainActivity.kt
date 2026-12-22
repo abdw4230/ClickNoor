@@ -47,6 +47,7 @@ class MainActivity : Activity() {
         private const val REQUEST_IMPORT_PATH = 7101
         private const val REQUEST_EXPORT_PATH = 7102
         private const val REQUEST_BACKGROUND_IMAGE = 7103
+        private const val REQUEST_GALLERY_TREE = 7104
     }
 
     private inner class ThemedAppAlertBuilder(context:android.content.Context):AlertDialog.Builder(context){
@@ -845,6 +846,7 @@ class MainActivity : Activity() {
             Triple("AI" to "مساعد ClickNoor الذكي", cyan, { startActivity(Intent(this, ClickNoorChatActivity::class.java)) }),
             Triple("♙" to "الحساب والاشتراك", Color.rgb(28, 125, 155), { startActivity(Intent(this, AccountActivity::class.java)) }),
             Triple("▤" to "إدارة المسارات", Color.rgb(35, 135, 115), { showRouteFilesDialog() }),
+            Triple("▧" to "إخفاء صور المعرض", Color.rgb(104, 78, 165), { showGalleryImageManager() }),
             Triple("▶" to "تشغيل المسار الحالي", Color.rgb(22, 145, 116), { runCurrentPath() }),
             Triple("✎" to "تعديل النقرات", panel2, { showStepEditor(null) }),
             Triple("＋" to (learning.getString("activeSavedPath", "").orEmpty().takeIf { it.isNotBlank() }?.let { "حفظ: $it" } ?: "حفظ المسار الحالي"), accent, { saveCurrentPathDialog() }),
@@ -2292,6 +2294,65 @@ class MainActivity : Activity() {
         val keys = all.keys()
         while (keys.hasNext()) names.add(keys.next())
         return names.sorted().toTypedArray()
+    }
+
+    private fun showGalleryImageManager() {
+        val prefs = getSharedPreferences("clicknoor_gallery_images", MODE_PRIVATE)
+        val status = TextView(this).apply {
+            setTextColor(white); textSize = 13f
+            text = "الصور المخفية: ${GalleryImageRotation.count(this@MainActivity)}\n" +
+                "التدوير التلقائي: " + if (GalleryImageRotation.isEnabled(this@MainActivity)) "يعمل" else "متوقف"
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+            addView(status)
+            addView(note("اختر مجلد الصور مثل DCIM أو Pictures. ينقل ClickNoor الملفات الأصلية إلى مجلد مخفي داخل كل مجلد، دون إنشاء نسخ. يمكنك استعادتها إلى أماكنها الأصلية في أي وقت."))
+        }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("إدارة صور المعرض")
+            .setView(box)
+            .setNeutralButton("إغلاق", null)
+            .setNegativeButton("استخراج جميع الصور للمعرض", null)
+            .setPositiveButton("اختيار مجلد وإخفاء صوره", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }
+                try { startActivityForResult(intent, REQUEST_GALLERY_TREE) }
+                catch (_: Exception) { Toast.makeText(this, "تعذر فتح اختيار مجلد الصور", Toast.LENGTH_LONG).show() }
+                dialog.dismiss()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                Thread {
+                    val result = GalleryImageRotation.restoreAll(this)
+                    runOnUiThread {
+                        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+                        dialog.dismiss()
+                        showGalleryImageManager()
+                    }
+                }.start()
+            }
+        }
+        dialog.show()
+        val enabledButton = Button(this).apply {
+            text = if (GalleryImageRotation.isEnabled(this@MainActivity)) "إيقاف التدوير التلقائي" else "تشغيل التدوير التلقائي"
+            isAllCaps = false
+            setOnClickListener {
+                val enable = !GalleryImageRotation.isEnabled(this@MainActivity)
+                if (enable && GalleryImageRotation.count(this@MainActivity) < 2) {
+                    Toast.makeText(this@MainActivity, "أخفِ صورتين على الأقل أولاً حتى لا تتكرر الصورة نفسها متتالياً.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                GalleryImageRotation.setEnabled(this@MainActivity, enable)
+                dialog.dismiss()
+                showGalleryImageManager()
+            }
+        }
+        box.addView(enabledButton, LinearLayout.LayoutParams(-1, dp(48)))
     }
 
     private fun showPathsDialog() {
@@ -4685,6 +4746,21 @@ class MainActivity : Activity() {
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         when (requestCode) {
+            REQUEST_GALLERY_TREE -> {
+                try {
+                    contentResolver.takePersistableUriPermission(uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    Thread {
+                        val result = GalleryImageRotation.hideImages(this, uri)
+                        runOnUiThread {
+                            Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+                            render()
+                        }
+                    }.start()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "تعذر منح صلاحية المجلد: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+                }
+            }
             REQUEST_BACKGROUND_IMAGE -> {
                 try {
                     contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
