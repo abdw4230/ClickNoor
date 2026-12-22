@@ -6142,10 +6142,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
         }else{
          statusLabel?.text=if(samples.isNotEmpty())"دولة "+countryName+": استجابة "+average.toLong()+" ms — ثبات "+stability+"%"+speedText else "تعذر قياس استجابة دولة "+countryName+speedText
         }
-        if(aiPlanRunning)runAiStep(steps,index)
+        // Background-only measurement: the route executor has already
+        // continued synchronously and must never be re-entered from this worker.
        }
       }.start()
-      return
+      // Do not return here. Continue the current route immediately while the
+      // VPN probes and throughput samples run on this background thread.
      }
     }else if(!hasStart){
      statusLabel?.text="مقطع الدولة $countryName بلا علامة بداية؛ لم تُسجل له نتيجة منفصلة"
