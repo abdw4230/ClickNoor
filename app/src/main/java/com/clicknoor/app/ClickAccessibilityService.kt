@@ -4113,6 +4113,44 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
   }
 
+ // Apply cached per-server test grades only to the temporary playback copy.
+ // Good/medium servers remain immediately eligible; weak/failed servers and
+ // their matching connection trigger are skipped without a new connection wait.
+ private fun applyVpnPreflightFastSelection(source:org.json.JSONArray,pkg:String):org.json.JSONArray{
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val results=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val route=org.json.JSONArray(source.toString())
+  if(pkg.isBlank()||results.length()==0)return route
+  var country=""
+  var skipped=0
+  for(i in 0 until route.length()){
+   val step=route.optJSONObject(i)?:continue
+   if(step.optString("vpnCountryBoundary")=="start")country=step.optString("vpnCountryName").trim()
+   if(step.optBoolean("vpnServerSelectStep",false)){
+    val key="$pkg|$country|server:$i"
+    val result=results.optJSONObject(key)?:continue
+    val grade=result.optString("grade").trim()
+    if(grade!="ضعيف"&&grade!="فشل")continue
+    step.put("enabled",false).put("_vpnSkippedByPreflight",true)
+    route.put(i,step)
+    var trigger=-1
+    for(j in i+1 until route.length()){
+     val next=route.optJSONObject(j)?:continue
+     if(next.optBoolean("vpnServerSelectStep",false)||next.optBoolean("vpnCountrySelectStep",false))break
+     if(next.optBoolean("vpnOpenStep",false)){trigger=j;break}
+    }
+    if(trigger>=0){
+     val open=route.optJSONObject(trigger)?:continue
+     open.put("enabled",false).put("_vpnSkippedByPreflight",true)
+     route.put(trigger,open)
+    }
+    skipped++
+   }
+  }
+  if(skipped>0)statusLabel?.text="تشغيل سريع: تم تجاوز $skipped سيرفر ضعيف أو فاشل حسب آخر فحص"
+  return route
+ }
+
  private fun prepareNextExternalVpnCycle(base:org.json.JSONArray,afterIndex:Int,baseStartIndex:Int=0):Triple<org.json.JSONArray,String,Int>?{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   aiVpnSetupStepsCount=0
@@ -4147,8 +4185,11 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     // A normal wrap from the last configured profile back to the first
     // starts a fresh uniqueness round after every profile was visited.
     if(pass==0 && index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
-    val route=expandVpnServerNavigationSteps(org.json.JSONArray(savedRoute.toString()))
-     prefs.edit().putString("activeReferenceRouteName",routeName).apply()
+    val expandedRoute=expandVpnServerNavigationSteps(org.json.JSONArray(savedRoute.toString()))
+    // Ordinary repeated playback consumes the saved grades immediately. It does
+    // not run the 30-second per-server preflight gate; that gate is test-mode only.
+    val route=applyVpnPreflightFastSelection(expandedRoute,pkg)
+    prefs.edit().putString("activeReferenceRouteName",routeName).apply()
     return Triple(route,pkg,index)
    }
   }
