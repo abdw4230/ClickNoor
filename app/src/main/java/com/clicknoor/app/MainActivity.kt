@@ -2989,6 +2989,19 @@ class MainActivity : Activity() {
                     }
                 }
             })
+            addView(android.widget.Button(this@MainActivity).apply {
+                animateButtonColors(this, Color.rgb(38, 150, 112))
+                text = "⧉ تكرار الخطوة كاملة مرة إضافية"; isAllCaps = false
+                setOnClickListener {
+                    if (saveTapEdits()) {
+                        val duplicated = duplicateStepAfter(steps, index, savedName)
+                        if (duplicated != null) {
+                            editDialogRef?.dismiss()
+                            openStepEditorAt(duplicated, index + 1, savedName)
+                        }
+                    }
+                }
+            })
             addView(fieldLabel("موضع X")); addView(x)
             addView(fieldLabel("موضع Y")); addView(y)
             addView(fieldLabel("عدد الضغطات داخل النقرة الواحدة")); addView(count)
@@ -3160,6 +3173,30 @@ class MainActivity : Activity() {
         dialog.show()
         dialog.window?.setBackgroundDrawable(backgroundDrawable("app_dialogs"))
         attachImmediateStepAutoSave(compactScroll) { saveTapEdits() }
+    }
+
+    /**
+     * Inserts a full deep copy immediately after the selected route step.
+     * JSONObject serialization clones nested arrays/objects too, so edits to
+     * either step remain independent (fallbacks, branches and all metadata).
+     */
+    private fun duplicateStepAfter(steps: JSONArray, index: Int, savedName: String?): JSONArray? {
+        if (index !in 0 until steps.length()) return null
+        return try {
+            val original = steps.getJSONObject(index)
+            val copy = JSONObject(original.toString())
+            val updated = JSONArray()
+            for (i in 0 until steps.length()) {
+                updated.put(steps.get(i))
+                if (i == index) updated.put(copy)
+            }
+            saveEditedSteps(updated, savedName)
+            Toast.makeText(this, "تم تكرار الخطوة بكل إعداداتها كنسخة مستقلة بعد الخطوة الأصلية", Toast.LENGTH_LONG).show()
+            updated
+        } catch (e: Exception) {
+            Toast.makeText(this, "تعذر تكرار الخطوة: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+            null
+        }
     }
 
     private fun openStepEditorAt(steps: JSONArray, index: Int, savedName: String?) {
@@ -3852,6 +3889,18 @@ class MainActivity : Activity() {
                     saveCondition()
                     conditionDialogRef?.dismiss()
                     showMoveStepDialog(steps, index, savedName)
+                }
+            })
+            addView(android.widget.Button(this@MainActivity).apply {
+                animateButtonColors(this, Color.rgb(38, 150, 112))
+                text = "⧉ تكرار الخطوة كاملة مرة إضافية"; isAllCaps = false
+                setOnClickListener {
+                    saveCondition()
+                    val duplicated = duplicateStepAfter(steps, index, savedName)
+                    if (duplicated != null) {
+                        conditionDialogRef?.dismiss()
+                        openStepEditorAt(duplicated, index + 1, savedName)
+                    }
                 }
             })
             addView(android.widget.Button(this@MainActivity).apply {
