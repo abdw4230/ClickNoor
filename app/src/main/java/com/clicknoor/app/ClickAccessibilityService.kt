@@ -4063,7 +4063,9 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    }
    statusLabel?.text="العودة للرئيسية — تجهيز VPN للتكرار "+(aiPlanCyclesDone+1)
    val baseForRetry=aiVpnBaseRouteSteps
-   val nextVpn=if(!aiVpnProfileTestMode && baseForRetry!=null)prepareNextExternalVpnCycle(baseForRetry,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
+   // Keep the current country/server for the next repeat whenever the VPN tunnel is healthy.
+    // Profile rotation is only a recovery fallback after the active VPN is no longer ready.
+    val nextVpn=if(!aiVpnProfileTestMode && baseForRetry!=null && !isExternalVpnReady())prepareNextExternalVpnCycle(baseForRetry,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
    if(nextVpn!=null){
     aiActiveSteps=nextVpn.first
     aiPlanStartIndex=0
@@ -6412,7 +6414,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
    aiRouteScreenObservations=org.json.JSONArray()
    val baseForNext=aiVpnBaseRouteSteps
-   val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
+   // A route repeat is not a reason to change VPN location. Reuse this exact
+    // expanded route while its tunnel is validated; rotate only for VPN recovery.
+    val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null && !isExternalVpnReady())prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
    if(nextVpn!=null){
     aiActiveSteps=nextVpn.first
     aiPlanStartIndex=0
