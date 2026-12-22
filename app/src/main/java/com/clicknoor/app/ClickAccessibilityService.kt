@@ -8295,9 +8295,9 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
  private fun handleGlobalAndroidPermissionPrompt(event:AccessibilityEvent){
   // Intentionally no-op: never auto-click system permission buttons.
  }
- // During an AI route, watch managed VPN apps independently of the current
- // route step. The exact clickable label "المحدد" on the app's main screen is
- // treated as its connect control, once until it disappears or connection is shown.
+ // After a server/country selection returns to the VPN app's main screen,
+ // connect only when a selected profile is visible and the tunnel is still down.
+ // Never tap Open/Connect when Android already reports an active external VPN.
  private fun autoStartVpnFromSelectedLabel(event:AccessibilityEvent){
   if(!aiPlanRunning)return
   val eventPackage=event.packageName?.toString().orEmpty()
@@ -8310,9 +8310,10 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   if(!(0 until profiles.length()).any{profiles.optJSONObject(it)?.optString("package")==eventPackage})return
   val root=rootInActiveWindow ?: return
-  var selectedNode:AccessibilityNodeInfo?=null
+  var openNode:AccessibilityNodeInfo?=null
   var hasConnectedText=false
-  var hasSelectedLabel=false
+  var hasDisconnectedText=false
+  var hasSelectedProfile=false
   try{
    if(root.packageName?.toString()!=eventPackage)return
    val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
@@ -8322,48 +8323,59 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     val node=queue.removeFirst()
     val textValue=node.text?.toString()?.trim().orEmpty()
     val descValue=node.contentDescription?.toString()?.trim().orEmpty()
-    val value=(textValue+" "+descValue).lowercase(java.util.Locale.ROOT)
-    val reportsDisconnected=value.contains("غير متصل") || value.contains("not connected") ||
-     value.contains("disconnected") || value.contains("لا يوجد اتصال")
-    if(!reportsDisconnected && (value.contains("متصل") || value.contains("connected") ||
-       value.contains("disconnect") || value.contains("إيقاف الاتصال")))hasConnectedText=true
-    if(node.isVisibleToUser && (textValue=="المحدد" || descValue=="المحدد")){
-     hasSelectedLabel=true
-     if(selectedNode==null){
-      var candidate:AccessibilityNodeInfo?=AccessibilityNodeInfo.obtain(node)
-      while(candidate!=null && !candidate.isClickable){
-       val parent=candidate.parent
-       candidate.recycle()
-       candidate=parent
-      }
-      if(candidate?.isClickable==true && candidate.isEnabled)selectedNode=candidate
-      else candidate?.recycle()
+    val value=(textValue+" "+descValue).trim().lowercase(java.util.Locale.ROOT)
+    val disconnected=value.contains("غير متصل") || value.contains("not connected") ||
+     value.contains("disconnected") || value.contains("لا يوجد اتصال") ||
+     value.contains("لم يتم الاتصال")
+    if(disconnected)hasDisconnectedText=true
+    else if(value.contains("متصل") || value.contains("connected") ||
+       value.contains("disconnect") || value.contains("إيقاف الاتصال"))hasConnectedText=true
+    if(node.isVisibleToUser && (value=="المحدد" || value=="selected" ||
+       value=="current" || value=="تم الاختيار" || value=="محدد")){
+     hasSelectedProfile=true
+    }
+    val isOpenControl=node.isVisibleToUser && node.isEnabled &&
+     (value=="open" || value=="connect" || value=="start" ||
+      value=="تشغيل" || value=="اتصال" || value=="ابدأ" || value=="فتح" ||
+      value=="بدء الاتصال" || value=="توصيل")
+    if(isOpenControl && openNode==null){
+     var candidate:AccessibilityNodeInfo?=AccessibilityNodeInfo.obtain(node)
+     while(candidate!=null && !candidate.isClickable){
+      val parent=candidate.parent
+      candidate.recycle()
+      candidate=parent
      }
+     if(candidate?.isClickable==true && candidate.isEnabled)openNode=candidate
+     else candidate?.recycle()
     }
     for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
     node.recycle()
    }
    while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
-   if(!hasSelectedLabel || hasConnectedText){
+   val tunnelAlreadyUp=try{isExternalVpnConnected()}catch(_:Exception){false}
+   if(tunnelAlreadyUp || hasConnectedText){
     aiVpnAutoSelectedLatchedPackage=""
     return
    }
+   // Require both a selected-profile marker and the explicit Open/Connect
+   // control so an unrelated screen or a server-list row is never tapped.
+   if(!hasSelectedProfile || (!hasDisconnectedText && openNode==null))return
    if(aiVpnAutoSelectedLatchedPackage==eventPackage)return
    val now=android.os.SystemClock.elapsedRealtime()
    if(now-aiVpnAutoSelectedLastTapAt<1800L)return
-   val target=selectedNode ?: return
-   selectedNode=null
+   val target=openNode ?: return
+   openNode=null
    val clicked=try{target.performAction(AccessibilityNodeInfo.ACTION_CLICK)}catch(_:Exception){false}
    target.recycle()
    if(clicked){
     aiVpnAutoSelectedLatchedPackage=eventPackage
     aiVpnAutoSelectedLastTapAt=now
-    statusLabel?.text="ظهر زر «المحدد» في الشاشة الرئيسية لتطبيق VPN — تم تشغيله تلقائيًا"
+    statusLabel?.text="تم اختيار السيرفر/الدولة والعودة للرئيسية دون اتصال — ضغط Open تلقائيًا"
    }
   }catch(_:Exception){
    // A transient accessibility-tree update is retried on the next UI event.
   }finally{
-   selectedNode?.recycle()
+   openNode?.recycle()
    root.recycle()
   }
  }
