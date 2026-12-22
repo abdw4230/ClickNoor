@@ -2927,7 +2927,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       vpnSelectionScrollAttempts++
       val verticalDirection=if(vpnSelectionScrollReversed)"up" else "down"
       statusLabel?.text="أبحث عن "+(if(step.optBoolean("vpnCountrySelectStep",false))"الدولة " else "السيرفر ")+semanticLabels.first()+" — محاولة "+(vpnServerSearchPass+1)+"، تمرير رأسي "+(if(verticalDirection=="down")"للأسفل" else "للأعلى")
-      runScrollGestures(verticalDirection,1,260){
+      runScrollGestures(verticalDirection,1,760,0.22f,500L){
        if(aiPlanRunning && aiCurrentStepIndex==index)h.post(this)
       }
       return
@@ -7911,17 +7911,20 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    if(intent!=null){intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent);true}else false
   }catch(_:Exception){false}
  }
- private fun runScrollGestures(direction:String,count:Int,speedMs:Int=420,onComplete:()->Unit){
+ private fun runScrollGestures(direction:String,count:Int,speedMs:Int=420,travelFraction:Float=0.5f,pauseAfterMs:Long=220L,onComplete:()->Unit){
   val metrics=realScreenMetrics()
   val cx=metrics.widthPixels/2f
   val cy=metrics.heightPixels/2f
+  val fraction=travelFraction.coerceIn(0.08f,0.75f)
+  val verticalTravel=metrics.heightPixels*fraction/2f
+  val horizontalTravel=metrics.widthPixels*fraction/2f
   val start:Pair<Float,Float>
   val end:Pair<Float,Float>
   when(direction){
-   "up"->{start=cx to metrics.heightPixels*0.78f;end=cx to metrics.heightPixels*0.28f}
-   "down"->{start=cx to metrics.heightPixels*0.28f;end=cx to metrics.heightPixels*0.78f}
-   "left"->{start=metrics.widthPixels*0.82f to cy;end=metrics.widthPixels*0.18f to cy}
-   else->{start=metrics.widthPixels*0.18f to cy;end=metrics.widthPixels*0.82f to cy}
+   "up"->{start=cx to (cy+verticalTravel);end=cx to (cy-verticalTravel)}
+   "down"->{start=cx to (cy-verticalTravel);end=cx to (cy+verticalTravel)}
+   "left"->{start=(cx+horizontalTravel) to cy;end=(cx-horizontalTravel) to cy}
+   else->{start=(cx-horizontalTravel) to cy;end=(cx+horizontalTravel) to cy}
   }
   var completed=0
   var finished=false
