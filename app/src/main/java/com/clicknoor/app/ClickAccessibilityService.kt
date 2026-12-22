@@ -6076,12 +6076,13 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       aiWaitingForInternet=true
       statusLabel?.text="لم يرجع VPN تلقائيًا ولا يوجد مسار إعادة اتصال صالح محفوظ لهذا التطبيق — المسار متوقف بأمان"
      }else statusLabel?.text=if(recoveryRouteStarted)"مسار إعادة الاتصال يعمل أو ينتظر التحقق — لن يستكمل المسار العادي قبل تأكيد VPN" else "VPN غير متصل — انتظار العودة التلقائية ("+(waited/1000L)+" ثانية) قبل تشغيل خطوات إعادة الاتصال المسجلة"
-     h.postDelayed(this,1200L)
+     h.postDelayed(this,if(connectedKeyword.isNotBlank())200L else 1200L)
     }
    }
   }
   aiInternetWaitRunnable=wait
-  h.postDelayed(wait,1200L)
+  // Start the first check immediately; when a keyword is configured, keep checks close together.
+  h.postDelayed(wait,if(connectedKeyword.isNotBlank())0L else 1200L)
  }
  private val aiAndroidVpnConsentWaiters=HashSet<String>()
  private fun waitForAndroidVpnConsent(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject){
