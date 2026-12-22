@@ -674,7 +674,7 @@ class MainActivity : Activity() {
         }
         val managerMaxHeight = (resources.displayMetrics.heightPixels * 0.72f).toInt()
             .coerceAtMost(dp(600)).coerceAtLeast(dp(280))
-        managerScroll.layoutParams = ViewGroup.LayoutParams(-1, managerMaxHeight)
+        managerScroll.layoutParams = LinearLayout.LayoutParams(-1, managerMaxHeight)
         ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي").setView(managerScroll)
             .setNegativeButton("إغلاق", null)
             .setPositiveButton("حفظ إعدادات التطبيقات") { _, _ ->
