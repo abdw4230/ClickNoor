@@ -6399,6 +6399,14 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     aiVpnOpenEntryGeneration++
    }
   }
+  if(activeStep?.optBoolean("vpnOpenStep",false)==true && isExternalVpnConnected()){
+   // Open is a connect action, not a toggle: avoid disconnecting an active tunnel.
+   val openPackage=activePackage
+   if(openPackage.isNotBlank())aiVpnOpenExecutedEntries[openPackage]=aiVpnOpenEntryGeneration
+   statusLabel?.text="اتصال VPN قائم بالفعل — تخطي زر Open دون النقر عليه"
+   h.post{if(aiPlanRunning)runAiStep(steps,index+1)}
+   return
+  }
   if(activeStep?.optBoolean("vpnOpenStep",false)==true && activeStep.optBoolean("vpnOpenOncePerEntry",false)){
    val openPackage=activePackage
    if(openPackage.isNotBlank() && aiVpnOpenExecutedEntries[openPackage]==aiVpnOpenEntryGeneration){
