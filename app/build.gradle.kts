@@ -7,12 +7,16 @@ android {
     namespace = "com.clicknoor.app"
     compileSdk = 35
 
+    buildFeatures { buildConfig = true }
+
     defaultConfig {
         applicationId = "com.clicknoor.app"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
         versionName = "1.0-full"
+        val adminBuildId = System.getenv("CLICKNOOR_ADMIN_BUILD_ID") ?: "000000"
+        buildConfigField("String", "ADMIN_BUILD_ID", "\"$adminBuildId\"")
     }
 
     compileOptions {
