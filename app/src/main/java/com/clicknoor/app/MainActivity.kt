@@ -2810,8 +2810,8 @@ class MainActivity : Activity() {
         val vpnCountryName = editField(step.optString("vpnCountryName"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اسم الدولة اختياري — مثال: Germany"
         }
-        val vpnConnectedKeyword = editField(step.optString("vpnConnectedKeyword"), InputType.TYPE_CLASS_TEXT).apply {
-            hint = "كلمة تظهر داخل VPN بعد الاتصال — اتركها فارغة للفحص التلقائي"
+        val vpnCountryConnectedKeyword = editField(step.optString("vpnConnectedKeyword"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "كلمة تظهر داخل VPN بعد اختيار الدولة — اتركها فارغة للفحص التلقائي"
         }
         val vpnCountryOnceForServers = CheckBox(this).apply {
             text = "✓ اختر الدولة مرة واحدة فقط عند وجود عدة سيرفرات"
@@ -2844,8 +2844,8 @@ class MainActivity : Activity() {
         val vpnServerCountryName = editField(step.optString("vpnServerCountryName"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "الدولة التابعة لهذا السيرفر — عربي أو English"
         }
-        val vpnConnectedKeyword = editField(step.optString("vpnConnectedKeyword"), InputType.TYPE_CLASS_TEXT).apply {
-            hint = "كلمة تظهر داخل VPN بعد الاتصال — اتركها فارغة للفحص التلقائي"
+        val vpnServerConnectedKeyword = editField(step.optString("vpnConnectedKeyword"), InputType.TYPE_CLASS_TEXT).apply {
+            hint = "كلمة تظهر داخل VPN بعد اختيار السيرفر — اتركها فارغة للفحص التلقائي"
         }
         val waitForTarget = CheckBox(this).apply {
             text = "انتظر ظهور الهدف لهذه الخطوة إذا لم يظهر"
@@ -2993,7 +2993,7 @@ class MainActivity : Activity() {
                     .put("vpnServerName", if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
                     .put("vpnServerCountryName", if (vpnServerSelectStep.isChecked) vpnServerCountryName.text.toString().trim() else "")
                     .put("vpnCountryName", if (vpnCountrySelectStep.isChecked) vpnCountryName.text.toString().trim() else if (vpnServerSelectStep.isChecked) vpnServerName.text.toString().trim() else "")
-                    .put("vpnConnectedKeyword", if (vpnCountrySelectStep.isChecked || vpnServerSelectStep.isChecked) vpnConnectedKeyword.text.toString().trim() else "")
+                    .put("vpnConnectedKeyword", when { vpnServerSelectStep.isChecked -> vpnServerConnectedKeyword.text.toString().trim(); vpnCountrySelectStep.isChecked -> vpnCountryConnectedKeyword.text.toString().trim(); else -> "" })
                     .put("waitForTarget", waitForTarget.isChecked && !coordinatesOnly)
                     .put("verifyAppExit", verifyAppExit.isChecked)
                     .put("fallbackEnabled", fallbackSteps.length() > 0)
@@ -3102,7 +3102,7 @@ class MainActivity : Activity() {
             addView(note("سجّل فتح القائمة مرة واحدة فقط؛ سيعيد ClickNoor فتحها تلقائيًا عند تبديل السيرفر أو الدولة."))
             addView(vpnCountrySelectStep)
             addView(vpnCountryName)
-            addView(vpnConnectedKeyword)
+            addView(vpnCountryConnectedKeyword)
             addView(vpnCountryOnceForServers)
             addView(note("عند التفعيل تُختار الدولة مرة واحدة ثم تتغير السيرفرات فقط. عند إلغاء التحديد يعاد اختيار الدولة قبل كل سيرفر."))
             addView(vpnOpenStep)
@@ -3116,7 +3116,7 @@ class MainActivity : Activity() {
             addView(vpnServerName)
             addView(fieldLabel("الدولة التابعة لهذا السيرفر (اكتبها بالعربي أو الإنجليزي)"))
             addView(vpnServerCountryName)
-            addView(vpnConnectedKeyword)
+            addView(vpnServerConnectedKeyword)
             addView(note("فعّل علامة السيرفر على النقرة التي تختار خادمًا مثل USA 1 أو USA 2. سيعتبره التطبيق اختيار خروج مستقلًا ويفحصه مثل اختيار الدولة."))
             addView(note("أزل علامة الصح لتعطيل هذه الخطوة مؤقتًا؛ ستظل محفوظة ويمكن تفعيلها لاحقًا."))
             addView(waitForTarget)
