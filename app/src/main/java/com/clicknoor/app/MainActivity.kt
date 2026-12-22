@@ -2628,7 +2628,7 @@ class MainActivity : Activity() {
         val vpnCountryOnceForServers = CheckBox(this).apply {
             text = "✓ اختر الدولة مرة واحدة فقط عند وجود عدة سيرفرات"
             setTextColor(white)
-            isChecked = step.optBoolean("vpnCountryOnceForServers", true)
+            isChecked = step.optBoolean("vpnCountryOnceForServers", false)
         }
         val vpnOpenStep = CheckBox(this).apply {
             text = "▶ هذه خطوة Open/تشغيل اتصال VPN"
@@ -2638,7 +2638,7 @@ class MainActivity : Activity() {
         val vpnOpenOncePerEntry = CheckBox(this).apply {
             text = "↪ نفّذ Open مرة عند دخول تطبيق VPN فقط"
             setTextColor(white)
-            isChecked = step.optBoolean("vpnOpenOncePerEntry", true)
+            isChecked = step.optBoolean("vpnOpenOncePerEntry", false)
         }
         val vpnServerSelectStep = CheckBox(this).apply {
             text = "🖧 هذه الخطوة تختار سيرفر VPN"
