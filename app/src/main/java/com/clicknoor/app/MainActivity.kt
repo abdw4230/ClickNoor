@@ -4256,7 +4256,8 @@ class MainActivity : Activity() {
         arrayKey: String,
         importedSnapshot: JSONObject,
         routeName: String,
-        maxEntries: Int
+        maxEntries: Int,
+        destinationName: String = routeName
     ) {
         val imported = try { JSONArray(importedSnapshot.optString(arrayKey, "[]")) } catch (_: Exception) { JSONArray() }
         val prefs = getSharedPreferences(prefsName, MODE_PRIVATE)
@@ -4268,7 +4269,7 @@ class MainActivity : Activity() {
         for (i in 0 until existing.length()) {
             val item = existing.optJSONObject(i) ?: continue
             val owner = item.optString("routeName").ifBlank { item.optString("pathName") }
-            if (owner == routeName) continue
+            if (owner == destinationName) continue
             val copy = JSONObject(item.toString())
             if (seen.add(copy.toString())) merged.put(copy)
         }
@@ -4277,6 +4278,8 @@ class MainActivity : Activity() {
             val owner = item.optString("routeName").ifBlank { item.optString("pathName") }
             if (owner != routeName) continue
             val copy = JSONObject(item.toString())
+            if (copy.has("routeName")) copy.put("routeName", destinationName)
+            if (copy.has("pathName")) copy.put("pathName", destinationName)
             if (seen.add(copy.toString())) merged.put(copy)
         }
         val trimmed = JSONArray()
@@ -4355,7 +4358,7 @@ class MainActivity : Activity() {
                 for (i in 0 until mergedBackups.length()) known.add(mergedBackups.optJSONObject(i)?.toString().orEmpty())
                 for (i in 0 until importedBackups.length()) {
                     val item = importedBackups.optJSONObject(i) ?: continue
-                    if (item.optString("routeName") == sourceName && known.add(item.toString())) mergedBackups.put(JSONObject(item.toString()))
+                    if (item.optString("routeName") == sourceName) { val copy = JSONObject(item.toString()).put("routeName", name); if (known.add(copy.toString())) mergedBackups.put(copy) }
                 }
                 while (mergedBackups.length() > 100) mergedBackups.remove(0)
                 library.edit().putString("learningBackups", mergedBackups.toString()).apply()
@@ -4364,11 +4367,11 @@ class MainActivity : Activity() {
 
         val runHistoryMetadata = parsed?.optJSONObject("runHistoryMetadata")
         if (runHistoryMetadata != null) {
-            mergeImportedRouteArray("clicknoor_run_history", "history", runHistoryMetadata, sourceName, 100)
+            mergeImportedRouteArray("clicknoor_run_history", "history", runHistoryMetadata, sourceName, 100, name)
         }
         val issueMetadata = parsed?.optJSONObject("issueMetadata")
         if (issueMetadata != null) {
-            mergeImportedRouteArray("clicknoor_ai_issues", "issues", issueMetadata, sourceName, 1000)
+            mergeImportedRouteArray("clicknoor_ai_issues", "issues", issueMetadata, sourceName, 1000, name)
         }
         val learningMetadata = parsed?.optJSONObject("learningMetadata")
         if (learningMetadata != null) {
