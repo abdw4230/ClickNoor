@@ -4638,6 +4638,29 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    val originalSteps=org.json.JSONArray(raw)
    val detectedSource=org.json.JSONArray(originalSteps.toString())
    val baseSteps=expandVpnServerNavigationSteps(detectedSource)
+   if(aiVpnProfileTestMode){
+    var country=""
+    for(i in 0 until baseSteps.length()){
+     val st=baseSteps.optJSONObject(i)?:continue
+     if(st.optString("vpnCountryBoundary")=="start")country=st.optString("vpnCountryName")
+     if(st.optBoolean("vpnServerSelectStep",false)){
+      val server=listOf("vpnServerName","targetLabel","text","contentDescription","label").map{st.optString(it).trim()}.firstOrNull{it.isNotBlank()}?:("سيرفر "+(i+1))
+      var trigger=i
+      for(j in i+1 until baseSteps.length()){val n=baseSteps.optJSONObject(j)?:continue
+       if(n.optBoolean("vpnServerSelectStep",false)||n.optBoolean("vpnCountrySelectStep",false))break
+       if(n.optBoolean("vpnOpenStep",false)){trigger=j;break}}
+      val t=baseSteps.optJSONObject(trigger)?:continue
+      t.put("_vpnTestUnitBoundary",true).put("_vpnTestUnitName",if(country.isBlank())server else "$country / $server")
+       .put("_vpnTestUnitKey","$aiVpnTestPackage|$country|server:$i");baseSteps.put(trigger,t)
+     }
+    }
+    for(i in 0 until baseSteps.length()){val e=baseSteps.optJSONObject(i)?:continue
+     if(e.optString("vpnCountryBoundary")=="end"){val cn=e.optString("vpnCountryName").trim()
+      val st=(0 until i).lastOrNull{j->val x=baseSteps.optJSONObject(j);x?.optString("vpnCountryBoundary")=="start"&&x.optString("vpnCountryName")==cn}?:0
+      if(!(st..i).any{j->baseSteps.optJSONObject(j)?.optBoolean("vpnServerSelectStep",false)==true})
+       e.put("_vpnTestUnitBoundary",true).put("_vpnTestUnitName",cn).put("_vpnTestUnitKey","$aiVpnTestPackage|$cn|country-only")
+     }}
+   }
    if(baseSteps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
    val learningPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    val originalActiveRoute=learningPrefs.getString("activeSavedPath","").orEmpty()
@@ -5982,6 +6005,38 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   previous.put("_repeatCheckedAtNextIndex",nextIndex)
   steps.put(nextIndex-1,previous)
  }
+  private fun waitAndMeasureVpnTestUnit(steps:org.json.JSONArray,resumeIndex:Int,key:String,name:String){
+  val began=android.os.SystemClock.elapsedRealtime()
+  val limit=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
+  statusLabel?.text="اختبار $name: انتظار الاتصال حتى "+(limit/1000)+" ثانية"
+  val poll=object:Runnable{override fun run(){
+   if(!aiPlanRunning&&!aiVpnProfileTestMode)return
+   val elapsed=android.os.SystemClock.elapsedRealtime()-began
+   val ready=isExternalVpnReady()&&hasValidatedInternet()
+   if(!ready&&elapsed<limit){h.postDelayed(this,500L);return}
+   Thread{
+    val r=org.json.JSONObject().put("unit",name).put("unitKey",key).put("checkedAt",System.currentTimeMillis()).put("connectWaitMs",elapsed).put("timeoutMs",limit).put("vpnConnected",isExternalVpnConnected()).put("internetValidated",hasValidatedInternet()).put("passed",ready)
+    if(ready){val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+     val net=cm.allNetworks.firstOrNull{n->val c=cm.getNetworkCapabilities(n);c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}
+     if(net!=null){val exit=inspectVpnExit(net);val ek=exit.keys();while(ek.hasNext()){val k=ek.next();r.put(k,exit.get(k))}
+      val samples=ArrayList<Long>();repeat(3){var c:java.net.HttpURLConnection?=null;try{val t=android.os.SystemClock.elapsedRealtime()
+       c=net.openConnection(java.net.URL("https://connectivitycheck.gstatic.com/generate_204")) as java.net.HttpURLConnection
+       c.requestMethod="GET";c.connectTimeout=2500;c.readTimeout=2500;c.useCaches=false
+       if(c.responseCode in 200..299)samples.add(android.os.SystemClock.elapsedRealtime()-t)
+      }catch(_:Exception){}finally{try{c?.disconnect()}catch(_:Exception){}}}
+      val avg=if(samples.isNotEmpty())samples.average() else -1.0;val jitter=if(samples.size>1)samples.zipWithNext().map{kotlin.math.abs(it.second-it.first).toDouble()}.average() else -1.0
+      r.put("latencyAverageMs",if(avg>=0)avg else org.json.JSONObject.NULL).put("latencyJitterMs",if(jitter>=0)jitter else org.json.JSONObject.NULL).put("probeSuccessPercent",samples.size*100/3).put("latencySamples",samples.size)
+      val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty();val speed=measureVpnThroughput(net,token);val sk=speed.keys();while(sk.hasNext()){val k=sk.next();r.put(k,speed.get(k))}
+     }
+    }else r.put("status","timeout").put("failureReason","لم يتصل السيرفر خلال المهلة")
+    val down=r.optDouble("downloadMbps",0.0);val latency=r.optDouble("latencyAverageMs",99999.0);val stable=r.optInt("probeSuccessPercent",0)
+    r.put("grade",if(!ready)"فشل" else if(latency<250&&down>=10&&stable>=90)"ممتاز" else if(latency<700&&down>=2&&stable>=60)"متوسط" else "ضعيف")
+    h.post{val p=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE);val all=try{org.json.JSONObject(p.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+     all.put(key,r);p.edit().putString("externalVpnCountryPreflightResults",all.toString()).apply();statusLabel?.text="$name: "+r.optString("grade")
+     if(aiPlanRunning||aiVpnProfileTestMode)runAiStep(steps,resumeIndex)}
+   }.start()
+  }};h.post(poll)
+ }
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
   // Repeat the entire previous action, not just its tap count. This boundary is
@@ -6010,7 +6065,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   // through the ordinary route engine at its exact position. It does not grant
   // or bypass Android consent; the user-recorded action is the consent action.
   // Evaluate a marked country segment after its end step has completed.
-  if(index>0){
+  if(index>0 && aiVpnProfileTestMode){
+   val done=steps.optJSONObject(index-1)
+   if(done?.optBoolean("_vpnTestUnitBoundary",false)==true){val key=done.optString("_vpnTestUnitKey")
+    if(key.isNotBlank()&&aiVpnCountryCheckKeys.add("unit:"+key)){waitAndMeasureVpnTestUnit(steps,index,key,done.optString("_vpnTestUnitName").ifBlank{"وحدة VPN"});return}}
+  }
+  if(index>0 && !aiVpnProfileTestMode){
    val endStep=steps.optJSONObject(index-1)
    val countryName=endStep?.optString("vpnCountryName").orEmpty().trim()
    if(endStep?.optString("vpnCountryBoundary")=="end" && countryName.isNotBlank()){
