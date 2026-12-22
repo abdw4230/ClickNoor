@@ -4776,7 +4776,14 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    aiEstimateUiMs=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else aiEstimateAdaptiveMs
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
    statusLabel?.text=if(selectedVpn!=null)"بدء المسار بعد تجهيز VPN: "+selectedVpn!!.second else "بدء تشغيل المسار"
-   if(selectedVpn!=null){aiPlanStartIndex=0;aiCurrentStepIndex=0;launchExternalVpnProfile(selectedVpn!!.second,steps)}else runAiStep(steps,aiPlanStartIndex)
+   val beginRouteExecution={
+    if(aiPlanRunning){
+     if(selectedVpn!=null){aiPlanStartIndex=0;aiCurrentStepIndex=0;launchExternalVpnProfile(selectedVpn!!.second,steps)}
+     else runAiStep(steps,aiPlanStartIndex)
+    }
+   }
+   if(!preserveActiveRouteSnapshot && !aiVpnProfileTestMode)rotateGalleryImageThen{beginRouteExecution()}
+   else beginRouteExecution()
   }catch(_:Exception){
    aiPlanRunning=false
    stopAiRouteForeground()
