@@ -80,6 +80,8 @@ class ClickAccessibilityService: AccessibilityService() {
  private var freePlanCard:View?=null
  private var freePlanCardManager:WindowManager?=null
  private var freePlanCardPricesLoaded=false
+ private var aiVpnAutoSelectedLatchedPackage=""
+ private var aiVpnAutoSelectedLastTapAt=0L
 
  private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").remove("activeRouteIdentity").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingLearningRuns","[]").apply();val rawSteps=i.getStringExtra("steps").orEmpty();aiVpnProfileTestMode=i.getBooleanExtra("vpnProfileTest",false);aiVpnTestPackage=i.getStringExtra("vpnTestPackage").orEmpty();aiVpnTestCountry=i.getStringExtra("vpnTestCountry").orEmpty();visualPermissionPromptPending=false;executeAiPlan(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=getSharedStepsForPlayback();aiActiveSteps=steps;if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
@@ -8293,9 +8295,80 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
  private fun handleGlobalAndroidPermissionPrompt(event:AccessibilityEvent){
   // Intentionally no-op: never auto-click system permission buttons.
  }
+ // During an AI route, watch managed VPN apps independently of the current
+ // route step. The exact clickable label "المحدد" on the app's main screen is
+ // treated as its connect control, once until it disappears or connection is shown.
+ private fun autoStartVpnFromSelectedLabel(event:AccessibilityEvent){
+  if(!aiPlanRunning)return
+  val eventPackage=event.packageName?.toString().orEmpty()
+  if(eventPackage.isBlank() || eventPackage==packageName)return
+  if(event.eventType!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+     event.eventType!=AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+     event.eventType!=AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED &&
+     event.eventType!=AccessibilityEvent.TYPE_VIEW_SCROLLED)return
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  if(!(0 until profiles.length()).any{profiles.optJSONObject(it)?.optString("package")==eventPackage})return
+  val root=rootInActiveWindow ?: return
+  var selectedNode:AccessibilityNodeInfo?=null
+  var hasConnectedText=false
+  var hasSelectedLabel=false
+  try{
+   if(root.packageName?.toString()!=eventPackage)return
+   val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
+   queue.add(AccessibilityNodeInfo.obtain(root))
+   var visited=0
+   while(queue.isNotEmpty() && visited++<700){
+    val node=queue.removeFirst()
+    val textValue=node.text?.toString()?.trim().orEmpty()
+    val descValue=node.contentDescription?.toString()?.trim().orEmpty()
+    val value=(textValue+" "+descValue).lowercase(java.util.Locale.ROOT)
+    if(value.contains("متصل") || value.contains("connected") ||
+       value.contains("disconnect") || value.contains("إيقاف الاتصال"))hasConnectedText=true
+    if(node.isVisibleToUser && (textValue=="المحدد" || descValue=="المحدد")){
+     hasSelectedLabel=true
+     if(selectedNode==null){
+      var candidate:AccessibilityNodeInfo?=AccessibilityNodeInfo.obtain(node)
+      while(candidate!=null && !candidate.isClickable){
+       val parent=candidate.parent
+       candidate.recycle()
+       candidate=parent
+      }
+      if(candidate?.isClickable==true && candidate.isEnabled)selectedNode=candidate
+      else candidate?.recycle()
+     }
+    }
+    for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
+    node.recycle()
+   }
+   while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
+   if(!hasSelectedLabel || hasConnectedText){
+    aiVpnAutoSelectedLatchedPackage=""
+    return
+   }
+   if(aiVpnAutoSelectedLatchedPackage==eventPackage)return
+   val now=android.os.SystemClock.elapsedRealtime()
+   if(now-aiVpnAutoSelectedLastTapAt<1800L)return
+   val target=selectedNode ?: return
+   selectedNode=null
+   val clicked=try{target.performAction(AccessibilityNodeInfo.ACTION_CLICK)}catch(_:Exception){false}
+   target.recycle()
+   if(clicked){
+    aiVpnAutoSelectedLatchedPackage=eventPackage
+    aiVpnAutoSelectedLastTapAt=now
+    statusLabel?.text="ظهر زر «المحدد» في الشاشة الرئيسية لتطبيق VPN — تم تشغيله تلقائيًا"
+   }
+  }catch(_:Exception){
+   // A transient accessibility-tree update is retried on the next UI event.
+  }finally{
+   selectedNode?.recycle()
+   root.recycle()
+  }
+ }
  override fun onAccessibilityEvent(event:AccessibilityEvent?){
   if(event==null)return
   handleGlobalAndroidPermissionPrompt(event)
+  autoStartVpnFromSelectedLabel(event)
   if(aiPlanRunning)pauseForPhoneCallIfNeeded()
   if(aiPlanRunning){
    // Track real interaction boundaries even if an automated gesture callback is
