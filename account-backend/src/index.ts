@@ -215,7 +215,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
   const user=await currentUser(request,env);
   if (path==="/v1/config" && method==="GET") {
     const s=await settings(env);
-    return json({walletNumber:s.walletNumber||"",walletNetwork:s.walletNetwork||"",monthlyPrice:s.monthlyPrice||"",yearlyPrice:s.yearlyPrice||"",telegramUrl:s.telegramUrl||"",supportEnabled:s.supportEnabled==="true",globalStop:s.globalStop==="true"});
+    const buildId=String(url.searchParams.get("buildId")||"").trim();
+    let buildMessage:any=null;
+    if (/^\\d{1,10}$/.test(buildId)) {
+      const row=await env.DB.prepare("SELECT build_id,message,enabled,skip_mode,frequency,starts_at,ends_at,link_url FROM app_build_messages WHERE build_id=?").bind(buildId).first<any>();
+      if(row && row.enabled===1 && (!row.starts_at || row.starts_at<=nowIso()) && (!row.ends_at || row.ends_at>=nowIso())) buildMessage=row;
+    }
+    return json({walletNumber:s.walletNumber||"",walletNetwork:s.walletNetwork||"",monthlyPrice:s.monthlyPrice||"",yearlyPrice:s.yearlyPrice||"",telegramUrl:s.telegramUrl||"",supportEnabled:s.supportEnabled==="true",globalStop:s.globalStop==="true",buildMessage});
   }
   if (!user) return fail("يلزم تسجيل الدخول",401);
   // Server-side enforcement: deny every authenticated non-owner API request while the global kill switch is active.
@@ -277,6 +283,20 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (user.role==="owner" && path==="/v1/admin/builds" && method==="GET") {
     const rows=await env.DB.prepare("SELECT build_id,version_code,version_name,created_at FROM app_builds ORDER BY created_at DESC").all<any>();
     return json({builds:rows.results||[]});
+  }
+  if (user.role==="owner" && path==="/v1/admin/build-messages" && method==="GET") {
+    const rows=await env.DB.prepare("SELECT b.build_id,b.version_code,b.version_name,b.created_at,COALESCE(m.message,'') AS message,COALESCE(m.enabled,0) AS enabled,COALESCE(m.skip_mode,'skip') AS skip_mode,COALESCE(m.frequency,'once') AS frequency,COALESCE(m.starts_at,'') AS starts_at,COALESCE(m.ends_at,'') AS ends_at,COALESCE(m.link_url,'') AS link_url FROM app_builds b LEFT JOIN app_build_messages m ON m.build_id=b.build_id ORDER BY b.created_at DESC").all<any>();
+    return json({builds:rows.results||[]});
+  }
+  if (user.role==="owner" && path==="/v1/admin/build-messages" && method==="PUT") {
+    const b=await request.json() as any, buildId=String(b.buildId||"").trim(), message=String(b.message||"").trim(), skipMode=String(b.skipMode||"skip"), frequency=String(b.frequency||"once"), startsAt=String(b.startsAt||""), endsAt=String(b.endsAt||""), linkUrl=String(b.linkUrl||"").trim();
+    if(!/^\\d{1,10}$/.test(buildId)) return fail("رقم البناء غير صالح");
+    if(!["skip","mandatory","close"].includes(skipMode)) return fail("طريقة الإغلاق غير صالحة");
+    if(!["once","every_open"].includes(frequency)) return fail("تكرار الرسالة غير صالح");
+    if(message.length>4000) return fail("الرسالة طويلة جدًا");
+    if(linkUrl){try{const u=new URL(linkUrl);if(u.protocol!=="https:"&&u.protocol!=="http:")return fail("الرابط غير صالح")}catch{return fail("الرابط غير صالح")}}
+    await env.DB.prepare("INSERT INTO app_build_messages(build_id,message,enabled,skip_mode,frequency,starts_at,ends_at,link_url,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(build_id) DO UPDATE SET message=excluded.message,enabled=excluded.enabled,skip_mode=excluded.skip_mode,frequency=excluded.frequency,starts_at=excluded.starts_at,ends_at=excluded.ends_at,link_url=excluded.link_url,updated_at=CURRENT_TIMESTAMP").bind(buildId,message,b.enabled?1:0,skipMode,frequency,startsAt,endsAt,linkUrl).run();
+    return json({saved:true,buildId});
   }
   if (user.role==="owner" && path==="/v1/admin/kill-switch" && method==="POST") {
     const b=await request.json() as any;
