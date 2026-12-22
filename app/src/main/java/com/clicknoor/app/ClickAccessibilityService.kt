@@ -2716,6 +2716,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var unchangedVpnSelectionPolls=0
    var vpnSelectionScrollReversed=false
    var vpnSelectionScrollAttempts=0
+   var vpnServerSearchPass=0
+   var vpnServerCountryReopenAttempted=false
    var numberedScrollForward=true
    var numberedDirectionReversed=false
    val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel) &&
@@ -2875,6 +2877,37 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       if(unchangedVpnSelectionPolls>=7 && !vpnSelectionScrollReversed){
        vpnSelectionScrollReversed=true
        unchangedVpnSelectionPolls=0
+      }else if(unchangedVpnSelectionPolls>=7 && vpnSelectionScrollReversed && step.optBoolean("vpnServerSelectStep",false)){
+       // A complete down+up scan did not reveal the server. Re-tap the
+       // explicitly associated country once (some VPN apps close the server
+       // list when returning to the screen), then perform one full second scan.
+       if(!vpnServerCountryReopenAttempted){
+        val countryName=step.optString("vpnServerCountryName").trim()
+        vpnServerCountryReopenAttempted=true
+        if(countryName.isNotBlank() && clickTextAcrossInteractiveWindows(countryName)){
+         vpnServerSearchPass=1
+         vpnSelectionScrollReversed=false
+         vpnSelectionScrollAttempts=0
+         unchangedVpnSelectionPolls=0
+         lastVpnSelectionSignature=""
+         lastVpnSelectionScrollAt=scrollNow
+         statusLabel?.text="لم يظهر السيرفر بعد البحث الأول — أعدت النقر على الدولة «"+countryName+"» وأبدأ البحث الثاني"
+         h.postDelayed(this,650L)
+         return
+        }
+        statusLabel?.text="لم أتمكن من إعادة فتح قائمة الدولة — سأجري محاولة البحث الثانية دون نقر عشوائي"
+        vpnServerSearchPass=1
+        vpnSelectionScrollReversed=false
+        vpnSelectionScrollAttempts=0
+        unchangedVpnSelectionPolls=0
+        lastVpnSelectionSignature=""
+        lastVpnSelectionScrollAt=scrollNow
+        h.postDelayed(this,450L)
+        return
+       }else{
+        skipMissingTargetCycle(steps,index,description,"لم يظهر السيرفر «"+semanticLabels.first()+"» بعد محاولتي بحث رأسي كاملتين"+if(vpnServerCountryReopenAttempted)" وإعادة فتح الدولة مرة واحدة" else "")
+        return
+       }
       }
       // VPN country/server search must move vertically only. Do not use
       // ACTION_SCROLL on an arbitrary scrollable node: some VPN apps expose
@@ -2882,7 +2915,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       lastVpnSelectionScrollAt=scrollNow
       vpnSelectionScrollAttempts++
       val verticalDirection=if(vpnSelectionScrollReversed)"up" else "down"
-      statusLabel?.text="أبحث عن "+(if(step.optBoolean("vpnCountrySelectStep",false))"الدولة " else "السيرفر ")+semanticLabels.first()+" — تمرير رأسي "+(if(verticalDirection=="down")"للأسفل" else "للأعلى")
+      statusLabel?.text="أبحث عن "+(if(step.optBoolean("vpnCountrySelectStep",false))"الدولة " else "السيرفر ")+semanticLabels.first()+" — محاولة "+(vpnServerSearchPass+1)+"، تمرير رأسي "+(if(verticalDirection=="down")"للأسفل" else "للأعلى")
       runScrollGestures(verticalDirection,1,260){
        if(aiPlanRunning && aiCurrentStepIndex==index)h.post(this)
       }
