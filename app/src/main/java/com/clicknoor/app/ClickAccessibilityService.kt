@@ -1965,24 +1965,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    aiStepTimingKey=""
    aiStepStartedAtMs=0L
    aiRouteScreenObservations=org.json.JSONArray()
-   val baseForNext=aiVpnBaseRouteSteps
-   // The failed repeat retry kept its exact app/country/server. Now that this
-   // cycle is definitively failed, apply the normal rotation for the NEW cycle.
-   val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
-   if(nextVpn!=null){
-    aiActiveSteps=nextVpn.first
-    aiPlanStartIndex=0
-    aiCurrentStepIndex=0
-    aiPausedAtIndex=0
-    aiVpnProfileIndex=nextVpn.third
-    resetAiStepRepeatRuntime(nextVpn.first,0)
-    statusLabel?.text="تم تسجيل خطأ التكرار "+cycleNumber+" — تجهيز التطبيق والدولة والسيرفر للتكرار التالي "+nextCycle
-    h.postDelayed({if(aiPlanRunning && !aiPlanPaused)launchExternalVpnProfile(nextVpn.second,nextVpn.first)},700L)
-   }else{
-    resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
-    statusLabel?.text="تم تسجيل خطأ التكرار "+cycleNumber+" — بدء التكرار التالي رقم "+nextCycle
-    h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,aiPlanStartIndex)},700L)
-   }
+   // A failed real repetition keeps the same VPN app, country and server.
+   // VPN rotation happens only after a successful repetition.
+   resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
+   statusLabel?.text="تم تسجيل خطأ التكرار "+cycleNumber+" — إعادة التكرار التالي بنفس الدولة والسيرفر"
+   h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,aiPlanStartIndex)},700L)
    return
   }
   aiReferenceRestartUsed=true
@@ -4120,18 +4107,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     android.widget.Toast.makeText(this,"انتهت التكرارات. تم تسجيل أسماء الخطوات وأرقام التكرارات المتعثرة في سجل الأخطاء.",android.widget.Toast.LENGTH_LONG).show()
     return
    }
-   statusLabel?.text="العودة للرئيسية — تجهيز VPN للتكرار "+(aiPlanCyclesDone+1)
-   val baseForRetry=aiVpnBaseRouteSteps
-    // New repetition after a failed cycle: keep the configured normal rotation.
-    val nextVpn=if(!aiVpnProfileTestMode && baseForRetry!=null)prepareNextExternalVpnCycle(baseForRetry,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
-   if(nextVpn!=null){
-    aiActiveSteps=nextVpn.first
-    aiPlanStartIndex=0
-    aiCurrentStepIndex=0
-    aiVpnProfileIndex=nextVpn.third
-    launchExternalVpnProfile(nextVpn.second,nextVpn.first)
-   }else h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
+   statusLabel?.text="العودة للرئيسية — إعادة التكرار بنفس تطبيق VPN والدولة والسيرفر"
+   // A failed real repetition must not advance the VPN rotation.
+   resetAiStepRepeatRuntime(steps,aiPlanStartIndex)
+   h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},1100L)
   }
+
  private fun prepareNextExternalVpnCycle(base:org.json.JSONArray,afterIndex:Int,baseStartIndex:Int=0):Triple<org.json.JSONArray,String,Int>?{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   aiVpnSetupStepsCount=0
