@@ -4355,36 +4355,19 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   for(i in 0 until steps.length()){
    val step=steps.optJSONObject(i)?:continue
    if(step.optBoolean("vpnNavigationReplayClone",false))continue
-   val isCountry=step.optBoolean("vpnCountrySelectStep",false)
-   val isServer=step.optBoolean("vpnServerSelectStep",false)
-   if(isCountry){
-    step.put("enabled",true).put("vpnCountryOnceForServers",true)
-    steps.put(i,step)
-   }
-   if(isCountry||isServer){
-    if(isCountry){
-     val nextCountry=(i+1 until steps.length()).firstOrNull{j->
-      steps.optJSONObject(j)?.optBoolean("vpnCountrySelectStep",false)==true
-     }?:steps.length()
-     val hasServers=(i+1 until nextCountry).any{j->
-      steps.optJSONObject(j)?.optBoolean("vpnServerSelectStep",false)==true
-     }
-     if(hasServers)continue
-    }
-    val rawName=if(isServer)step.optString("vpnServerName").trim() else step.optString("vpnCountryName").trim()
-    val fallback=if(isServer)"VPN server ${explicitSelections.size+1}" else "VPN country ${explicitSelections.size+1}"
-    val name=(if(isServer)"Server: " else "Country: ")+(rawName.ifBlank{fallback})
-    explicitSelections.add(i to name)
-   }
+   if(!step.optBoolean("vpnCountrySelectStep",false))continue
+   step.put("enabled",true).put("vpnCountryOnceForServers",true)
+   steps.put(i,step)
+   val rawName=step.optString("vpnCountryName").trim()
+    .ifBlank{step.optString("targetLabel").trim()}
+    .ifBlank{step.optString("text").trim()}
+   val fallback="VPN country ${explicitSelections.size+1}"
+   val name=rawName.ifBlank{fallback}
+   explicitSelections.add(i to name)
   }
+  // Only country-marked steps delimit country groups. Server-marked steps stay
+  // attached to the current country, and Open/menu steps may appear anywhere.
   if(explicitSelections.isNotEmpty()){
-   for((selected,_) in explicitSelections){
-    val countryStep=steps.optJSONObject(selected)?:continue
-    if(countryStep.optBoolean("vpnCountrySelectStep",false)){
-     countryStep.put("enabled",true).put("vpnCountryOnceForServers",true)
-     steps.put(selected,countryStep)
-    }
-   }
    if(hasExplicitBoundaries)return 0
    var marked=0
    for(n in explicitSelections.indices){
