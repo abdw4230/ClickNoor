@@ -1885,6 +1885,49 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    .putBoolean("interruptedRunPending",true)
    .commit()
  }
+ private fun reconcileResumeIndexWithScreen(steps:org.json.JSONArray,checkpointIndex:Int):Int{
+  val safeCheckpoint=checkpointIndex.coerceIn(0,steps.length().coerceAtLeast(1)-1)
+  val currentPackage=currentForegroundPackageName()
+  val currentSignature=aiWindowSignature()
+  if(currentPackage.isBlank() || currentSignature.isBlank())return safeCheckpoint
+  data class ScreenCandidate(val resumeIndex:Int,val score:Float,val source:String)
+  val candidates=ArrayList<ScreenCandidate>()
+  val lastCompleted=safeCheckpoint.coerceAtMost(steps.length()-1)
+  for(stepIndex in 0..lastCompleted){
+   val reference=savedScreenProfileTransition(stepIndex)?:continue
+   val expectedPackage=reference.optString("package").orEmpty()
+   if(expectedPackage.isNotBlank() && expectedPackage!=currentPackage)continue
+   val before=reference.optString("before").ifBlank{
+    reference.optJSONObject("pageReference")?.optString("beforeSignature").orEmpty()
+   }
+   val after=reference.optString("after").ifBlank{
+    reference.optJSONObject("pageReference")?.optString("afterSignature").orEmpty()
+   }
+   if(before.isNotBlank()){
+    val score=screenProfileSimilarity(before,currentSignature)
+    if(score>=0.72f)candidates.add(ScreenCandidate(stepIndex,score,"before"))
+   }
+   if(after.isNotBlank() && stepIndex+1<=safeCheckpoint){
+    val score=screenProfileSimilarity(after,currentSignature)
+    if(score>=0.72f)candidates.add(ScreenCandidate(stepIndex+1,score,"after"))
+   }
+  }
+  if(candidates.isEmpty()){
+   statusLabel?.text="مرجع الشاشة لم يجد تطابقًا موثوقًا — الاستكمال من نقطة الحفظ دون تخطي خطوات"
+   return safeCheckpoint
+  }
+  val ranked=candidates.groupBy{it.resumeIndex}.map{entry->
+   entry.value.maxByOrNull{it.score}!!
+  }.sortedByDescending{it.score}
+  val best=ranked.first()
+  val second=ranked.getOrNull(1)
+  if(second!=null && best.score-second.score<0.08f){
+   statusLabel?.text="وجد المرجع أكثر من موضع متشابه — الاستكمال من نقطة الحفظ لتجنب تخطي أي خطوة"
+   return safeCheckpoint
+  }
+  statusLabel?.text="مرجع الشاشة طابق المسار عند الخطوة ${best.resumeIndex+1} — استكمال تلقائي من الموضع المطابق"
+  return best.resumeIndex.coerceIn(0,safeCheckpoint)
+ }
  private fun restoreCheckpointAppThenResume(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning || aiPlanPaused)return
   markPreviousStepRepeatHandled(steps,index)
@@ -1892,7 +1935,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val target=prefs.getString("interruptedRunPackage","").orEmpty()
   val current=currentForegroundPackageName()
   if(target.isBlank() || target==packageName || current==target){
-   runAiStep(steps,index);return
+   val matchedIndex=reconcileResumeIndexWithScreen(steps,index)
+   aiCurrentStepIndex=matchedIndex
+   aiPausedAtIndex=matchedIndex
+   if(matchedIndex!=index)persistAiResumeCheckpoint(matchedIndex,"مطابقة مرجع الشاشة عند العودة")
+   runAiStep(steps,matchedIndex);return
   }
   statusLabel?.text="إعادة فتح التطبيق الذي كان المسار يعمل داخله…"
   val launch=try{packageManager.getLaunchIntentForPackage(target)}catch(_:Exception){null}
@@ -1915,8 +1962,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    override fun run(){
     if(!aiPlanRunning || aiPlanPaused)return
     if(currentForegroundPackageName()==target){
-     statusLabel?.text="عاد التطبيق السابق — المرجع يتحقق من الصفحة قبل استكمال الخطوة "+(index+1)
-     h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,index)},350L)
+     val matchedIndex=reconcileResumeIndexWithScreen(steps,index)
+     aiCurrentStepIndex=matchedIndex
+     aiPausedAtIndex=matchedIndex
+     if(matchedIndex!=index)persistAiResumeCheckpoint(matchedIndex,"مطابقة مرجع الشاشة عند العودة")
+     statusLabel?.text="عاد التطبيق السابق — تم فحص مرجع الشاشة والاستكمال من الخطوة "+(matchedIndex+1)
+     h.postDelayed({if(aiPlanRunning && !aiPlanPaused)runAiStep(steps,matchedIndex)},350L)
     }else if(android.os.SystemClock.elapsedRealtime()-started<18000L){
      h.postDelayed(this,450L)
     }else{
