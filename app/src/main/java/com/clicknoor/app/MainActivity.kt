@@ -3253,6 +3253,7 @@ class MainActivity : Activity() {
                     .put("skipIfWordMissing", skipWord.text.toString().trim())
                     .put("skipFollowingCount", parseNumber(skipFollowing.text.toString(), 0).coerceIn(0, 100))
                     step.remove("skipIfWordPresent")
+            step.remove("skipIfWordPresent")
             step.remove("skipIfWordPresent2")
             if (step.optString("type") != "word_search") step.put("repeatStepCount", (repeatStepCount.text.toString().toIntOrNull() ?: 1).coerceIn(1,100))
                     steps.put(index, step)
@@ -3333,12 +3334,6 @@ class MainActivity : Activity() {
             addView(fieldLabel("مدة النقرة المطولة (0 = نقرة عادية)")); addView(hold)
             addView(preDelayEditor.first)
             addView(stepEnabled)
-            addView(fieldLabel("لا تنفّذ هذه الخطوة إذا ظهرت كلمة أو عبارة على الشاشة"))
-            addView(skipPresentWords)
-            addView(note("اكتب كلمة أو أكثر وافصل بينها بعلامة |. إذا ظهر أي منها في الشاشة، سيتخطى ClickNoor هذه الخطوة دون تنفيذها. ينطبق الشرط على النقرات والسحب والانتظار واللصق وباقي أنواع الخطوات."))
-            addView(fieldLabel("عدد الخطوات التالية التي يتم تخطيها معها"))
-            addView(skipFollowing)
-            addView(note("اكتب 0 لتخطي هذه الخطوة فقط، أو رقمًا من 1 إلى 100 لتخطي هذا العدد من الخطوات بعدها أيضًا."))
             addView(vpnServerMenuStep)
             addView(androidPermissionStep)
             addView(note("سجّل نقرة الموافقة الفعلية على نافذة Android ثم علّم هذه الخطوة؛ سيعيد ClickNoor تنفيذ اللمسة المسجلة في موضعها داخل المسار. لا تُنفّذ اللمسة إلا بعد ظهور نافذة الموافقة."))
@@ -3399,11 +3394,7 @@ class MainActivity : Activity() {
             addView(captureNumericId)
             addView(coordinateOnly)
             addView(note("عند تفعيل منع الرصد، لن يبحث التطبيق عن الكلمة أو يحاول نقل النقرة إلى مكان العنصر؛ سينفّذ X وY المحفوظين مباشرة. يتوقف انتظار ظهور الكلمة/مرور الغطاء لهذه الخطوة."))
-            addView(fieldLabel("تخطَّ هذه الخطوة إذا لم تظهر الكلمة على الشاشة")); addView(skipWord)
-            addView(fieldLabel("نفّذ هذه النقرة فقط إذا ظهرت الكلمة أو العبارة التالية على الشاشة"))
-            addView(skipWord)
-            addView(note("إذا لم تظهر الكلمة، يتخطى ClickNoor هذه النقرة والعدد المحدد من الخطوات التالية. إذا ظهرت، ينفّذ النقرة المسجلة بشكل طبيعي."))
-            addView(fieldLabel("عدد الخطوات التالية التي يتم تخطيها إذا لم تظهر الكلمة")); addView(skipFollowing)
+            addView(fieldLabel("نفّذ هذه النقرة فقط إذا ظهرت الكلمة أو العبارة التالية على الشاشة")); addView(skipWord)
             addView(android.widget.Button(this@MainActivity).apply {
                     animateButtonColors(this)
                 text = "استبدال هذه الخطوة بحركة جديدة"
@@ -4017,7 +4008,6 @@ class MainActivity : Activity() {
         val repeatStepCount = editField(step.optInt("repeatStepCount", 1).coerceIn(1,100).toString(), InputType.TYPE_CLASS_NUMBER).apply { hint = "1 = مرة واحدة، حتى 100 مرة" }
         val word = editField(step.optString("skipIfWordMissing"), InputType.TYPE_CLASS_TEXT)
         word.hint = "مثال: متابعة"
-        val skipPresentWords = editField(listOf(step.optString("skipIfWordPresent"), step.optString("skipIfWordPresent2")).map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(" | "), InputType.TYPE_CLASS_TEXT).apply { hint = "إعلان | تخطي الإعلان" }
         val searchWord = editField(step.optString("searchWord"), InputType.TYPE_CLASS_TEXT).apply {
             hint = "اكتب الكلمة أو اسم العنصر أو معرّف الزر"
         }
