@@ -6151,7 +6151,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    waitForExternalVpn(steps,index)
    return
   }
-  if(vpnNavigationStep && vpnProtectionRequired && !vpnSwitchFilterActive){
+  if(vpnNavigationStep && vpnProtectionRequired && !vpnSwitchFilterActive && !vpnExternalConnectPending){
    if(!runPrefs.getBoolean("clickNoorDnsVpnConsentGranted",false)){
     aiPlanPaused=true;aiPausedAtIndex=index
     statusLabel?.text="توقف آمن: امنح ClickNoor إذن VPN مرة واحدة لتفعيل الحجب المؤقت أثناء تبديل الدول والسيرفرات"
