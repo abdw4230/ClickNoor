@@ -683,8 +683,9 @@ class MainActivity : Activity() {
     }
 
     private fun showVpnServerCountryResults() {
-        val profiles = try { JSONArray(learning.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
-        val results = try { JSONObject(learning.getString("externalVpnCountryPreflightResults", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val prefs = learning
+        val profiles = try { JSONArray(prefs.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        val results = try { JSONObject(prefs.getString("externalVpnCountryPreflightResults", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         val labels = HashMap<String, String>()
         for (i in 0 until profiles.length()) {
             val p = profiles.optJSONObject(i) ?: continue
@@ -693,7 +694,7 @@ class MainActivity : Activity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            addView(note("كل نتيجة مستقلة باسم السيرفر والدولة التابعة له. التصنيف يوضح جودة الاتصال والسرعة والثبات."))
+            addView(note("تفاصيل مرتبة لكل تطبيق ودولة: اسم الدولة، واسم السيرفر حسب ترتيبه في المسار، وسرعة الاتصال، والاستجابة، والثبات، والتصنيف. إذا لم يتضمن المسار سيرفرًا ستظهر عبارة «لا يوجد سرفر»."))
         }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val rows = ArrayList<Triple<String, JSONObject, String>>()
@@ -703,23 +704,29 @@ class MainActivity : Activity() {
             val item = results.optJSONObject(key) ?: continue
             val pkg = key.substringBefore("|")
             val country = item.optString("country").ifBlank { key.substringAfter("|", "").substringBefore("|").ifBlank { "دولة غير محددة" } }
-            val isServer = key.contains("|server:")
-            val server = item.optString("unit").ifBlank { if (isServer) "سيرفر " + key.substringAfterLast(":") else "" }
-            val titleText = labels[pkg].orEmpty().ifBlank { pkg } + " • " + (if (isServer) "$server — $country" else country)
-            rows.add(Triple(titleText, item, key))
+            val serverIndex = if (key.contains("|server:")) key.substringAfterLast("server:").toIntOrNull() else null
+            val appName = labels[pkg].orEmpty().ifBlank { pkg }
+            val sortKey = appName + "|" + country + "|" + (serverIndex ?: Int.MAX_VALUE).toString().padStart(8, '0')
+            rows.add(Triple(sortKey, item, key))
         }
         rows.sortBy { it.first.lowercase(java.util.Locale.ROOT) }
-        if (rows.isEmpty()) list.addView(note("لا توجد نتائج بعد. شغّل الفحص الفوري لكل السيرفرات لبدء تسجيل النتائج."))
-        rows.forEach { (titleText, item, _) ->
-            val latencyValue = item.optDouble("latencyAverageMs", 99999.0)
-            val downValue = item.optDouble("downloadMbps", 0.0)
+        if (rows.isEmpty()) list.addView(note("لا توجد نتائج محفوظة حاليًا. شغّل الفحص لبدء تسجيل النتائج."))
+        rows.forEach { (_, item, key) ->
+            val pkg = key.substringBefore("|")
+            val country = item.optString("country").ifBlank { key.substringAfter("|", "").substringBefore("|").ifBlank { "دولة غير محددة" } }
+            val serverIndex = if (key.contains("|server:")) key.substringAfterLast("server:").toIntOrNull() else null
+            val serverRaw = item.optString("unit").trim()
+            val serverName = if (serverIndex != null) serverRaw.substringAfter(" / ", serverRaw).ifBlank { "سيرفر غير مسمى" } else "لا يوجد سرفر"
+            val latencyValue = item.optDouble("latencyAverageMs", Double.NaN)
+            val downValue = item.optDouble("downloadMbps", Double.NaN)
+            val upValue = item.optDouble("uploadMbps", Double.NaN)
             val stabilityValue = item.optInt("probeSuccessPercent", 0)
             val grade = item.optString("grade").ifBlank {
                 when {
                     !item.optBoolean("passed", false) -> "فشل"
-                    latencyValue < 250 && downValue >= 10.0 && stabilityValue >= 90 -> "ممتاز"
-                    latencyValue < 400 && downValue >= 5.0 && stabilityValue >= 80 -> "قوي"
-                    latencyValue < 700 && downValue >= 2.0 && stabilityValue >= 60 -> "متوسط"
+                    !latencyValue.isNaN() && latencyValue < 250 && !downValue.isNaN() && downValue >= 10 && stabilityValue >= 90 -> "ممتاز"
+                    !latencyValue.isNaN() && latencyValue < 400 && !downValue.isNaN() && downValue >= 5 && stabilityValue >= 80 -> "قوي"
+                    !latencyValue.isNaN() && latencyValue < 700 && !downValue.isNaN() && downValue >= 2 && stabilityValue >= 60 -> "متوسط"
                     else -> "ضعيف"
                 }
             }
@@ -729,6 +736,7 @@ class MainActivity : Activity() {
                 "ضعيف", "فشل" -> Color.rgb(235, 105, 105)
                 else -> cyan
             }
+            val appName = labels[pkg].orEmpty().ifBlank { pkg }
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -736,25 +744,46 @@ class MainActivity : Activity() {
             }
             val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             head.addView(TextView(this).apply {
-                text = titleText; setTextColor(white); textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+                text = appName; setTextColor(white); textSize = 14f; typeface = Typeface.DEFAULT_BOLD
             }, LinearLayout.LayoutParams(0, -2, 1f))
             head.addView(TextView(this).apply {
                 text = grade; setTextColor(gradeColor); textSize = 13f; typeface = Typeface.DEFAULT_BOLD
             })
             card.addView(head)
-            val latency = if (item.has("latencyAverageMs") && !item.isNull("latencyAverageMs")) latencyValue.toLong().toString() + " ms" else "غير متاح"
-            val down = if (item.has("downloadMbps")) String.format(java.util.Locale.US, "%.1f", downValue) + " Mbps" else "غير متاح"
-            val up = if (item.has("uploadMbps")) String.format(java.util.Locale.US, "%.1f", item.optDouble("uploadMbps")) + " Mbps" else "غير متاح"
-            card.addView(note("الاستجابة: $latency • التنزيل: $down • الرفع: $up • ثبات الاتصال: $stabilityValue%"))
-            if (item.optString("failureReason").isNotBlank()) card.addView(note("سبب الفشل: " + item.optString("failureReason")))
+            card.addView(note("اسم الدولة: $country"))
+            val orderedServer = if (serverIndex != null) "السيرفر رقم ${serverIndex + 1}: $serverName" else "اسم السيرفر: لا يوجد سرفر"
+            card.addView(note(orderedServer))
+            val latency = if (!latencyValue.isNaN() && latencyValue >= 0) String.format(java.util.Locale.US, "%.0f ms", latencyValue) else "غير متاحة"
+            val down = if (!downValue.isNaN() && downValue >= 0) String.format(java.util.Locale.US, "%.1f Mbps", downValue) else "غير متاحة"
+            val up = if (!upValue.isNaN() && upValue >= 0) String.format(java.util.Locale.US, "%.1f Mbps", upValue) else "غير متاحة"
+            card.addView(note("السرعة: تنزيل $down • رفع $up"))
+            card.addView(note("زمن الاستجابة: $latency • ثبات الاتصال: $stabilityValue%"))
+            card.addView(note("التصنيف: $grade"))
+            if (item.optString("failureReason").isNotBlank()) card.addView(note("سبب المشكلة: " + item.optString("failureReason")))
             if (item.optLong("checkedAt", 0L) > 0L) card.addView(note("آخر فحص: " + java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", java.util.Locale.getDefault()).format(java.util.Date(item.optLong("checkedAt")))))
             list.addView(card, full())
             list.addView(space(7))
         }
-        content.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, dp(440)))
-        ThemedAppAlertBuilder(this).setTitle("نتائج السيرفرات والدول").setView(content)
+        content.addView(ScrollView(this).apply { isFillViewport = true; addView(list) }, LinearLayout.LayoutParams(-1, dp(440)))
+        val dialog = ThemedAppAlertBuilder(this).setTitle("نتائج السيرفرات والدول").setView(content)
             .setPositiveButton("تحديث النتائج") { _, _ -> showVpnServerCountryResults() }
-            .setNegativeButton("إغلاق", null).show()
+            .setNeutralButton("حذف سجل النتائج") { _, _ ->
+                ThemedAppAlertBuilder(this)
+                    .setTitle("حذف سجل النتائج")
+                    .setMessage("سيتم حذف نتائج فحص السيرفرات والدول والتفاصيل والتصنيف فقط. لن يتم حذف التطبيقات أو المسارات أو إعدادات VPN. هل تريد المتابعة؟")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("حذف") { _, _ ->
+                        prefs.edit().putString("externalVpnCountryPreflightResults", "{}")
+                            .putString("externalVpnCountryRanking", "{}").apply()
+                        Toast.makeText(this, "تم حذف سجل نتائج السيرفرات والدول", Toast.LENGTH_LONG).show()
+                        showVpnServerCountryResults()
+                    }.show()
+            }
+            .setNegativeButton("إغلاق", null)
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(Color.rgb(235, 105, 105))
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(cyan)
     }
 
     private fun runVpnRouteTest(pkg: String, routeName: String, nextApp: Int) {
