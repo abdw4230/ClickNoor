@@ -903,7 +903,9 @@ class MainActivity : Activity() {
             .putString("activeReferenceRouteName", chosenRoute)
             .putBoolean("externalVpnTestPending", true).putBoolean("externalVpnTestPassed", false).apply()
         startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        window.decorView.postDelayed({
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            // Do not schedule the execution broadcast on the Activity decor view:
+            // it is detached as soon as the VPN app opens, so the callback may never run.
             sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
                 .putExtra("steps", route.toString()).putExtra("cycles", 1).putExtra("startIndex", 0)
                 .putExtra("vpnProfileTest", !quickRoute).putExtra("vpnQuickRouteTest", quickRoute)
