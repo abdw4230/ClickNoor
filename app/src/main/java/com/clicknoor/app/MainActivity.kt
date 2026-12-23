@@ -3012,6 +3012,7 @@ class MainActivity : Activity() {
                 } else editTapStep(source, originalIndex, step, savedName)
             }
             list.setOnItemLongClickListener { _, _, position, _ ->
+                if (multiSelectMode) return@setOnItemLongClickListener true
                 val originalIndex = filtered[position].first
                 val step = source.optJSONObject(originalIndex) ?: return@setOnItemLongClickListener true
                 val choices = arrayOf("تحديد بداية مقطع دولة", "تحديد نهاية مقطع دولة", "إزالة علامة الدولة")
