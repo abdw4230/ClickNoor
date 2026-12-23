@@ -3023,12 +3023,46 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "اسحب الخطوة إلى مكانها الجديد ثم أفلتها", Toast.LENGTH_SHORT).show()
                 true
             }
+            // Auto-scroll the step list while a dragged row is held near its edges.
+            var dragAutoScrollDirection = 0
+            val dragAutoScroll = object : Runnable {
+                override fun run() {
+                    if (dragAutoScrollDirection == 0) return
+                    list.smoothScrollBy(dragAutoScrollDirection * dp(22), 70)
+                    list.postDelayed(this, 45L)
+                }
+            }
+            fun updateDragAutoScroll(y: Float) {
+                val edge = dp(76).toFloat()
+                val direction = when {
+                    y < edge -> -1
+                    y > list.height - edge -> 1
+                    else -> 0
+                }
+                if (direction == dragAutoScrollDirection) return
+                dragAutoScrollDirection = direction
+                list.removeCallbacks(dragAutoScroll)
+                if (direction != 0) list.post(dragAutoScroll)
+            }
             list.setOnDragListener { _, event ->
                 when (event.action) {
-                    android.view.DragEvent.ACTION_DRAG_STARTED,
-                    android.view.DragEvent.ACTION_DRAG_ENTERED,
-                    android.view.DragEvent.ACTION_DRAG_LOCATION -> true
+                    android.view.DragEvent.ACTION_DRAG_STARTED -> true
+                    android.view.DragEvent.ACTION_DRAG_ENTERED -> {
+                        updateDragAutoScroll(event.y)
+                        true
+                    }
+                    android.view.DragEvent.ACTION_DRAG_LOCATION -> {
+                        updateDragAutoScroll(event.y)
+                        true
+                    }
+                    android.view.DragEvent.ACTION_DRAG_EXITED -> {
+                        dragAutoScrollDirection = 0
+                        list.removeCallbacks(dragAutoScroll)
+                        true
+                    }
                     android.view.DragEvent.ACTION_DROP -> {
+                        dragAutoScrollDirection = 0
+                        list.removeCallbacks(dragAutoScroll)
                         if (multiSelectMode) return@setOnDragListener false
                         val fromIndex = event.localState as? Int ?: return@setOnDragListener false
                         val toPosition = list.pointToPosition(event.x.toInt(), event.y.toInt())
@@ -3047,7 +3081,11 @@ class MainActivity : Activity() {
                         showStepEditor(savedName)
                         true
                     }
-                    android.view.DragEvent.ACTION_DRAG_ENDED -> true
+                    android.view.DragEvent.ACTION_DRAG_ENDED -> {
+                        dragAutoScrollDirection = 0
+                        list.removeCallbacks(dragAutoScroll)
+                        true
+                    }
                     else -> true
                 }
             }
