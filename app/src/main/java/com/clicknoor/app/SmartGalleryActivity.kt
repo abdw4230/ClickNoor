@@ -116,7 +116,7 @@ class SmartGalleryActivity : Activity() {
                 }
             }
         }
-        root.addView(googleView, LinearLayout.LayoutParams(0, 0))
+        root.addView(googleView, LinearLayout.LayoutParams(-1, dp(280)))
 
         status = TextView(this).apply {
             setTextColor(muted); textSize = 13f; gravity = Gravity.CENTER
@@ -444,11 +444,19 @@ class SmartGalleryActivity : Activity() {
             if (!bitmapCache.containsKey(item.thumb)) {
                 Thread {
                     try {
-                        val request = Request.Builder().url(item.thumb)
-                            .header("User-Agent", "ClickNoorAI/1.0").build()
-                        val bitmap = client.newCall(request).execute().use { response ->
-                            if (!response.isSuccessful) null
-                            else response.body?.byteStream()?.use { BitmapFactory.decodeStream(it) }
+                        val bitmap = if (item.thumb.startsWith("data:image/")) {
+                            val comma = item.thumb.indexOf(',')
+                            if (comma < 0) null else BitmapFactory.decodeByteArray(
+                                Base64.decode(item.thumb.substring(comma + 1), Base64.DEFAULT), 0,
+                                Base64.decode(item.thumb.substring(comma + 1), Base64.DEFAULT).size
+                            )
+                        } else {
+                            val request = Request.Builder().url(item.thumb)
+                                .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36").build()
+                            client.newCall(request).execute().use { response ->
+                                if (!response.isSuccessful) null
+                                else response.body?.byteStream()?.use { BitmapFactory.decodeStream(it) }
+                            }
                         }
                         if (bitmap != null) {
                             bitmapCache[item.thumb] = bitmap
