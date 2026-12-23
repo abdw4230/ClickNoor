@@ -17,12 +17,11 @@ import android.util.Base64
 import android.widget.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/** Search Openverse's multi-source catalog, preview results, then download only user-selected openly licensed preview-sized images. */
+/** Search Google Images, preview results, then download only user-selected preview-sized images. */
 class SmartGalleryActivity : Activity() {
     private data class ImageResult(
         val title: String, val thumb: String, val full: String, val mime: String,
@@ -95,11 +94,6 @@ class SmartGalleryActivity : Activity() {
             setBackgroundColor(panel)
         }
         root.addView(count, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        val search = Button(this).apply {
-            text = "اعرض الصور المطلوبة"; isAllCaps = false
-            setOnClickListener { searchImages() }
-        }
-        root.addView(search, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         googleButton = Button(this).apply {
             text = "بحث Google Images"
             isAllCaps = false
@@ -129,7 +123,7 @@ class SmartGalleryActivity : Activity() {
 
         status = TextView(this).apply {
             setTextColor(muted); textSize = 13f; gravity = Gravity.CENTER
-            text = "اختر القسم والعدد ثم اعرض الصور قبل التنزيل."
+            text = "اختر القسم والعدد ثم ابحث في Google Images."
             setPadding(0, dp(8), 0, dp(8))
         }
         root.addView(status)
@@ -185,114 +179,6 @@ class SmartGalleryActivity : Activity() {
                 status.text = "تعذر حفظ صلاحية المجلد: ${e.message.orEmpty()}"
             }
         }
-    }
-
-    private fun searchImages() {
-        if (busy) return
-        if (!GalleryImageRotation.hasLibraryFolder(this)) {
-            Toast.makeText(this, "اختر مجلد مكتبة الصور أولاً.", Toast.LENGTH_LONG).show()
-            chooseFolder(); return
-        }
-        val requested = count.text.toString().toIntOrNull()
-        if (requested == null || requested !in 1..1000) {
-            count.error = "أدخل عددًا من 1 إلى 1000"; return
-        }
-        // Openverse searches many image libraries instead of Wikimedia Commons alone.
-        // Ask specifically for photographs and only licenses already supported by the app.
-        // Openverse aggregates several openly licensed photo catalogs. Search
-        // multiple natural-language variants so a narrow query cannot starve a category.
-        val terms = when (category.selectedItemPosition) {
-            1 -> listOf("woman portrait photo", "adult woman natural portrait photography", "women candid headshot photograph", "female person everyday portrait")
-            2 -> listOf("man portrait photo", "adult man natural portrait photography", "men candid headshot photograph", "male person everyday portrait")
-            else -> listOf("nature landscape photograph", "cars real life photography", "animals nature photo", "everyday objects photography")
-        }
-        setBusy(true)
-        status.text = "جارٍ البحث في Openverse ومصادر الصور المتصلة به..."
-        Thread {
-            try {
-                val found = ArrayList<ImageResult>()
-                val seen = HashSet<String>()
-                for (term in terms) {
-                  var pageNumber = 1
-                  var lastPage = 1
-                  while (found.size < requested && pageNumber <= lastPage && pageNumber <= 8) {
-                    val q = URLEncoder.encode(term, "UTF-8")
-                    val url = "https://api.openverse.org/v1/images/?q=$q&license=cc0,by,pdm&category=photograph&extension=jpg,jpeg,png,webp&mature=false&filter_dead=true&page_size=20&page=$pageNumber"
-                    val request = Request.Builder().url(url)
-                        .header("User-Agent", "ClickNoorAI/1.0 (Android app; Openverse image search)")
-                        .header("Accept", "application/json").build()
-                    val body = client.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) throw IllegalStateException("خدمة الصور ردت برمز ${response.code}")
-                        response.body?.string() ?: throw IllegalStateException("استجابة فارغة")
-                    }
-                    val root = JSONObject(body)
-                    lastPage = root.optInt("page_count", pageNumber)
-                    val results = root.optJSONArray("results") ?: break
-                    for (i in 0 until results.length()) {
-                        val item = results.optJSONObject(i) ?: continue
-                        val licenseCode = item.optString("license").lowercase()
-                        if (licenseCode !in setOf("cc0", "pdm", "by")) continue
-                        val title = item.optString("title").ifBlank { "صورة بدون عنوان" }
-                        val fileType = item.optString("filetype").lowercase()
-                        val mime = when (fileType) {
-                            "jpg", "jpeg" -> "image/jpeg"
-                            "png" -> "image/png"
-                            "webp" -> "image/webp"
-                            else -> continue
-                        }
-                        val tagsArray = item.optJSONArray("tags")
-                        val tags = buildString {
-                            if (tagsArray != null) for (tagIndex in 0 until tagsArray.length()) {
-                                if (length > 0) append(' ')
-                                append(tagsArray.optJSONObject(tagIndex)?.optString("name").orEmpty())
-                            }
-                        }
-                        val searchableText = (title + " " + tags).lowercase()
-                        val unwanted = listOf(
-                            "painting", "drawing", "illustration", "sculpture", "statue", "classical",
-                            "artwork", "oil on canvas", "engraving", "woodcut", "group portrait",
-                            "group of women", "group of men", "crowd", "collage", "multiple women",
-                            "multiple men", "two women", "two men"
-                        )
-                        if (unwanted.any { searchableText.contains(it) }) continue
-                        if (item.optBoolean("mature", false)) continue
-                        val full = item.optString("url")
-                        val thumb = item.optString("thumbnail").ifBlank { full }
-                        if (full.isBlank() || thumb.isBlank()) continue
-                        val licenseLabel = when (licenseCode) {
-                            "cc0" -> "CC0"
-                            "pdm" -> "Public Domain"
-                            else -> "CC BY"
-                        }
-                        val attribution = item.optString("attribution").ifBlank {
-                            item.optString("creator")
-                        }
-                        val identity = item.optString("id").ifBlank { full }
-                        if (!seen.add(identity)) continue
-                        found.add(ImageResult(
-                            title, thumb, full, mime, licenseLabel, attribution,
-                            item.optString("foreign_landing_url").ifBlank { item.optString("detail_url") }
-                        ))
-                        if (found.size >= requested) break
-                    }
-                    pageNumber++
-                  }
-                  if (found.size >= requested) break
-                }
-                runOnUiThread {
-                    images.clear(); images.addAll(found); selected.clear(); bitmapCache.clear()
-                    adapter.notifyDataSetChanged()
-                    selectAll.isEnabled = images.isNotEmpty()
-                    download.isEnabled = images.isNotEmpty()
-                    status.text = if (images.isEmpty())
-                        "لم نعثر على صور مناسبة بترخيص واضح لهذا البحث. جرّب قسمًا آخر."
-                    else "تم العثور على ${images.size} صورة من Openverse ومصادره المتعددة بترخيص مناسب. أزل تحديد أي صورة لا تريدها."
-                    updateCount(); setBusy(false)
-                }
-            } catch (e: Exception) {
-                runOnUiThread { status.text = "تعذر البحث: ${e.message.orEmpty()}"; setBusy(false) }
-            }
-        }.start()
     }
 
     private fun searchGoogleImages() {
@@ -447,7 +333,7 @@ class SmartGalleryActivity : Activity() {
         if (busy || selected.isEmpty()) return
         val chosen = selected.toList().sorted().mapNotNull { images.getOrNull(it) }
         setBusy(true)
-        status.text = "جارٍ تنزيل ${chosen.size} صورة مرخصة وإخفاؤها..."
+        status.text = "جارٍ تنزيل ${chosen.size} صورة من معاينات Google وإخفاؤها..."
         Thread {
             var done = 0
             var failed = 0
