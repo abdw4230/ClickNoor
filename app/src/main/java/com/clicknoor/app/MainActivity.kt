@@ -447,10 +447,61 @@ class MainActivity : Activity() {
         } catch (_: Exception) { emptyList<JSONObject>() }
         val apps = allLaunchableApps.filter { chosenPackages.contains(it.optString("package")) }
         if (apps.isEmpty()) {
+            // Keep the connection-timeout setting accessible even before the user
+            // selects a VPN app. Previously this early return hid the setting entirely.
+            val timeoutInput = EditText(this).apply {
+                setText((prefs.getLong("externalVpnServerConnectTimeoutMs", 30000L) / 1000L)
+                    .coerceIn(5L, 120L).toString())
+                hint = "30"
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setSingleLine(true)
+                textSize = 18f
+                setTextColor(white)
+                setHintTextColor(muted)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = shape(panel2, 12)
+            }
+            val emptyManagerContent = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(12), dp(18), dp(8))
+                addView(TextView(this@MainActivity).apply {
+                    text = "مهلة انتظار اتصال VPN (بالثواني)"
+                    setTextColor(white)
+                    textSize = 16f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                }, full())
+                addView(timeoutInput, LinearLayout.LayoutParams(-1, dp(52)).apply {
+                    topMargin = dp(8)
+                    bottomMargin = dp(8)
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "اختر مدة من 5 إلى 120 ثانية. لن يبدأ قياس السيرفر إلا بعد التأكد من اتصال VPN الحقيقي والإنترنت."
+                    setTextColor(muted)
+                    textSize = 13f
+                }, full())
+                addView(Button(this@MainActivity).apply {
+                    text = "＋ اختيار تطبيقات VPN"
+                    setOnClickListener { showExternalVpnAppPicker() }
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            }
+            val emptyManagerScroll = ScrollView(this).apply {
+                isFillViewport = true
+                addView(emptyManagerContent, LinearLayout.LayoutParams(-1, -2))
+            }
             ThemedAppAlertBuilder(this).setTitle("مدير VPN الخارجي")
-                .setMessage("لم تحدد تطبيقات بعد. افتح قائمة اختيار التطبيقات وابحث عن تطبيق VPN وحدده ليظهر هنا.")
-                .setPositiveButton("اختيار التطبيقات") { _, _ -> showExternalVpnAppPicker() }
-                .setNegativeButton("إغلاق", null).show(); return
+                .setView(emptyManagerScroll)
+                .setPositiveButton("حفظ المهلة") { _, _ ->
+                    val seconds = timeoutInput.text.toString().trim().toLongOrNull()
+                    if (seconds == null || seconds !in 5L..120L) {
+                        timeoutInput.error = "أدخل مدة من 5 إلى 120 ثانية"
+                        Toast.makeText(this, "المهلة يجب أن تكون من 5 إلى 120 ثانية", Toast.LENGTH_LONG).show()
+                    } else {
+                        prefs.edit().putLong("externalVpnServerConnectTimeoutMs", seconds * 1000L).apply()
+                        Toast.makeText(this, "تم حفظ مهلة انتظار VPN: $seconds ثانية", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("إغلاق", null).show()
+            return
         }
         val oldAssignments = try { JSONObject(prefs.getString("externalVpnPathAssignments", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         val paths = try { JSONObject(library.getString("paths", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
