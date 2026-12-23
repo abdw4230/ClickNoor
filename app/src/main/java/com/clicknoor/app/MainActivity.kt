@@ -2499,6 +2499,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(4))
             addView(status)
+            addView(Button(this@MainActivity).apply {
+                text = "المعرض الذكي — معاينة وتنزيل صور مرخصة"
+                isAllCaps = false
+                setOnClickListener { startActivity(Intent(this@MainActivity, SmartGalleryActivity::class.java)) }
+            }, LinearLayout.LayoutParams(-1, dp(48)))
             addView(note("اختر مجلد الصور مثل DCIM أو Pictures. ينقل ClickNoor الملفات الأصلية إلى مجلد مخفي داخل كل مجلد. عند استخراج جميع الصور سيطلب منك اختيار مجلد الوجهة باستخدام مدير ملفات ClickNoor الداخلي."))
             addView(Button(this@MainActivity).apply {
                 text = "عرض جميع الصور المخفية"
