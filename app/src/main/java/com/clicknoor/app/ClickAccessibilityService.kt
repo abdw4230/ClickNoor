@@ -4378,8 +4378,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   // menu -> country -> server taps needed to visit every marked server.
   // The saved route remains compact; expansion is applied only to an execution copy.
    private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.JSONArray{
-    // Rebuild from original steps every time: discard previously injected menu
-    // clones and clear expansion flags so newly-added countries/servers are included.
+    // The saved menu action is a reusable template, not a step to replay at
+    // its original position. First country and first server are selected directly.
     val base=org.json.JSONArray()
     for(i in 0 until source.length()){
      val original=source.optJSONObject(i)?:continue
@@ -4391,82 +4391,69 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     val menuIndex=(0 until base.length()).firstOrNull{base.optJSONObject(it)?.optBoolean("vpnServerMenuStep",false)==true}?:return base
     val menuTemplate=base.optJSONObject(menuIndex)?:return base
     val expanded=org.json.JSONArray()
-   var currentCountryName=""
-   var currentCountryStep:org.json.JSONObject?=null
-   var serverCountInCountry=0
-   val countryTemplates=LinkedHashMap<String,org.json.JSONObject>()
-   fun normalizeCountry(value:String):String = value.trim()
-    .lowercase(java.util.Locale.ROOT)
-    .replace(Regex("\\s+")," ")
-   fun countryName(step:org.json.JSONObject):String =
-    step.optString("vpnCountryName").trim()
-     .ifBlank{step.optString("targetLabel").trim()}
-     .ifBlank{step.optString("text").trim()}
-   fun cloneStep(step:org.json.JSONObject,asNavigationClone:Boolean=false):org.json.JSONObject{
-    val copy=org.json.JSONObject(step.toString())
-    if(asNavigationClone){
-     copy.put("vpnServerMenuStep",false)
-      .put("vpnCountrySelectStep",false)
-      .put("vpnServerSelectStep",false)
-      .put("vpnNavigationReplayClone",true)
-    }
-    copy.put("vpnNavigationExpanded",true)
-    return copy
-   }
-   // Build a lookup from explicitly marked country-selection steps. This lets
-   // a server refer to its country by name even when route steps are interleaved.
-   for(i in 0 until base.length()){
-    val step=base.optJSONObject(i)?:continue
-    if(!step.optBoolean("vpnCountrySelectStep",false))continue
-    val name=countryName(step)
-    val key=normalizeCountry(name)
-    if(key.isNotBlank()&&!countryTemplates.containsKey(key))countryTemplates[key]=step
-   }
-   for(i in 0 until base.length()){
-    val original=base.optJSONObject(i)?:continue
-    val isCountry=original.optBoolean("vpnCountrySelectStep",false)
-    val isServer=original.optBoolean("vpnServerSelectStep",false)
-    if(isCountry){
-     val name=countryName(original)
-     // Open the country/server picker before every explicit country selection.
-     // This does not change the country's own once-per-country selection flag.
-     expanded.put(cloneStep(menuTemplate,true))
-     currentCountryName=name
-     currentCountryStep=original
-     serverCountInCountry=0
-    }else if(isServer){
-     val explicitServerCountry=original.optString("vpnServerCountryName").trim()
-     val wantedKey=normalizeCountry(explicitServerCountry)
-     val currentKey=normalizeCountry(currentCountryName)
-     if(wantedKey.isNotBlank()&&wantedKey!=currentKey){
-      val countryTemplate=countryTemplates[wantedKey]
-      if(countryTemplate!=null){
-       // Open the picker before changing to the server's assigned country.
-       expanded.put(cloneStep(menuTemplate,true))
-       expanded.put(cloneStep(countryTemplate,true))
-       currentCountryName=explicitServerCountry
-       currentCountryStep=countryTemplate
-       serverCountInCountry=0
-      }
-     }else if(currentCountryStep?.optBoolean("vpnCountryOnceForServers",false)==false){
-      // When once-per-country is disabled, automatically repeat the country
-      // selection before EVERY server, including the first one. The picker
-      // is opened first; the picker is reopened below before the server tap.
-      currentCountryStep?.let{
-       expanded.put(cloneStep(menuTemplate,true))
-       expanded.put(cloneStep(it,true))
-      }
+    var currentCountryName=""
+    var currentCountryStep:org.json.JSONObject?=null
+    var serverCountInCountry=0
+    var hasSelectedCountry=false
+    val countryTemplates=LinkedHashMap<String,org.json.JSONObject>()
+    fun normalizeCountry(value:String):String=value.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
+    fun countryName(step:org.json.JSONObject):String=
+     step.optString("vpnCountryName").trim().ifBlank{step.optString("targetLabel").trim()}.ifBlank{step.optString("text").trim()}
+    fun cloneStep(step:org.json.JSONObject,asNavigationClone:Boolean=false):org.json.JSONObject{
+     val copy=org.json.JSONObject(step.toString())
+     if(asNavigationClone){
+      copy.put("vpnServerMenuStep",false).put("vpnCountrySelectStep",false).put("vpnServerSelectStep",false).put("vpnNavigationReplayClone",true)
      }
-     // Always reopen the picker immediately before the actual server choice.
-     // This is separate from opening it before an optional country change above.
-     expanded.put(cloneStep(menuTemplate,true))
+     copy.put("vpnNavigationExpanded",true)
+     return copy
     }
-    expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
-    if(isServer)serverCountInCountry++
+    fun addMenu(){expanded.put(cloneStep(menuTemplate,true))}
+    for(i in 0 until base.length()){
+     val step=base.optJSONObject(i)?:continue
+     if(step.optBoolean("vpnCountrySelectStep",false)){
+      val key=normalizeCountry(countryName(step))
+      if(key.isNotBlank()&&!countryTemplates.containsKey(key))countryTemplates[key]=step
+     }
+    }
+    for(i in 0 until base.length()){
+     val original=base.optJSONObject(i)?:continue
+     // Do not execute the recorded menu step where it originally appeared.
+     if(original.optBoolean("vpnServerMenuStep",false))continue
+     val isCountry=original.optBoolean("vpnCountrySelectStep",false)
+     val isServer=original.optBoolean("vpnServerSelectStep",false)
+     if(isCountry){
+      // First country is already shown on the initial app screen. Later
+      // countries require returning to the country/server picker.
+      if(hasSelectedCountry)addMenu()
+      currentCountryName=countryName(original)
+      currentCountryStep=original
+      serverCountInCountry=0
+      hasSelectedCountry=true
+     }else if(isServer){
+      val assignedCountry=original.optString("vpnServerCountryName").trim()
+      val wantedKey=normalizeCountry(assignedCountry)
+      if(wantedKey.isNotBlank()&&wantedKey!=normalizeCountry(currentCountryName)){
+       val template=countryTemplates[wantedKey]
+       if(template!=null){
+        // For a server assigned to another country, return to the picker,
+        // select that country, then choose its first server directly.
+        addMenu()
+        expanded.put(cloneStep(template,true))
+        currentCountryName=assignedCountry
+        currentCountryStep=template
+        serverCountInCountry=0
+        hasSelectedCountry=true
+       }
+      }
+      // The first server appears after selecting its country. Reopen the
+      // picker only before the second and subsequent servers in that country.
+      if(serverCountInCountry>0)addMenu()
+     }
+     expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
+     if(isServer)serverCountInCountry++
+    }
+    return expanded
    }
-   return expanded
-  }
-
  private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
   if(steps.length()<2)return 0
   val hasVpnContext=(0 until steps.length()).any{i->
