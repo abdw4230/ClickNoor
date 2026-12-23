@@ -4419,9 +4419,11 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      return copy
     }
     var firstMenuPreserved=false
-    fun addMenu(){
-     // The original first menu tap is kept as a real marked route step.
-     // Only additional navigation taps are execution-only replay clones.
+        fun addMenu(){
+     // Do not append another choose-server action immediately after one already present.
+     val previous=if(expanded.length()>0)expanded.optJSONObject(expanded.length()-1) else null
+     if(previous!=null && isMenuStep(previous))return
+     // Additional navigation taps are execution-only clones; preserve the first saved action.
      val menu=cloneStep(menuTemplate,true)
      expanded.put(menu)
     }
