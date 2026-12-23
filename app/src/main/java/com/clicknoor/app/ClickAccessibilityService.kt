@@ -4380,12 +4380,37 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.JSONArray{
     // Rebuild navigation from the saved templates on every run so newly added
     // countries/servers receive the same menu and country-selection rules.
+    // Build an execution-only copy. A disabled country step disables that
+    // country's selection and every server assigned to it; saved route data
+    // remains untouched in the route editor/library.
+    fun normalizeCountryKey(value:String)=value.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
+    val disabledCountries=HashSet<String>()
+    for(i in 0 until source.length()){
+     val item=source.optJSONObject(i)?:continue
+     if(item.optBoolean("vpnCountrySelectStep",false) && !item.optBoolean("enabled",true)){
+      val name=item.optString("vpnCountryName").trim()
+       .ifBlank{item.optString("targetLabel").trim()}
+       .ifBlank{item.optString("text").trim()}
+      if(name.isNotBlank())disabledCountries.add(normalizeCountryKey(name))
+     }
+    }
     val base=org.json.JSONArray()
+    var inheritedCountry=""
     for(i in 0 until source.length()){
      val original=source.optJSONObject(i)?:continue
      if(original.optBoolean("vpnNavigationReplayClone",false))continue
      val clean=org.json.JSONObject(original.toString())
      clean.remove("vpnNavigationExpanded")
+     if(clean.optBoolean("vpnCountrySelectStep",false)){
+      inheritedCountry=clean.optString("vpnCountryName").trim()
+       .ifBlank{clean.optString("targetLabel").trim()}
+       .ifBlank{clean.optString("text").trim()}
+      if(!clean.optBoolean("enabled",true) && inheritedCountry.isNotBlank())continue
+      if(normalizeCountryKey(inheritedCountry) in disabledCountries)continue
+     }else if(clean.optBoolean("vpnServerSelectStep",false)){
+      val assigned=clean.optString("vpnServerCountryName").trim().ifBlank{inheritedCountry}
+      if(assigned.isNotBlank() && normalizeCountryKey(assigned) in disabledCountries)continue
+     }
      base.put(clean)
     }
     fun isMenuStep(step:org.json.JSONObject):Boolean{
