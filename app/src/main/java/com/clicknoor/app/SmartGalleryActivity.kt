@@ -160,10 +160,11 @@ class SmartGalleryActivity : Activity() {
         if (requested == null || requested !in 1..500) {
             count.error = "أدخل عددًا من 1 إلى 500"; return
         }
+        // Search for ordinary real-life photos in every category, not paintings or collages.
         val term = when (category.selectedItemPosition) {
-            1 -> "adult woman portrait"
-            2 -> "adult man portrait"
-            else -> "nature landscape cars"
+            1 -> "adult woman natural photo portrait single person photograph -painting -drawing -illustration -sculpture -statue -classical art -group -crowd -collage"
+            2 -> "adult man natural photo portrait single person photograph -painting -drawing -illustration -sculpture -statue -classical art -group -crowd -collage"
+            else -> "nature cars landscapes real life photograph single subject -painting -drawing -illustration -sculpture -collage"
         }
         setBusy(true)
         status.text = "جارٍ البحث عن صور مرخصة..."
@@ -190,12 +191,24 @@ class SmartGalleryActivity : Activity() {
                     val allowed = license.contains("CC BY", true) ||
                         license.contains("CC0", true) || license.contains("Public domain", true)
                     if (!allowed) continue
+                    val title = page.optString("title").removePrefix("File:")
+                    val mime = info.optString("mime", "image/jpeg").lowercase()
+                    if (mime !in setOf("image/jpeg", "image/png", "image/webp")) continue
+                    val description = (metaValue("ImageDescription") + " " + metaValue("ObjectName"))
+                        .replace(Regex("<[^>]*>"), " ").lowercase()
+                    val searchableText = (title + " " + description).lowercase()
+                    val unwanted = listOf(
+                        "painting", "drawing", "illustration", "sculpture", "statue", "classical",
+                        "artwork", "oil on canvas", "engraving", "woodcut", "group portrait",
+                        "group of women", "group of men", "crowd", "collage", "multiple women",
+                        "multiple men", "two women", "two men"
+                    )
+                    if (unwanted.any { searchableText.contains(it) }) continue
                     val full = info.optString("url")
                     val thumb = info.optString("thumburl", full)
                     if (full.isBlank() || thumb.isBlank()) continue
                     found.add(ImageResult(
-                        page.optString("title").removePrefix("File:"),
-                        thumb, full, info.optString("mime", "image/jpeg"), license,
+                        title, thumb, full, mime, license,
                         metaValue("Artist").replace(Regex("<[^>]*>"), "").trim(),
                         info.optString("descriptionurl")
                     ))
