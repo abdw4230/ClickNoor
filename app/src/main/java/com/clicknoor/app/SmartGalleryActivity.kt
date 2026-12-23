@@ -46,6 +46,10 @@ class SmartGalleryActivity : Activity() {
     private lateinit var googleView: WebView
     private lateinit var googleButton: Button
     private var busy = false
+    private var googleRequested = 100
+    private val googleSeenUrls = HashSet<String>()
+    private var googleCollected = 0
+    private var googleSearchActive = false
     private val bg = Color.rgb(8, 13, 30)
     private val panel = Color.rgb(20, 29, 55)
     private val white = Color.rgb(245, 247, 255)
@@ -84,7 +88,7 @@ class SmartGalleryActivity : Activity() {
         root.addView(category, LinearLayout.LayoutParams(-1, dp(48)))
         count = EditText(this).apply {
             setText("100"); setTextColor(white); setHintTextColor(muted)
-            hint = "عدد الصور المطلوب (1 إلى 500)"
+            hint = "عدد الصور المطلوب (1 إلى 1000)"
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setSingleLine(true)
             setPadding(dp(12), 0, dp(12), 0)
@@ -110,9 +114,14 @@ class SmartGalleryActivity : Activity() {
             settings.userAgentString = "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
             addJavascriptInterface(GoogleImageBridge(), "ClickNoorBridge")
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                    val host = request.url.host.orEmpty()
+                    return host != "google.com" && !host.endsWith(".google.com")
+                }
                 override fun onPageFinished(view: WebView, url: String) {
-                    view.postDelayed({ extractGoogleThumbnails() }, 1800)
-                    view.postDelayed({ extractGoogleThumbnails() }, 4000)
+                    if (url.startsWith("https://www.google.com/search?") && googleSearchActive) {
+                        view.postDelayed({ extractGoogleThumbnails() }, 1200)
+                    }
                 }
             }
         }
@@ -185,8 +194,8 @@ class SmartGalleryActivity : Activity() {
             chooseFolder(); return
         }
         val requested = count.text.toString().toIntOrNull()
-        if (requested == null || requested !in 1..500) {
-            count.error = "أدخل عددًا من 1 إلى 500"; return
+        if (requested == null || requested !in 1..1000) {
+            count.error = "أدخل عددًا من 1 إلى 1000"; return
         }
         // Openverse searches many image libraries instead of Wikimedia Commons alone.
         // Ask specifically for photographs and only licenses already supported by the app.
@@ -289,7 +298,7 @@ class SmartGalleryActivity : Activity() {
     private fun searchGoogleImages() {
         if (busy) return
         val requested = count.text.toString().toIntOrNull()
-        if (requested == null || requested !in 1..500) { count.error = "أدخل عددًا من 1 إلى 500"; return }
+        if (requested == null || requested !in 1..1000) { count.error = "أدخل عددًا من 1 إلى 1000"; return }
         // Use natural Arabic phrases for Google Images; keep SafeSearch enabled below.
         // The women category remains restricted to adult women, not minors.
         val phrase = when (category.selectedItemPosition) {
@@ -298,39 +307,67 @@ class SmartGalleryActivity : Activity() {
             else -> "صور طبيعة ومناظر وسيارات وحيوانات"
         }
         images.clear(); selected.clear(); bitmapCache.clear(); adapter.notifyDataSetChanged()
+        googleSeenUrls.clear()
+        googleCollected = 0
+        googleRequested = requested
+        googleSearchActive = true
+        setBusy(true)
         googleView.visibility = View.VISIBLE
-        status.text = "جارٍ فتح Google Images واستخراج صور المعاينة..."
+        status.text = "جارٍ فتح Google Images... تم جمع 0 من $googleRequested"
+        googleButton.isEnabled = false
         googleView.loadUrl("https://www.google.com/search?tbm=isch&safe=active&q=" + URLEncoder.encode(phrase, "UTF-8"))
     }
 
     private inner class GoogleImageBridge {
         @JavascriptInterface
-        fun receive(payload: String) {
-            try {
+        fun receive(payload: String): Int {
+            return try {
                 val array = org.json.JSONArray(payload)
-                val found = ArrayList<ImageResult>()
-                val seen = HashSet<String>()
-                for (i in 0 until array.length()) {
-                    if (found.size >= (count.text.toString().toIntOrNull() ?: 100)) break
-                    val item = array.optJSONObject(i) ?: continue
-                    val src = item.optString("src")
-                    if (!(src.startsWith("https://") || src.startsWith("http://") || src.startsWith("data:image/"))) continue
-                    if (!seen.add(src) || src.contains("gstatic.com/images")) continue
-                    val title = item.optString("alt").ifBlank { "Google Images preview" }
-                    found.add(ImageResult(title, src, src, "image/jpeg", "Google Images preview", "", "https://www.google.com/"))
+                val batch = ArrayList<ImageResult>()
+                synchronized(googleSeenUrls) {
+                    for (i in 0 until array.length()) {
+                        if (googleCollected + batch.size >= googleRequested) break
+                        val item = array.optJSONObject(i) ?: continue
+                        val src = item.optString("src")
+                        if (!(src.startsWith("https://") || src.startsWith("http://") || src.startsWith("data:image/"))) continue
+                        if (src.startsWith("blob:") || !googleSeenUrls.add(src)) continue
+                        val title = item.optString("alt").ifBlank { "معاينة من Google Images" }
+                        val sourcePage = item.optString("page").takeIf { it.startsWith("http") }.orEmpty()
+                        val mime = if (src.startsWith("data:image/")) src.substringAfter("data:").substringBefore(';') else "image/jpeg"
+                        batch.add(ImageResult(title, src, src, mime, "Google Images preview – راجع حقوق المصدر", "", sourcePage))
+                    }
+                    googleCollected += batch.size
                 }
-                runOnUiThread {
-                    images.clear(); images.addAll(found); selected.clear(); bitmapCache.clear()
-                    adapter.notifyDataSetChanged()
-                    googleView.visibility = View.GONE
-                    selectAll.isEnabled = images.isNotEmpty()
-                    download.isEnabled = images.isNotEmpty()
-                    status.text = if (images.isEmpty()) "لم يمكن استخراج صور المعاينة من Google لهذه المحاولة. جرّب البحث مرة أخرى أو استخدم Openverse."
-                    else "Google Images: عُثر على ${images.size} معاينة. حدد الصور التي تريد حفظها."
-                    updateCount()
+                if (batch.isNotEmpty()) {
+                    runOnUiThread {
+                        if (googleSearchActive) {
+                            images.addAll(batch)
+                            adapter.notifyDataSetChanged()
+                            selectAll.isEnabled = images.isNotEmpty()
+                            status.text = "جارٍ جمع الصور تلقائيًا: تم جمع ${images.size} من $googleRequested صورة..."
+                        }
+                    }
                 }
-            } catch (_: Exception) {
-                runOnUiThread { status.text = "تعذر قراءة نتائج Google Images." }
+                batch.size
+            } catch (_: Exception) { 0 }
+        }
+
+        @JavascriptInterface
+        fun finished(reason: String) {
+            runOnUiThread {
+                if (!googleSearchActive) return@runOnUiThread
+                googleSearchActive = false
+                googleView.visibility = View.GONE
+                googleButton.isEnabled = true
+                setBusy(false)
+                selectAll.isEnabled = images.isNotEmpty()
+                download.isEnabled = images.isNotEmpty()
+                status.text = when {
+                    images.isEmpty() -> "لم يمكن جمع صور من Google Images. جرّب البحث مرة أخرى."
+                    reason == "target" -> "اكتمل الجمع: تم العثور على ${images.size} من الصور المطلوبة. حدد ما تريد تنزيله."
+                    else -> "توقف البحث لعدم ظهور نتائج جديدة. تم جمع ${images.size} صورة. حدد ما تريد تنزيله."
+                }
+                updateCount()
             }
         }
     }
@@ -338,19 +375,61 @@ class SmartGalleryActivity : Activity() {
     private fun extractGoogleThumbnails() {
         val js = """
             (function(){
-              const imgs=[...document.querySelectorAll('img')];
-              const out=[];
-              for(const im of imgs){
-                const src=im.currentSrc||im.src||im.getAttribute('data-src')||'';
-                if(!src || src.startsWith('blob:')) continue;
-                const w=im.naturalWidth||im.width||0, h=im.naturalHeight||im.height||0;
-                if(w<70||h<70) continue;
-                out.push({src:src,alt:im.alt||''});
+              if (window.__clickNoorCollectorRunning) return;
+              window.__clickNoorCollectorRunning = true;
+              const target = $googleRequested;
+              const seen = new Set();
+              let stagnant = 0;
+              let rounds = 0;
+              const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+              function collect(){
+                const out = [];
+                for (const im of document.querySelectorAll('img')) {
+                  const src = im.currentSrc || im.src || im.getAttribute('data-src') || '';
+                  const w = im.naturalWidth || im.width || 0;
+                  const h = im.naturalHeight || im.height || 0;
+                  if (!src || src.startsWith('blob:') || w < 70 || h < 70 || seen.has(src)) continue;
+                  seen.add(src);
+                  const link = im.closest('a');
+                  out.push({src:src, alt:im.alt || '', page:link ? link.href : ''});
+                }
+                return out;
               }
-              window.ClickNoorBridge.receive(JSON.stringify(out));
+              async function run(){
+                let total = 0;
+                while (rounds < 120 && total < target && stagnant < 9) {
+                  rounds++;
+                  const batch = collect();
+                  if (batch.length) {
+                    const added = window.ClickNoorBridge.receive(JSON.stringify(batch));
+                    total += Math.max(0, Number(added) || 0);
+                    stagnant = added > 0 ? 0 : stagnant + 1;
+                  } else {
+                    stagnant++;
+                  }
+                  if (total >= target) break;
+                  const step = Math.max(550, Math.floor(window.innerHeight * 0.8));
+                  window.scrollBy(0, step);
+                  document.documentElement.scrollTop = document.documentElement.scrollHeight;
+                  document.body.scrollTop = document.body.scrollHeight;
+                  await wait(950);
+                }
+                window.ClickNoorBridge.finished(total >= target ? 'target' : 'exhausted');
+              }
+              run().catch(function(){ window.ClickNoorBridge.finished('error'); });
             })();
         """.trimIndent()
         googleView.evaluateJavascript(js, null)
+    }
+
+    override fun onDestroy() {
+        googleSearchActive = false
+        if (::googleView.isInitialized) {
+            googleView.stopLoading()
+            googleView.removeJavascriptInterface("ClickNoorBridge")
+            googleView.destroy()
+        }
+        super.onDestroy()
     }
 
     private fun updateCount() {
