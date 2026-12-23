@@ -302,8 +302,8 @@ class SmartGalleryActivity : Activity() {
         // Use natural Arabic phrases for Google Images; keep SafeSearch enabled below.
         // The women category remains restricted to adult women, not minors.
         val phrase = when (category.selectedItemPosition) {
-            1 -> "صور بنات كيوت نساء بالغات صور طبيعية"
-            2 -> "صور شباب جينتل شباب أنيقين صور طبيعية"
+            1 -> "صور بنات كيوت"
+            2 -> "صور شباب جينتل"
             else -> "صور طبيعة ومناظر وسيارات وحيوانات"
         }
         images.clear(); selected.clear(); bitmapCache.clear(); adapter.notifyDataSetChanged()
