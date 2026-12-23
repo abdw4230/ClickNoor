@@ -3005,60 +3005,46 @@ class MainActivity : Activity() {
                     editStepCondition(source, originalIndex, step, savedName)
                 } else editTapStep(source, originalIndex, step, savedName)
             }
-            list.setOnItemLongClickListener { _, _, position, _ ->
+            list.setOnItemLongClickListener { _, row, position, _ ->
                 if (multiSelectMode) return@setOnItemLongClickListener true
                 val originalIndex = filtered[position].first
-                val step = source.optJSONObject(originalIndex) ?: return@setOnItemLongClickListener true
-                val choices = arrayOf("تحديد بداية مقطع دولة", "تحديد نهاية مقطع دولة", "إزالة علامة الدولة")
-                android.app.AlertDialog.Builder(this@MainActivity)
-                    .setTitle("حدود مقطع الدولة — الخطوة " + (originalIndex + 1))
-                    .setItems(choices) { _, choice ->
-                        if (choice == 2) {
-                            val updated = JSONArray()
-                            for (i in 0 until source.length()) {
-                                val copy = JSONObject(source.getJSONObject(i).toString())
-                                if (i == originalIndex) {
-                                    copy.remove("vpnCountryBoundary")
-                                    copy.remove("vpnCountryName")
-                                }
-                                updated.put(copy)
-                            }
-                            saveEditedSteps(updated, savedName)
-                            editorDialog.dismiss()
-                            showStepEditor(savedName)
-                        } else {
-                            val input = EditText(this@MainActivity).apply {
-                                hint = "اسم الدولة كما يظهر في قائمة الدول"
-                                setSingleLine(true)
-                                setText(step.optString("vpnCountryName"))
-                                setSelection(text.length)
-                            }
-                            android.app.AlertDialog.Builder(this@MainActivity)
-                                .setTitle(if (choice == 0) "بداية مقطع الدولة" else "نهاية مقطع الدولة")
-                                .setView(input)
-                                .setNegativeButton("إلغاء", null)
-                                .setPositiveButton("حفظ") { _, _ ->
-                                    val country = input.text.toString().trim()
-                                    if (country.isBlank()) {
-                                        Toast.makeText(this@MainActivity, "اكتب اسم الدولة أولاً", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        val updated = JSONArray()
-                                        for (i in 0 until source.length()) {
-                                            val copy = JSONObject(source.getJSONObject(i).toString())
-                                            if (i == originalIndex) {
-                                                copy.put("vpnCountryBoundary", if (choice == 0) "start" else "end")
-                                                    .put("vpnCountryName", country)
-                                            }
-                                            updated.put(copy)
-                                        }
-                                        saveEditedSteps(updated, savedName)
-                                        editorDialog.dismiss()
-                                        showStepEditor(savedName)
-                                    }
-                                }.show()
-                        }
-                    }.show()
+                val dragData = android.content.ClipData.newPlainText("route_step_index", originalIndex.toString())
+                val shadow = android.view.View.DragShadowBuilder(row)
+                if (android.os.Build.VERSION.SDK_INT >= 24) row.startDragAndDrop(dragData, shadow, originalIndex, 0)
+                else {
+                    @Suppress("DEPRECATION")
+                    row.startDrag(dragData, shadow, originalIndex, 0)
+                }
+                Toast.makeText(this@MainActivity, "اسحب الخطوة إلى مكانها الجديد ثم أفلتها", Toast.LENGTH_SHORT).show()
                 true
+            }
+            list.setOnDragListener { _, event ->
+                when (event.action) {
+                    android.view.DragEvent.ACTION_DRAG_STARTED,
+                    android.view.DragEvent.ACTION_DRAG_ENTERED,
+                    android.view.DragEvent.ACTION_DRAG_LOCATION -> true
+                    android.view.DragEvent.ACTION_DROP -> {
+                        if (multiSelectMode) return@setOnDragListener false
+                        val fromIndex = event.localState as? Int ?: return@setOnDragListener false
+                        val toPosition = list.pointToPosition(event.x.toInt(), event.y.toInt())
+                        if (toPosition == android.widget.ListView.INVALID_POSITION) return@setOnDragListener false
+                        val toIndex = filtered[toPosition].first
+                        if (fromIndex == toIndex || fromIndex !in 0 until source.length() || toIndex !in 0 until source.length()) return@setOnDragListener true
+                        val reordered = ArrayList<JSONObject>()
+                        for (i in 0 until source.length()) reordered.add(JSONObject(source.getJSONObject(i).toString()))
+                        val moved = reordered.removeAt(fromIndex)
+                        reordered.add(toIndex.coerceIn(0, reordered.size), moved)
+                        val updated = JSONArray()
+                        reordered.forEach { updated.put(it) }
+                        saveEditedSteps(updated, savedName)
+                        editorDialog.dismiss()
+                        Toast.makeText(this@MainActivity, "تم نقل الخطوة إلى موضعها الجديد", Toast.LENGTH_SHORT).show()
+                        showStepEditor(savedName)
+                        true
+                    }
+                    android.view.DragEvent.ACTION_DRAG_ENDED -> true
+                    else -> true
+                }
             }
             for (i in 0 until tabs.childCount) {
                 val button = tabs.getChildAt(i) as? android.widget.TextView ?: continue
