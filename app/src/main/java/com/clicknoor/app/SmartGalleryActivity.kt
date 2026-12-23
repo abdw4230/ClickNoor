@@ -10,6 +10,10 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.JavascriptInterface
+import android.util.Base64
 import android.widget.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -39,6 +43,8 @@ class SmartGalleryActivity : Activity() {
     private lateinit var selectAll: Button
     private lateinit var download: Button
     private lateinit var adapter: ImageAdapter
+    private lateinit var googleView: WebView
+    private lateinit var googleButton: Button
     private var busy = false
     private val bg = Color.rgb(8, 13, 30)
     private val panel = Color.rgb(20, 29, 55)
@@ -90,6 +96,28 @@ class SmartGalleryActivity : Activity() {
             setOnClickListener { searchImages() }
         }
         root.addView(search, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        googleButton = Button(this).apply {
+            text = "بحث Google Images"
+            isAllCaps = false
+            setOnClickListener { searchGoogleImages() }
+        }
+        root.addView(googleButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(4) })
+        googleView = WebView(this).apply {
+            visibility = View.GONE
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
+            settings.userAgentString = "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
+            addJavascriptInterface(GoogleImageBridge(), "ClickNoorBridge")
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    view.postDelayed({ extractGoogleThumbnails() }, 1800)
+                    view.postDelayed({ extractGoogleThumbnails() }, 4000)
+                }
+            }
+        }
+        root.addView(googleView, LinearLayout.LayoutParams(0, 0))
+
         status = TextView(this).apply {
             setTextColor(muted); textSize = 13f; gravity = Gravity.CENTER
             text = "اختر القسم والعدد ثم اعرض الصور قبل التنزيل."
@@ -258,6 +286,71 @@ class SmartGalleryActivity : Activity() {
         }.start()
     }
 
+    private fun searchGoogleImages() {
+        if (busy) return
+        val requested = count.text.toString().toIntOrNull()
+        if (requested == null || requested !in 1..500) { count.error = "أدخل عددًا من 1 إلى 500"; return }
+        val phrase = when (category.selectedItemPosition) {
+            1 -> "adult woman natural portrait photo single person"
+            2 -> "adult man natural portrait photo single person"
+            else -> "nature cars animals landscape photography"
+        }
+        images.clear(); selected.clear(); bitmapCache.clear(); adapter.notifyDataSetChanged()
+        googleView.visibility = View.VISIBLE
+        status.text = "جارٍ فتح Google Images واستخراج صور المعاينة..."
+        googleView.loadUrl("https://www.google.com/search?tbm=isch&safe=active&q=" + URLEncoder.encode(phrase, "UTF-8"))
+    }
+
+    private inner class GoogleImageBridge {
+        @JavascriptInterface
+        fun receive(payload: String) {
+            try {
+                val array = org.json.JSONArray(payload)
+                val found = ArrayList<ImageResult>()
+                val seen = HashSet<String>()
+                for (i in 0 until array.length()) {
+                    if (found.size >= (count.text.toString().toIntOrNull() ?: 100)) break
+                    val item = array.optJSONObject(i) ?: continue
+                    val src = item.optString("src")
+                    if (!(src.startsWith("https://") || src.startsWith("http://") || src.startsWith("data:image/"))) continue
+                    if (!seen.add(src) || src.contains("gstatic.com/images")) continue
+                    val title = item.optString("alt").ifBlank { "Google Images preview" }
+                    found.add(ImageResult(title, src, src, "image/jpeg", "Google Images preview", "", "https://www.google.com/"))
+                }
+                runOnUiThread {
+                    images.clear(); images.addAll(found); selected.clear(); bitmapCache.clear()
+                    adapter.notifyDataSetChanged()
+                    googleView.visibility = View.GONE
+                    selectAll.isEnabled = images.isNotEmpty()
+                    download.isEnabled = images.isNotEmpty()
+                    status.text = if (images.isEmpty()) "لم يمكن استخراج صور المعاينة من Google لهذه المحاولة. جرّب البحث مرة أخرى أو استخدم Openverse."
+                    else "Google Images: عُثر على ${images.size} معاينة. حدد الصور التي تريد حفظها."
+                    updateCount()
+                }
+            } catch (_: Exception) {
+                runOnUiThread { status.text = "تعذر قراءة نتائج Google Images." }
+            }
+        }
+    }
+
+    private fun extractGoogleThumbnails() {
+        val js = """
+            (function(){
+              const imgs=[...document.querySelectorAll('img')];
+              const out=[];
+              for(const im of imgs){
+                const src=im.currentSrc||im.src||im.getAttribute('data-src')||'';
+                if(!src || src.startsWith('blob:')) continue;
+                const w=im.naturalWidth||im.width||0, h=im.naturalHeight||im.height||0;
+                if(w<70||h<70) continue;
+                out.push({src:src,alt:im.alt||''});
+              }
+              window.ClickNoorBridge.receive(JSON.stringify(out));
+            })();
+        """.trimIndent()
+        googleView.evaluateJavascript(js, null)
+    }
+
     private fun updateCount() {
         status.text = "${images.size} صورة معروضة — ${selected.size} صورة محددة للتنزيل."
         download.isEnabled = selected.isNotEmpty() && !busy
@@ -281,21 +374,29 @@ class SmartGalleryActivity : Activity() {
                 try {
                     // Save the same preview-sized image shown in the results grid.
                     // Do not fetch the original/full-resolution file.
-                    val request = Request.Builder().url(item.thumb)
-                        .header("User-Agent", "ClickNoorAI/1.0 (Android app; Openverse licensed preview)").build()
-                    val downloaded = client.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
-                        val body = response.body ?: throw IllegalStateException("ملف فارغ")
-                        val bytes = body.bytes()
-                        if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024)
-                            throw IllegalStateException("حجم الصورة غير صالح")
+                    val downloaded = if (item.thumb.startsWith("data:image/")) {
+                        val comma = item.thumb.indexOf(',')
+                        if (comma < 0) throw IllegalStateException("معاينة غير صالحة")
+                        val bytes = Base64.decode(item.thumb.substring(comma + 1), Base64.DEFAULT)
+                        val mime = item.thumb.substringAfter("data:").substringBefore(';')
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
-                            throw IllegalStateException("المعاينة ليست صورة صالحة")
-                        val mime = body.contentType()?.toString()?.substringBefore(';')
-                            ?.takeIf { it.startsWith("image/") } ?: item.mime
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalStateException("ملف معاينة تالف")
                         Pair(bytes, mime)
+                    } else {
+                        val request = Request.Builder().url(item.thumb)
+                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36").build()
+                        client.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
+                            val body = response.body ?: throw IllegalStateException("ملف فارغ")
+                            val bytes = body.bytes()
+                            if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) throw IllegalStateException("حجم الصورة غير صالح")
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalStateException("المعاينة ليست صورة صالحة")
+                            val mime = body.contentType()?.toString()?.substringBefore(';')?.takeIf { it.startsWith("image/") } ?: item.mime
+                            Pair(bytes, mime)
+                        }
                     }
                     val result = GalleryImageRotation.addDownloadedImage(
                         this, item.title.substringAfterLast('/').takeLast(90), downloaded.second, downloaded.first,
