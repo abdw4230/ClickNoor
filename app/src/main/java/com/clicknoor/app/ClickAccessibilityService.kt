@@ -7676,28 +7676,71 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   if(!aiPlanRunning || stepIndex !in 0 until steps.length())return
   aiPlanPaused=true
   aiPlanPauseRequested=false
-  aiPausedAtIndex=stepIndex
   stopAiStepTouchGuard()
   releaseInternetWaitScreen()
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  prefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length())
-   .putInt("manualAlternativeStepIndex",stepIndex)
+  val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
+  val savedPath=prefs.getString("replaceSavedPath","").orEmpty().ifBlank{
+   prefs.getString("activeSavedPath","").orEmpty()
+  }
+  var editorSteps=steps
+  var editorIndex=stepIndex
+  // Failure handling can receive a temporary execution array (sometimes one step).
+  // Always reopen the complete saved route when its owner is known.
+  if(savedPath.isNotBlank()){
+   val all=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+   val full=all.optJSONArray(savedPath)
+   if(full!=null && full.length()>0){
+    val failed=steps.optJSONObject(stepIndex)
+    var match=-1
+    if(failed!=null){
+     val stamp=failed.optLong("recordedAt",0L)
+     if(stamp>0L) for(i in 0 until full.length()){
+      if(full.optJSONObject(i)?.optLong("recordedAt",0L)==stamp){match=i;break}
+     }
+     if(match<0) for(i in 0 until full.length()){
+      val candidate=full.optJSONObject(i)?:continue
+      val sameType=candidate.optString("type","tap")==failed.optString("type","tap")
+      val sameText=candidate.optString("targetLabel").ifBlank{candidate.optString("text")}==
+       failed.optString("targetLabel").ifBlank{failed.optString("text")}
+      val samePoint=kotlin.math.abs(candidate.optDouble("x",Double.NaN)-failed.optDouble("x",Double.NaN))<3.0 &&
+       kotlin.math.abs(candidate.optDouble("y",Double.NaN)-failed.optDouble("y",Double.NaN))<3.0
+      if(sameType && (sameText || samePoint)){match=i;break}
+     }
+    }
+    editorSteps=org.json.JSONArray(full.toString())
+    editorIndex=when{
+     match>=0->match
+     steps.length()==full.length()->stepIndex.coerceIn(0,full.length()-1)
+     else->stepIndex.coerceIn(0,full.length()-1)
+    }
+   }
+  }else{
+   // For an unsaved draft, never replace a longer current snapshot with a short playback array.
+   val current=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+   if(current.length()>editorSteps.length()){
+    editorSteps=current
+    editorIndex=stepIndex.coerceIn(0,current.length()-1)
+   }
+  }
+  aiPausedAtIndex=editorIndex
+  prefs.edit().putString("steps",editorSteps.toString()).putInt("stepCount",editorSteps.length())
+   .putInt("manualAlternativeStepIndex",editorIndex)
    .putString("manualAlternativeReason",reason).putBoolean("manualAlternativePending",true)
    .putBoolean("pendingManualAlternativeCapture",false).apply()
-  statusLabel?.text="الخطوة "+(stepIndex+1)+" تعثرت — اختر طريقة تنفيذ أخرى من تعديلها"
-  countdownLabel?.text="المسار متوقف عند الخطوة "+(stepIndex+1)+" حتى تغيّر طريقة تنفيذها وتحفظ التعديل."
-  val savedPath=prefs.getString("replaceSavedPath","").orEmpty()
+  statusLabel?.text="الخطوة "+(editorIndex+1)+" تعثرت — اختر طريقة تنفيذ أخرى من تعديلها"
+  countdownLabel?.text="المسار متوقف عند الخطوة "+(editorIndex+1)+" حتى تغيّر طريقة تنفيذها وتحفظ التعديل."
   try{
    val editIntent=Intent(this,MainActivity::class.java).apply{
     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     putExtra("clicknoor_open_failed_step_editor",true)
-    putExtra("clicknoor_failed_step_index",stepIndex)
-    putExtra("clicknoor_failed_steps",steps.toString())
+    putExtra("clicknoor_failed_step_index",editorIndex)
+    putExtra("clicknoor_failed_steps",editorSteps.toString())
     putExtra("clicknoor_failed_saved_path",savedPath)
    }
    startActivity(editIntent)
   }catch(e:Exception){
-   android.widget.Toast.makeText(this,"تعذّر فتح تعديل الخطوة تلقائيًا. افتح تعديل المسار للخطوة "+(stepIndex+1),android.widget.Toast.LENGTH_LONG).show()
+   android.widget.Toast.makeText(this,"تعذّر فتح تعديل الخطوة تلقائيًا. افتح تعديل المسار للخطوة "+(editorIndex+1),android.widget.Toast.LENGTH_LONG).show()
   }
  }
  private fun confirmManualAlternativeCapture(steps:org.json.JSONArray,stepIndex:Int,alternative:org.json.JSONObject){
