@@ -2921,6 +2921,51 @@ class MainActivity : Activity() {
             showStepEditor(savedName)
         }
         dialogContent.addView(addSearchStep, LinearLayout.LayoutParams(-1, dp(48)))
+
+        var multiSelectMode = false
+        val selectedStepIndices = linkedSetOf<Int>()
+        val selectionControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val toggleSelectionButton = android.widget.Button(this).apply {
+            text = "تحديد عدة خطوات"
+            isAllCaps = false
+            setOnClickListener {
+                multiSelectMode = !multiSelectMode
+                selectedStepIndices.clear()
+                text = if (multiSelectMode) "إلغاء التحديد" else "تحديد عدة خطوات"
+                refreshCategory()
+            }
+        }
+        val deleteSelectedButton = android.widget.Button(this).apply {
+            text = "حذف المحدد (0)"
+            isAllCaps = false
+            isEnabled = false
+            setOnClickListener {
+                val targets = selectedStepIndices.toSet()
+                if (targets.isEmpty()) return@setOnClickListener
+                ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                    .setTitle("تأكيد حذف الخطوات")
+                    .setMessage("سيتم حذف ${targets.size} خطوة من المسار. هل تريد المتابعة؟")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("حذف") { _, _ ->
+                        val updatedSteps = JSONArray()
+                        for (i in 0 until source.length()) {
+                            if (i !in targets) updatedSteps.put(source.get(i))
+                        }
+                        saveEditedSteps(updatedSteps, savedName)
+                        selectedStepIndices.clear()
+                        multiSelectMode = false
+                        editorDialog.dismiss()
+                        Toast.makeText(this@MainActivity, "تم حذف ${targets.size} خطوة وإعادة ترقيم المسار", Toast.LENGTH_LONG).show()
+                        showStepEditor(savedName)
+                    }.show()
+            }
+        }
+        selectionControls.addView(toggleSelectionButton, LinearLayout.LayoutParams(0, dp(46), 1f))
+        selectionControls.addView(deleteSelectedButton, LinearLayout.LayoutParams(0, dp(46), 1f))
+        dialogContent.addView(selectionControls, LinearLayout.LayoutParams(-1, dp(50)))
         dialogContent.addView(list, LinearLayout.LayoutParams(-1, dp(300)))
 
         var selectedCategory = "الجميع"
@@ -2932,8 +2977,11 @@ class MainActivity : Activity() {
                     (selectedCategory == "أزرار النظام" && item.second == "أزرار النظام") ||
                     (selectedCategory == "اللصق" && item.second == "اللصق")
             }
+            list.choiceMode = if (multiSelectMode) android.widget.ListView.CHOICE_MODE_MULTIPLE else android.widget.ListView.CHOICE_MODE_NONE
             list.adapter = object : android.widget.ArrayAdapter<String>(
-                this, android.R.layout.simple_list_item_1, filtered.map { it.third }
+                this,
+                if (multiSelectMode) android.R.layout.simple_list_item_multiple_choice else android.R.layout.simple_list_item_1,
+                filtered.map { it.third }
             ) {
                 override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
                     return super.getView(position, convertView, parent).also { row ->
@@ -2941,8 +2989,22 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            if (multiSelectMode) {
+                filtered.forEachIndexed { position, item ->
+                    list.setItemChecked(position, item.first in selectedStepIndices)
+                }
+            }
+            deleteSelectedButton.text = "حذف المحدد (${selectedStepIndices.size})"
+            deleteSelectedButton.isEnabled = selectedStepIndices.isNotEmpty()
             list.setOnItemClickListener { _, _, position, _ ->
                 val originalIndex = filtered[position].first
+                if (multiSelectMode) {
+                    if (list.isItemChecked(position)) selectedStepIndices.add(originalIndex)
+                    else selectedStepIndices.remove(originalIndex)
+                    deleteSelectedButton.text = "حذف المحدد (${selectedStepIndices.size})"
+                    deleteSelectedButton.isEnabled = selectedStepIndices.isNotEmpty()
+                    return@setOnItemClickListener
+                }
                 val step = source.optJSONObject(originalIndex) ?: return@setOnItemClickListener
                 editorDialog.dismiss()
                 if (step.optString("type") != "tap") {
