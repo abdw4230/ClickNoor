@@ -4381,8 +4381,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     // Rebuild from original steps every time: discard previously injected menu
     // clones and clear expansion flags so newly-added countries/servers are included.
     val base=org.json.JSONArray()
-    for(i in 0 until base.length()){
-     val original=base.optJSONObject(i)?:continue
+    for(i in 0 until source.length()){
+     val original=source.optJSONObject(i)?:continue
      if(original.optBoolean("vpnNavigationReplayClone",false))continue
      val clean=org.json.JSONObject(original.toString())
      clean.remove("vpnNavigationExpanded")
