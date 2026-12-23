@@ -18,7 +18,7 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/** Search Wikimedia Commons, preview results, then download only user-selected openly licensed files. */
+/** Search Openverse's multi-source catalog, preview results, then download only user-selected openly licensed photographs. */
 class SmartGalleryActivity : Activity() {
     private data class ImageResult(
         val title: String, val thumb: String, val full: String, val mime: String,
@@ -160,59 +160,81 @@ class SmartGalleryActivity : Activity() {
         if (requested == null || requested !in 1..500) {
             count.error = "أدخل عددًا من 1 إلى 500"; return
         }
-        // Search for ordinary real-life photos in every category, not paintings or collages.
+        // Openverse searches many image libraries instead of Wikimedia Commons alone.
+        // Ask specifically for photographs and only licenses already supported by the app.
         val term = when (category.selectedItemPosition) {
-            1 -> "adult woman natural photo portrait single person photograph -painting -drawing -illustration -sculpture -statue -classical art -group -crowd -collage"
-            2 -> "adult man natural photo portrait single person photograph -painting -drawing -illustration -sculpture -statue -classical art -group -crowd -collage"
-            else -> "nature cars landscapes real life photograph single subject -painting -drawing -illustration -sculpture -collage"
+            1 -> "woman portrait photograph -painting -drawing -illustration -sculpture -statue -classical -group -crowd -collage"
+            2 -> "man portrait photograph -painting -drawing -illustration -sculpture -statue -classical -group -crowd -collage"
+            else -> "nature cars landscapes photograph -painting -drawing -illustration -sculpture -collage"
         }
         setBusy(true)
-        status.text = "جارٍ البحث عن صور مرخصة..."
+        status.text = "جارٍ البحث في مصادر صور متعددة..."
         Thread {
             try {
                 val q = URLEncoder.encode(term, "UTF-8")
-                val url = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=$q&gsrnamespace=6&gsrlimit=$requested&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=420&format=json&formatversion=2"
-                val request = Request.Builder().url(url)
-                    .header("User-Agent", "ClickNoorAI/1.0 (Android app; licensed image preview)")
-                    .header("Accept", "application/json").build()
-                val body = client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw IllegalStateException("خدمة الصور ردت برمز ${response.code}")
-                    response.body?.string() ?: throw IllegalStateException("استجابة فارغة")
-                }
-                val pages = JSONObject(body).optJSONObject("query")?.optJSONArray("pages")
-                    ?: throw IllegalStateException("لم يتم العثور على نتائج")
                 val found = ArrayList<ImageResult>()
-                for (i in 0 until pages.length()) {
-                    val page = pages.optJSONObject(i) ?: continue
-                    val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
-                    val meta = info.optJSONObject("extmetadata") ?: JSONObject()
-                    fun metaValue(key: String) = meta.optJSONObject(key)?.optString("value").orEmpty()
-                    val license = metaValue("LicenseShortName").replace(Regex("<[^>]*>"), "").trim()
-                    val allowed = license.contains("CC BY", true) ||
-                        license.contains("CC0", true) || license.contains("Public domain", true)
-                    if (!allowed) continue
-                    val title = page.optString("title").removePrefix("File:")
-                    val mime = info.optString("mime", "image/jpeg").lowercase()
-                    if (mime !in setOf("image/jpeg", "image/png", "image/webp")) continue
-                    val description = (metaValue("ImageDescription") + " " + metaValue("ObjectName"))
-                        .replace(Regex("<[^>]*>"), " ").lowercase()
-                    val searchableText = (title + " " + description).lowercase()
-                    val unwanted = listOf(
-                        "painting", "drawing", "illustration", "sculpture", "statue", "classical",
-                        "artwork", "oil on canvas", "engraving", "woodcut", "group portrait",
-                        "group of women", "group of men", "crowd", "collage", "multiple women",
-                        "multiple men", "two women", "two men"
-                    )
-                    if (unwanted.any { searchableText.contains(it) }) continue
-                    val full = info.optString("url")
-                    val thumb = info.optString("thumburl", full)
-                    if (full.isBlank() || thumb.isBlank()) continue
-                    found.add(ImageResult(
-                        title, thumb, full, mime, license,
-                        metaValue("Artist").replace(Regex("<[^>]*>"), "").trim(),
-                        info.optString("descriptionurl")
-                    ))
-                    if (found.size >= requested) break
+                var pageNumber = 1
+                var lastPage = 1
+                // Anonymous Openverse pagination is intentionally bounded; fetch successive pages
+                // until the requested amount is reached or the provider has no more results.
+                while (found.size < requested && pageNumber <= lastPage && pageNumber <= 25) {
+                    val url = "https://api.openverse.org/v1/images/?q=$q&license=cc0,by,pdm&category=photograph&extension=jpg,jpeg,png,webp&mature=false&filter_dead=true&page_size=20&page=$pageNumber"
+                    val request = Request.Builder().url(url)
+                        .header("User-Agent", "ClickNoorAI/1.0 (Android app; Openverse image search)")
+                        .header("Accept", "application/json").build()
+                    val body = client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) throw IllegalStateException("خدمة الصور ردت برمز ${response.code}")
+                        response.body?.string() ?: throw IllegalStateException("استجابة فارغة")
+                    }
+                    val root = JSONObject(body)
+                    lastPage = root.optInt("page_count", pageNumber)
+                    val results = root.optJSONArray("results") ?: break
+                    for (i in 0 until results.length()) {
+                        val item = results.optJSONObject(i) ?: continue
+                        val licenseCode = item.optString("license").lowercase()
+                        if (licenseCode !in setOf("cc0", "pdm", "by")) continue
+                        val title = item.optString("title").ifBlank { "صورة بدون عنوان" }
+                        val fileType = item.optString("filetype").lowercase()
+                        val mime = when (fileType) {
+                            "jpg", "jpeg" -> "image/jpeg"
+                            "png" -> "image/png"
+                            "webp" -> "image/webp"
+                            else -> continue
+                        }
+                        val tagsArray = item.optJSONArray("tags")
+                        val tags = buildString {
+                            if (tagsArray != null) for (tagIndex in 0 until tagsArray.length()) {
+                                if (length > 0) append(' ')
+                                append(tagsArray.optJSONObject(tagIndex)?.optString("name").orEmpty())
+                            }
+                        }
+                        val searchableText = (title + " " + tags).lowercase()
+                        val unwanted = listOf(
+                            "painting", "drawing", "illustration", "sculpture", "statue", "classical",
+                            "artwork", "oil on canvas", "engraving", "woodcut", "group portrait",
+                            "group of women", "group of men", "crowd", "collage", "multiple women",
+                            "multiple men", "two women", "two men"
+                        )
+                        if (unwanted.any { searchableText.contains(it) }) continue
+                        if (item.optBoolean("mature", false)) continue
+                        val full = item.optString("url")
+                        val thumb = item.optString("thumbnail").ifBlank { full }
+                        if (full.isBlank() || thumb.isBlank()) continue
+                        val licenseLabel = when (licenseCode) {
+                            "cc0" -> "CC0"
+                            "pdm" -> "Public Domain"
+                            else -> "CC BY"
+                        }
+                        val attribution = item.optString("attribution").ifBlank {
+                            item.optString("creator")
+                        }
+                        found.add(ImageResult(
+                            title, thumb, full, mime, licenseLabel, attribution,
+                            item.optString("foreign_landing_url").ifBlank { item.optString("detail_url") }
+                        ))
+                        if (found.size >= requested) break
+                    }
+                    pageNumber++
                 }
                 runOnUiThread {
                     images.clear(); images.addAll(found); selected.clear(); bitmapCache.clear()
@@ -221,7 +243,7 @@ class SmartGalleryActivity : Activity() {
                     download.isEnabled = images.isNotEmpty()
                     status.text = if (images.isEmpty())
                         "لم نعثر على صور مناسبة بترخيص واضح لهذا البحث. جرّب قسمًا آخر."
-                    else "تم العثور على ${images.size} صورة مرخصة. أزل تحديد أي صورة لا تريدها."
+                    else "تم العثور على ${images.size} صورة من Openverse ومصادره المتعددة بترخيص مناسب. أزل تحديد أي صورة لا تريدها."
                     updateCount(); setBusy(false)
                 }
             } catch (e: Exception) {
@@ -252,7 +274,7 @@ class SmartGalleryActivity : Activity() {
             chosen.forEachIndexed { index, item ->
                 try {
                     val request = Request.Builder().url(item.full)
-                        .header("User-Agent", "ClickNoorAI/1.0 (Android app; Wikimedia Commons licensed media)").build()
+                        .header("User-Agent", "ClickNoorAI/1.0 (Android app; Openverse licensed media)").build()
                     val bytes = client.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
                         val stream = response.body?.byteStream() ?: throw IllegalStateException("ملف فارغ")
