@@ -516,6 +516,7 @@ class MainActivity : Activity() {
         pathNames.subList(1, pathNames.size).sortBy { it.lowercase() }
         val oldSelected = try { JSONArray(prefs.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
         val oldTested = try { JSONObject(prefs.getString("externalVpnTestedProfiles", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val oldQuickResults = try { JSONObject(prefs.getString("externalVpnQuickTestResults", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         val oldPreflightResults = try { JSONObject(prefs.getString("externalVpnPreflightResults", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         val oldCountryResults = try { JSONObject(prefs.getString("externalVpnCountryPreflightResults", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         val countries = EditText(this).apply {
@@ -713,10 +714,16 @@ class MainActivity : Activity() {
                                 " • الأفضل حسب الجودة: " + countryQuality.take(3).mapIndexed { index, item -> "${index + 1}) ${item.first} (${item.third})" }.joinToString("، ")
                                 else ""
                             val latencySummary = if (latencyCount > 0) " • متوسط الاستجابة " + (latencyTotal / latencyCount).toLong() + "ms" else ""
+                            val quickResult = oldQuickResults.optJSONObject(pkg)
+                            val quickSummary = if (quickResult != null) {
+                                if (quickResult.optBoolean("passed", false)) " • اختبار التنقل السريع: ناجح"
+                                else " • اختبار التنقل السريع: تعثر"
+                            } else ""
                             text = when {
-                                passed && countryPassed + countryFailed > 0 -> "✓ VPN والإنترنت — الدول: $countryPassed نجحت / $countryFailed فشلت$latencySummary$bestCountriesSummary"
-                                passed -> "✓ اجتاز اختبار VPN والإنترنت"
-                                result != null -> "✕ فشل آخر اختبار اتصال"
+                                passed && countryPassed + countryFailed > 0 -> "✓ VPN والإنترنت — الدول: $countryPassed نجحت / $countryFailed فشلت$latencySummary$bestCountriesSummary$quickSummary"
+                                passed -> "✓ اجتاز اختبار VPN والإنترنت$quickSummary"
+                                result != null -> "✕ فشل آخر اختبار اتصال$quickSummary"
+                                quickSummary.isNotBlank() -> quickSummary.removePrefix(" • ")
                                 else -> "لم يُختبر بعد"
                             }
                             setTextColor(if (passed) cyan else if (result != null) Color.rgb(245, 130, 130) else muted)
