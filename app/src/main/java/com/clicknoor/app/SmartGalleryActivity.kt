@@ -290,10 +290,12 @@ class SmartGalleryActivity : Activity() {
         if (busy) return
         val requested = count.text.toString().toIntOrNull()
         if (requested == null || requested !in 1..500) { count.error = "أدخل عددًا من 1 إلى 500"; return }
+        // Use natural Arabic phrases for Google Images; keep SafeSearch enabled below.
+        // The women category remains restricted to adult women, not minors.
         val phrase = when (category.selectedItemPosition) {
-            1 -> "adult woman natural portrait photo single person"
-            2 -> "adult man natural portrait photo single person"
-            else -> "nature cars animals landscape photography"
+            1 -> "صور بنات كيوت نساء بالغات صور طبيعية"
+            2 -> "صور شباب جينتل شباب أنيقين صور طبيعية"
+            else -> "صور طبيعة ومناظر وسيارات وحيوانات"
         }
         images.clear(); selected.clear(); bitmapCache.clear(); adapter.notifyDataSetChanged()
         googleView.visibility = View.VISIBLE
