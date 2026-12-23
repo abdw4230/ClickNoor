@@ -83,7 +83,7 @@ class ClickAccessibilityService: AccessibilityService() {
  private var aiVpnAutoSelectedLatchedPackage=""
  private var aiVpnAutoSelectedLastTapAt=0L
 
- private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("steps","[]").putInt("stepCount",0).remove("activeSavedPath").remove("activeRouteIdentity").putInt("replaceStepIndex",-1).putInt("insertStepIndex",-1).remove("replaceSavedPath").putInt("pendingAirplaneStepIndex",-1).putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingLearningRuns","[]").apply();val rawSteps=i.getStringExtra("steps").orEmpty();aiVpnProfileTestMode=i.getBooleanExtra("vpnProfileTest",false);aiVpnQuickRouteTestMode=i.getBooleanExtra("vpnQuickRouteTest",false);aiVpnTestPackage=i.getStringExtra("vpnTestPackage").orEmpty();aiVpnTestCountry=i.getStringExtra("vpnTestCountry").orEmpty();visualPermissionPromptPending=false;executeAiPlan(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=getSharedStepsForPlayback();aiActiveSteps=steps;if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
+ private val receiver=object:BroadcastReceiver(){ override fun onReceive(c:Context?,i:Intent?){ if(i?.action==SHOW_CONTROLS){showControlPanel()}; if(i?.action==AI_LEARNING_START){aiLearningMode=true;getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putBoolean("learning_active",true).putBoolean("path_capture_active",true).apply();showControlPanel();android.widget.Toast.makeText(this@ClickAccessibilityService,"بدأ مسار تعلم جديد. اضغط الزر العائم لتسجيل الخطوة التالية.",android.widget.Toast.LENGTH_LONG).show()}; if(i?.action==AI_GET_CONTEXT){broadcastAiContext()}; if(i?.action==AI_EXECUTE){getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putString("pendingLearningRuns","[]").apply();val rawSteps=i.getStringExtra("steps").orEmpty();aiVpnProfileTestMode=i.getBooleanExtra("vpnProfileTest",false);aiVpnQuickRouteTestMode=i.getBooleanExtra("vpnQuickRouteTest",false);aiVpnTestPackage=i.getStringExtra("vpnTestPackage").orEmpty();aiVpnTestCountry=i.getStringExtra("vpnTestCountry").orEmpty();visualPermissionPromptPending=false;executeAiPlan(rawSteps,i.getIntExtra("cycles",1),i.getIntExtra("startIndex",0),i.getIntExtra("startCycle",1))}; if(i?.action==AI_PAUSE){pauseAiPlanImmediately()}; if(i?.action==AI_RESUME){val steps=getSharedStepsForPlayback();aiActiveSteps=steps;if(aiPlanRunning&&aiPlanPaused&&steps.length()>0){val pending=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getInt("lastUnconfirmedStepIndex",-1);if(pending>=0){showAiUnconfirmedDecision(steps,pending.coerceIn(0,steps.length()-1))}else{aiPlanPaused=false;aiPlanPauseRequested=false;runAiStep(steps,aiPausedAtIndex)}}else if(!resumeInterruptedAiPlan()){android.widget.Toast.makeText(this@ClickAccessibilityService,"لا يوجد مسار متوقف للاستكمال",android.widget.Toast.LENGTH_SHORT).show()}}; if(i?.action==AI_SELECT_TAP){
   val count=i.getIntExtra("tapCount",1).coerceIn(1,20)
   val interval=aiAdaptiveDelayMs.coerceIn(220L,1600L)
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
@@ -1305,8 +1305,6 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
   }
  private fun commitPathStep(step:org.json.JSONObject, steps:org.json.JSONArray?=null):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val savedPath=prefs.getString("replaceSavedPath",null)?.takeIf{it.isNotBlank()}
-   ?:prefs.getString("activeSavedPath",null)?.takeIf{it.isNotBlank()}
   val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
   val all=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   var list=steps?:try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
@@ -1314,11 +1312,35 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
   val insertIndex=prefs.getInt("insertStepIndex",-1)
   val replacing=replaceIndex>=0
   val inserting=!replacing && insertIndex>=0
-  // Appending must start from the latest persisted active route, never from
-  // a stale in-memory snapshot, even when both snapshots have equal length.
-  if(savedPath!=null && !replacing && !inserting){
+  val explicitEdit=replacing || inserting
+  // A replacement/insertion may target only the path explicitly captured by its editor.
+  // Ordinary recording must never inherit a stale replaceSavedPath (for example a VPN path).
+  var savedPath=if(explicitEdit)
+   prefs.getString("replaceSavedPath",null)?.takeIf{it.isNotBlank()}
+    ?:prefs.getString("activeSavedPath",null)?.takeIf{it.isNotBlank()}
+  else prefs.getString("activeSavedPath",null)?.takeIf{it.isNotBlank()}
+  if(savedPath!=null && !explicitEdit){
    val persisted=all.optJSONArray(savedPath)
-   if(persisted!=null)list=org.json.JSONArray(persisted.toString())
+   if(persisted!=null){
+    // Do not replace a non-empty live draft with an empty or unrelated saved route.
+    val liveIds=HashSet<Long>()
+    for(i in 0 until list.length()) list.optJSONObject(i)?.optLong("recordedAt",0L)?.takeIf{it>0L}?.let{liveIds.add(it)}
+    var sharesIdentity=false
+    for(i in 0 until persisted.length()){
+     val stamp=persisted.optJSONObject(i)?.optLong("recordedAt",0L)?:0L
+     if(stamp>0L && liveIds.contains(stamp)){sharesIdentity=true;break}
+    }
+    if(list.length()>0 && persisted.length()==0){
+     savedPath=null
+    }else if(list.length()>0 && persisted.length()>0 && !sharesIdentity){
+     // The active name belongs to another route/session. Detach instead of overwriting it.
+     savedPath=null
+    }else if(persisted.length()>=list.length()){
+     list=org.json.JSONArray(persisted.toString())
+    }
+   }else{
+    savedPath=null
+   }
   }
   val validReplace=replacing && replaceIndex in 0 until list.length()
   val validInsert=inserting && insertIndex in 0..list.length()
