@@ -162,22 +162,24 @@ class SmartGalleryActivity : Activity() {
         }
         // Openverse searches many image libraries instead of Wikimedia Commons alone.
         // Ask specifically for photographs and only licenses already supported by the app.
-        val term = when (category.selectedItemPosition) {
-            1 -> "woman portrait photograph -painting -drawing -illustration -sculpture -statue -classical -group -crowd -collage"
-            2 -> "man portrait photograph -painting -drawing -illustration -sculpture -statue -classical -group -crowd -collage"
-            else -> "nature cars landscapes photograph -painting -drawing -illustration -sculpture -collage"
+        // Openverse aggregates several openly licensed photo catalogs. Search
+        // multiple natural-language variants so a narrow query cannot starve a category.
+        val terms = when (category.selectedItemPosition) {
+            1 -> listOf("woman portrait photo", "adult woman natural portrait photography", "women candid headshot photograph", "female person everyday portrait")
+            2 -> listOf("man portrait photo", "adult man natural portrait photography", "men candid headshot photograph", "male person everyday portrait")
+            else -> listOf("nature landscape photograph", "cars real life photography", "animals nature photo", "everyday objects photography")
         }
         setBusy(true)
-        status.text = "جارٍ البحث في مصادر صور متعددة..."
+        status.text = "جارٍ البحث في Openverse ومصادر الصور المتصلة به..."
         Thread {
             try {
-                val q = URLEncoder.encode(term, "UTF-8")
                 val found = ArrayList<ImageResult>()
-                var pageNumber = 1
-                var lastPage = 1
-                // Anonymous Openverse pagination is intentionally bounded; fetch successive pages
-                // until the requested amount is reached or the provider has no more results.
-                while (found.size < requested && pageNumber <= lastPage && pageNumber <= 25) {
+                val seen = HashSet<String>()
+                for (term in terms) {
+                  var pageNumber = 1
+                  var lastPage = 1
+                  while (found.size < requested && pageNumber <= lastPage && pageNumber <= 8) {
+                    val q = URLEncoder.encode(term, "UTF-8")
                     val url = "https://api.openverse.org/v1/images/?q=$q&license=cc0,by,pdm&category=photograph&extension=jpg,jpeg,png,webp&mature=false&filter_dead=true&page_size=20&page=$pageNumber"
                     val request = Request.Builder().url(url)
                         .header("User-Agent", "ClickNoorAI/1.0 (Android app; Openverse image search)")
@@ -228,6 +230,8 @@ class SmartGalleryActivity : Activity() {
                         val attribution = item.optString("attribution").ifBlank {
                             item.optString("creator")
                         }
+                        val identity = item.optString("id").ifBlank { full }
+                        if (!seen.add(identity)) continue
                         found.add(ImageResult(
                             title, thumb, full, mime, licenseLabel, attribution,
                             item.optString("foreign_landing_url").ifBlank { item.optString("detail_url") }
@@ -235,6 +239,8 @@ class SmartGalleryActivity : Activity() {
                         if (found.size >= requested) break
                     }
                     pageNumber++
+                  }
+                  if (found.size >= requested) break
                 }
                 runOnUiThread {
                     images.clear(); images.addAll(found); selected.clear(); bitmapCache.clear()
