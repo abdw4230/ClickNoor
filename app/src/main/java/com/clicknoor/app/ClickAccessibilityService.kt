@@ -4417,7 +4417,17 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      copy.put("vpnNavigationExpanded",true)
      return copy
     }
-    fun addMenu(){expanded.put(cloneStep(menuTemplate,true))}
+    var firstMenuPreserved=false
+    fun addMenu(){
+     // Keep the first recorded "choose server" action as the canonical menu tap.
+     // Later required menu taps are replayed from that template; duplicate source
+     // menu steps are discarded while building this execution-only route.
+     val menu=if(!firstMenuPreserved){
+      firstMenuPreserved=true
+      cloneStep(menuTemplate,true)
+     }else cloneStep(menuTemplate,true)
+     expanded.put(menu)
+    }
     fun addCountry(step:org.json.JSONObject){
      expanded.put(cloneStep(step,true))
     }
@@ -4434,10 +4444,21 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      val isCountry=original.optBoolean("vpnCountrySelectStep",false)
      val isServer=original.optBoolean("vpnServerSelectStep",false)
      if(isCountry){
-      // The picker must be opened before the first country and before every
-      // later country, even when the one-time-country option is enabled.
+      val nextCountryName=countryName(original)
+      val isRepeatedOnceCountry=
+       currentCountryStep!=null &&
+       normalizeCountry(nextCountryName).isNotBlank() &&
+       normalizeCountry(nextCountryName)==normalizeCountry(currentCountryName) &&
+       currentCountryStep!!.optBoolean("vpnCountryOnceForServers",false)
+      if(isRepeatedOnceCountry){
+       // A country configured as "select once" must occur only once in the
+       // execution route. Preserve its first tap and drop later duplicates.
+       continue
+      }
+      // Open the picker before each distinct country; keep the first recorded
+      // menu action and normalize only extra/misplaced copies.
       addMenu()
-      currentCountryName=countryName(original)
+      currentCountryName=nextCountryName
       currentCountryStep=original
       serverCountInCountry=0
       hasSelectedCountry=true
