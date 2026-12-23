@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private var editingSavedPath: String? = null
     private var cachedThemeBitmap: android.graphics.Bitmap? = null
     private var pendingBackgroundCategory = "main"
+    private var pendingGalleryExtractionFolderPicker = false
 
     companion object {
         private const val REQUEST_IMPORT_PATH = 7101
@@ -163,6 +164,10 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (!requireLogin()) return
+        if (pendingGalleryExtractionFolderPicker && hasAllFilesAccess()) {
+            pendingGalleryExtractionFolderPicker = false
+            browseGalleryExtractionDirectory(Environment.getExternalStorageDirectory())
+        }
         render()
     }
 
@@ -2500,14 +2505,8 @@ class MainActivity : Activity() {
                 dialog.dismiss()
             }
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
-                Thread {
-                    val result = GalleryImageRotation.restoreAll(this)
-                    runOnUiThread {
-                        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
-                        dialog.dismiss()
-                        showGalleryImageManager()
-                    }
-                }.start()
+                dialog.dismiss()
+                startGalleryExtractionFolderBrowser()
             }
         }
         val enabledButton = Button(this).apply {
@@ -4702,8 +4701,70 @@ class MainActivity : Activity() {
             when (requestCode) {
                 7103 -> browseExportDirectory(Environment.getExternalStorageDirectory())
                 7104 -> browsePhoneDirectory(Environment.getExternalStorageDirectory())
+                7105 -> if (grantResults.size >= 2 && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) browseGalleryExtractionDirectory(Environment.getExternalStorageDirectory()) else Toast.makeText(this, "لم يتم منح أذونات الملفات", Toast.LENGTH_LONG).show()
             }
         } else Toast.makeText(this, "لم يتم منح إذن التخزين", Toast.LENGTH_LONG).show()
+    }
+
+    private fun startGalleryExtractionFolderBrowser() {
+        if (Build.VERSION.SDK_INT >= 30 && !hasAllFilesAccess()) {
+            pendingGalleryExtractionFolderPicker = true
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("السماح باختيار مجلد الاستخراج")
+                .setMessage("سيُفتح مدير ملفات ClickNoor الداخلي بعد منح إذن إدارة الملفات، لتختار المجلد الذي تريد استخراج الصور إليه.")
+                .setNegativeButton("إلغاء") { _, _ -> pendingGalleryExtractionFolderPicker = false }
+                .setPositiveButton("منح الإذن") { _, _ ->
+                    try { startActivity(Intent(SystemSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + packageName))) }
+                    catch (_: Exception) { startActivity(Intent(SystemSettings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                }.show()
+            return
+        }
+        if (Build.VERSION.SDK_INT in 23..29 &&
+            (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED ||
+             checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+            requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 7105)
+            return
+        }
+        browseGalleryExtractionDirectory(Environment.getExternalStorageDirectory())
+    }
+
+    private fun browseGalleryExtractionDirectory(directory: File) {
+        if (!directory.exists() || !directory.isDirectory || !directory.canRead()) {
+            Toast.makeText(this, "لا يمكن فتح هذا المجلد", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dirs = directory.listFiles()?.filter { it.isDirectory && it.canWrite() }
+            ?.sortedBy { it.name.lowercase() } ?: emptyList()
+        val labels = mutableListOf<String>()
+        if (directory.parentFile != null) labels.add("⬆ .. (المجلد السابق)")
+        dirs.forEach { labels.add("📁 " + it.name) }
+        labels.add("✓ استخراج الصور هنا")
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("اختر مجلد استخراج الصور\\n" + directory.absolutePath)
+            .setItems(labels.toTypedArray()) { _, which ->
+                val offset = if (directory.parentFile != null) 1 else 0
+                when {
+                    directory.parentFile != null && which == 0 -> browseGalleryExtractionDirectory(directory.parentFile!!)
+                    which == labels.lastIndex -> {
+                        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                            .setTitle("تأكيد استخراج الصور")
+                            .setMessage("سيتم نسخ الصور إلى:\\n" + directory.absolutePath + "\\nثم إزالة النسخ المخفية من ClickNoor. إذا وُجد اسم مكرر سيُضاف رقم تلقائي للاسم.")
+                            .setNegativeButton("إلغاء", null)
+                            .setPositiveButton("استخراج") { _, _ ->
+                                Thread {
+                                    val result = GalleryImageRotation.extractAllTo(this, directory)
+                                    runOnUiThread {
+                                        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+                                        showGalleryImageManager()
+                                    }
+                                }.start()
+                            }.show()
+                    }
+                    else -> dirs.getOrNull(which - offset)?.let { browseGalleryExtractionDirectory(it) }
+                }
+            }
+            .setNegativeButton("إلغاء", null).show()
     }
 
     private fun browsePhoneDirectory(directory: File) {
