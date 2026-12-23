@@ -18,7 +18,7 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/** Search Openverse's multi-source catalog, preview results, then download only user-selected openly licensed photographs. */
+/** Search Openverse's multi-source catalog, preview results, then download only user-selected openly licensed preview-sized images. */
 class SmartGalleryActivity : Activity() {
     private data class ImageResult(
         val title: String, val thumb: String, val full: String, val mime: String,
@@ -279,27 +279,27 @@ class SmartGalleryActivity : Activity() {
             var failed = 0
             chosen.forEachIndexed { index, item ->
                 try {
-                    val request = Request.Builder().url(item.full)
-                        .header("User-Agent", "ClickNoorAI/1.0 (Android app; Openverse licensed media)").build()
-                    val bytes = client.newCall(request).execute().use { response ->
+                    // Save the same preview-sized image shown in the results grid.
+                    // Do not fetch the original/full-resolution file.
+                    val request = Request.Builder().url(item.thumb)
+                        .header("User-Agent", "ClickNoorAI/1.0 (Android app; Openverse licensed preview)").build()
+                    val downloaded = client.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
-                        val stream = response.body?.byteStream() ?: throw IllegalStateException("ملف فارغ")
-                        stream.use { input ->
-                            val out = java.io.ByteArrayOutputStream()
-                            val buffer = ByteArray(8192)
-                            var total = 0
-                            while (true) {
-                                val n = input.read(buffer); if (n < 0) break
-                                total += n
-                                if (total > 20 * 1024 * 1024) throw IllegalStateException("الصورة أكبر من 20 ميجابايت")
-                                out.write(buffer, 0, n)
-                            }
-                            out.toByteArray()
-                        }
+                        val body = response.body ?: throw IllegalStateException("ملف فارغ")
+                        val bytes = body.bytes()
+                        if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024)
+                            throw IllegalStateException("حجم الصورة غير صالح")
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                            throw IllegalStateException("المعاينة ليست صورة صالحة")
+                        val mime = body.contentType()?.toString()?.substringBefore(';')
+                            ?.takeIf { it.startsWith("image/") } ?: item.mime
+                        Pair(bytes, mime)
                     }
                     val result = GalleryImageRotation.addDownloadedImage(
-                        this, item.title.substringAfterLast('/').takeLast(90), item.mime, bytes,
-                        item.descriptionUrl.ifBlank { item.full }, item.license, item.attribution
+                        this, item.title.substringAfterLast('/').takeLast(90), downloaded.second, downloaded.first,
+                        item.descriptionUrl.ifBlank { item.thumb }, item.license, item.attribution
                     )
                     if (result.ok) done++ else failed++
                 } catch (_: Exception) { failed++ }
