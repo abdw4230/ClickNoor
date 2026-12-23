@@ -3011,8 +3011,23 @@ class MainActivity : Activity() {
                 } else editTapStep(source, originalIndex, step, savedName)
             }
             list.setOnItemLongClickListener { _, row, position, _ ->
-                if (multiSelectMode) return@setOnItemLongClickListener true
                 val originalIndex = filtered[position].first
+                if (multiSelectMode) {
+                    if (selectedStepIndices.isEmpty() || originalIndex !in selectedStepIndices) {
+                        return@setOnItemLongClickListener true
+                    }
+                    val movingIndices = selectedStepIndices.sorted()
+                    val dragData = android.content.ClipData.newPlainText("route_step_indices", movingIndices.joinToString(","))
+                    val shadow = android.view.View.DragShadowBuilder(row)
+                    val started = if (android.os.Build.VERSION.SDK_INT >= 24)
+                        row.startDragAndDrop(dragData, shadow, ArrayList(movingIndices), 0)
+                    else {
+                        @Suppress("DEPRECATION")
+                        row.startDrag(dragData, shadow, ArrayList(movingIndices), 0)
+                    }
+                    if (started) Toast.makeText(this@MainActivity, "اسحب الخطوات المحددة معًا إلى الموضع الجديد", Toast.LENGTH_SHORT).show()
+                    return@setOnItemLongClickListener true
+                }
                 val dragData = android.content.ClipData.newPlainText("route_step_index", originalIndex.toString())
                 val shadow = android.view.View.DragShadowBuilder(row)
                 if (android.os.Build.VERSION.SDK_INT >= 24) row.startDragAndDrop(dragData, shadow, originalIndex, 0)
@@ -3063,14 +3078,36 @@ class MainActivity : Activity() {
                     android.view.DragEvent.ACTION_DROP -> {
                         dragAutoScrollDirection = 0
                         list.removeCallbacks(dragAutoScroll)
-                        if (multiSelectMode) return@setOnDragListener false
-                        val fromIndex = event.localState as? Int ?: return@setOnDragListener false
                         val toPosition = list.pointToPosition(event.x.toInt(), event.y.toInt())
                         if (toPosition == android.widget.ListView.INVALID_POSITION) return@setOnDragListener false
                         val toIndex = filtered[toPosition].first
-                        if (fromIndex == toIndex || fromIndex !in 0 until source.length() || toIndex !in 0 until source.length()) return@setOnDragListener true
                         val reordered = ArrayList<JSONObject>()
                         for (i in 0 until source.length()) reordered.add(JSONObject(source.getJSONObject(i).toString()))
+                        if (multiSelectMode) {
+                            val movingIndices = (event.localState as? List<*>)?.mapNotNull { it as? Int }?.distinct()?.sorted()
+                                ?: return@setOnDragListener false
+                            if (movingIndices.isEmpty() || movingIndices.any { it !in reordered.indices }) return@setOnDragListener false
+                            if (toIndex in movingIndices) return@setOnDragListener true
+                            val movingSet = movingIndices.toSet()
+                            val movingSteps = movingIndices.map { reordered[it] }
+                            val remaining = reordered.filterIndexed { index, _ -> index !in movingSet }
+                            val insertionIndex = (0 until toIndex).count { it !in movingSet }.coerceIn(0, remaining.size)
+                            val grouped = ArrayList<JSONObject>(remaining.size + movingSteps.size)
+                            grouped.addAll(remaining.take(insertionIndex))
+                            grouped.addAll(movingSteps)
+                            grouped.addAll(remaining.drop(insertionIndex))
+                            val updated = JSONArray()
+                            grouped.forEach { updated.put(it) }
+                            saveEditedSteps(updated, savedName)
+                            selectedStepIndices.clear()
+                            multiSelectMode = false
+                            editorDialog.dismiss()
+                            Toast.makeText(this@MainActivity, "تم نقل ${movingSteps.size} خطوات محددة معًا", Toast.LENGTH_SHORT).show()
+                            showStepEditor(savedName)
+                            return@setOnDragListener true
+                        }
+                        val fromIndex = event.localState as? Int ?: return@setOnDragListener false
+                        if (fromIndex == toIndex || fromIndex !in reordered.indices || toIndex !in reordered.indices) return@setOnDragListener true
                         val moved = reordered.removeAt(fromIndex)
                         reordered.add(toIndex.coerceIn(0, reordered.size), moved)
                         val updated = JSONArray()
