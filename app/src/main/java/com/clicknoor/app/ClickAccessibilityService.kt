@@ -4420,13 +4420,9 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     }
     var firstMenuPreserved=false
     fun addMenu(){
-     // Keep the first recorded "choose server" action as the canonical menu tap.
-     // Later required menu taps are replayed from that template; duplicate source
-     // menu steps are discarded while building this execution-only route.
-     val menu=if(!firstMenuPreserved){
-      firstMenuPreserved=true
-      cloneStep(menuTemplate,true)
-     }else cloneStep(menuTemplate,true)
+     // The original first menu tap is kept as a real marked route step.
+     // Only additional navigation taps are execution-only replay clones.
+     val menu=cloneStep(menuTemplate,true)
      expanded.put(menu)
     }
     fun addCountry(step:org.json.JSONObject){
@@ -4441,7 +4437,15 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     }
     for(i in 0 until base.length()){
      val original=base.optJSONObject(i)?:continue
-     if(isMenuStep(original))continue
+     if(isMenuStep(original)){
+      // Preserve the first recorded "choose server" step exactly once, at its
+      // original position and with its marker intact. Ignore only later duplicates.
+      if(!firstMenuPreserved){
+       expanded.put(cloneStep(original))
+       firstMenuPreserved=true
+      }
+      continue
+     }
      val isCountry=original.optBoolean("vpnCountrySelectStep",false)
      val isServer=original.optBoolean("vpnServerSelectStep",false)
      if(isCountry){
