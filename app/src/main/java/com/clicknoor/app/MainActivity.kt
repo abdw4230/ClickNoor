@@ -2481,7 +2481,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(4))
             addView(status)
-            addView(note("اختر مجلد الصور مثل DCIM أو Pictures. ينقل ClickNoor الملفات الأصلية إلى مجلد مخفي داخل كل مجلد، دون إنشاء نسخ. يمكنك استعادتها إلى أماكنها الأصلية في أي وقت."))
+            addView(note("اختر مجلد الصور مثل DCIM أو Pictures. ينقل ClickNoor الملفات الأصلية إلى مجلد مخفي داخل كل مجلد. عند استخراج جميع الصور سيطلب منك اختيار مجلد الوجهة باستخدام مدير ملفات ClickNoor الداخلي."))
             addView(Button(this@MainActivity).apply {
                 text = "عرض جميع الصور المخفية"
                 isAllCaps = false
@@ -4741,7 +4741,7 @@ class MainActivity : Activity() {
         dirs.forEach { labels.add("📁 " + it.name) }
         labels.add("✓ استخراج الصور هنا")
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle("اختر مجلد استخراج الصور\\n" + directory.absolutePath)
+            .setTitle("اختر مجلد استخراج الصور\n" + directory.absolutePath)
             .setItems(labels.toTypedArray()) { _, which ->
                 val offset = if (directory.parentFile != null) 1 else 0
                 when {
@@ -4749,7 +4749,7 @@ class MainActivity : Activity() {
                     which == labels.lastIndex -> {
                         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
                             .setTitle("تأكيد استخراج الصور")
-                            .setMessage("سيتم نسخ الصور إلى:\\n" + directory.absolutePath + "\\nثم إزالة النسخ المخفية من ClickNoor. إذا وُجد اسم مكرر سيُضاف رقم تلقائي للاسم.")
+                            .setMessage("سيتم نسخ الصور إلى:\n" + directory.absolutePath + "\nثم إزالة النسخ المخفية من ClickNoor. إذا وُجد اسم مكرر سيُضاف رقم تلقائي للاسم.")
                             .setNegativeButton("إلغاء", null)
                             .setPositiveButton("استخراج") { _, _ ->
                                 Thread {
