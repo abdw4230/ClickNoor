@@ -4797,7 +4797,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    aiEstimateAdaptiveMs=aiAdaptiveDelayMs.coerceIn(220L,2200L)
    aiEstimateUiMs=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else aiEstimateAdaptiveMs
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
-   statusLabel?.text=if(selectedVpn!=null)"بدء المسار بعد تجهيز VPN: "+selectedVpn!!.second else "بدء تشغيل المسار"
+   statusLabel?.text=if(aiVpnQuickRouteTestMode)"اختبار التنقل السريع: تنفيذ خطوات الدول والسيرفرات دون فحص اتصال أو سرعة" else if(selectedVpn!=null)"بدء المسار بعد تجهيز VPN: "+selectedVpn!!.second else "بدء تشغيل المسار"
    val beginRouteExecution={
     if(aiPlanRunning){
      if(selectedVpn!=null){aiPlanStartIndex=0;aiCurrentStepIndex=0;launchExternalVpnProfile(selectedVpn!!.second,steps)}
@@ -6986,7 +6986,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   }
   val preDelay=step.optLong("preDelayMs",0L).coerceIn(0L,120000L)
   val preDelayKey=aiPlanCyclesDone.toString()+":"+index
-  if(preDelay>0L && aiPreDelayAppliedKey!=preDelayKey){
+  if(preDelay>0L && !aiVpnQuickRouteTestMode && aiPreDelayAppliedKey!=preDelayKey){
    aiPreDelayAppliedKey=preDelayKey
    statusLabel?.text="انتظار مخصص قبل تنفيذ الخطوة "+(index+1)
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},preDelay)
