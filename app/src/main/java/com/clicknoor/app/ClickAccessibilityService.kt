@@ -4497,7 +4497,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    val step=steps.optJSONObject(i)?:continue
    if(step.optBoolean("vpnNavigationReplayClone",false))continue
    if(!step.optBoolean("vpnCountrySelectStep",false))continue
-   step.put("enabled",true).put("vpnCountryOnceForServers",true)
+   step.put("enabled",true)
    steps.put(i,step)
    val rawName=step.optString("vpnCountryName").trim()
     .ifBlank{step.optString("targetLabel").trim()}
