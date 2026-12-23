@@ -4406,6 +4406,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     var serverCountInCountry=0
     var hasSelectedCountry=false
     val countryTemplates=LinkedHashMap<String,org.json.JSONObject>()
+    val onceOnlyCountriesSeen=HashSet<String>()
     fun normalizeCountry(value:String):String=value.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
     fun countryName(step:org.json.JSONObject):String=
      step.optString("vpnCountryName").trim().ifBlank{step.optString("targetLabel").trim()}.ifBlank{step.optString("text").trim()}
@@ -4445,11 +4446,13 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      val isServer=original.optBoolean("vpnServerSelectStep",false)
      if(isCountry){
       val nextCountryName=countryName(original)
+      val nextCountryKey=normalizeCountry(nextCountryName)
       val isRepeatedOnceCountry=
-       currentCountryStep!=null &&
-       normalizeCountry(nextCountryName).isNotBlank() &&
-       normalizeCountry(nextCountryName)==normalizeCountry(currentCountryName) &&
-       currentCountryStep!!.optBoolean("vpnCountryOnceForServers",false)
+       nextCountryKey.isNotBlank() &&
+       (nextCountryKey in onceOnlyCountriesSeen ||
+        (currentCountryStep!=null &&
+         nextCountryKey==normalizeCountry(currentCountryName) &&
+         currentCountryStep!!.optBoolean("vpnCountryOnceForServers",false)))
       if(isRepeatedOnceCountry){
        // A country configured as "select once" must occur only once in the
        // execution route. Preserve its first tap and drop later duplicates.
@@ -4460,6 +4463,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
       addMenu()
       currentCountryName=nextCountryName
       currentCountryStep=original
+      if(nextCountryKey.isNotBlank()&&original.optBoolean("vpnCountryOnceForServers",false))onceOnlyCountriesSeen.add(nextCountryKey)
       serverCountInCountry=0
       hasSelectedCountry=true
      }else if(isServer){
@@ -4510,7 +4514,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     val countryPicker=listOf("choose country","select country","country selection","الدولة","اختار الدولة","اختر الدولة","اختيار الدولة")
      .any{label.contains(it)}
     if(countryPicker){
-     item.put("vpnCountrySelectStep",true).put("vpnCountryOnceForServers",true).put("enabled",true)
+     item.put("vpnCountrySelectStep",true).put("enabled",true)
      steps.put(i,item)
     }
    }
