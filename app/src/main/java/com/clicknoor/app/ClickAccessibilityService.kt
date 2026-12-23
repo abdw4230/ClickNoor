@@ -6271,7 +6271,11 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
          val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
          val speed=measureVpnThroughput(vpnNetwork!!,token)
          val down=speed.optDouble("downloadMbps",0.0);val stable=samples.size*100/3
-         val grade=if(samples.size<2)"غير مكتمل" else if(avg<250&&down>=10&&stable>=90)"ممتاز" else if(avg<400&&down>=5&&stable>=80)"قوي" else if(avg<700&&down>=2&&stable>=60)"متوسط" else "ضعيف"
+         // A proven VPN exit IP is valid even when the latency probe endpoint is blocked.
+         // Use measured throughput as the fallback quality signal in that case.
+         val grade=if(samples.size<2){
+          when{down>=10.0->"ممتاز";down>=5.0->"قوي";down>=2.0->"متوسط";down>0.0->"ضعيف";else->"غير مكتمل"}
+         }else if(avg<250&&down>=10&&stable>=90)"ممتاز" else if(avg<400&&down>=5&&stable>=80)"قوي" else if(avg<700&&down>=2&&stable>=60)"متوسط" else if(down>0.0)"ضعيف" else "غير مكتمل"
          r.put("latencyAverageMs",if(avg>=0)avg else org.json.JSONObject.NULL).put("latencyJitterMs",if(jitter>=0)jitter else org.json.JSONObject.NULL)
           .put("probeSuccessPercent",stable).put("latencySamples",samples.size).put("grade",grade)
          val sk=speed.keys();while(sk.hasNext()){val k=sk.next();r.put(k,speed.get(k))}
