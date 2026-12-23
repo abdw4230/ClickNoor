@@ -2931,12 +2931,6 @@ class MainActivity : Activity() {
         val toggleSelectionButton = android.widget.Button(this).apply {
             text = "تحديد عدة خطوات"
             isAllCaps = false
-            setOnClickListener {
-                multiSelectMode = !multiSelectMode
-                selectedStepIndices.clear()
-                text = if (multiSelectMode) "إلغاء التحديد" else "تحديد عدة خطوات"
-                refreshCategory()
-            }
         }
         val deleteSelectedButton = android.widget.Button(this).apply {
             text = "حذف المحدد (0)"
@@ -3072,6 +3066,12 @@ class MainActivity : Activity() {
                 button.setTextColor(if (active) Color.WHITE else muted)
                 button.background = shape(if (active) accent else Color.rgb(45, 48, 64), 12)
             }
+        }
+        toggleSelectionButton.setOnClickListener {
+            multiSelectMode = !multiSelectMode
+            selectedStepIndices.clear()
+            toggleSelectionButton.text = if (multiSelectMode) "إلغاء التحديد" else "تحديد عدة خطوات"
+            refreshCategory()
         }
         categories.forEach { category ->
             val count = when (category) {
