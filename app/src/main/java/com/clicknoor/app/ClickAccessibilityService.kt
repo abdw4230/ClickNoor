@@ -4388,8 +4388,18 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      clean.remove("vpnNavigationExpanded")
      base.put(clean)
     }
-    val menuIndex=(0 until base.length()).firstOrNull{base.optJSONObject(it)?.optBoolean("vpnServerMenuStep",false)==true}?:return base
-    val menuTemplate=base.optJSONObject(menuIndex)?:return base
+    fun isMenuStep(step:org.json.JSONObject):Boolean{
+     if(step.optBoolean("vpnServerMenuStep",false))return true
+     val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
+      .map{step.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
+     return listOf("اختر خادم","اختيار خادم","اختر السيرفر","اختيار السيرفر","قائمة الخوادم","قائمة السيرفرات","choose server","select server","server list","servers list")
+      .any{label.contains(it)}
+    }
+    // Older saved routes may contain repeated picker taps without the editor marker.
+    // Detect one usable template, then remove every duplicate from the execution copy.
+    val menuIndex=(0 until base.length()).firstOrNull{idx->base.optJSONObject(idx)?.let{isMenuStep(it)}==true}?:return base
+    val menuTemplate=org.json.JSONObject(base.optJSONObject(menuIndex)?.toString()?:return base)
+     .put("vpnServerMenuStep",true).put("enabled",true)
     val expanded=org.json.JSONArray()
     var currentCountryName=""
     var currentCountryStep:org.json.JSONObject?=null
@@ -4420,7 +4430,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     }
     for(i in 0 until base.length()){
      val original=base.optJSONObject(i)?:continue
-     if(original.optBoolean("vpnServerMenuStep",false))continue
+     if(isMenuStep(original))continue
      val isCountry=original.optBoolean("vpnCountrySelectStep",false)
      val isServer=original.optBoolean("vpnServerSelectStep",false)
      if(isCountry){
