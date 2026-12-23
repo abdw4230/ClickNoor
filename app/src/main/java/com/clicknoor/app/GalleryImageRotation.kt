@@ -280,5 +280,64 @@ object GalleryImageRotation {
         return result
     }
 
+    /** Persist the shared gallery root selected for the smart image library. */
+    fun setLibraryFolder(context: Context, treeUri: Uri) {
+        context.contentResolver.takePersistableUriPermission(
+            treeUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
+        prefs(context).edit().putString(SELECTED_ROOT, treeUri.toString()).apply()
+    }
+
+    fun hasLibraryFolder(context: Context): Boolean =
+        prefs(context).getString(SELECTED_ROOT, null).orEmpty().isNotBlank()
+
+    /** Store a licensed downloaded image directly in the shared hidden gallery folder. */
+    @Synchronized
+    fun addDownloadedImage(
+        context: Context, fileName: String, mimeType: String, bytes: ByteArray,
+        sourceUrl: String, license: String, attribution: String
+    ): Result {
+        if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) return Result(false, "حجم الصورة غير صالح.")
+        val rootText = prefs(context).getString(SELECTED_ROOT, null).orEmpty()
+        if (rootText.isBlank()) return Result(false, "اختر مجلد مكتبة الصور أولاً.")
+        val root = DocumentFile.fromTreeUri(context, Uri.parse(rootText))
+            ?: return Result(false, "تعذر الوصول إلى مجلد مكتبة الصور.")
+        if (!root.canWrite()) return Result(false, "لا توجد صلاحية كتابة في مجلد مكتبة الصور.")
+        val items = read(context)
+        if ((0 until items.length()).any { items.optJSONObject(it)?.optString("sourceUrl") == sourceUrl }) {
+            return Result(true, "الصورة موجودة بالفعل.", items.length())
+        }
+        val hidden = ensureHiddenFolder(root) ?: return Result(false, "تعذر إنشاء مجلد الصور المخفية.")
+        val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "commons_image.jpg" }
+        val dot = safeName.lastIndexOf('.')
+        val stem = if (dot > 0) safeName.substring(0, dot) else safeName
+        val ext = if (dot > 0) safeName.substring(dot) else ".jpg"
+        var uniqueName = safeName
+        var suffix = 1
+        while (hidden.findFile(uniqueName) != null) {
+            uniqueName = "${stem}_${suffix}${ext}"
+            suffix++
+        }
+        val file = hidden.createFile(mimeType.ifBlank { "image/jpeg" }, uniqueName)
+            ?: return Result(false, "تعذر إنشاء ملف الصورة داخل المكتبة.")
+        try {
+            context.contentResolver.openOutputStream(file.uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("تعذر حفظ الصورة")
+        } catch (e: Exception) {
+            try { file.delete() } catch (_: Exception) {}
+            return Result(false, "فشل حفظ الصورة: ${e.message.orEmpty()}")
+        }
+        val id = "commons:" + sourceUrl
+        items.put(JSONObject()
+            .put("id", id).put("name", uniqueName)
+            .put("originalParent", root.uri.toString())
+            .put("hiddenParent", hidden.uri.toString())
+            .put("currentUri", file.uri.toString())
+            .put("revealed", false).put("seen", false)
+            .put("sourceUrl", sourceUrl).put("license", license).put("attribution", attribution))
+        save(context, items)
+        return Result(true, "تمت إضافة الصورة إلى المكتبة المشتركة.", items.length())
+    }
+
     fun count(context: Context): Int = read(context).length()
 }
