@@ -184,12 +184,46 @@ class MainActivity : Activity() {
         val index = source.getIntExtra("clicknoor_failed_step_index", -1)
         val raw = source.getStringExtra("clicknoor_failed_steps").orEmpty()
         val savedPath = source.getStringExtra("clicknoor_failed_saved_path").orEmpty().ifBlank { null }
-        val steps = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
-        if (index !in 0 until steps.length()) return
+        val captured = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        if (index !in 0 until captured.length()) return
+        var steps = captured
+        var editorIndex = index
+        // Never let a temporary playback/fallback array replace the saved route in preferences.
+        if (!savedPath.isNullOrBlank()) {
+            val all = readLibrary()
+            val full = all.optJSONArray(savedPath)
+            if (full != null && full.length() > 0) {
+                val failed = captured.optJSONObject(index)
+                var match = -1
+                if (failed != null) {
+                    val stamp = failed.optLong("recordedAt", 0L)
+                    if (stamp > 0L) for (i in 0 until full.length()) {
+                        if (full.optJSONObject(i)?.optLong("recordedAt", 0L) == stamp) { match = i; break }
+                    }
+                    if (match < 0) for (i in 0 until full.length()) {
+                        val candidate = full.optJSONObject(i) ?: continue
+                        val sameType = candidate.optString("type", "tap") == failed.optString("type", "tap")
+                        val sameText = candidate.optString("targetLabel").ifBlank { candidate.optString("text") } ==
+                            failed.optString("targetLabel").ifBlank { failed.optString("text") }
+                        val samePoint = kotlin.math.abs(candidate.optDouble("x", Double.NaN) - failed.optDouble("x", Double.NaN)) < 3.0 &&
+                            kotlin.math.abs(candidate.optDouble("y", Double.NaN) - failed.optDouble("y", Double.NaN)) < 3.0
+                        if (sameType && (sameText || samePoint)) { match = i; break }
+                    }
+                }
+                steps = JSONArray(full.toString())
+                editorIndex = if (match >= 0) match else index.coerceIn(0, steps.length() - 1)
+            }
+        } else {
+            val current = try { JSONArray(learning.getString("steps", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+            if (current.length() > steps.length()) {
+                steps = current
+                editorIndex = index.coerceIn(0, steps.length() - 1)
+            }
+        }
         learning.edit().putString("steps", steps.toString()).putInt("stepCount", steps.length())
-            .putInt("failedStepEditorIndex", index).putBoolean("manualAlternativePending", true).apply()
+            .putInt("failedStepEditorIndex", editorIndex).putBoolean("manualAlternativePending", true).apply()
         window.decorView.post {
-            openStepEditorAt(steps, index, savedPath)
+            openStepEditorAt(steps, editorIndex, savedPath)
             source.removeExtra("clicknoor_open_failed_step_editor")
         }
     }
