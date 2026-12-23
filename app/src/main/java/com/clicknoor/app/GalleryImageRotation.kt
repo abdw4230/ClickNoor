@@ -168,6 +168,63 @@ object GalleryImageRotation {
             " من " + items.length(), items.length())
     }
 
+    /** Copy every managed image into a user-selected phone folder, then remove its hidden/original source. */
+    @Synchronized
+    fun extractAllTo(context: Context, targetDirectory: java.io.File): Result {
+        if (!targetDirectory.exists() || !targetDirectory.isDirectory || !targetDirectory.canWrite()) {
+            return Result(false, "مجلد الاستخراج غير صالح أو لا يمكن الكتابة داخله.", read(context).length())
+        }
+        val items = read(context)
+        if (items.length() == 0) return Result(false, "لا توجد صور مخفية لاستخراجها.", 0)
+        val remaining = JSONArray()
+        var extracted = 0
+        var failed = 0
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val current = treeScoped(context, Uri.parse(item.optString("currentUri")))
+            val source = try { DocumentFile.fromSingleUri(context, current) } catch (_: Exception) { null }
+            if (source == null || !source.exists()) {
+                remaining.put(item)
+                failed++
+                continue
+            }
+            val baseName = item.optString("name").ifBlank { source.name ?: "image" }
+            val dot = baseName.lastIndexOf('.')
+            val stem = if (dot > 0) baseName.substring(0, dot) else baseName
+            val ext = if (dot > 0) baseName.substring(dot) else ""
+            var destination = java.io.File(targetDirectory, baseName)
+            var suffix = 1
+            while (destination.exists()) {
+                destination = java.io.File(targetDirectory, "${stem}_${suffix}${ext}")
+                suffix++
+            }
+            try {
+                val input = context.contentResolver.openInputStream(current)
+                    ?: throw IllegalStateException("تعذر قراءة الصورة")
+                input.use { stream ->
+                    destination.outputStream().use { output -> stream.copyTo(output) }
+                }
+                if (!source.delete()) {
+                    destination.delete()
+                    throw IllegalStateException("تعذر إزالة النسخة المخفية بعد نسخها")
+                }
+                extracted++
+            } catch (_: Exception) {
+                try { destination.delete() } catch (_: Exception) {}
+                remaining.put(item)
+                failed++
+            }
+        }
+        save(context, remaining, "")
+        if (remaining.length() == 0) {
+            prefs(context).edit().putBoolean(ENABLED, false).remove(SELECTED_ROOT).apply()
+        }
+        return Result(failed == 0,
+            "تم استخراج $extracted صورة إلى: ${targetDirectory.absolutePath}" +
+                if (failed > 0) " وتعذر استخراج $failed صورة؛ بقيت محفوظة ويمكن إعادة المحاولة." else "",
+            remaining.length())
+    }
+
     /** Restore every managed image into the exact folder tree selected by the user. */
     @Synchronized
     fun restoreAll(context: Context): Result {
