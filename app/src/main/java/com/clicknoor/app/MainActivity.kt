@@ -724,8 +724,11 @@ class MainActivity : Activity() {
                         }
                         testedLabel[pkg] = state; row.addView(state)
                         row.addView(Button(this@MainActivity).apply {
-                            text = "⚡ اختبار VPN سريع — بدون تشغيل المسار"
-                            setOnClickListener { runExternalVpnQuickTest(pkg, app.optString("label")) }
+                            text = "⚡ اختبار VPN سريع — تجربة دخول الدول والسيرفرات"
+                            setOnClickListener {
+                                if (!check.isChecked || !save()) return@setOnClickListener
+                                runVpnRouteTest(pkg, spinner.selectedItem.toString(), 0, quickRoute = true)
+                            }
                         }, full())
                         row.addView(Button(this@MainActivity).apply {
                             text = "⚡ الفحص الفوري — كل السيرفرات"
@@ -758,68 +761,6 @@ class MainActivity : Activity() {
             .setPositiveButton("حفظ إعدادات التطبيقات") { _, _ ->
                 if (save()) Toast.makeText(this, "تم حفظ مسار واحد كامل لكل تطبيق", Toast.LENGTH_LONG).show()
             }.show()
-    }
-
-    // Quick independent check. It never replays, scans, or waits for saved route steps.
-    private fun runExternalVpnQuickTest(pkg: String, appLabel: String) {
-        Toast.makeText(this, "اختبار سريع لاتصال VPN الحالي…", Toast.LENGTH_SHORT).show()
-        Thread {
-            var exitIp = ""
-            var failure = "لا توجد شبكة VPN متصلة بالإنترنت"
-            try {
-                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-                val vpnNetworks = cm.allNetworks.filter { network ->
-                    val caps = cm.getNetworkCapabilities(network)
-                    caps != null &&
-                        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) &&
-                        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                }
-                for (network in vpnNetworks) {
-                    var connection: java.net.HttpURLConnection? = null
-                    try {
-                        connection = network.openConnection(java.net.URL("https://api.ipify.org?format=json")) as java.net.HttpURLConnection
-                        connection.connectTimeout = 2500
-                        connection.readTimeout = 2500
-                        connection.useCaches = false
-                        if (connection.responseCode in 200..299) {
-                            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(4096) }
-                            val ip = try { JSONObject(body).optString("ip") } catch (_: Exception) { body.trim() }
-                            if (ip.matches(Regex("[0-9a-fA-F:.]{3,64}"))) {
-                                exitIp = ip
-                                break
-                            }
-                        }
-                    } catch (_: Exception) {
-                        failure = "شبكة VPN موجودة لكن تعذّر الوصول للإنترنت عبرها"
-                    } finally {
-                        try { connection?.disconnect() } catch (_: Exception) {}
-                    }
-                }
-            } catch (_: Exception) {
-                failure = "تعذّر فحص اتصال VPN"
-            }
-            val passed = exitIp.isNotBlank()
-            val result = JSONObject()
-                .put("package", pkg)
-                .put("appLabel", appLabel)
-                .put("passed", passed)
-                .put("vpnConnected", passed)
-                .put("internetValidated", passed)
-                .put("exitIp", if (passed) exitIp else "")
-                .put("checkedAt", System.currentTimeMillis())
-                .put("mode", "quick_no_route_replay")
-                .put("message", if (passed) "اتصال VPN والإنترنت يعملان" else failure)
-            val all = try { JSONObject(learning.getString("externalVpnQuickTestResults", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
-            all.put(pkg, result)
-            learning.edit().putString("externalVpnQuickTestResults", all.toString()).apply()
-            runOnUiThread {
-                Toast.makeText(
-                    this,
-                    if (passed) "$appLabel: اتصال VPN سريع ناجح" else "$appLabel: $failure",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }.start()
     }
 
     private fun showVpnServerCountryResults() {
@@ -929,7 +870,7 @@ class MainActivity : Activity() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(cyan)
     }
 
-    private fun runVpnRouteTest(pkg: String, routeName: String, nextApp: Int) {
+    private fun runVpnRouteTest(pkg: String, routeName: String, nextApp: Int, quickRoute: Boolean = false) {
         val paths = try { JSONObject(library.getString("paths", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         var chosenPackage = pkg
         var chosenRoute = routeName
@@ -958,7 +899,8 @@ class MainActivity : Activity() {
         window.decorView.postDelayed({
             sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
                 .putExtra("steps", route.toString()).putExtra("cycles", 1).putExtra("startIndex", 0)
-                .putExtra("vpnProfileTest", true).putExtra("vpnTestPackage", chosenPackage)
+                .putExtra("vpnProfileTest", !quickRoute).putExtra("vpnQuickRouteTest", quickRoute)
+                .putExtra("vpnTestPackage", chosenPackage)
                 .putExtra("vpnTestCountry", "").putExtra("vpnTestNextApp", nextApp == 1))
             Toast.makeText(this, if (nextApp == 1) "بدأ اختبار التكرار التالي: $chosenRoute" else "بدأ اختبار المسار الكامل: $chosenRoute", Toast.LENGTH_LONG).show()
         }, 2200L)
