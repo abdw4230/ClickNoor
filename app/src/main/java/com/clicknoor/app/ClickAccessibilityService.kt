@@ -4377,11 +4377,20 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   // Expand one-time recorded VPN navigation actions into the repeated
   // menu -> country -> server taps needed to visit every marked server.
   // The saved route remains compact; expansion is applied only to an execution copy.
-  private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.JSONArray{
-   if((0 until source.length()).any{source.optJSONObject(it)?.optBoolean("vpnNavigationExpanded",false)==true})return source
-   val menuIndex=(0 until source.length()).firstOrNull{source.optJSONObject(it)?.optBoolean("vpnServerMenuStep",false)==true}?:return source
-   val menuTemplate=source.optJSONObject(menuIndex)?:return source
-   val expanded=org.json.JSONArray()
+   private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.JSONArray{
+    // Rebuild from original steps every time: discard previously injected menu
+    // clones and clear expansion flags so newly-added countries/servers are included.
+    val base=org.json.JSONArray()
+    for(i in 0 until base.length()){
+     val original=base.optJSONObject(i)?:continue
+     if(original.optBoolean("vpnNavigationReplayClone",false))continue
+     val clean=org.json.JSONObject(original.toString())
+     clean.remove("vpnNavigationExpanded")
+     base.put(clean)
+    }
+    val menuIndex=(0 until base.length()).firstOrNull{base.optJSONObject(it)?.optBoolean("vpnServerMenuStep",false)==true}?:return base
+    val menuTemplate=base.optJSONObject(menuIndex)?:return base
+    val expanded=org.json.JSONArray()
    var currentCountryName=""
    var currentCountryStep:org.json.JSONObject?=null
    var serverCountInCountry=0
@@ -4406,15 +4415,15 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    }
    // Build a lookup from explicitly marked country-selection steps. This lets
    // a server refer to its country by name even when route steps are interleaved.
-   for(i in 0 until source.length()){
-    val step=source.optJSONObject(i)?:continue
+   for(i in 0 until base.length()){
+    val step=base.optJSONObject(i)?:continue
     if(!step.optBoolean("vpnCountrySelectStep",false))continue
     val name=countryName(step)
     val key=normalizeCountry(name)
     if(key.isNotBlank()&&!countryTemplates.containsKey(key))countryTemplates[key]=step
    }
-   for(i in 0 until source.length()){
-    val original=source.optJSONObject(i)?:continue
+   for(i in 0 until base.length()){
+    val original=base.optJSONObject(i)?:continue
     val isCountry=original.optBoolean("vpnCountrySelectStep",false)
     val isServer=original.optBoolean("vpnServerSelectStep",false)
     if(isCountry){
