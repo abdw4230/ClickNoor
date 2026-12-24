@@ -8155,9 +8155,10 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     val localNow=aiWindowLocalSignature()
     val localUiChanged=aiStepLocalBaselineSignature.isNotBlank() && localNow.isNotBlank() &&
      localNow!=aiStepLocalBaselineSignature
-    // Confirm a meaningful in-page change even when the overall screen stays the same.
-    // Require an accessibility event, same foreground app, and a stable UI tree.
-    if(requireScreenChange && localUiChanged && eventSeen && packageMatch &&
+    // Confirm meaningful local element changes for every gesture type, including
+    // long-press and multi-tap. A full-screen profile match or a separate event
+    // counter is not required when the accessibility tree itself changed stably.
+    if(localUiChanged && packageMatch &&
        elapsed>=adaptiveFloor && stablePolls>=2){
      aiLastUiLatencyMs=elapsed
      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.65+elapsed*0.35).toLong().coerceIn(220L,2200L)
@@ -8218,7 +8219,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     }
     // Coordinate taps often intentionally leave the screen unchanged. Gesture dispatch
     // is sufficient evidence to continue after a learned safety interval; do not call it failure.
-    if(!requireScreenChange && elapsed>=adaptiveFloor+(180L/verifySpeed).toLong().coerceAtLeast(45L) && profileMatch){
+    if(!requireScreenChange && elapsed>=adaptiveFloor+(180L/verifySpeed).toLong().coerceAtLeast(45L) && (profileMatch || localUiChanged)){
      if(eventSeen){
       aiLastUiLatencyMs=elapsed
       aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.7+elapsed*0.3).toLong().coerceIn(220L,1800L)
