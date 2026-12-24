@@ -2730,7 +2730,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  // was no tunnel beforehand, never issue a second toggle tap.
  private fun verifyVpnOpenAfterTap(
   steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,expectedPackage:String,
-  wasConnectedBefore:Boolean,onVerified:()->Unit
+  wasConnectedBefore:Boolean,onVerified:()->Unit,retryAttempt:Int=0
  ){
   val timeout=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
@@ -2755,6 +2755,24 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     true
    }else performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)).also{onComplete(it)}
   }
+  fun retrySameOpen(reason:String){
+   if(retryAttempt>=2){
+    saveResult(false,reason+"_after_retries")
+    statusLabel?.text="فشل فصل/إعادة اتصال VPN بعد محاولتين إضافيتين — تم إيقاف المسار عند نفس خطوة Open دون تغيير السيرفر"
+    pauseAiStepForConfirmation(steps,index,"Open","تعذر تأكيد فصل الاتصال وإعادة تشغيله. لم يتم الانتقال إلى السيرفر التالي.")
+    return
+   }
+   statusLabel?.text="إعادة محاولة Open على نفس السيرفر ("+(retryAttempt+1)+"/2) — لن يتم تغيير السيرفر"
+   h.postDelayed({
+    if(!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
+    val sent=performAiTapWithHiddenMenu(step,stepStrategyKey(step,index))
+    if(!sent){
+     retrySameOpen(reason+"_retry_tap_failed")
+    }else{
+     verifyVpnOpenAfterTap(steps,index,step,expectedPackage,true,onVerified,retryAttempt+1)
+    }
+   },1200L)
+  }
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning||aiCurrentStepIndex!=index)return
@@ -2777,9 +2795,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         tapOpenAgain{sent->
          h.post{
           if(!sent){
-           saveResult(false,"reconnect_tap_failed")
-           statusLabel?.text="تعذر الضغط على Open لإعادة الاتصال — انتظار استعادة VPN"
-           waitForExternalVpn(steps,index+1)
+           retrySameOpen("reconnect_tap_failed")
           }else{
            reconnectTapSent=true
            phase="verify"
@@ -2790,9 +2806,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         return@post
        }
        if(elapsed>=timeout){
-        saveResult(false,"old_vpn_tunnel_did_not_disconnect")
-        statusLabel?.text="لم يتأكد فصل اتصال VPN القديم — لن أضغط Open مرة ثانية حتى لا أفصل الاتصال بالخطأ"
-        waitForExternalVpn(steps,index+1)
+        retrySameOpen("old_vpn_tunnel_did_not_disconnect")
        }else{
         statusLabel?.text="فحص فصل اتصال VPN القديم قبل إعادة التشغيل — "+(elapsed/1000L)+" ثانية"
         h.postDelayed(this,700L)
@@ -2808,9 +2822,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        return@post
       }
       if(elapsed>=timeout){
-       saveResult(false,"new_vpn_connection_not_verified")
-       statusLabel?.text="لم ينجح فحص اتصال VPN الجديد بعد المهلة — انتظار استعادة الاتصال"
-       waitForExternalVpn(steps,index+1)
+       retrySameOpen("new_vpn_connection_not_verified")
       }else{
        statusLabel?.text="انتظار اتصال VPN الجديد وفحص خروج الإنترنت — "+(elapsed/1000L)+" ثانية"
        h.postDelayed(this,900L)
