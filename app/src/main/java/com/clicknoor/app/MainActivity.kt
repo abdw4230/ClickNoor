@@ -2513,11 +2513,17 @@ class MainActivity : Activity() {
             }
             try {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                val firstStream = if (item.uri.scheme == "file")
+                    java.io.FileInputStream(java.io.File(item.uri.path ?: ""))
+                else contentResolver.openInputStream(item.uri)
+                firstStream?.use { BitmapFactory.decodeStream(it, null, bounds) }
                 val sample = BitmapFactory.Options().apply {
                     inSampleSize = maxOf(1, minOf(bounds.outWidth / 220, bounds.outHeight / 220))
                 }
-                contentResolver.openInputStream(item.uri)?.use { input ->
+                val secondStream = if (item.uri.scheme == "file")
+                    java.io.FileInputStream(java.io.File(item.uri.path ?: ""))
+                else contentResolver.openInputStream(item.uri)
+                secondStream?.use { input ->
                     BitmapFactory.decodeStream(input, null, sample)?.let { preview.setImageBitmap(it) }
                 }
             } catch (_: Exception) {}
