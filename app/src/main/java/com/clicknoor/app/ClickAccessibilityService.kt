@@ -4493,8 +4493,10 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     for(i in 0 until base.length()){
      val item=base.optJSONObject(i)?:continue
      if(item.optBoolean("vpnCountrySelectStep",false)){
-      scanCountry=countryName(item)
-      val key=normalizeCountry(scanCountry)
+      scanCountry=item.optString("vpnCountryName").trim()
+       .ifBlank{item.optString("targetLabel").trim()}
+       .ifBlank{item.optString("text").trim()}
+      val key=normalizeCountryKey(scanCountry)
       if(key.isNotBlank()){
        if(!countryOrder.contains(key))countryOrder.add(key)
        if(!countryStepByKey.containsKey(key))countryStepByKey[key]=item
@@ -4502,7 +4504,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
       }
      }else if(item.optBoolean("vpnServerSelectStep",false)){
       val assigned=item.optString("vpnServerCountryName").trim().ifBlank{scanCountry}
-      val countryKey=normalizeCountry(assigned)
+      val countryKey=normalizeCountryKey(assigned)
       if(countryKey.isBlank())continue
       if(!countryStepByKey.containsKey(countryKey) && !countryOrder.contains(countryKey)){
        countryOrder.add(countryKey)
