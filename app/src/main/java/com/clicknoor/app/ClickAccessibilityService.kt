@@ -6044,6 +6044,31 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   }catch(_:Exception){null}
  }
  private fun isExternalVpnConnected():Boolean=externalVpnNetwork(false)!=null
+ // Confirm that the active VPN tunnel belongs to the VPN app whose Open
+ // button is about to run. A different VPN app must never cause Open to skip.
+ private fun isExternalVpnConnectedForPackage(expectedPackage:String):Boolean{
+  if(expectedPackage.isBlank())return false
+  return try{
+   val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+   if(android.os.Build.VERSION.SDK_INT>=31){
+    cm.allNetworks.any{network->
+     val caps=cm.getNetworkCapabilities(network)?:return@any false
+     if(!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+      !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))return@any false
+     val ownerUid=caps.ownerUid
+     if(ownerUid<0)return@any false
+     packageManager.getPackagesForUid(ownerUid)?.contains(expectedPackage)==true
+    }
+   }else{
+    // Android 10-11 do not expose VPN network ownership through the public
+    // API. Never guess based on another app's tunnel; keep Open enabled.
+    false
+   }
+  }catch(e:Exception){
+   android.util.Log.w("ClickNoor","Unable to verify VPN owner for $expectedPackage",e)
+   false
+  }
+ }
  private fun isExternalVpnReady():Boolean=externalVpnNetwork(true)!=null
  private fun isVpnControlStep(step:org.json.JSONObject?):Boolean{
   if(step==null)return false
@@ -6972,8 +6997,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     aiVpnOpenEntryGeneration++
    }
   }
-  if(activeStep?.optBoolean("vpnOpenStep",false)==true && isExternalVpnConnected()){
-   // Open is a connect action, not a toggle: avoid disconnecting an active tunnel.
+  if(activeStep?.optBoolean("vpnOpenStep",false)==true && isExternalVpnConnectedForPackage(activePackage)){
+   // Open is a connect action, not a toggle: skip only when this exact VPN app owns the active tunnel.
    val openPackage=activePackage
    if(openPackage.isNotBlank())aiVpnOpenExecutedEntries[openPackage]=aiVpnOpenEntryGeneration
    statusLabel?.text="اتصال VPN قائم بالفعل — تخطي زر Open دون النقر عليه"
