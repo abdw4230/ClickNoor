@@ -1,5 +1,6 @@
 name: Build ClickNoor APK
 # Build both complete installable APK variants from the full app source.
+# Pushes to the active feature branch also produce a fresh full APK build.
 
 on:
   workflow_dispatch:
