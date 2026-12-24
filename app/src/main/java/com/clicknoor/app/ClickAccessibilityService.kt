@@ -7490,7 +7490,14 @@ notifyMovedRepeatedPathButton(step,index)
       if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
       else if(aiPlanRunning){
        val continueAfterCapture={
-        if(aiPlanRunning)h.postDelayed({
+        if(aiPlanRunning && numberedStep.optInt("tapCount",1).coerceIn(1,20)>1 && !numberedStep.optBoolean("captureNumericId",false)){
+         // A multi-tap coordinate step is an action, not a navigation step.
+         // dispatchCoordinateTapSequence reports success only after Android
+         // completes every requested tap; a refresh/polling control may keep
+         // the same page and produce no accessibility-tree or scroll change.
+         statusLabel?.text="اكتملت جميع النقرات المتعددة بالإحداثيات — متابعة الخطوة التالية دون اشتراط تغيّر الصفحة"
+         h.postDelayed({if(aiPlanRunning)runAiStep(steps,index+1)},300L)
+        }else if(aiPlanRunning)h.postDelayed({
          if(!aiPlanRunning)return@postDelayed
          // Opening the soft keyboard or focusing an editable field is a
          // concrete result of a coordinate tap, even when the page itself
