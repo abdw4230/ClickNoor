@@ -2594,7 +2594,6 @@ class MainActivity : Activity() {
                     }
                     try { startActivityForResult(intent, REQUEST_GALLERY_DISPLAY_TREE) }
                     catch (_: Exception) { Toast.makeText(this@MainActivity, "تعذر فتح اختيار مجلد العرض", Toast.LENGTH_LONG).show() }
-                    dialog.dismiss()
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)))
             addView(note("مجلد العرض المحفوظ: " + (GalleryImageRotation.getRotationDisplayFolder(this@MainActivity)?.lastPathSegment ?: "لم يتم تحديده بعد") + ". سيُستخدم تلقائيًا مع كل تكرار دون سؤالك مرة أخرى."))
