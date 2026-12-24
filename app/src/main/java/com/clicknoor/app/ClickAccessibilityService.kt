@@ -4248,7 +4248,10 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     // A normal wrap from the last configured profile back to the first
     // starts a fresh uniqueness round after every profile was visited.
     if(pass==0 && index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
-    val expandedRoute=expandVpnServerNavigationSteps(org.json.JSONArray(savedRoute.toString()))
+    val routeWithFreshCountryGroups=org.json.JSONArray(savedRoute.toString())
+    // Rebuild country ranges from explicit country-selection markers each run.
+    autoMarkVpnCountrySegments(routeWithFreshCountryGroups)
+    val expandedRoute=expandVpnServerNavigationSteps(routeWithFreshCountryGroups)
     // Ordinary repeated playback consumes the saved grades immediately. It does
     // not run the 30-second per-server preflight gate; that gate is test-mode only.
     val route=applyVpnPreflightFastSelection(expandedRoute,pkg)
@@ -4567,6 +4570,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    }
  private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
   if(steps.length()<2)return 0
+  // Boundary markers are positional; clear stale positions after route edits.
+  for(i in 0 until steps.length()){
+   val item=steps.optJSONObject(i)?:continue
+   item.remove("vpnCountryBoundary")
+   steps.put(i,item)
+  }
   val hasVpnContext=(0 until steps.length()).any{i->
    val item=steps.optJSONObject(i)?:return@any false
    item.optBoolean("vpnServerMenuStep",false)||item.optBoolean("vpnServerSelectStep",false)||
