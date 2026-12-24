@@ -2602,10 +2602,11 @@ class MainActivity : Activity() {
         }
         val rotationCategory = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("الكل — بنات وشباب وأخرى", "بنات فقط", "شباب فقط"))
+                listOf("الكل — بنات وأولاد وأخرى", "بنات فقط", "أولاد فقط", "أخرى فقط"))
             setSelection(when (GalleryImageRotation.getRotationCategory(this@MainActivity)) {
                 "girls" -> 1
                 "boys" -> 2
+                "other" -> 3
                 else -> 0
             })
             onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -2614,6 +2615,7 @@ class MainActivity : Activity() {
                     GalleryImageRotation.setRotationCategory(this@MainActivity, when (position) {
                         1 -> "girls"
                         2 -> "boys"
+                        3 -> "other"
                         else -> "all"
                     })
                 }
@@ -5334,7 +5336,7 @@ class MainActivity : Activity() {
                     contentResolver.takePersistableUriPermission(uri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                     Thread {
-                        val result = GalleryImageRotation.hideImages(this, uri)
+                        val result = GalleryImageRotation.hideImages(this, uri, GalleryImageRotation.getRotationCategory(this))
                         runOnUiThread {
                             Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
                             render()
