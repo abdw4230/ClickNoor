@@ -2713,6 +2713,92 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   h.postDelayed(poll,250L)
   return true
  }
+ private fun hasVerifiedVpnExitForPackage(expectedPackage:String):Boolean{
+  if(expectedPackage.isBlank()||!isExternalVpnConnectedForPackage(expectedPackage))return false
+  return try{
+   val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+   cm.allNetworks.any{network->
+    val caps=cm.getNetworkCapabilities(network)
+    caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&
+     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&
+     inspectVpnExit(network).optString("exitCheckStatus")=="verified"
+   }
+  }catch(_:Exception){false}
+ }
+ // Verify the result of the recorded Open tap. If a tunnel was already active
+ // before the tap and the tap toggled it off, retry Open exactly once. If there
+ // was no tunnel beforehand, never issue a second toggle tap.
+ private fun verifyVpnOpenAfterTap(
+  steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,expectedPackage:String,
+  wasConnectedBefore:Boolean,onVerified:()->Unit
+ ){
+  val timeout=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   .getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
+  val started=android.os.SystemClock.elapsedRealtime()
+  var retryUsed=false
+  var retryPending=false
+  var retryGraceStarted=false
+  val poll=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning||aiCurrentStepIndex!=index)return
+    Thread{
+     val verified=hasVerifiedVpnExitForPackage(expectedPackage)
+     h.post{
+      if(!aiPlanRunning||aiCurrentStepIndex!=index)return@post
+      if(verified){
+       val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+       prefs.edit().putString("externalVpnOpenVerificationLastResult",
+        org.json.JSONObject().put("package",expectedPackage).put("passed",true)
+         .put("wasConnectedBefore",wasConnectedBefore).put("retried",retryUsed)
+         .put("checkedAt",System.currentTimeMillis()).toString()).apply()
+       statusLabel?.text=if(retryUsed)"تم إيقاف الاتصال بالنقرة الأولى ثم تشغيله بالنقرة الثانية — تم تأكيد اتصال VPN الحقيقي"
+        else "تم تأكيد اتصال VPN الحقيقي بعد خطوة Open"
+       onVerified()
+       return@post
+      }
+      val elapsed=android.os.SystemClock.elapsedRealtime()-started
+      if(wasConnectedBefore&&!retryUsed&&elapsed>=3000L&&!retryPending){
+       retryPending=true
+       retryUsed=true
+       statusLabel?.text="نقرة Open أوقفت اتصال VPN السابق — إعادة النقر مرة واحدة لإعادة التشغيل"
+       val afterRetry: (Boolean)->Unit={sent->
+        h.post{
+         retryPending=false
+         if(!sent){
+          statusLabel?.text="تعذر إعادة النقر على Open — إيقاف المسار حتى يعود VPN"
+          waitForExternalVpn(steps,index+1)
+         }else{
+          retryGraceStarted=true
+          h.postDelayed(this,900L)
+         }
+        }
+       }
+       if(step.optBoolean("coordinateOnly",false)||!step.optBoolean("monitor",true)){
+        dispatchCoordinateTapSequence(steps,index,org.json.JSONObject(step.toString())){ok->afterRetry(ok)}
+       }else{
+        afterRetry(performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)))
+       }
+       return@post
+      }
+      if(elapsed>=timeout){
+       val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+       prefs.edit().putString("externalVpnOpenVerificationLastResult",
+        org.json.JSONObject().put("package",expectedPackage).put("passed",false)
+         .put("wasConnectedBefore",wasConnectedBefore).put("retried",retryUsed)
+         .put("checkedAt",System.currentTimeMillis()).put("failure","vpn_exit_not_verified").toString()).apply()
+       statusLabel?.text="خطوة Open لم تؤكد اتصال VPN الحقيقي بعد المهلة — المسار متوقف بأمان"
+       waitForExternalVpn(steps,index+1)
+      }else{
+       statusLabel?.text="انتظار تأكيد اتصال VPN الحقيقي بعد Open — "+(elapsed/1000L)+" ثانية"
+       h.postDelayed(this,1000L)
+      }
+     }
+    }.start()
+   }
+  }
+  statusLabel?.text="تم تنفيذ Open — فحص نفق VPN وخروج الإنترنت قبل متابعة المسار"
+  h.post(poll)
+ }
  private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
    val monitor=step.optBoolean("monitor",true)
    // Coordinate-only steps must replay immediately at the recorded point.
@@ -2731,6 +2817,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // Coordinate-only disables target-name matching, never page-load readiness checks.
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
+   val openVpnStep=step.optBoolean("vpnOpenStep",false)
+   val openVpnPackage=currentForegroundPackageName()
+   val openVpnWasConnectedBefore=openVpnStep&&isExternalVpnConnectedForPackage(openVpnPackage)
    val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
    // Keep semantic retries short when a captured label (often an app name) cannot be resolved; the original recorded point remains the fallback.
    val coordinatePageGate=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") &&
@@ -2809,7 +2898,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        if(success){
         saveStepStrategy(strategyKey,"coordinates")
         statusLabel?.text="نجحت الإحداثيات الاحتياطية — حفظها لهذه الخطوة في التكرارات القادمة"
-        waitForUiSettled(beforeTap,true,null,350L,{
+        if(openVpnStep){
+         verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore){
+          if(aiPlanRunning)runAiStep(steps,index+1)
+         }
+        }else waitForUiSettled(beforeTap,true,null,350L,{
          clearStepStrategy(strategyKey)
          pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات الاحتياطية لكن لم يصل حدث يؤكد نتيجة الشاشة؛ ستُجرّب طريقة بديلة في التكرار التالي")
         }){if(aiPlanRunning)runAiStep(steps,index+1)}
@@ -3078,8 +3171,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       if(!aiPlanRunning || aiCurrentStepIndex!=index)return@dispatchCoordinateTapSequence
       if(success){
        saveStepStrategy(strategyKey,"live_bounds")
-       statusLabel?.text="تم تنفيذ اللمسة على موضع المرجع المطابق — الانتقال مباشرة للمرجع التالي"
-       runAiStep(steps,index+1)
+       statusLabel?.text="تم تنفيذ اللمسة على موضع المرجع المطابق"
+       if(openVpnStep){
+        verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore){
+         if(aiPlanRunning)runAiStep(steps,index+1)
+        }
+       }else runAiStep(steps,index+1)
       }else{
        statusLabel?.text="المرجع ما زال ظاهرًا — إعادة محاولة اللمسة على موضعه الحالي"
        h.postDelayed(this,(45L/getAiSpeedFactor()).toLong().coerceAtLeast(25L))
@@ -3097,7 +3194,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      val appIconLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
       .map{step.optString(it).trim()}.firstOrNull{isReliableTargetLabel(it)}.orEmpty()
      val continueAfterTap:()->Unit={
-      if(semanticLabels.isNotEmpty()){
+      if(openVpnStep){
+       verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore){
+        if(aiPlanRunning)runAiStep(steps,index+1)
+       }
+      }else if(semanticLabels.isNotEmpty()){
        // The next step's reference is the readiness check; do not wait for a full-page signature.
        if(aiPlanRunning)runAiStep(steps,index+1)
       }else if(!monitor){
