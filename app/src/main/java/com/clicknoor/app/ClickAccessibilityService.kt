@@ -4614,12 +4614,13 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
        }
       }
       if(serverCountInCountry>0){
-       // Every additional server needs the picker. Preserve the checkbox on
-       // the active country step: checked = country once; unchecked = repeat
-       // the country tap before each server.
-       addMenu()
+       // When the country is selected once, servers in that same country are
+       // consecutive: do not reopen the server picker or reselect the country.
+       // If "select country once" is off, reopen the picker and reselect the
+       // country before this server, keeping the required menu -> country -> server order.
        val countryStep=currentCountryStep
        if(countryStep!=null&&!countryStep.optBoolean("vpnCountryOnceForServers",false)){
+        addMenu()
         addCountry(countryStep)
        }
       }
