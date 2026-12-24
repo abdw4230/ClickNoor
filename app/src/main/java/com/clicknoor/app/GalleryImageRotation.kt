@@ -54,18 +54,73 @@ object GalleryImageRotation {
         } catch (_: Exception) { uri }
     }
 
-    private fun move(context: Context, source: Uri, from: Uri, to: Uri): Uri? = try {
-        // moveDocument returns a plain document URI on some providers. Rebuild it
-        // under the persisted tree grant before moving it again or opening it.
-        val scopedSource = treeScoped(context, source)
-        val scopedFrom = treeScoped(context, from)
-        val scopedTo = treeScoped(context, to)
-        val moved = DocumentsContract.moveDocument(context.contentResolver, scopedSource, scopedFrom, scopedTo)
-        if (moved != null) {
-            try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
-        }
-        moved?.let { treeScoped(context, it) }
-    } catch (_: Exception) { null }
+    private fun scopeInTree(uri: Uri, tree: Uri?): Uri {
+        if (tree == null) return uri
+        return try {
+            val documentId = DocumentsContract.getDocumentId(uri)
+            DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+        } catch (_: Exception) { uri }
+    }
+
+    private fun treeForParent(context: Context, parent: Uri): Uri? {
+        val display = getRotationDisplayFolder(context)
+        if (display != null && display.toString() == parent.toString()) return display
+        return prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
+    }
+
+    private fun move(context: Context, source: Uri, from: Uri, to: Uri): Uri? {
+        val fromTree = treeForParent(context, from)
+        val toTree = treeForParent(context, to)
+        val scopedSource = scopeInTree(source, fromTree)
+        val scopedFrom = scopeInTree(from, fromTree)
+        val scopedTo = scopeInTree(to, toTree)
+
+        // Prefer a provider-native move, but many Android document providers do
+        // not implement moveDocument. Fall back to copy + verified delete.
+        try {
+            val moved = DocumentsContract.moveDocument(context.contentResolver, scopedSource, scopedFrom, scopedTo)
+            if (moved != null) {
+                try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
+                return scopeInTree(moved, toTree)
+            }
+        } catch (_: Exception) { }
+
+        return try {
+            val sourceDoc = DocumentFile.fromSingleUri(context, scopedSource) ?: return null
+            if (!sourceDoc.exists()) return null
+            val name = sourceDoc.name?.takeIf { it.isNotBlank() } ?: "ClickNoor-image.jpg"
+            val mime = sourceDoc.type?.takeIf { it.isNotBlank() } ?: "image/jpeg"
+            val created = DocumentsContract.createDocument(context.contentResolver, scopedTo, mime, name) ?: return null
+            try {
+                val input = context.contentResolver.openInputStream(scopedSource)
+                    ?: throw IllegalStateException("تعذر قراءة الملف الأصلي")
+                var copied = 0L
+                input.use { src ->
+                    val output = context.contentResolver.openOutputStream(created, "w")
+                        ?: throw IllegalStateException("تعذر الكتابة في المجلد الهدف")
+                    output.use { dst ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = src.read(buffer)
+                            if (count < 0) break
+                            dst.write(buffer, 0, count)
+                            copied += count
+                        }
+                        dst.flush()
+                    }
+                }
+                if (copied <= 0L) throw IllegalStateException("الملف المنقول فارغ")
+                val deleted = try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) }
+                    catch (_: Exception) { sourceDoc.delete() }
+                if (!deleted) throw IllegalStateException("تعذر حذف المصدر بعد التحقق من النسخة")
+                try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
+                scopeInTree(created, toTree)
+            } catch (_: Exception) {
+                try { DocumentsContract.deleteDocument(context.contentResolver, created) } catch (_: Exception) {}
+                null
+            }
+        } catch (_: Exception) { null }
+    }
 
     private fun ensureHiddenFolder(parent: DocumentFile): DocumentFile? {
         var folder = parent.findFile(".ClickNoorHidden")
@@ -394,42 +449,60 @@ object GalleryImageRotation {
     fun restoreAll(context: Context): Result {
         val items = read(context)
         val rootText = prefs(context).getString(SELECTED_ROOT, null).orEmpty()
-        val targetRoot = if (rootText.isNotBlank()) DocumentFile.fromTreeUri(context, Uri.parse(rootText)) else null
-        if (items.length() > 0 && (targetRoot == null || !targetRoot.isDirectory || !targetRoot.canWrite())) {
-            return Result(false, "تعذر الوصول إلى المجلد الذي اخترته أول مرة. أعد اختيار المجلد نفسه وامنح التطبيق صلاحية الكتابة.", items.length())
+        val libraryTree = if (rootText.isNotBlank()) Uri.parse(rootText) else null
+        val libraryRoot = libraryTree?.let { DocumentFile.fromTreeUri(context, it) }
+        if (items.length() > 0 && (libraryRoot == null || !libraryRoot.isDirectory || !libraryRoot.canWrite())) {
+            return Result(false, "تعذر الوصول إلى مجلد مكتبة الصور. أعد اختياره وامنح التطبيق صلاحية القراءة والكتابة.", items.length())
         }
         var restored = 0
         var blocked = 0
         val remaining = JSONArray()
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
-            val current = treeScoped(context, Uri.parse(item.optString("currentUri")))
+            val revealed = item.optBoolean("revealed", false)
+            val sourceParent = if (revealed) getRotationDisplayFolder(context)
+                ?: Uri.parse(item.optString("originalParent"))
+            else Uri.parse(item.optString("hiddenParent"))
+            val originalParent = Uri.parse(item.optString("originalParent"))
+            val sourceTree = treeForParent(context, sourceParent)
+            val currentRaw = Uri.parse(item.optString("currentUri"))
+            val current = if (currentRaw.scheme == "file") currentRaw else scopeInTree(currentRaw, sourceTree)
+
             if (current.scheme == "file") {
                 val restoredToOriginal = restoreFileToDocumentParent(
-                    context, current, Uri.parse(item.optString("originalParent")), item.optString("name")
+                    context, current, originalParent, item.optString("name")
                 )
                 if (restoredToOriginal) restored++ else { remaining.put(item); blocked++ }
                 continue
             }
-            val sourceParent = if (item.optBoolean("revealed", false))
-                (getRotationDisplayFolder(context) ?: Uri.parse(item.optString("originalParent")))
-            else Uri.parse(item.optString("hiddenParent"))
-            val targetUri = targetRoot!!.uri
-            if (sourceParent.toString() == targetUri.toString()) {
-                val existing = try { DocumentFile.fromSingleUri(context, current)?.exists() == true } catch (_: Exception) { false }
-                if (existing) restored++ else { remaining.put(item); blocked++ }
+
+            val existing = try { DocumentFile.fromSingleUri(context, current)?.exists() == true } catch (_: Exception) { false }
+            if (!existing) {
+                remaining.put(item)
+                blocked++
                 continue
             }
-            val existing = try { DocumentFile.fromSingleUri(context, current)?.exists() == true } catch (_: Exception) { false }
-            val moved = if (existing) move(context, current, sourceParent, targetUri) else null
-            if (moved != null) {
-                item.put("currentUri", moved.toString())
+
+            val target = scopeInTree(originalParent, libraryTree)
+            if (sourceParent.toString() == originalParent.toString()) {
                 restored++
-            } else { remaining.put(item); blocked++ }
+                continue
+            }
+            val moved = move(context, current, sourceParent, target)
+            if (moved != null) {
+                item.put("currentUri", moved.toString()).put("revealed", false)
+                restored++
+            } else {
+                remaining.put(item)
+                blocked++
+            }
         }
         save(context, remaining, "")
         if (remaining.length() == 0) prefs(context).edit().putBoolean(ENABLED, false).remove(SELECTED_ROOT).apply()
-        return Result(blocked == 0, "تم استخراج $restored صورة إلى المجلد الذي اخترته." + if (blocked > 0) " تعذر نقل $blocked صورة؛ ستظل محفوظة في مكانها الحالي ويمكن إعادة المحاولة." else "", remaining.length())
+        return Result(blocked == 0,
+            "تمت استعادة $restored صورة إلى مجلداتها الأصلية." +
+                if (blocked > 0) " تعذر استعادة $blocked صورة؛ لم تُحذف من مكانها الحالي ويمكن إعادة المحاولة." else "",
+            remaining.length())
     }
 
     fun setEnabled(context: Context, enabled: Boolean) {
@@ -462,7 +535,10 @@ object GalleryImageRotation {
             val raw = item.optString("currentUri")
             if (raw.isBlank()) continue
             val uri = try { Uri.parse(raw) } catch (_: Exception) { continue }
-            val scoped = treeScoped(context, uri)
+            val sourceParent = if (item.optBoolean("revealed", false))
+                getRotationDisplayFolder(context) ?: Uri.parse(item.optString("originalParent"))
+            else Uri.parse(item.optString("hiddenParent"))
+            val scoped = if (uri.scheme == "file") uri else scopeInTree(uri, treeForParent(context, sourceParent))
             if (scoped.scheme == "file") {
                 val file = try { java.io.File(scoped.path ?: "") } catch (_: Exception) { null }
                 if (file != null && file.isFile) result.add(HiddenImage(item.optString("name", file.name), scoped, item.optBoolean("revealed", false)))
