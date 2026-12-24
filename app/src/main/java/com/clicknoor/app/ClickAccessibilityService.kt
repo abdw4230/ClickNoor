@@ -4483,7 +4483,10 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
       if(inheritedCountryDisabled)continue
      }else if(clean.optBoolean("vpnServerSelectStep",false)){
       val assigned=clean.optString("vpnServerCountryName").trim()
-      val effectiveCountry=assigned.ifBlank{inheritedCountry}
+      // The saved route's positional country group is authoritative. Server
+      // metadata can be stale after editing/reordering and must not pull a
+      // later country's server back into an earlier (possibly disabled) group.
+      val effectiveCountry=inheritedCountry.ifBlank{assigned}
       if(inheritedCountryDisabled ||
        (effectiveCountry.isNotBlank() && normalizeCountryKey(effectiveCountry) in disabledCountries))continue
      }
@@ -4580,7 +4583,9 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      }else if(isServer){
       val assignedCountry=original.optString("vpnServerCountryName").trim()
       val wantedKey=normalizeCountry(assignedCountry)
-      if(wantedKey.isNotBlank()&&wantedKey!=normalizeCountry(currentCountryName)){
+      // Server metadata is only a fallback before any country is selected.
+      // Never jump backwards from the current source-order group on stale metadata.
+      if(currentCountryName.isBlank()&&wantedKey.isNotBlank()){
        val template=countryTemplates[wantedKey]
        if(template!=null){
         addMenu()
@@ -4631,7 +4636,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     val countryPicker=listOf("choose country","select country","country selection","الدولة","اختار الدولة","اختر الدولة","اختيار الدولة")
      .any{label.contains(it)}
     if(countryPicker){
-     item.put("vpnCountrySelectStep",true).put("enabled",true)
+     item.put("vpnCountrySelectStep",true)
+     if(!item.has("enabled"))item.put("enabled",true)
      steps.put(i,item)
     }
    }
@@ -4649,7 +4655,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    val step=steps.optJSONObject(i)?:continue
    if(step.optBoolean("vpnNavigationReplayClone",false))continue
    if(!step.optBoolean("vpnCountrySelectStep",false))continue
-   step.put("enabled",true)
+   // Preserve the editor's enabled checkbox during automatic boundary detection.
    steps.put(i,step)
    val rawName=step.optString("vpnCountryName").trim()
     .ifBlank{step.optString("targetLabel").trim()}
