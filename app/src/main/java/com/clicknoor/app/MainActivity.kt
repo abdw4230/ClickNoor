@@ -4944,6 +4944,7 @@ class MainActivity : Activity() {
                 7103 -> browseExportDirectory(Environment.getExternalStorageDirectory())
                 7104 -> browsePhoneDirectory(Environment.getExternalStorageDirectory())
                 7105 -> if (grantResults.size >= 2 && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) browseGalleryExtractionDirectory(Environment.getExternalStorageDirectory()) else Toast.makeText(this, "لم يتم منح أذونات الملفات", Toast.LENGTH_LONG).show()
+                7111 -> if (grantResults.size >= 2 && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) browseGalleryDisplayDirectory(Environment.getExternalStorageDirectory()) else Toast.makeText(this, "لم يتم منح أذونات الملفات", Toast.LENGTH_LONG).show()
             }
         } else Toast.makeText(this, "لم يتم منح إذن التخزين", Toast.LENGTH_LONG).show()
     }
@@ -4967,7 +4968,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT in 23..29 &&
             (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED ||
              checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED)) {
-            requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 7105)
+            requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 7111)
             return
         }
         browseGalleryDisplayDirectory(Environment.getExternalStorageDirectory())
