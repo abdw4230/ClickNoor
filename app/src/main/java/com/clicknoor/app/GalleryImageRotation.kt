@@ -136,10 +136,12 @@ object GalleryImageRotation {
         prefs(context).getString(DISPLAY_FOLDER, null)?.let { Uri.parse(it) }
 
     private fun transferToFolder(context: Context, sourceUri: Uri, targetTree: Uri, fileName: String): Uri? {
+        // SAF providers differ: canWrite() and delete() are not consistently implemented.
+        // Verify the actual create/write operation instead of rejecting a usable folder early.
         val source = try { DocumentFile.fromSingleUri(context, sourceUri) } catch (_: Exception) { null } ?: return null
         if (!source.exists()) return null
         val target = try { DocumentFile.fromTreeUri(context, targetTree) } catch (_: Exception) { null } ?: return null
-        if (!target.isDirectory || !target.canWrite()) return null
+        if (!target.isDirectory) return null
         val base = fileName.ifBlank { source.name ?: "ClickNoor-image.jpg" }
         val dot = base.lastIndexOf('.')
         val stem = if (dot > 0) base.substring(0, dot) else base
@@ -147,14 +149,17 @@ object GalleryImageRotation {
         var candidate = base
         var suffix = 1
         while (target.findFile(candidate) != null) { candidate = stem + "_" + suffix + ext; suffix++ }
-        val created = target.createFile(source.type ?: "image/jpeg", candidate) ?: return null
+        val created = try { target.createFile(source.type ?: "image/jpeg", candidate) } catch (_: Exception) { null } ?: return null
         return try {
-            val input = context.contentResolver.openInputStream(source.uri) ?: throw IllegalStateException("source")
+            val input = context.contentResolver.openInputStream(source.uri) ?: throw IllegalStateException("تعذر قراءة الصورة الأصلية")
             input.use { stream ->
-                val output = context.contentResolver.openOutputStream(created.uri) ?: throw IllegalStateException("target")
-                output.use { stream.copyTo(it) }
+                val output = context.contentResolver.openOutputStream(created.uri, "w")
+                    ?: throw IllegalStateException("المجلد المحدد لا يسمح بإنشاء ملف")
+                output.use { destination -> stream.copyTo(destination); destination.flush() }
             }
-            if (!source.delete()) throw IllegalStateException("delete")
+            // Some SAF providers allow creating files but refuse deletion. A successful copy
+            // is still a valid transfer; keep the source tracked so rotation can continue.
+            try { source.delete() } catch (_: Exception) { false }
             created.uri
         } catch (_: Exception) {
             try { created.delete() } catch (_: Exception) {}
