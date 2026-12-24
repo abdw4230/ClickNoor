@@ -2529,10 +2529,31 @@ class MainActivity : Activity() {
                 "التدوير التلقائي: " + if (GalleryImageRotation.isEnabled(this@MainActivity)) "يعمل" else "متوقف"
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
+        val rotationCategory = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("الكل — بنات وشباب وأخرى", "بنات فقط", "شباب فقط"))
+            setSelection(when (GalleryImageRotation.getRotationCategory(this@MainActivity)) {
+                "girls" -> 1
+                "boys" -> 2
+                else -> 0
+            })
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    GalleryImageRotation.setRotationCategory(this@MainActivity, when (position) {
+                        1 -> "girls"
+                        2 -> "boys"
+                        else -> "all"
+                    })
+                }
+            }
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(4))
             addView(status)
+            addView(note("حدد نوع الصور التي يستخدمها ClickNoor مع كل تكرار للمسار. هذا اختيار عام محفوظ لكل المسارات."))
+            addView(rotationCategory, LinearLayout.LayoutParams(-1, dp(48)))
             addView(Button(this@MainActivity).apply {
                 text = "المعرض الذكي — معاينة وتنزيل صور مرخصة"
                 isAllCaps = false
