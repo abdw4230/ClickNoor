@@ -367,7 +367,12 @@ object GalleryImageRotation {
         if ((0 until items.length()).any { items.optJSONObject(it)?.optString("sourceUrl") == sourceUrl }) {
             return Result(true, "الصورة موجودة بالفعل.", items.length())
         }
-        val hidden = ensureHiddenFolder(root) ?: return Result(false, "تعذر إنشاء مجلد الصور المخفية.")
+        val safeCategory = category.takeIf { it in setOf("girls", "boys", "other") } ?: "other"
+        val categoryFolderName = when (safeCategory) { "girls" -> "صور_البنات"; "boys" -> "صور_الولاد"; else -> "صور_أخرى" }
+        val categoryFolder = root.findFile(categoryFolderName)?.takeIf { it.isDirectory }
+            ?: root.createDirectory(categoryFolderName)
+            ?: return Result(false, "تعذر إنشاء مجلد القسم: $categoryFolderName")
+        val hidden = ensureHiddenFolder(categoryFolder) ?: return Result(false, "تعذر إنشاء مجلد الصور المخفية للقسم.")
         val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "commons_image.jpg" }
         val dot = safeName.lastIndexOf('.')
         val stem = if (dot > 0) safeName.substring(0, dot) else safeName
@@ -390,12 +395,12 @@ object GalleryImageRotation {
         val id = "commons:" + sourceUrl
         items.put(JSONObject()
             .put("id", id).put("name", uniqueName)
-            .put("originalParent", root.uri.toString())
+            .put("originalParent", categoryFolder.uri.toString())
             .put("hiddenParent", hidden.uri.toString())
             .put("currentUri", file.uri.toString())
             .put("revealed", false).put("seen", false)
             .put("sourceUrl", sourceUrl).put("license", license).put("attribution", attribution)
-            .put("category", category.takeIf { it in setOf("girls", "boys", "other") } ?: "other"))
+            .put("category", safeCategory))
         save(context, items)
         return Result(true, "تمت إضافة الصورة إلى المكتبة المشتركة.", items.length())
     }
