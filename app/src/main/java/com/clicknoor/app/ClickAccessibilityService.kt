@@ -7490,14 +7490,25 @@ notifyMovedRepeatedPathButton(step,index)
       if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
       else if(aiPlanRunning){
        val continueAfterCapture={
-        if(aiPlanRunning)waitForUiSettled(signatureBefore,false,null,250L,{
-         val longPressStrategyKey=stepStrategyKey(numberedStep,index)
-         if(preferredStepStrategy(longPressStrategyKey)=="coordinates")clearStepStrategy(longPressStrategyKey)
-         else saveStepStrategy(longPressStrategyKey,"coordinates")
-         pauseAiStepForConfirmation(steps,index,text,"لم يظهر أثر طريقة تنفيذ النقرة — ستُجرّب طريقة بديلة في التكرار التالي")
-        }){
-         if(aiPlanRunning)runAiStep(steps,index+1)
-        }
+        if(aiPlanRunning)h.postDelayed({
+         if(!aiPlanRunning)return@postDelayed
+         // Opening the soft keyboard or focusing an editable field is a
+         // concrete result of a coordinate tap, even when the page itself
+         // remains unchanged and emits no useful window-content event.
+         if(hasFocusedEditableOrVisibleKeyboard()){
+          statusLabel?.text="تمت النقرة وظهرت لوحة المفاتيح أو تم التركيز على خانة الكتابة — الخطوة ناجحة"
+          runAiStep(steps,index+1)
+         }else{
+          waitForUiSettled(signatureBefore,false,null,250L,{
+           val longPressStrategyKey=stepStrategyKey(numberedStep,index)
+           if(preferredStepStrategy(longPressStrategyKey)=="coordinates")clearStepStrategy(longPressStrategyKey)
+           else saveStepStrategy(longPressStrategyKey,"coordinates")
+           pauseAiStepForConfirmation(steps,index,text,"لم يظهر أثر طريقة تنفيذ النقرة — ستُجرّب طريقة بديلة في التكرار التالي")
+          }){
+           if(aiPlanRunning)runAiStep(steps,index+1)
+          }
+         }
+        },350L)
        }
        if(numberedStep.optBoolean("captureNumericId",false))
         captureChangedNumericIdAfterStep(steps,index,previousClip,continueAfterCapture)
@@ -7649,6 +7660,27 @@ notifyMovedRepeatedPathButton(step,index)
   // or for the screen to look different.
   h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},450L)
   return true
+ }
+ private fun hasFocusedEditableOrVisibleKeyboard():Boolean {
+  val root=rootInActiveWindow
+  if(root!=null)try{
+   val focused=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+   if(focused!=null){
+    val valid=focused.isEditable && focused.isFocused && focused.isVisibleToUser
+    focused.recycle()
+    if(valid)return true
+   }
+  }catch(_:Exception){}finally{root.recycle()}
+  return try{
+   windows.orEmpty().any{window->
+    try{
+     if(window.type!=AccessibilityWindowInfo.TYPE_INPUT_METHOD)return@any false
+     val bounds=android.graphics.Rect()
+     window.getBoundsInScreen(bounds)
+     !bounds.isEmpty
+    }catch(_:Exception){false}
+   }
+  }catch(_:Exception){false}
  }
  private fun aiWindowSignature():String {
   val out=StringBuilder()
