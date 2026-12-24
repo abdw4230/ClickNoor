@@ -4463,8 +4463,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
       if(name.isNotBlank())disabledCountries.add(normalizeCountryKey(name))
      }
     }
+    // Track source-order grouping as well as explicit server-country metadata.
+    // A disabled country selector removes its servers even if their country
+    // field is blank or stale, without touching the following country group.
     val base=org.json.JSONArray()
     var inheritedCountry=""
+    var inheritedCountryDisabled=false
     for(i in 0 until source.length()){
      val original=source.optJSONObject(i)?:continue
      if(original.optBoolean("vpnNavigationReplayClone",false))continue
@@ -4474,11 +4478,14 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
       inheritedCountry=clean.optString("vpnCountryName").trim()
        .ifBlank{clean.optString("targetLabel").trim()}
        .ifBlank{clean.optString("text").trim()}
-      if(!clean.optBoolean("enabled",true) && inheritedCountry.isNotBlank())continue
-      if(normalizeCountryKey(inheritedCountry) in disabledCountries)continue
+      inheritedCountryDisabled=!clean.optBoolean("enabled",true) ||
+       (inheritedCountry.isNotBlank() && normalizeCountryKey(inheritedCountry) in disabledCountries)
+      if(inheritedCountryDisabled)continue
      }else if(clean.optBoolean("vpnServerSelectStep",false)){
-      val assigned=clean.optString("vpnServerCountryName").trim().ifBlank{inheritedCountry}
-      if(assigned.isNotBlank() && normalizeCountryKey(assigned) in disabledCountries)continue
+      val assigned=clean.optString("vpnServerCountryName").trim()
+      val effectiveCountry=assigned.ifBlank{inheritedCountry}
+      if(inheritedCountryDisabled ||
+       (effectiveCountry.isNotBlank() && normalizeCountryKey(effectiveCountry) in disabledCountries))continue
      }
      base.put(clean)
     }
@@ -4643,14 +4650,6 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
         currentCountryStep=template
         serverCountInCountry=0
         hasSelectedCountry=true
-       }else{
-        // This server belongs to a country whose country-selection marker was
-        // explicitly removed. Never inherit the previous country's selector.
-        currentCountryName=assignedCountry
-        currentCountryStep=null
-        serverCountInCountry=0
-        hasSelectedCountry=false
-       }
       }
       if(serverCountInCountry>0){
        // Every additional server needs the picker. Preserve the checkbox on
@@ -4686,7 +4685,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   if(hasVpnContext){
    for(i in 0 until steps.length()){
     val item=steps.optJSONObject(i)?:continue
-    if(item.optBoolean("vpnCountrySelectStep",false) || item.optBoolean("vpnCountrySelectStepManuallySet",false))continue
+    if(item.optBoolean("vpnCountrySelectStep",false))continue
     val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel")
      .map{item.optString(it).orEmpty()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
     val countryPicker=listOf("choose country","select country","country selection","الدولة","اختار الدولة","اختر الدولة","اختيار الدولة")
@@ -4710,7 +4709,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    val step=steps.optJSONObject(i)?:continue
    if(step.optBoolean("vpnNavigationReplayClone",false))continue
    if(!step.optBoolean("vpnCountrySelectStep",false))continue
-   // Keep the user independent step-enabled setting; a country marker must not force execution.
+   step.put("enabled",true)
    steps.put(i,step)
    val rawName=step.optString("vpnCountryName").trim()
     .ifBlank{step.optString("targetLabel").trim()}
