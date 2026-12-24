@@ -1415,6 +1415,7 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
     listOf("_referenceSourceIndex","_vpnExecutionCopy","vpnNavigationExpanded","vpnNavigationReplayClone",
      "_vpnOpenGeneratedCheck","_vpnOpenCheckAfterType","_vpnOpenCheckAfterName","_vpnOpenCheckAfterSourceIndex",
      "_vpnSkippedByPreflight","_vpnTestUnitBoundary","_vpnTestUnitName","_vpnTestUnitCountry","_vpnTestUnitKey",
+     "_vpnOpenVerificationPending","_vpnExpectedPackage","_vpnWasConnectedBeforeTap",
      "_repeatDoneRuntime","_repeatCheckedAtNextIndex").forEach{clean.remove(it)}
     val runtimeKeys=ArrayList<String>();val iterator=clean.keys()
     while(iterator.hasNext())runtimeKeys.add(iterator.next())
@@ -4485,6 +4486,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    listOf("_referenceSourceIndex","_vpnExecutionCopy","vpnNavigationExpanded","vpnNavigationReplayClone",
     "_vpnOpenGeneratedCheck","_vpnOpenCheckAfterType","_vpnOpenCheckAfterName","_vpnOpenCheckAfterSourceIndex",
     "_vpnSkippedByPreflight","_vpnTestUnitBoundary","_vpnTestUnitName","_vpnTestUnitCountry","_vpnTestUnitKey",
+    "_vpnOpenVerificationPending","_vpnExpectedPackage","_vpnWasConnectedBeforeTap",
     "_repeatDoneRuntime","_repeatCheckedAtNextIndex").forEach{clean.remove(it)}
    cleanRoute.put(clean)
   }
@@ -6692,6 +6694,22 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
 
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  // Verify a runtime-only Open action before advancing to the next saved step.
+  if(index>0&&!aiVpnQuickRouteTestMode){
+   val previous=steps.optJSONObject(index-1)
+   if(previous?.optBoolean("_vpnOpenVerificationPending",false)==true){
+    val expectedPackage=previous.optString("_vpnExpectedPackage")
+    val wasConnectedBefore=previous.optBoolean("_vpnWasConnectedBeforeTap",false)
+    verifyVpnOpenAfterTap(steps,index-1,previous,expectedPackage,wasConnectedBefore){
+     previous.remove("_vpnOpenVerificationPending")
+     previous.remove("_vpnExpectedPackage")
+     previous.remove("_vpnWasConnectedBeforeTap")
+     steps.put(index-1,previous)
+     runAiStep(steps,index)
+    }
+    return
+   }
+  }
   if(!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&!aiVpnRecoveryActive)ensureAiVpnBackgroundMonitor(steps)
   // Repeat the entire previous action, not just its tap count. This boundary is
   // shared by taps, long presses, swipes and other completed actions. Search
@@ -7126,7 +7144,18 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    return
   }
   val activeStep=steps.optJSONObject(index)
-  val isVpnAppStep = activeStep?.optBoolean("vpnOpenStep",false)==true ||
+     if(activeStep?.optBoolean("vpnOpenStep",false)==true&&!aiVpnQuickRouteTestMode&&
+      !activeStep.optBoolean("_vpnOpenVerificationPending",false)){
+    val expectedPackage=activePackage.takeIf{it.isNotBlank()&&it!=packageName}?:aiVpnTestPackage.ifBlank{
+     val profiles=try{org.json.JSONArray(runPrefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+     profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
+    }
+    activeStep.put("_vpnOpenVerificationPending",true)
+     .put("_vpnExpectedPackage",expectedPackage)
+     .put("_vpnWasConnectedBeforeTap",hasAndroidVpnConnectionForPackage(expectedPackage))
+    steps.put(index,activeStep)
+   }
+val isVpnAppStep = activeStep?.optBoolean("vpnOpenStep",false)==true ||
    activeStep?.optBoolean("vpnServerSelectStep",false)==true ||
    activeStep?.optBoolean("vpnCountrySelectStep",false)==true
   if(isVpnAppStep && activePackage.isNotBlank()){
