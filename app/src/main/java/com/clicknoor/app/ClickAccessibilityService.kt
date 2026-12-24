@@ -4251,6 +4251,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     val routeWithFreshCountryGroups=org.json.JSONArray(savedRoute.toString())
     // Rebuild country ranges from explicit country-selection markers each run.
     autoMarkVpnCountrySegments(routeWithFreshCountryGroups)
+    autoMarkVpnChangeOpenControls(routeWithFreshCountryGroups)
     val expandedRoute=expandVpnServerNavigationSteps(routeWithFreshCountryGroups)
     // Ordinary repeated playback consumes the saved grades immediately. It does
     // not run the 30-second per-server preflight gate; that gate is test-mode only.
@@ -4695,6 +4696,46 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    steps.optJSONObject(start)?.put("vpnCountryBoundary","start")?.put("vpnCountryName",country)
    steps.optJSONObject(end)?.put("vpnCountryBoundary","end")?.put("vpnCountryName",country)
    marked++
+  }
+  return marked
+ }
+
+ // Some VPN apps expose only two controls: Change and Open/Connect.
+ // Treat Change as the server-rotation action and Open as the connect action.
+ // The normal Open guard still skips Open whenever an external VPN is connected.
+ private fun autoMarkVpnChangeOpenControls(steps:org.json.JSONArray):Int{
+  val hasCountryOrServer=(0 until steps.length()).any{i->
+   val st=steps.optJSONObject(i)?:return@any false
+   st.optBoolean("vpnServerMenuStep",false)||st.optBoolean("vpnServerSelectStep",false)||
+    st.optBoolean("vpnCountrySelectStep",false)||st.optString("vpnCountryBoundary").isNotBlank()
+  }
+  if(hasCountryOrServer)return 0
+  fun label(st:org.json.JSONObject):String=
+   listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
+    .map{st.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").trim().lowercase(java.util.Locale.ROOT)
+  val changeWords=listOf("change","تغيير","تبديل","تغيير الخادم","تغيير السيرفر","خادم آخر","سيرفر آخر")
+  val openWords=listOf("open","connect","start","اتصال","توصيل","تشغيل vpn","فتح الاتصال","ابدأ الاتصال")
+  val changeIndexes=ArrayList<Int>()
+  val openIndexes=ArrayList<Int>()
+  for(i in 0 until steps.length()){
+   val st=steps.optJSONObject(i)?:continue
+   if(st.optBoolean("vpnNavigationReplayClone",false))continue
+   val value=label(st)
+   if(value.isBlank())continue
+   if(changeWords.any{word->if(word.all{it.code<128})Regex("(^|[^a-z])"+Regex.escape(word)+"([^a-z]|$)").containsMatchIn(value) else value.contains(word)})changeIndexes.add(i)
+   if(openWords.any{word->if(word.all{it.code<128})Regex("(^|[^a-z])"+Regex.escape(word)+"([^a-z]|$)").containsMatchIn(value) else value.contains(word)})openIndexes.add(i)
+  }
+  if(changeIndexes.isEmpty()||openIndexes.isEmpty())return 0
+  var marked=0
+  for(i in changeIndexes){
+   val st=steps.optJSONObject(i)?:continue
+   st.put("vpnServerSelectStep",true).put("vpnServerName","تغيير تلقائي").put("vpnChangeOnlyMode",true).put("enabled",true)
+   steps.put(i,st);marked++
+  }
+  for(i in openIndexes){
+   val st=steps.optJSONObject(i)?:continue
+   st.put("vpnOpenStep",true).put("vpnOpenOncePerEntry",true).put("enabled",true)
+   steps.put(i,st);marked++
   }
   return marked
  }
