@@ -2,6 +2,8 @@ package com.clicknoor.app
 
 import android.content.Context
 import android.net.Uri
+import android.media.MediaScannerConnection
+import android.os.Environment
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import org.json.JSONArray
@@ -47,19 +49,48 @@ object GalleryImageRotation {
     }
 
     private fun treeScoped(context: Context, uri: Uri): Uri {
-        val tree = prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) } ?: return uri
+        val tree = prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
+        return scopeInTree(uri, tree)
+    }
+
+    /**
+     * SAF tree URIs identify a folder selection, not a document URI. APIs such
+     * as createDocument/moveDocument require the selected tree's root document
+     * URI. Passing the tree URI directly makes the reveal operation fail on
+     * providers that do not support native moveDocument.
+     */
+    private fun scopeInTree(uri: Uri, tree: Uri?): Uri {
         return try {
-            val documentId = DocumentsContract.getDocumentId(uri)
-            DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+            val isTree = DocumentsContract.isTreeUri(uri)
+            val documentId = if (isTree) DocumentsContract.getTreeDocumentId(uri)
+                else DocumentsContract.getDocumentId(uri)
+            val effectiveTree = tree ?: if (isTree) uri else null
+            if (effectiveTree != null) DocumentsContract.buildDocumentUriUsingTree(effectiveTree, documentId)
+            else uri
         } catch (_: Exception) { uri }
     }
 
-    private fun scopeInTree(uri: Uri, tree: Uri?): Uri {
-        if (tree == null) return uri
-        return try {
-            val documentId = DocumentsContract.getDocumentId(uri)
-            DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
-        } catch (_: Exception) { uri }
+    /** Refresh Android's media index after a file is moved into a visible folder. */
+    private fun notifyGalleryIndex(context: Context, uri: Uri) {
+        try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
+        val path = try {
+            if (uri.scheme == "file") uri.path
+            else if (uri.authority == "com.android.externalstorage.documents") {
+                val id = if (DocumentsContract.isTreeUri(uri)) DocumentsContract.getTreeDocumentId(uri)
+                    else DocumentsContract.getDocumentId(uri)
+                val split = id.split(":", limit = 2)
+                if (split.size != 2) null
+                else {
+                    val volumeRoot = if (split[0].equals("primary", true))
+                        Environment.getExternalStorageDirectory()
+                    else java.io.File("/storage/" + split[0])
+                    java.io.File(volumeRoot, split[1]).absolutePath
+                }
+            } else null
+        } catch (_: Exception) { null }
+        if (!path.isNullOrBlank() && java.io.File(path).isFile) {
+            try { MediaScannerConnection.scanFile(context, arrayOf(path), null, null) } catch (_: Exception) {}
+        }
     }
 
     private fun treeForParent(context: Context, parent: Uri): Uri? {
@@ -80,8 +111,9 @@ object GalleryImageRotation {
         try {
             val moved = DocumentsContract.moveDocument(context.contentResolver, scopedSource, scopedFrom, scopedTo)
             if (moved != null) {
-                try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
-                return scopeInTree(moved, toTree)
+                val visibleUri = scopeInTree(moved, toTree)
+                notifyGalleryIndex(context, visibleUri)
+                return visibleUri
             }
         } catch (_: Exception) { }
 
@@ -113,8 +145,9 @@ object GalleryImageRotation {
                 val deleted = try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) }
                     catch (_: Exception) { sourceDoc.delete() }
                 if (!deleted) throw IllegalStateException("تعذر حذف المصدر بعد التحقق من النسخة")
-                try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
-                scopeInTree(created, toTree)
+                val visibleUri = scopeInTree(created, toTree)
+                notifyGalleryIndex(context, visibleUri)
+                visibleUri
             } catch (_: Exception) {
                 try { DocumentsContract.deleteDocument(context.contentResolver, created) } catch (_: Exception) {}
                 null
@@ -262,7 +295,7 @@ object GalleryImageRotation {
                     try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) } catch (_: Exception) { false }
                 }
                 if (!deleted) throw IllegalStateException("تعذر حذف المصدر بعد نسخ الصورة")
-                Uri.fromFile(destination)
+                Uri.fromFile(destination).also { notifyGalleryIndex(context, it) }
             } catch (_: Exception) {
                 try { destination.delete() } catch (_: Exception) {}
                 null
