@@ -93,7 +93,8 @@ object GalleryImageRotation {
             } else null
         } catch (_: Exception) { null }
         if (!path.isNullOrBlank() && java.io.File(path).isFile) {
-            try { MediaScannerConnection.scanFile(context, arrayOf(path), null, null) } catch (_: Exception) {}
+            val mime = try { context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } } catch (_: Exception) { null }
+            try { MediaScannerConnection.scanFile(context, arrayOf(path), arrayOf(mime), null) } catch (_: Exception) {}
         }
     }
 
