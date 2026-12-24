@@ -4280,7 +4280,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   vpnPrefs.edit().putBoolean("vpnExternalConnectPending",false).apply()
   if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
   val protectBeforeEntering=vpnPrefs.getBoolean("vpnManagerEnabled",true) &&
-   vpnPrefs.getBoolean("vpnFailClosedEnabled",true) && !aiVpnProfileTestMode
+   vpnPrefs.getBoolean("vpnFailClosedEnabled",true)
   if(protectBeforeEntering && !vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
    if(!vpnPrefs.getBoolean("clickNoorDnsVpnConsentGranted",false)){
     aiPlanPaused=true;aiPausedAtIndex=0
@@ -6773,10 +6773,11 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   }
   val currentVpnStep=steps.optJSONObject(index)
   val routeUsesExternalVpn=aiVpnProfileIndex>=0 || aiVpnSetupStepsCount>0
+  // Apply the same DNS-protection handoff during normal runs and both
+  // full/quick VPN tests. Testing must not bypass the recorded Open-only stop.
   val vpnProtectionRequired=routeUsesExternalVpn &&
    runPrefs.getBoolean("vpnManagerEnabled",true) &&
-   runPrefs.getBoolean("vpnFailClosedEnabled",true) &&
-   !aiVpnProfileTestMode && !aiVpnQuickRouteTestMode
+   runPrefs.getBoolean("vpnFailClosedEnabled",true)
   // Keep ClickNoor DNS filtering active throughout external VPN app launch
   // and all country/server navigation. Stop it only immediately before the
   // recorded Open action, because Android permits only one active VPN tunnel.
