@@ -367,7 +367,8 @@ class SmartGalleryActivity : Activity() {
                     }
                     val result = GalleryImageRotation.addDownloadedImage(
                         this, item.title.substringAfterLast('/').takeLast(90), downloaded.second, downloaded.first,
-                        item.descriptionUrl.ifBlank { item.thumb }, item.license, item.attribution
+                        item.descriptionUrl.ifBlank { item.thumb }, item.license, item.attribution,
+                        when (category.selectedItemPosition) { 1 -> "girls"; 2 -> "boys"; else -> "other" }
                     )
                     if (result.ok) done++ else failed++
                 } catch (_: Exception) { failed++ }
