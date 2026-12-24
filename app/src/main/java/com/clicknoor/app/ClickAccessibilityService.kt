@@ -2735,68 +2735,99 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val timeout=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
   val started=android.os.SystemClock.elapsedRealtime()
-  var retryUsed=false
-  var retryPending=false
-  var retryGraceStarted=false
+  var disconnectTapRequired=wasConnectedBefore
+  var disconnectConfirmedPolls=0
+  var reconnectTapSent=false
+  var reconnectPending=false
+  var phase="disconnect"
+  fun saveResult(passed:Boolean,failure:String=""){
+   val result=org.json.JSONObject().put("package",expectedPackage)
+    .put("passed",passed).put("wasConnectedBefore",wasConnectedBefore)
+    .put("forcedDisconnect",wasConnectedBefore).put("reconnected",reconnectTapSent)
+    .put("checkedAt",System.currentTimeMillis())
+   if(failure.isNotBlank())result.put("failure",failure)
+   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+    .putString("externalVpnOpenVerificationLastResult",result.toString()).apply()
+  }
+  fun tapOpenAgain(onComplete:(Boolean)->Unit){
+   val sent=if(step.optBoolean("coordinateOnly",false)||!step.optBoolean("monitor",true)){
+    dispatchCoordinateTapSequence(steps,index,org.json.JSONObject(step.toString()),onComplete)
+    true
+   }else performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)).also{onComplete(it)}
+  }
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning||aiCurrentStepIndex!=index)return
     Thread{
-     val verified=hasVerifiedVpnExitForPackage(expectedPackage)
+     val connected=hasVerifiedVpnExitForPackage(expectedPackage)
+     val packageConnected=isExternalVpnConnectedForPackage(expectedPackage)
      h.post{
       if(!aiPlanRunning||aiCurrentStepIndex!=index)return@post
-      if(verified){
-       val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-       prefs.edit().putString("externalVpnOpenVerificationLastResult",
-        org.json.JSONObject().put("package",expectedPackage).put("passed",true)
-         .put("wasConnectedBefore",wasConnectedBefore).put("retried",retryUsed)
-         .put("checkedAt",System.currentTimeMillis()).toString()).apply()
-       statusLabel?.text=if(retryUsed)"تم إيقاف الاتصال بالنقرة الأولى ثم تشغيله بالنقرة الثانية — تم تأكيد اتصال VPN الحقيقي"
+      val elapsed=android.os.SystemClock.elapsedRealtime()-started
+      if(phase=="disconnect"){
+       // A pre-existing tunnel must be visibly down before we issue the
+       // second Open tap; otherwise that tap could toggle a still-live tunnel off.
+       if(!packageConnected&&!connected){
+        disconnectConfirmedPolls++
+       }else disconnectConfirmedPolls=0
+       if(disconnectConfirmedPolls>=2){
+        phase="reconnect"
+        statusLabel?.text="تم تأكيد فصل VPN القديم — الضغط على Open لإعادة الاتصال"
+        reconnectPending=true
+        tapOpenAgain{sent->
+         h.post{
+          reconnectPending=false
+          if(!sent){
+           saveResult(false,"reconnect_tap_failed")
+           statusLabel?.text="تعذر الضغط على Open لإعادة الاتصال — انتظار استعادة VPN"
+           waitForExternalVpn(steps,index+1)
+          }else{
+           reconnectTapSent=true
+           phase="verify"
+           h.postDelayed(this,700L)
+          }
+         }
+        }
+        return@post
+       }
+       if(elapsed>=timeout){
+        saveResult(false,"old_vpn_tunnel_did_not_disconnect")
+        statusLabel?.text="لم يتأكد فصل اتصال VPN القديم — لن أضغط Open مرة ثانية حتى لا أفصل الاتصال بالخطأ"
+        waitForExternalVpn(steps,index+1)
+       }else{
+        statusLabel?.text="فحص فصل اتصال VPN القديم قبل إعادة التشغيل — "+(elapsed/1000L)+" ثانية"
+        h.postDelayed(this,700L)
+       }
+       return@post
+      }
+      if(connected){
+       saveResult(true)
+       statusLabel?.text=if(wasConnectedBefore)
+        "تم فصل اتصال VPN القديم ثم إعادة تشغيله — نجاح فحص الاتصال الجديد"
         else "تم تأكيد اتصال VPN الحقيقي بعد خطوة Open"
        onVerified()
        return@post
       }
-      val elapsed=android.os.SystemClock.elapsedRealtime()-started
-      if(wasConnectedBefore&&!retryUsed&&elapsed>=3000L&&!retryPending){
-       retryPending=true
-       retryUsed=true
-       statusLabel?.text="نقرة Open أوقفت اتصال VPN السابق — إعادة النقر مرة واحدة لإعادة التشغيل"
-       val afterRetry: (Boolean)->Unit={sent->
-        h.post{
-         retryPending=false
-         if(!sent){
-          statusLabel?.text="تعذر إعادة النقر على Open — إيقاف المسار حتى يعود VPN"
-          waitForExternalVpn(steps,index+1)
-         }else{
-          retryGraceStarted=true
-          h.postDelayed(this,900L)
-         }
-        }
-       }
-       if(step.optBoolean("coordinateOnly",false)||!step.optBoolean("monitor",true)){
-        dispatchCoordinateTapSequence(steps,index,org.json.JSONObject(step.toString())){ok->afterRetry(ok)}
-       }else{
-        afterRetry(performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)))
-       }
-       return@post
-      }
       if(elapsed>=timeout){
-       val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-       prefs.edit().putString("externalVpnOpenVerificationLastResult",
-        org.json.JSONObject().put("package",expectedPackage).put("passed",false)
-         .put("wasConnectedBefore",wasConnectedBefore).put("retried",retryUsed)
-         .put("checkedAt",System.currentTimeMillis()).put("failure","vpn_exit_not_verified").toString()).apply()
-       statusLabel?.text="خطوة Open لم تؤكد اتصال VPN الحقيقي بعد المهلة — المسار متوقف بأمان"
+       saveResult(false,"new_vpn_connection_not_verified")
+       statusLabel?.text="لم ينجح فحص اتصال VPN الجديد بعد المهلة — انتظار استعادة الاتصال"
        waitForExternalVpn(steps,index+1)
       }else{
-       statusLabel?.text="انتظار تأكيد اتصال VPN الحقيقي بعد Open — "+(elapsed/1000L)+" ثانية"
-       h.postDelayed(this,1000L)
+       statusLabel?.text="انتظار اتصال VPN الجديد وفحص خروج الإنترنت — "+(elapsed/1000L)+" ثانية"
+       h.postDelayed(this,900L)
       }
      }
     }.start()
    }
   }
-  statusLabel?.text="تم تنفيذ Open — فحص نفق VPN وخروج الإنترنت قبل متابعة المسار"
+  // If the VPN was already connected, the first Open tap must turn it off.
+  // We wait for confirmed disconnection, then tap Open again and verify the
+  // newly established tunnel. If it was initially off, the first tap is the
+  // connect action and must not be followed by another toggle.
+  phase=if(disconnectTapRequired)"disconnect" else "verify"
+  statusLabel?.text=if(disconnectTapRequired)
+   "تم الضغط على Open — انتظار فصل الاتصال الحالي قبل إعادة تشغيله"
+   else "تم الضغط على Open — فحص اتصال VPN الجديد"
   h.post(poll)
  }
  private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
