@@ -4070,7 +4070,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    val label=labelInput.ifBlank{"الخطوة "+(stepIndex+1)}.take(180)
    val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    val retryCount=aiCycleRetryAttempts[cycleNumber]?:0
-   if(prefs.getBoolean("retryWholeCycleOnFailure",false) && retryCount<1){
+   if(retryCount<1){
     aiCycleRetryAttempts[cycleNumber]=retryCount+1
     val firstStep=steps.optJSONObject(stepIndex)
     val firstDetails="المحاولة الأولى: الخطوة رقم "+(stepIndex+1)+" («"+label+"»)، النوع="+firstStep?.optString("type").orEmpty().ifBlank{"غير محدد"}+
@@ -7750,7 +7750,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
      requestManualAlternative(steps,stepIndex,description,reason)
      return
     }
-    requestManualAlternative(steps,stepIndex,description,reason)
+    advanceAiPastFailedCycle(steps,stepIndex,description,reason)
    }
  private fun requestManualAlternative(steps:org.json.JSONArray,stepIndex:Int,description:String,reason:String){
   if(!aiPlanRunning || stepIndex !in 0 until steps.length())return
