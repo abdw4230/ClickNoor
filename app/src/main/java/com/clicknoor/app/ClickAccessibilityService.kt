@@ -2767,7 +2767,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   var phaseStarted=android.os.SystemClock.elapsedRealtime()
   var disconnectConfirmedPolls=0
   var reconnectTapSent=false
-  var phase="disconnect"
+  var phase=if(wasConnectedBefore)"disconnect" else "verify"
   fun saveResult(passed:Boolean,failure:String=""){
    val result=org.json.JSONObject().put("package",expectedPackage)
     .put("passed",passed).put("wasConnectedBefore",wasConnectedBefore)
@@ -2784,151 +2784,25 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    }else performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)).also{onComplete(it)}
   }
   fun retrySameOpen(reason:String){
-   if(retryAttempt>=2){
-    saveResult(false,reason+"_after_retries")
-    statusLabel?.text="فشل فصل/إعادة اتصال VPN بعد محاولتين إضافيتين — تم إيقاف المسار عند نفس خطوة Open دون تغيير السيرفر"
-    pauseAiStepForConfirmation(steps,index,"Open","تعذر تأكيد فصل الاتصال وإعادة تشغيله. لم يتم الانتقال إلى السيرفر التالي.")
-    return
-   }
-   statusLabel?.text="إعادة محاولة Open على نفس السيرفر ("+(retryAttempt+1)+"/2) — لن يتم تغيير السيرفر"
-   h.postDelayed({
-    if(!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
-    tapOpenAgain{sent->
-     if(!sent){
-      retrySameOpen(reason+"_retry_tap_failed")
-     }else{
-      verifyVpnOpenAfterTap(steps,index,step,expectedPackage,true,onVerified,retryAttempt+1)
-     }
+    if(retryAttempt>=2){
+     saveResult(false,reason+"_after_retries")
+     statusLabel?.text="فشل فصل/إعادة اتصال VPN بعد محاولتين إضافيتين — تم إيقاف المسار عند نفس خطوة Open دون تغيير السيرفر"
+     pauseAiStepForConfirmation(steps,index,"Open","تعذر تأكيد فصل الاتصال وإعادة تشغيله. لم يتم الانتقال إلى السيرفر التالي.")
+     return
     }
-   },1200L)
-  }
-  val poll=object:Runnable{
-   override fun run(){
-    if(!aiPlanRunning||aiCurrentStepIndex!=index)return
-    Thread{
-     val connected=hasAndroidVpnConnectionForPackage(expectedPackage)
-     val packageConnected=connected
-     val deviceVpnActive=isAndroidVpnTransportActive()
-     h.post{
-      if(!aiPlanRunning||aiCurrentStepIndex!=index)return@post
-      val elapsed=android.os.SystemClock.elapsedRealtime()-phaseStarted
-      if(phase=="disconnect"){
-       // A pre-existing tunnel must be visibly down before we issue the
-       // second Open tap; otherwise that tap could toggle a still-live tunnel off.
-       if(!deviceVpnActive&&!packageConnected){
-        disconnectConfirmedPolls++
-       }else disconnectConfirmedPolls=0
-       if(disconnectConfirmedPolls>=2){
-        phase="reconnect"
-        phaseStarted=android.os.SystemClock.elapsedRealtime()
-        statusLabel?.text="تم تأكيد فصل VPN القديم — الضغط على Open لإعادة الاتصال"
-        tapOpenAgain{sent->
-         h.post{
-          if(!sent){
-           retrySameOpen("reconnect_tap_failed")
-          }else{
-           reconnectTapSent=true
-           phase="verify"
-           h.postDelayed(this,700L)
-          }
-         }
-        }
-        return@post
-       }
-       if(elapsed>=timeout){
-        retrySameOpen("old_vpn_tunnel_did_not_disconnect")
-       }else{
-        statusLabel?.text="فحص فصل اتصال VPN القديم قبل إعادة التشغيل — "+(elapsed/1000L)+" ثانية"
-        h.postDelayed(this,700L)
-       }
-       return@post
-      }
-      if(connected){
-       saveResult(true)
-       statusLabel?.text=if(wasConnectedBefore)
-        "تم فصل اتصال VPN القديم ثم إعادة تشغيله — نجاح فحص الاتصال الجديد"
-        else "تم تأكيد اتصال VPN الحقيقي بعد خطوة Open"
-       onVerified()
-       return@post
-      }
-      if(elapsed>=timeout){
-       retrySameOpen("new_vpn_connection_not_verified")
+    statusLabel?.text="إعادة محاولة Open على نفس السيرفر ("+(retryAttempt+1)+"/2) — لن يتم تغيير السيرفر"
+    h.postDelayed({
+     if(!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
+     val retryWasConnected=hasAndroidVpnConnectionForPackage(expectedPackage)
+     tapOpenAgain{sent->
+      if(!sent){
+       retrySameOpen(reason+"_retry_tap_failed")
       }else{
-       statusLabel?.text="انتظار ظهور اتصال VPN داخل أندرويد — "+(elapsed/1000L)+" ثانية"
-       h.postDelayed(this,900L)
+       verifyVpnOpenAfterTap(steps,index,step,expectedPackage,retryWasConnected,onVerified,retryAttempt+1)
       }
      }
-    }.start()
+    },1200L)
    }
-  }
-  // If the VPN was already connected, the first Open tap must turn it off.
-  // We wait for confirmed disconnection, then tap Open again and verify the
-  // newly established tunnel. If it was initially off, the first tap is the
-  // connect action and must not be followed by another toggle.
-  phase=if(wasConnectedBefore)"disconnect" else "verify"
-  statusLabel?.text=if(wasConnectedBefore)
-   "تم الضغط على Open — انتظار فصل الاتصال الحالي قبل إعادة تشغيله"
-   else "تم الضغط على Open — فحص اتصال VPN الجديد"
-  h.post(poll)
- }
- private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
-   val monitor=step.optBoolean("monitor",true)
-   // Coordinate-only steps must replay immediately at the recorded point.
-   // Do not wait for semantic labels, target visibility, or page text first.
-   val forceRecordedCoordinates=step.optBoolean("coordinateOnly",false) || !monitor
-   val recordedX=step.optDouble("x",-1.0)
-   val recordedY=step.optDouble("y",-1.0)
-   // Coordinate-only steps still require the recorded page to be recognized and stable.
-   // They skip element-name matching, but never skip page readiness validation.
-
-   val waitForTarget=step.optBoolean("waitForTarget",false)
-   val strategyKey=stepStrategyKey(step,index)
-   val preferredStrategy=preferredStepStrategy(strategyKey)
-   val semanticLabels=targetLabelsForStep(step)
-   val hasSemanticLabel=semanticLabels.isNotEmpty()
-   // Coordinate-only disables target-name matching, never page-load readiness checks.
-   val started=android.os.SystemClock.elapsedRealtime()
-   val beforeTap=aiWindowSignature()
-   val openVpnStep=step.optBoolean("vpnOpenStep",false)
-   val openVpnPackage=currentForegroundPackageName()
-   val openVpnWasConnectedBefore=openVpnStep&&isExternalVpnConnectedForPackage(openVpnPackage)
-   val advanceAfterSuccessfulTap:()->Unit={
-    if(openVpnStep){
-     verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore){
-      runAiStep(steps,index+1)
-     }
-    }else runAiStep(steps,index+1)
-   }
-   val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
-   // Keep semantic retries short when a captured label (often an app name) cannot be resolved; the original recorded point remains the fallback.
-   val coordinatePageGate=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") &&
-    step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
-   // Never time out into a blind coordinate tap: wait until the saved page profile
-   // matches, or until the current page has loaded and remained stable.
-   val targetWaitTimeout=if(numberedFileSearch)120000L else if(hasSemanticLabel || waitForTarget || coordinatePageGate)Long.MAX_VALUE else 3500L
-   var lastNumberedScrollAt=0L
-   var lastNumberedSignature=""
-   var unchangedNumberedPolls=0
-   var lastVpnSelectionScrollAt=0L
-   var lastVpnSelectionSignature=""
-   var unchangedVpnSelectionPolls=0
-   var vpnSelectionScrollReversed=true
-   var vpnSelectionScrollAttempts=0
-   var vpnServerSearchPass=0
-   var vpnServerCountryReopenAttempted=false
-   var numberedScrollForward=true
-   var numberedDirectionReversed=false
-   val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel) &&
-    step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
-   val learnedTransition=savedScreenProfileTransition(index)
-   val learnedBeforeSignature=learnedTransition?.optString("before").orEmpty()
-   val learnedBeforePackage=learnedTransition?.optString("package").orEmpty()
-   var coordinateAttempted=false
-   var previousPageSignature=beforeTap
-   var stablePagePolls=0
-   var pageTextSeen=false
-   val coverLabel=semanticLabels.firstOrNull().orEmpty()
-   val coverWaitEnabled=!forceRecordedCoordinates && step.optBoolean("waitForCoverToPass",false)
    val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning || aiCurrentStepIndex!=index)return
@@ -4835,7 +4709,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    if(step.optBoolean("vpnOpenStep",false))continue
    positioned.put(step)
    if(step.optBoolean("vpnServerSelectStep",false)){
-    appendOpenCheck(step,"server")
+    if(step.optBoolean("enabled",true))appendOpenCheck(step,"server")
    }else if(step.optBoolean("vpnCountrySelectStep",false)){
     var hasServerInCountry=false
     for(j in i+1 until route.length()){
