@@ -241,14 +241,20 @@ object GalleryImageRotation {
             }
             val destination = java.io.File(directory, uniqueFileName(directory, baseName))
             return try {
-                source.use { input -> destination.outputStream().use { output -> input.copyTo(output); output.flush() } }
-                if (sourceUri.scheme == "file") {
-                    try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) {}
-                } else {
-                    try { DocumentsContract.deleteDocument(context.contentResolver, sourceUri) } catch (_: Exception) {
-                        try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) } catch (_: Exception) {}
+                var copied = 0L
+                source.use { input ->
+                    destination.outputStream().use { output ->
+                        copied = input.copyTo(output)
+                        output.flush()
                     }
                 }
+                if (copied <= 0L) throw IllegalStateException("الملف المنقول فارغ")
+                val deleted = if (sourceUri.scheme == "file") {
+                    try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) { false }
+                } else {
+                    try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) } catch (_: Exception) { false }
+                }
+                if (!deleted) throw IllegalStateException("تعذر حذف المصدر بعد نسخ الصورة")
                 Uri.fromFile(destination)
             } catch (_: Exception) {
                 try { destination.delete() } catch (_: Exception) {}
@@ -256,44 +262,58 @@ object GalleryImageRotation {
             }
         }
 
-        val target = try { DocumentFile.fromTreeUri(context, targetTree) } catch (_: Exception) { null } ?: run {
-            try { source.close() } catch (_: Exception) {}
-            return null
+        // targetTree can be either a real SAF tree URI or a document URI for a
+        // child folder such as .ClickNoorHidden. fromTreeUri is invalid for the
+        // latter; createDocument must receive that folder's document URI.
+        val libraryTree = prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
+        val targetParent = scopeInTree(targetTree, treeForParent(context, targetTree) ?: libraryTree)
+        val isTree = try { DocumentsContract.isTreeUri(targetTree) } catch (_: Exception) { false }
+        var createdUri: Uri? = null
+        var createdDoc: DocumentFile? = null
+        var candidate = baseName
+        val dot = baseName.lastIndexOf('.')
+        val stem = if (dot > 0) baseName.substring(0, dot) else baseName
+        val ext = if (dot > 0) baseName.substring(dot) else ""
+        for (suffix in 0..99) {
+            candidate = if (suffix == 0) baseName else "${stem}_${suffix}${ext}"
+            if (isTree) {
+                val target = try { DocumentFile.fromTreeUri(context, targetTree) } catch (_: Exception) { null }
+                    ?: run { try { source.close() } catch (_: Exception) {}; return null }
+                if (try { target.findFile(candidate) != null } catch (_: Exception) { false }) continue
+                createdDoc = try { target.createFile(mime, candidate) } catch (_: Exception) { null }
+                createdUri = createdDoc?.uri
+            } else {
+                createdUri = try { DocumentsContract.createDocument(context.contentResolver, targetParent, mime, candidate) }
+                    catch (_: Exception) { null }
+            }
+            if (createdUri != null) break
         }
-        if (!target.isDirectory) {
-            try { source.close() } catch (_: Exception) {}
-            return null
-        }
-        val base = baseName
-        val dot = base.lastIndexOf('.')
-        val stem = if (dot > 0) base.substring(0, dot) else base
-        val ext = if (dot > 0) base.substring(dot) else ""
-        var candidate = base
-        var suffix = 1
-        while (try { target.findFile(candidate) != null } catch (_: Exception) { false }) {
-            candidate = stem + "_" + suffix + ext
-            suffix++
-        }
-        val created = try { target.createFile(mime, candidate) } catch (_: Exception) { null } ?: run {
+        val destinationUri = createdUri ?: run {
             try { source.close() } catch (_: Exception) {}
             return null
         }
         return try {
-            source.use { stream ->
-                val output = context.contentResolver.openOutputStream(created.uri, "w")
+            var copied = 0L
+            source.use { input ->
+                val output = context.contentResolver.openOutputStream(destinationUri, "w")
                     ?: throw IllegalStateException("المجلد المحدد لا يسمح بإنشاء ملف")
-                output.use { destination -> stream.copyTo(destination); destination.flush() }
-            }
-            if (sourceUri.scheme == "file") {
-                try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) {}
-            } else {
-                try { DocumentsContract.deleteDocument(context.contentResolver, sourceUri) } catch (_: Exception) {
-                    try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) } catch (_: Exception) {}
+                output.use { destination ->
+                    copied = input.copyTo(destination)
+                    destination.flush()
                 }
             }
-            created.uri
+            if (copied <= 0L) throw IllegalStateException("الملف المنقول فارغ")
+            val sourceDoc = try { DocumentFile.fromSingleUri(context, scopedSource) } catch (_: Exception) { null }
+            val deleted = try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) }
+                catch (_: Exception) { sourceDoc?.delete() == true }
+            if (!deleted) throw IllegalStateException("تعذر حذف المصدر بعد نسخ الصورة")
+            try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
+            destinationUri
         } catch (_: Exception) {
-            try { created.delete() } catch (_: Exception) {}
+            try {
+                if (createdDoc != null) createdDoc?.delete()
+                else DocumentsContract.deleteDocument(context.contentResolver, destinationUri)
+            } catch (_: Exception) {}
             null
         }
     }
