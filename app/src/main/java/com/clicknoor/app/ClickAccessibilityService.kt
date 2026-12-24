@@ -7491,7 +7491,7 @@ notifyMovedRepeatedPathButton(step,index)
      dispatchCoordinateTapSequence(steps,index,numberedStep){success->
       if(!success)skipFailedAiStep(steps,index,text,"تعذر تنفيذ النقرة المحفوظة")
       else if(aiPlanRunning){
-       val continueAfterCapture={
+       val continueAfterCapture:()->Unit={
         if(aiPlanRunning && numberedStep.optInt("tapCount",1).coerceIn(1,20)>1 && !numberedStep.optBoolean("captureNumericId",false)){
          // A multi-tap coordinate step is an action, not a navigation step.
          // dispatchCoordinateTapSequence reports success only after Android
@@ -7518,6 +7518,7 @@ notifyMovedRepeatedPathButton(step,index)
           }
          }
         },350L)
+        Unit
        }
        if(numberedStep.optBoolean("captureNumericId",false))
         captureChangedNumericIdAfterStep(steps,index,previousClip,continueAfterCapture)
