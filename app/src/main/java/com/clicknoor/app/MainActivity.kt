@@ -4053,7 +4053,10 @@ class MainActivity : Activity() {
     private fun showExecutionModePicker(steps: JSONArray, index: Int, savedName: String?) {
         if (index !in 0 until steps.length()) return
         val step = steps.optJSONObject(index) ?: return
-        val labels = mutableListOf("الطريقة الأصلية: التعرف على الهدف", "التنفيذ بالإحداثيات المحفوظة")
+        val labels = mutableListOf(
+            "التعرف الذكي على العنصر + تجربة طرق النقر الاحتياطية تلقائيًا",
+            "التنفيذ بالإحداثيات المسجلة دون إعادة تسجيل"
+        )
         val modes = mutableListOf("smart", "coordinates")
         if (step.optJSONObject("manualAlternative") != null) {
             labels.add("استخدام البديل اليدوي المحفوظ مسبقًا")
@@ -4063,7 +4066,7 @@ class MainActivity : Activity() {
         val selected = modes.indexOf(current).coerceAtLeast(0)
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("تغيير طريقة تنفيذ الخطوة " + (index + 1))
-            .setMessage("اختر طريقة أخرى دون تسجيل نقرة أو حركة جديدة. لن تُحذف بيانات الخطوة الأصلية.")
+            .setMessage("يمكنك التبديل بين التعرف على العنصر وتجربة طرق النقر الاحتياطية تلقائيًا، أو استخدام الإحداثيات المسجلة، أو البديل اليدوي المحفوظ إن وجد. لن تحتاج لإعادة تسجيل النقرة، ولن يتغير عدد الضغطات أو مدتها أو موضعها الأصلي.")
             .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, which ->
                 step.put("executionMode", modes[which])
                 if (modes[which] == "coordinates") {
