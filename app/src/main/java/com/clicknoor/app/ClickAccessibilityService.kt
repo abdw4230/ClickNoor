@@ -7010,26 +7010,15 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     aiVpnOpenEntryGeneration++
    }
   }
-  // Open/Connect buttons in many VPN apps are toggles: pressing them while
-  // the same app is already connected disconnects the tunnel. Verify ownership
-  // before tapping and skip only when this exact VPN app already owns the tunnel.
-  // A different VPN app's connection must never suppress this app's Open step.
-  if(activeStep?.optBoolean("vpnOpenStep",false)==true && activeStep.optBoolean("vpnOpenOncePerEntry",false) && !aiVpnRecoveryActive){
+  // Always execute the recorded Open/Connect control, even when Android
+  // already reports this VPN as connected. This intentional toggle verifies
+  // that the selected VPN app owns the active tunnel on every Android version.
+  // If the tap turns the tunnel off, the fail-closed VPN wait/recovery path
+  // below the next ordinary route step must reconnect through the saved Open
+  // action before any ordinary route step is allowed to continue. This applies
+  // to normal routes and both quick/fast VPN tests.
+  if(activeStep?.optBoolean("vpnOpenStep",false)==true){
    val openPackage=activePackage
-   if(openPackage.isNotBlank() && isExternalVpnConnectedForPackage(openPackage)){
-    aiVpnOpenExecutedEntries[openPackage]=aiVpnOpenEntryGeneration
-    aiVpnOpenPendingStepIndex=-1
-    aiVpnOpenPendingPackage=""
-    aiVpnOpenPendingGeneration=0L
-    statusLabel?.text="تطبيق VPN متصل بالفعل — تخطي Open حتى لا يفصل الاتصال"
-    h.post{if(aiPlanRunning)runAiStep(steps,index+1)}
-    return
-   }
-   if(openPackage.isNotBlank() && aiVpnOpenExecutedEntries[openPackage]==aiVpnOpenEntryGeneration){
-    statusLabel?.text="تم تنفيذ Open بالفعل في دخول تطبيق VPN الحالي — تخطي التكرار"
-    h.post{if(aiPlanRunning)runAiStep(steps,index+1)}
-    return
-   }
    if(openPackage.isNotBlank()){
     aiVpnOpenPendingStepIndex=index
     aiVpnOpenPendingPackage=openPackage
