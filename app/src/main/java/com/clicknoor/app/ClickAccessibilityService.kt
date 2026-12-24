@@ -2777,7 +2777,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     .putString("externalVpnOpenVerificationLastResult",result.toString()).apply()
   }
   fun tapOpenAgain(onComplete:(Boolean)->Unit){
-   if(step.optBoolean("coordinateOnly",false)||!step.optBoolean("monitor",true)){
+   if(step.optBoolean("coordinateOnly",false)||!step.optBoolean("monitor",true)||targetLabelsForStep(step).isEmpty()){
     dispatchCoordinateTapSequence(steps,index,org.json.JSONObject(step.toString()),onComplete)
    }else onComplete(performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)))
   }
@@ -3227,7 +3227,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
        pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ أمر Open الداخلي بعد اختيار الدولة/السيرفر؛ لم يتم إنشاء خطوة جديدة أو الانتقال للسيرفر التالي.")
       }
      }
-     if(runtimeOpen.optBoolean("coordinateOnly",false)||!runtimeOpen.optBoolean("monitor",true)){
+     if(runtimeOpen.optBoolean("coordinateOnly",false)||!runtimeOpen.optBoolean("monitor",true)||targetLabelsForStep(runtimeOpen).isEmpty()){
       dispatchCoordinateTapSequence(steps,index,runtimeOpen,onRuntimeOpenTapped)
      }else{
       onRuntimeOpenTapped(performAiTapWithHiddenMenu(runtimeOpen,stepStrategyKey(runtimeOpen,index)))
