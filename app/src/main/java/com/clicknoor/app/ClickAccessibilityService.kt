@@ -6107,24 +6107,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    step.optBoolean("vpnNavigationReplayClone",false) ||
    step.optString("vpnCountryBoundary").isNotBlank()
  }
- // Identify the action that actually initiates the external tunnel.
- // DNS protection remains active while menus are browsed. If an Open action
- // follows a country/server selection in the same country segment, Open wins;
- // otherwise the server selection (or country-only selection) starts it.
+ // Only the explicitly recorded Open action hands Android's VPN slot
+ // from ClickNoor DNS filtering to the external VPN. Country/server taps are
+ // navigation only and must never stop the filter.
  private fun isVpnConnectionTriggerStep(steps:org.json.JSONArray,index:Int):Boolean{
   val step=steps.optJSONObject(index)?:return false
-  if(step.optBoolean("vpnOpenStep",false))return true
-  val isCountry=step.optBoolean("vpnCountrySelectStep",false)
-  val isServer=step.optBoolean("vpnServerSelectStep",false)
-  if(!isCountry&&!isServer)return false
-  for(j in index+1 until steps.length()){
-   val next=steps.optJSONObject(j)?:continue
-   if(next.optBoolean("vpnOpenStep",false))return false
-   if(next.optBoolean("vpnCountrySelectStep",false) ||
-      next.optString("vpnCountryBoundary")=="start")return true
-   if(isCountry && next.optBoolean("vpnServerSelectStep",false))return false
-  }
-  return true
+  return step.optBoolean("vpnOpenStep",false)
  }
  private fun stopAiVpnBackgroundMonitor(){
   aiVpnBackgroundMonitor?.let{h.removeCallbacks(it)}
@@ -6789,10 +6777,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    runPrefs.getBoolean("vpnManagerEnabled",true) &&
    runPrefs.getBoolean("vpnFailClosedEnabled",true) &&
    !aiVpnProfileTestMode && !aiVpnQuickRouteTestMode
-  // Temporarily enable ClickNoor DNS ad filtering while navigating an
-  // external VPN's country/server menus. Android only permits one VPN at a
-  // time, so stop the DNS tunnel after the selection and wait for the external
-  // VPN to reconnect before continuing ordinary route steps.
+  // Keep ClickNoor DNS filtering active throughout external VPN app launch
+  // and all country/server navigation. Stop it only immediately before the
+  // recorded Open action, because Android permits only one active VPN tunnel.
   // Clear the hand-off latch only after Android confirms the external VPN tunnel.
   if(runPrefs.getBoolean("vpnExternalConnectPending",false) && isExternalVpnReady()){
    runPrefs.edit().putBoolean("vpnExternalConnectPending",false).commit()
@@ -6809,18 +6796,6 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    if(stopDnsFilterBeforeExternalVpn{if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)runAiStep(steps,index)}){
     return
    }
-  }
-  if(vpnSwitchFilterActive && !vpnNavigationStep){
-   runPrefs.edit().putBoolean("vpnSwitchAdProtectionActive",false)
-    .putBoolean("clickNoorDnsVpnEnabled",false).commit()
-   aiCurrentStepIndex=index;aiPausedAtIndex=index
-   persistAiResumeCheckpoint(index,"انتهى تبديل الدولة/السيرفر — إيقاف الحجب المؤقت وانتظار عودة VPN الخارجي")
-   statusLabel?.text="اكتمل اختيار الدولة/السيرفر — إيقاف الحجب والانتظار حتى يعود VPN الخارجي"
-   if(stopDnsFilterBeforeExternalVpn{if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)waitForExternalVpn(steps,index)}){
-    return
-   }
-   waitForExternalVpn(steps,index)
-   return
   }
   if(vpnNavigationStep && vpnProtectionRequired && !vpnSwitchFilterActive && !vpnExternalConnectPending){
    if(!runPrefs.getBoolean("clickNoorDnsVpnConsentGranted",false)){
