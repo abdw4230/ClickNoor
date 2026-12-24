@@ -349,7 +349,7 @@ object GalleryImageRotation {
             val item = items.optJSONObject(index) ?: return@filter false
             category == "all" || item.optString("category", "other") == category
         }
-        if (eligible.size < 2) return Result(false, "القسم المحدد يحتاج صورتين مخفيتين على الأقل. نزّل صورًا إضافية من نفس القسم أو اختر الكل.", eligible.size)
+        if (eligible.isEmpty()) return Result(false, "لا توجد صور متاحة في القسم المحدد لعرضها.", 0)
 
         val displayFolder = getRotationDisplayFolder(context)
             ?: return Result(false, "حدد مجلد عرض الصور أولًا من زر «تحديد مجلد عرض الصور مع كل تكرار».", items.length())
@@ -358,8 +358,22 @@ object GalleryImageRotation {
             val item = items.optJSONObject(i) ?: continue
             if (!item.optBoolean("revealed", false)) continue
             val current = Uri.parse(item.optString("currentUri"))
+            // A stale "revealed" flag can remain after the previous display file
+            // was moved or removed outside ClickNoor. That means there is no
+            // previous image to hide, so continue and display the next one.
+            val previousStillExists = if (current.scheme == "file") {
+                try { java.io.File(current.path ?: "").isFile } catch (_: Exception) { false }
+            } else {
+                try { DocumentFile.fromSingleUri(context, treeScoped(context, current))?.exists() == true }
+                catch (_: Exception) { false }
+            }
+            if (!previousStillExists) {
+                item.put("revealed", false)
+                save(context, items)
+                continue
+            }
             val moved = transferToFolder(context, current, treeScoped(context, Uri.parse(item.optString("hiddenParent"))), item.optString("name"))
-                ?: return Result(false, "تعذر إعادة إخفاء الصورة السابقة من مجلد العرض؛ لم يتم تغيير الصورة الحالية.", items.length())
+                ?: return Result(false, "تعذر إعادة إخفاء الصورة السابقة الموجودة فعليًا؛ لم يتم حذفها أو استبدالها.", items.length())
             item.put("currentUri", moved.toString()).put("revealed", false)
             save(context, items)
         }
