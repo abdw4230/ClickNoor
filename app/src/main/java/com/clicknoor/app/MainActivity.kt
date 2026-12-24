@@ -833,6 +833,30 @@ class MainActivity : Activity() {
             rows.add(Triple(sortKey, item, key))
         }
         rows.sortBy { it.first.lowercase(java.util.Locale.ROOT) }
+        val serverRows = rows.filter { it.third.contains("|server:") }
+        var strongCount = 0
+        var mediumCount = 0
+        var weakCount = 0
+        for ((_, item, key) in serverRows) {
+            val latencyValue = item.optDouble("latencyAverageMs", Double.NaN)
+            val downValue = item.optDouble("downloadMbps", Double.NaN)
+            val stabilityValue = item.optInt("probeSuccessPercent", 0)
+            val grade = item.optString("grade").ifBlank {
+                when {
+                    !item.optBoolean("passed", false) -> "فشل"
+                    !latencyValue.isNaN() && latencyValue < 250 && !downValue.isNaN() && downValue >= 10 && stabilityValue >= 90 -> "ممتاز"
+                    !latencyValue.isNaN() && latencyValue < 400 && !downValue.isNaN() && downValue >= 5 && stabilityValue >= 80 -> "قوي"
+                    !latencyValue.isNaN() && latencyValue < 700 && !downValue.isNaN() && downValue >= 2 && stabilityValue >= 60 -> "متوسط"
+                    else -> "ضعيف"
+                }
+            }
+            when (grade) {
+                "ممتاز", "قوي" -> strongCount++
+                "متوسط" -> mediumCount++
+                else -> weakCount++
+            }
+        }
+        list.addView(note("ملخص فحص السيرفرات: قوي " + strongCount + "  •  متوسط " + mediumCount + "  •  ضعيف " + weakCount + "  •  إجمالي السيرفرات " + serverRows.size))
         if (rows.isEmpty()) list.addView(note("لا توجد نتائج محفوظة حاليًا. شغّل الفحص لبدء تسجيل النتائج."))
         val serverOrderByCountry = HashMap<String, Int>()
         rows.forEach { (_, item, key) ->
