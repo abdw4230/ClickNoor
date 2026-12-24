@@ -2905,11 +2905,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        if(success){
         saveStepStrategy(strategyKey,"coordinates")
         statusLabel?.text="نجحت الإحداثيات الاحتياطية — حفظها لهذه الخطوة في التكرارات القادمة"
-        if(openVpnStep){
-         verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore){
-          advanceAfterSuccessfulTap()
-         }
-        }else waitForUiSettled(beforeTap,true,null,350L,{
+        if(openVpnStep)advanceAfterSuccessfulTap()
+        else waitForUiSettled(beforeTap,true,null,350L,{
          clearStepStrategy(strategyKey)
          pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات الاحتياطية لكن لم يصل حدث يؤكد نتيجة الشاشة؛ ستُجرّب طريقة بديلة في التكرار التالي")
         }){advanceAfterSuccessfulTap()}
@@ -3179,11 +3176,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       if(success){
        saveStepStrategy(strategyKey,"live_bounds")
        statusLabel?.text="تم تنفيذ اللمسة على موضع المرجع المطابق"
-       if(openVpnStep){
-        verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore){
-         advanceAfterSuccessfulTap()
-        }
-       }else advanceAfterSuccessfulTap()
+       advanceAfterSuccessfulTap()
       }else{
        statusLabel?.text="المرجع ما زال ظاهرًا — إعادة محاولة اللمسة على موضعه الحالي"
        h.postDelayed(this,(45L/getAiSpeedFactor()).toLong().coerceAtLeast(25L))
@@ -5088,8 +5081,12 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     for(i in 0 until baseSteps.length()){val e=baseSteps.optJSONObject(i)?:continue
      if(e.optString("vpnCountryBoundary")=="end"){val cn=e.optString("vpnCountryName").trim()
       val st=(0 until i).lastOrNull{j->val x=baseSteps.optJSONObject(j);x?.optString("vpnCountryBoundary")=="start"&&x.optString("vpnCountryName")==cn}?:0
-      if(!(st..i).any{j->baseSteps.optJSONObject(j)?.optBoolean("vpnServerSelectStep",false)==true})
-       e.put("_vpnTestUnitBoundary",true).put("_vpnTestUnitName",cn).put("_vpnTestUnitKey","$aiVpnTestPackage|$cn|country-only")
+      if(!(st..i).any{j->baseSteps.optJSONObject(j)?.optBoolean("vpnServerSelectStep",false)==true}){
+      val openCheck=(st+1 until i).firstOrNull{j->baseSteps.optJSONObject(j)?.let{it.optBoolean("vpnOpenStep",false)&&it.optString("_vpnOpenCheckAfterType")=="country"}==true}
+      val boundary=if(openCheck!=null)baseSteps.optJSONObject(openCheck)?:e else e
+      boundary.put("_vpnTestUnitBoundary",true).put("_vpnTestUnitName",cn).put("_vpnTestUnitKey","$aiVpnTestPackage|$cn|country-only")
+      baseSteps.put(if(openCheck!=null)openCheck else i,boundary)
+     }
      }}
    }
    if(baseSteps.length()==0){android.widget.Toast.makeText(this,"لم يتم العثور على خطوات قابلة للتنفيذ",android.widget.Toast.LENGTH_SHORT).show();return}
