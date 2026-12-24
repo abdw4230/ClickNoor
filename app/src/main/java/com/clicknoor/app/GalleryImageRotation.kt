@@ -280,7 +280,9 @@ object GalleryImageRotation {
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             val current = treeScoped(context, Uri.parse(item.optString("currentUri")))
-            val sourceParent = if (item.optBoolean("revealed", false)) Uri.parse(item.optString("originalParent")) else Uri.parse(item.optString("hiddenParent"))
+            val sourceParent = if (item.optBoolean("revealed", false))
+                (getRotationDisplayFolder(context) ?: Uri.parse(item.optString("originalParent")))
+            else Uri.parse(item.optString("hiddenParent"))
             val targetUri = targetRoot!!.uri
             if (sourceParent.toString() == targetUri.toString()) {
                 val existing = try { DocumentFile.fromSingleUri(context, current)?.exists() == true } catch (_: Exception) { false }
