@@ -4415,6 +4415,33 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   return result
  }
 
+  // Measure physical Wi-Fi/mobile directly, bypassing the active VPN tunnel.
+  private fun measurePhysicalNetworkBaseline(token:String):org.json.JSONObject{
+   val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+   val physical=cm.allNetworks.firstOrNull{network->
+    val caps=cm.getNetworkCapabilities(network)
+    caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&
+     !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&
+     (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
+   }?:return org.json.JSONObject().put("baselineStatus","physical_network_unavailable")
+   val result=measureVpnThroughput(physical,token)
+   val caps=cm.getNetworkCapabilities(physical)
+   result.put("baselineNetworkType",when{
+    caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true->"wifi"
+    caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)==true->"cellular"
+    else->"unknown"
+   })
+   return result
+  }
+  private fun vpnRelativeSpeedPercent(vpn:org.json.JSONObject,baseline:org.json.JSONObject):Double{
+   val base=baseline.optDouble("downloadMbps",-1.0);val current=vpn.optDouble("downloadMbps",-1.0)
+   return if(base>0.0&&current>0.0)(current/base*100.0).coerceAtMost(200.0) else -1.0
+  }
+  private fun adjustVpnGradeForBaseline(grade:String,relativePercent:Double):String{
+   if(relativePercent<0)return grade
+   return when{relativePercent<50.0->"ضعيف";relativePercent<70.0&&grade in listOf("ممتاز","قوي")->"متوسط";else->grade}
+  }
+
   // Expand one-time recorded VPN navigation actions into the repeated
   // menu -> country -> server taps needed to visit every marked server.
   // The saved route remains compact; expansion is applied only to an execution copy.
@@ -6386,15 +6413,21 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
          val avg=if(samples.isNotEmpty())samples.average() else -1.0
          val jitter=if(samples.size>1)samples.zipWithNext().map{kotlin.math.abs(it.second-it.first).toDouble()}.average() else -1.0
          val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
+         // Baseline on physical Wi-Fi/mobile immediately before this server/country VPN test.
+         val baseline=measurePhysicalNetworkBaseline(token)
          val speed=measureVpnThroughput(vpnNetwork!!,token)
+         val relativePercent=vpnRelativeSpeedPercent(speed,baseline)
          val down=speed.optDouble("downloadMbps",0.0);val stable=samples.size*100/3
          // A proven VPN exit IP is valid even when the latency probe endpoint is blocked.
          // Use measured throughput as the fallback quality signal in that case.
-         val grade=if(samples.size<2){
+         val rawGrade=if(samples.size<2){
           when{down>=10.0->"ممتاز";down>=5.0->"قوي";down>=2.0->"متوسط";down>0.0->"ضعيف";else->"غير مكتمل"}
          }else if(avg<250&&down>=10&&stable>=90)"ممتاز" else if(avg<400&&down>=5&&stable>=80)"قوي" else if(avg<700&&down>=2&&stable>=60)"متوسط" else if(down>0.0)"ضعيف" else "غير مكتمل"
+         val grade=adjustVpnGradeForBaseline(rawGrade,relativePercent)
          r.put("latencyAverageMs",if(avg>=0)avg else org.json.JSONObject.NULL).put("latencyJitterMs",if(jitter>=0)jitter else org.json.JSONObject.NULL)
           .put("probeSuccessPercent",stable).put("latencySamples",samples.size).put("grade",grade)
+          .put("vpnVsBaseDownloadPercent",if(relativePercent>=0)relativePercent else org.json.JSONObject.NULL)
+         val bk=baseline.keys();while(bk.hasNext()){val k=bk.next();r.put("baseline"+k.replaceFirstChar{it.uppercase()},baseline.get(k))}
          val sk=speed.keys();while(sk.hasNext()){val k=sk.next();r.put(k,speed.get(k))}
          h.post{
           val p=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -6566,22 +6599,29 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
         caps!=null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
        }
        val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
+       // Measure physical Wi-Fi/mobile speed first for this country.
+       val baseline=measurePhysicalNetworkBaseline(token)
        val throughput=if(activeVpn!=null)measureVpnThroughput(activeVpn,token) else org.json.JSONObject().put("speedStatus","vpn_network_missing")
+       val relativePercent=vpnRelativeSpeedPercent(throughput,baseline)
        h.post{
         val latest=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
         val record=latest.optJSONObject("$pkg|$countryName")?:org.json.JSONObject(baseResult.toString())
         val countryDown=throughput.optDouble("downloadMbps",0.0)
-         val countryGrade=when {
+         val rawCountryGrade=when {
           !record.optBoolean("passed",false) -> "فشل"
           average<250 && countryDown>=10 && stability>=90 -> "ممتاز"
           average<400 && countryDown>=5 && stability>=80 -> "قوي"
           average<700 && countryDown>=2 && stability>=60 -> "متوسط"
           else -> "ضعيف"
          }
+         val countryGrade=adjustVpnGradeForBaseline(rawCountryGrade,relativePercent)
          record.put("grade",countryGrade).put("country",countryName).put("unit",countryName)
+          .put("vpnVsBaseDownloadPercent",if(relativePercent>=0)relativePercent else org.json.JSONObject.NULL)
          record.put("latencyAverageMs",if(average>=0)average else org.json.JSONObject.NULL)
          .put("latencyJitterMs",if(jitter>=0)jitter else org.json.JSONObject.NULL)
          .put("probeSuccessPercent",stability).put("latencySamples",samples.size)
+        val baselineKeys=baseline.keys()
+        while(baselineKeys.hasNext()){val baselineKey=baselineKeys.next();record.put("baseline"+baselineKey.replaceFirstChar{it.uppercase()},baseline.get(baselineKey))}
         val speedKeys=throughput.keys()
         while(speedKeys.hasNext()){val speedKey=speedKeys.next();record.put(speedKey,throughput.get(speedKey))}
         latest.put("$pkg|$countryName",record)
