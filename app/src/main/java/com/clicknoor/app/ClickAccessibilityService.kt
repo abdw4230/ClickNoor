@@ -2734,11 +2734,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  ){
   val timeout=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
-  val started=android.os.SystemClock.elapsedRealtime()
-  var disconnectTapRequired=wasConnectedBefore
+  // Give disconnect and reconnect independent timeout windows. A slow disconnect
+  // must not consume the time reserved for establishing and verifying the new tunnel.
+  var phaseStarted=android.os.SystemClock.elapsedRealtime()
   var disconnectConfirmedPolls=0
   var reconnectTapSent=false
-  var reconnectPending=false
   var phase="disconnect"
   fun saveResult(passed:Boolean,failure:String=""){
    val result=org.json.JSONObject().put("package",expectedPackage)
@@ -2763,7 +2763,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      val packageConnected=isExternalVpnConnectedForPackage(expectedPackage)
      h.post{
       if(!aiPlanRunning||aiCurrentStepIndex!=index)return@post
-      val elapsed=android.os.SystemClock.elapsedRealtime()-started
+      val elapsed=android.os.SystemClock.elapsedRealtime()-phaseStarted
       if(phase=="disconnect"){
        // A pre-existing tunnel must be visibly down before we issue the
        // second Open tap; otherwise that tap could toggle a still-live tunnel off.
@@ -2772,11 +2772,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        }else disconnectConfirmedPolls=0
        if(disconnectConfirmedPolls>=2){
         phase="reconnect"
+        phaseStarted=android.os.SystemClock.elapsedRealtime()
         statusLabel?.text="تم تأكيد فصل VPN القديم — الضغط على Open لإعادة الاتصال"
-        reconnectPending=true
         tapOpenAgain{sent->
          h.post{
-          reconnectPending=false
           if(!sent){
            saveResult(false,"reconnect_tap_failed")
            statusLabel?.text="تعذر الضغط على Open لإعادة الاتصال — انتظار استعادة VPN"
