@@ -1415,7 +1415,7 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
     listOf("_referenceSourceIndex","_vpnExecutionCopy","vpnNavigationExpanded","vpnNavigationReplayClone",
      "_vpnOpenGeneratedCheck","_vpnOpenCheckAfterType","_vpnOpenCheckAfterName","_vpnOpenCheckAfterSourceIndex",
      "_vpnSkippedByPreflight","_vpnTestUnitBoundary","_vpnTestUnitName","_vpnTestUnitCountry","_vpnTestUnitKey",
-     "_vpnOpenVerificationPending","_vpnExpectedPackage","_vpnWasConnectedBeforeTap",
+     "_vpnOpenVerificationPending","_vpnExpectedPackage","_vpnWasConnectedBeforeTap","_vpnRuntimeOpenTemplate",
      "_repeatDoneRuntime","_repeatCheckedAtNextIndex").forEach{clean.remove(it)}
     val runtimeKeys=ArrayList<String>();val iterator=clean.keys()
     while(iterator.hasNext())runtimeKeys.add(iterator.next())
@@ -3207,12 +3207,31 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      ?:aiLastForegroundPackageName.takeIf{it.isNotBlank()&&it!=packageName}
      ?:aiVpnTestPackage
    }
-   val openVpnWasConnectedBefore=openVpnStep&&isAndroidVpnTransportActive()
+   val runtimeOpenTemplate=step.optJSONObject("_vpnRuntimeOpenTemplate")
+   val openVpnWasConnectedBefore=(openVpnStep||runtimeOpenTemplate!=null)&&isAndroidVpnTransportActive()
    val advanceAfterSuccessfulTap:()->Unit={
     if(openVpnStep){
      verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={
       runAiStep(steps,index+1)
      })
+    }else if(runtimeOpenTemplate!=null){
+     // Execute the saved Open template as an internal action at this same
+     // route index. No synthetic Step is appended to the route or editor.
+     val runtimeOpen=org.json.JSONObject(runtimeOpenTemplate.toString())
+     val onRuntimeOpenTapped:(Boolean)->Unit={sent->
+      if(sent){
+       verifyVpnOpenAfterTap(steps,index,runtimeOpen,openVpnPackage,openVpnWasConnectedBefore,onVerified={
+        runAiStep(steps,index+1)
+       })
+      }else{
+       pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ أمر Open الداخلي بعد اختيار الدولة/السيرفر؛ لم يتم إنشاء خطوة جديدة أو الانتقال للسيرفر التالي.")
+      }
+     }
+     if(runtimeOpen.optBoolean("coordinateOnly",false)||!runtimeOpen.optBoolean("monitor",true)){
+      dispatchCoordinateTapSequence(steps,index,runtimeOpen,onRuntimeOpenTapped)
+     }else{
+      onRuntimeOpenTapped(performAiTapWithHiddenMenu(runtimeOpen,stepStrategyKey(runtimeOpen,index)))
+     }
     }else runAiStep(steps,index+1)
    }
    val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
@@ -4799,6 +4818,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     return expanded
    }
  private fun positionVpnOpenChecksAfterSelections(source:org.json.JSONArray):org.json.JSONArray{
+  // Keep the user's single recorded Open action as a runtime template. Attach
+  // its data to the existing server/country selection step; never insert an
+  // Open step (or a clone) into the route execution array.
   val route=org.json.JSONArray(source.toString())
   val openTemplateIndex=(0 until route.length()).firstOrNull{i->
    route.optJSONObject(i)?.optBoolean("vpnOpenStep",false)==true
@@ -4810,38 +4832,29 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   }
   if(!hasSelection)return route
   val positioned=org.json.JSONArray()
-  fun appendOpenCheck(after:org.json.JSONObject,kind:String){
-   val check=org.json.JSONObject(template.toString())
-    .put("vpnOpenStep",true)
-    .put("vpnOpenOncePerEntry",false)
-    .put("repeatStepCount",1)
-    .put("tapCount",1)
-    .put("longPressMs",0L)
-    .put("_vpnOpenGeneratedCheck",true)
-    .put("_vpnOpenCheckAfterType",kind)
-    .put("_vpnOpenCheckAfterName",listOf("vpnServerName","vpnCountryName","targetLabel","text","label")
-     .map{after.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty())
-    .put("_vpnOpenCheckAfterSourceIndex",after.optInt("_referenceSourceIndex",-1))
-   positioned.put(check)
-  }
   for(i in 0 until route.length()){
-   val step=route.optJSONObject(i)?:continue
-   // The original Open position is intentionally discarded. Its action is
-   // replayed immediately after each actual server, or after a country with
-   // no servers, regardless of where Open was saved in the editor.
-   if(step.optBoolean("vpnOpenStep",false))continue
-   positioned.put(step)
+   val original=route.optJSONObject(i)?:continue
+   // The saved Open step is retained as a template only. Its recorded position
+   // is not replayed; the runtime action is invoked after each eligible unit.
+   if(original.optBoolean("vpnOpenStep",false))continue
+   val step=org.json.JSONObject(original.toString())
+   var trigger=false
    if(step.optBoolean("vpnServerSelectStep",false)){
-    if(step.optBoolean("enabled",true))appendOpenCheck(step,"server")
+    trigger=step.optBoolean("enabled",true)
    }else if(step.optBoolean("vpnCountrySelectStep",false)){
     var hasServerInCountry=false
     for(j in i+1 until route.length()){
      val next=route.optJSONObject(j)?:continue
      if(next.optBoolean("vpnCountrySelectStep",false))break
-     if(next.optBoolean("vpnServerSelectStep",false)&&next.optBoolean("enabled",true)){hasServerInCountry=true;break}
+     if(next.optBoolean("vpnServerSelectStep",false)&&next.optBoolean("enabled",true)){
+      hasServerInCountry=true
+      break
+     }
     }
-    if(!hasServerInCountry)appendOpenCheck(step,"country")
+    trigger=!hasServerInCountry&&step.optBoolean("enabled",true)
    }
+   if(trigger)step.put("_vpnRuntimeOpenTemplate",org.json.JSONObject(template.toString()))
+   positioned.put(step)
   }
   return positioned
  }
