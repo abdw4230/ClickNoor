@@ -278,6 +278,15 @@ object GalleryImageRotation {
     fun getRotationCategory(context: Context): String =
         prefs(context).getString(ROTATION_CATEGORY, "all")?.takeIf { it in setOf("all", "girls", "boys") } ?: "all"
 
+    fun countForRotationCategory(context: Context): Int {
+        val category = getRotationCategory(context)
+        val items = read(context)
+        return (0 until items.length()).count { index ->
+            val item = items.optJSONObject(index) ?: return@count false
+            category == "all" || item.optString("category", "other") == category
+        }
+    }
+
     fun listHiddenImages(context: Context): List<HiddenImage> {
         val items = read(context)
         val result = ArrayList<HiddenImage>(items.length())
