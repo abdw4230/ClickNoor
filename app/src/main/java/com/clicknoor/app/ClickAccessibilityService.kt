@@ -8105,6 +8105,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
   val learnedSamePage=expectedProfileBefore.isNotBlank() && expectedProfileAfter.isNotBlank() &&
    screenProfileSimilarity(expectedProfileBefore,expectedProfileAfter)>=0.90f
   val verifySpeed=getAiSpeedFactor()
+  val adaptiveFloor=(aiAdaptiveDelayMs.coerceIn(220L,1800L)/verifySpeed).toLong().coerceAtLeast(90L)
   val poll=object:Runnable{
    override fun run(){
     if(!aiPlanRunning)return
@@ -8204,7 +8205,6 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     // Scale automatic verification time with the user's slider. Loading indicators
     // and network recovery above remain unshortened; two stable polls are still required.
 
-    val adaptiveFloor=(aiAdaptiveDelayMs.coerceIn(220L,1800L)/verifySpeed).toLong().coerceAtLeast(90L)
     if(elapsed>=adaptiveFloor && stablePolls>=2 && (signatureChanged || eventSeen || systemSettingsVisible) && profileMatch){
      aiLastUiLatencyMs=elapsed
      aiAdaptiveDelayMs=(aiAdaptiveDelayMs*0.55+elapsed*0.45).toLong().coerceIn(220L,2200L)
