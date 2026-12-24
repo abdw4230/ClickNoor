@@ -146,9 +146,10 @@ object GalleryImageRotation {
 
     /** User explicitly selects a folder tree; originals are moved, never copied. */
     @Synchronized
-    fun hideImages(context: Context, treeUri: Uri): Result {
+    fun hideImages(context: Context, treeUri: Uri, category: String = "all"): Result {
         val root = DocumentFile.fromTreeUri(context, treeUri)
             ?: return Result(false, "تعذر فتح المجلد المحدد.")
+        val safeCategory = category.takeIf { it in setOf("all", "girls", "boys", "other") } ?: "all"
         val candidates = ArrayList<Pair<DocumentFile, DocumentFile>>()
         collectImages(root, candidates)
         if (candidates.isEmpty()) return Result(false, "لم يتم العثور على صور داخل المجلد المحدد.")
@@ -173,6 +174,7 @@ object GalleryImageRotation {
                 .put("currentUri", movedUri.toString())
                 .put("revealed", false)
                 .put("seen", false)
+                .put("category", safeCategory)
             items.put(item)
             known.add(id)
             moved++
@@ -226,8 +228,13 @@ object GalleryImageRotation {
         return candidate
     }
 
-    private fun transferToFolder(context: Context, sourceUri: Uri, targetTree: Uri, fileName: String): Uri? {
-        val scopedSource = treeScoped(context, sourceUri)
+    private fun transferToFolder(context: Context, sourceUri: Uri, sourceParent: Uri, targetTree: Uri, fileName: String): Uri? {
+        val sourceTree = treeForParent(context, sourceParent)
+        val scopedSource = if (sourceUri.scheme == "file") sourceUri else scopeInTree(sourceUri, sourceTree)
+        // Reuse the verified SAF move path when both folders are document-provider locations.
+        if (sourceUri.scheme != "file" && targetTree.scheme != "file") {
+            return move(context, scopedSource, sourceParent, targetTree)
+        }
         val baseName = fileName.ifBlank { "ClickNoor-image.jpg" }
         val source = openImageInput(context, sourceUri) ?: openImageInput(context, scopedSource) ?: return null
         val mime = imageMime(context, sourceUri, baseName)
@@ -347,7 +354,7 @@ object GalleryImageRotation {
         val category = getRotationCategory(context)
         val eligible = (0 until items.length()).filter { index ->
             val item = items.optJSONObject(index) ?: return@filter false
-            category == "all" || item.optString("category", "other") == category
+            category == "all" || item.optString("category", "all") == "all" || item.optString("category", "all") == category
         }
         if (eligible.isEmpty()) return Result(false, "لا توجد صور متاحة في القسم المحدد لعرضها.", 0)
 
@@ -372,7 +379,8 @@ object GalleryImageRotation {
                 save(context, items)
                 continue
             }
-            val moved = transferToFolder(context, current, treeScoped(context, Uri.parse(item.optString("hiddenParent"))), item.optString("name"))
+            val previousParent = if (current.scheme == "file") current else (getRotationDisplayFolder(context) ?: Uri.parse(item.optString("originalParent")))
+            val moved = transferToFolder(context, current, previousParent, Uri.parse(item.optString("hiddenParent")), item.optString("name"))
                 ?: return Result(false, "تعذر إعادة إخفاء الصورة السابقة الموجودة فعليًا؛ لم يتم حذفها أو استبدالها.", items.length())
             item.put("currentUri", moved.toString()).put("revealed", false)
             save(context, items)
@@ -389,7 +397,7 @@ object GalleryImageRotation {
         val selected = candidates[SecureRandom().nextInt(candidates.size)]
         val item = items.getJSONObject(selected)
         val current = Uri.parse(item.optString("currentUri"))
-        val moved = transferToFolder(context, current, displayFolder, item.optString("name"))
+        val moved = transferToFolder(context, current, Uri.parse(item.optString("hiddenParent")), displayFolder, item.optString("name"))
             ?: return Result(false, "تعذر عرض الصورة في المجلد الذي حددته. تأكد من صلاحية المجلد ومساحته.", items.length())
         item.put("currentUri", moved.toString()).put("revealed", true).put("seen", true)
         val selectedKey = key(item)
@@ -545,19 +553,19 @@ object GalleryImageRotation {
     fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(ENABLED, false)
 
     fun setRotationCategory(context: Context, category: String) {
-        val safe = category.takeIf { it in setOf("all", "girls", "boys") } ?: "all"
+        val safe = category.takeIf { it in setOf("all", "girls", "boys", "other") } ?: "all"
         prefs(context).edit().putString(ROTATION_CATEGORY, safe).apply()
     }
 
     fun getRotationCategory(context: Context): String =
-        prefs(context).getString(ROTATION_CATEGORY, "all")?.takeIf { it in setOf("all", "girls", "boys") } ?: "all"
+        prefs(context).getString(ROTATION_CATEGORY, "all")?.takeIf { it in setOf("all", "girls", "boys", "other") } ?: "all"
 
     fun countForRotationCategory(context: Context): Int {
         val category = getRotationCategory(context)
         val items = read(context)
         return (0 until items.length()).count { index ->
             val item = items.optJSONObject(index) ?: return@count false
-            category == "all" || item.optString("category", "other") == category
+            category == "all" || item.optString("category", "all") == "all" || item.optString("category", "all") == category
         }
     }
 
