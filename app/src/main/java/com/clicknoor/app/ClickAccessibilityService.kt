@@ -2765,11 +2765,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    statusLabel?.text="إعادة محاولة Open على نفس السيرفر ("+(retryAttempt+1)+"/2) — لن يتم تغيير السيرفر"
    h.postDelayed({
     if(!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
-    val sent=performAiTapWithHiddenMenu(step,stepStrategyKey(step,index))
-    if(!sent){
-     retrySameOpen(reason+"_retry_tap_failed")
-    }else{
-     verifyVpnOpenAfterTap(steps,index,step,expectedPackage,true,onVerified,retryAttempt+1)
+    tapOpenAgain{sent->
+     if(!sent){
+      retrySameOpen(reason+"_retry_tap_failed")
+     }else{
+      verifyVpnOpenAfterTap(steps,index,step,expectedPackage,true,onVerified,retryAttempt+1)
+     }
     }
    },1200L)
   }
