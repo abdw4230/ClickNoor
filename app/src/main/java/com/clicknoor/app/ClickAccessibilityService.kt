@@ -72,7 +72,7 @@ class ClickAccessibilityService: AccessibilityService() {
   statusLabel?.text="تم إيقاف ClickNoor مركزيًا بواسطة المدير — حاجز اللمس مرفوع"
   android.widget.Toast.makeText(this,"تم إيقاف ClickNoor عن بُعد بواسطة المدير",android.widget.Toast.LENGTH_LONG).show()
  }
- private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private var aiPlanFreshRun=false; private var aiVpnProfileTestMode=false; private var aiVpnQuickRouteTestMode=false; private var aiVpnTestPackage=""; private var aiVpnTestCountry=""; private var aiVpnBaseRouteSteps:org.json.JSONArray?=null; private var aiVpnProfileIndex=-1; private var aiVpnSetupStepsCount=0; private var aiVpnRecoveryActive=false; private var aiVpnRecoveryMainSteps:org.json.JSONArray?=null; private var aiVpnRecoveryResumeIndex=0; private var aiVpnRecoveryOriginalSetupCount=0; private var aiVpnBackgroundMonitor:Runnable?=null; private var aiVpnBackgroundBadSamples=0; private var aiVpnBackgroundLastSpeedCheckAt=0L; private val aiVpnCountryCheckKeys=HashSet<String>(); private var aiVpnBaseStartIndex=0; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; @Volatile private var aiPlanRunning=false; private var aiRouteScreenshotPendingId=""; private var aiRouteScreenshotPendingIndex=-1; private var aiRouteScreenshotTimeout:Runnable?=null; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var aiCallPauseActive=false; @Volatile private var aiLastForegroundPackageName=""; @Volatile private var aiLastForegroundPageSignature=""; private var aiVpnOpenObservedPackage=""; private var aiVpnOpenEntryGeneration=0L; private val aiVpnOpenExecutedEntries=HashMap<String,Long>(); private var aiVpnOpenPendingStepIndex=-1; private var aiVpnOpenPendingPackage=""; private var aiVpnOpenPendingGeneration=0L; private var aiCallResumeRunnable:Runnable?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanStartedAtMs=0L; private var aiPlanTimer:Runnable?=null; @Volatile private var aiCachedCapacityFactor=1.0f; private var aiCapacityMonitorThread:Thread?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiFallbackExecutionSteps:org.json.JSONArray?=null; private var aiFallbackParentSteps:org.json.JSONArray?=null; private var aiFallbackResumeIndex=-1; private val aiFallbackFailedIndexes=HashSet<Int>(); private var aiFallbackLastStartedIndex=-1; private val aiCycleRetryAttempts=HashMap<Int,Int>(); private val aiCycleFirstFailureDetails=HashMap<Int,String>(); private val aiFallbackRestartedCycles=HashSet<Int>(); private var aiLearningMode=false; private var aiRouteScreenObservations=org.json.JSONArray(); private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiEstimateAdaptiveMs=380L; private var aiEstimateUiMs=380L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiGenericTargetWaitKey=""; private var aiDeferredTargetSteps:org.json.JSONArray?=null; private var aiDeferredTargetStep:org.json.JSONObject?=null; private var aiDeferredTargetIndex=-1; private var aiDeferredTargetReady=false; private var aiDeferredTargetWatcher:Runnable?=null; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLocalBaselineSignature=""; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private var aiPlanFreshRun=false; private var aiVpnProfileTestMode=false; private var aiVpnQuickRouteTestMode=false; private var aiVpnTestPackage=""; private var aiVpnTestCountry=""; private var aiVpnBaseRouteSteps:org.json.JSONArray?=null; private var aiVpnProfileIndex=-1; private var aiVpnSetupStepsCount=0; private var aiVpnRecoveryActive=false; private var aiVpnRecoveryMainSteps:org.json.JSONArray?=null; private var aiVpnRecoveryResumeIndex=0; private var aiVpnRecoveryOriginalSetupCount=0; private var aiVpnBackgroundMonitor:Runnable?=null; private var aiVpnBackgroundBadSamples=0; private var aiVpnBackgroundLastSpeedCheckAt=0L; private val aiVpnCountryCheckKeys=HashSet<String>(); private var aiVpnBaseStartIndex=0; private var aiRunEditableRouteSnapshot:org.json.JSONArray?=null; private var aiRunEditableRouteName=""; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; @Volatile private var aiPlanRunning=false; private var aiRouteScreenshotPendingId=""; private var aiRouteScreenshotPendingIndex=-1; private var aiRouteScreenshotTimeout:Runnable?=null; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var aiCallPauseActive=false; @Volatile private var aiLastForegroundPackageName=""; @Volatile private var aiLastForegroundPageSignature=""; private var aiVpnOpenObservedPackage=""; private var aiVpnOpenEntryGeneration=0L; private val aiVpnOpenExecutedEntries=HashMap<String,Long>(); private var aiVpnOpenPendingStepIndex=-1; private var aiVpnOpenPendingPackage=""; private var aiVpnOpenPendingGeneration=0L; private var aiCallResumeRunnable:Runnable?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanStartedAtMs=0L; private var aiPlanTimer:Runnable?=null; @Volatile private var aiCachedCapacityFactor=1.0f; private var aiCapacityMonitorThread:Thread?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiFallbackExecutionSteps:org.json.JSONArray?=null; private var aiFallbackParentSteps:org.json.JSONArray?=null; private var aiFallbackResumeIndex=-1; private val aiFallbackFailedIndexes=HashSet<Int>(); private var aiFallbackLastStartedIndex=-1; private val aiCycleRetryAttempts=HashMap<Int,Int>(); private val aiCycleFirstFailureDetails=HashMap<Int,String>(); private val aiFallbackRestartedCycles=HashSet<Int>(); private var aiLearningMode=false; private var aiRouteScreenObservations=org.json.JSONArray(); private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiEstimateAdaptiveMs=380L; private var aiEstimateUiMs=380L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiGenericTargetWaitKey=""; private var aiDeferredTargetSteps:org.json.JSONArray?=null; private var aiDeferredTargetStep:org.json.JSONObject?=null; private var aiDeferredTargetIndex=-1; private var aiDeferredTargetReady=false; private var aiDeferredTargetWatcher:Runnable?=null; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLocalBaselineSignature=""; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
  private var aiFloatingMenuHiddenForRun=false
  private var temporarilyRemovedFloatingOverlay:View?=null
@@ -1395,35 +1395,66 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
   visualPermissionPromptPending=false
  }
  private fun persistAiLearningSteps(steps:org.json.JSONArray){
-  // Auto-save every captured gesture immediately, including branch ownership metadata.
-  for(ownerIndex in 0 until steps.length()){
-   val owner=steps.optJSONObject(ownerIndex)?:continue
+  val runtimeVpnCopy=aiPlanRunning && (0 until steps.length()).any{index->
+   val item=steps.optJSONObject(index)?:return@any false
+   item.optBoolean("_vpnExecutionCopy",false)||item.optBoolean("vpnNavigationExpanded",false)||
+    item.optBoolean("vpnNavigationReplayClone",false)||item.optBoolean("_vpnOpenGeneratedCheck",false)
+  }
+  val persistable:org.json.JSONArray
+  if(runtimeVpnCopy){
+   val baseline=aiRunEditableRouteSnapshot
+   if(baseline==null){android.util.Log.w("ClickNoor","Skipped saving expanded VPN execution copy without original route snapshot");return}
+   persistable=org.json.JSONArray(baseline.toString())
+   for(index in 0 until steps.length()){
+    val runtime=steps.optJSONObject(index)?:continue
+    if(runtime.optBoolean("vpnNavigationReplayClone",false)||runtime.optBoolean("_vpnOpenGeneratedCheck",false)||runtime.optBoolean("_vpnSkippedByPreflight",false))continue
+    val sourceIndex=runtime.optInt("_referenceSourceIndex",-1)
+    if(sourceIndex !in 0 until persistable.length())continue
+    val original=persistable.optJSONObject(sourceIndex)?:continue
+    val clean=org.json.JSONObject(runtime.toString())
+    listOf("_referenceSourceIndex","_vpnExecutionCopy","vpnNavigationExpanded","vpnNavigationReplayClone",
+     "_vpnOpenGeneratedCheck","_vpnOpenCheckAfterType","_vpnOpenCheckAfterName","_vpnOpenCheckAfterSourceIndex",
+     "_vpnSkippedByPreflight","_vpnTestUnitBoundary","_vpnTestUnitName","_vpnTestUnitCountry","_vpnTestUnitKey",
+     "_repeatDoneRuntime","_repeatCheckedAtNextIndex").forEach{clean.remove(it)}
+    val runtimeKeys=ArrayList<String>();val iterator=clean.keys()
+    while(iterator.hasNext())runtimeKeys.add(iterator.next())
+    for(key in runtimeKeys)if(key.startsWith("vpn",true)||key.startsWith("_vpn",true)){
+     if(original.has(key))clean.put(key,original.get(key))else clean.remove(key)
+    }
+    if(original.has("enabled"))clean.put("enabled",original.get("enabled"))else clean.remove("enabled")
+    persistable.put(sourceIndex,clean)
+   }
+  }else persistable=steps
+  for(ownerIndex in 0 until persistable.length()){
+   val owner=persistable.optJSONObject(ownerIndex)?:continue
    for((key,kind) in listOf("fallbackSteps" to "missing_target_fallback","searchBranchFound" to "search_found","searchBranchMissing" to "search_missing")){
     val branch=owner.optJSONArray(key)?:continue
     for(branchIndex in 0 until branch.length()){
      val extra=branch.optJSONObject(branchIndex)?:continue
      extra.put("_isAdditionalStep",true).put("_stepRole","additional")
       .put("_additionalStepKind",kind).put("_additionalStepOwnerIndex",ownerIndex)
-      .put("_additionalStepOrder",branchIndex)
-     branch.put(branchIndex,extra)
+      .put("_additionalStepOrder",branchIndex);branch.put(branchIndex,extra)
     }
     owner.put(key,branch)
    }
    if(!owner.optBoolean("_isAdditionalStep",false))owner.put("_isAdditionalStep",false).put("_stepRole","primary")
-   steps.put(ownerIndex,owner)
+   persistable.put(ownerIndex,owner)
   }
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val snapshot=steps.toString()
-  prefs.edit().putString("steps",snapshot).putInt("stepCount",steps.length())
-   .putString("lastAutoSavedRouteSnapshot",snapshot)
-   .putLong("lastAutoSavedRouteAt",System.currentTimeMillis()).apply()
-  val savedPath=prefs.getString("activeSavedPath","").orEmpty()
+  val snapshot=persistable.toString()
+  val activePath=prefs.getString("activeSavedPath","").orEmpty()
+  val savedPath=if(runtimeVpnCopy)aiRunEditableRouteName.ifBlank{activePath}else activePath
+  val updateEditorSnapshot=!runtimeVpnCopy||savedPath.isBlank()||savedPath==activePath
+  val editor=prefs.edit()
+  if(updateEditorSnapshot)editor.putString("steps",snapshot).putInt("stepCount",persistable.length())
+   .putString("lastAutoSavedRouteSnapshot",snapshot).putLong("lastAutoSavedRouteAt",System.currentTimeMillis())
+  editor.apply()
   if(savedPath.isNotBlank()){
    val library=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
    val all=try{org.json.JSONObject(library.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-   all.put(savedPath,steps)
-   library.edit().putString("paths",all.toString()).apply()
+   all.put(savedPath,persistable);library.edit().putString("paths",all.toString()).apply()
   }
+  if(runtimeVpnCopy)aiRunEditableRouteSnapshot=org.json.JSONArray(persistable.toString())
  }
  private fun attachAiVisualCaptureToStep(stepIndex:Int,eventId:String){
   if(stepIndex<0 || eventId.isBlank())return
@@ -2713,17 +2744,14 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   h.postDelayed(poll,250L)
   return true
  }
- private fun hasVerifiedVpnExitForPackage(expectedPackage:String):Boolean{
-  if(expectedPackage.isBlank()||!isExternalVpnConnectedForPackage(expectedPackage))return false
+ private fun isAndroidVpnTransportActive():Boolean{
   return try{
    val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-   cm.allNetworks.any{network->
-    val caps=cm.getNetworkCapabilities(network)
-    caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&
-     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&
-     inspectVpnExit(network).optString("exitCheckStatus")=="verified"
-   }
+   cm.allNetworks.any{network->cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true}
   }catch(_:Exception){false}
+ }
+ private fun hasAndroidVpnConnectionForPackage(expectedPackage:String):Boolean{
+  return expectedPackage.isNotBlank()&&isExternalVpnConnectedForPackage(expectedPackage)
  }
  // Verify the result of the recorded Open tap. If a tunnel was already active
  // before the tap and the tap toggled it off, retry Open exactly once. If there
@@ -2778,15 +2806,16 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    override fun run(){
     if(!aiPlanRunning||aiCurrentStepIndex!=index)return
     Thread{
-     val connected=hasVerifiedVpnExitForPackage(expectedPackage)
-     val packageConnected=isExternalVpnConnectedForPackage(expectedPackage)
+     val connected=hasAndroidVpnConnectionForPackage(expectedPackage)
+     val packageConnected=connected
+     val deviceVpnActive=isAndroidVpnTransportActive()
      h.post{
       if(!aiPlanRunning||aiCurrentStepIndex!=index)return@post
       val elapsed=android.os.SystemClock.elapsedRealtime()-phaseStarted
       if(phase=="disconnect"){
        // A pre-existing tunnel must be visibly down before we issue the
        // second Open tap; otherwise that tap could toggle a still-live tunnel off.
-       if(!packageConnected&&!connected){
+       if(!deviceVpnActive&&!packageConnected){
         disconnectConfirmedPolls++
        }else disconnectConfirmedPolls=0
        if(disconnectConfirmedPolls>=2){
@@ -2825,7 +2854,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       if(elapsed>=timeout){
        retrySameOpen("new_vpn_connection_not_verified")
       }else{
-       statusLabel?.text="انتظار اتصال VPN الجديد وفحص خروج الإنترنت — "+(elapsed/1000L)+" ثانية"
+       statusLabel?.text="انتظار ظهور اتصال VPN داخل أندرويد — "+(elapsed/1000L)+" ثانية"
        h.postDelayed(this,900L)
       }
      }
@@ -4366,8 +4395,10 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     if(pkg.isBlank())continue
     if(pass==0 && tested.has(pkg) && !tested.optBoolean(pkg,false))continue
     val routeName=assignments.optString(pkg,"").trim()
-    val savedRoute=paths.optJSONArray(routeName)?:continue
+    val savedRoute=sanitizeVpnRouteForStorage(paths.optJSONArray(routeName)?:continue)
     if(savedRoute.length()==0)continue
+    aiRunEditableRouteSnapshot=org.json.JSONArray(savedRoute.toString())
+    aiRunEditableRouteName=routeName
     // A normal wrap from the last configured profile back to the first
     // starts a fresh uniqueness round after every profile was visited.
     if(pass==0 && index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
@@ -4570,7 +4601,23 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   // Expand one-time recorded VPN navigation actions into the repeated
   // menu -> country -> server taps needed to visit every marked server.
   // The saved route remains compact; expansion is applied only to an execution copy.
-   private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.JSONArray{
+   private fun sanitizeVpnRouteForStorage(source:org.json.JSONArray):org.json.JSONArray{
+  val cleanRoute=org.json.JSONArray()
+  for(i in 0 until source.length()){
+   val original=source.optJSONObject(i)?:continue
+   if(original.optBoolean("vpnNavigationReplayClone",false)||original.optBoolean("_vpnOpenGeneratedCheck",false))continue
+   val clean=org.json.JSONObject(original.toString())
+   if(clean.optBoolean("_vpnSkippedByPreflight",false))clean.put("enabled",true)
+   listOf("_referenceSourceIndex","_vpnExecutionCopy","vpnNavigationExpanded","vpnNavigationReplayClone",
+    "_vpnOpenGeneratedCheck","_vpnOpenCheckAfterType","_vpnOpenCheckAfterName","_vpnOpenCheckAfterSourceIndex",
+    "_vpnSkippedByPreflight","_vpnTestUnitBoundary","_vpnTestUnitName","_vpnTestUnitCountry","_vpnTestUnitKey",
+    "_repeatDoneRuntime","_repeatCheckedAtNextIndex").forEach{clean.remove(it)}
+   cleanRoute.put(clean)
+  }
+  return cleanRoute
+ }
+
+private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.JSONArray{
     // Rebuild navigation from the saved templates on every run so newly added
     // countries/servers receive the same menu and country-selection rules.
     // Build an execution-only copy. A disabled country step disables that
@@ -4610,6 +4657,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      if(original.optBoolean("vpnNavigationReplayClone",false))continue
      val clean=org.json.JSONObject(original.toString())
      clean.remove("vpnNavigationExpanded")
+     clean.put("_referenceSourceIndex",i).put("_vpnExecutionCopy",true)
      if(clean.optBoolean("vpnCountrySelectStep",false)){
       inheritedCountry=clean.optString("vpnCountryName").trim()
        .ifBlank{clean.optString("targetLabel").trim()}
@@ -4648,7 +4696,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     // Detect one usable template, then remove every duplicate from the execution copy.
     val menuIndex=(0 until base.length()).firstOrNull{idx->base.optJSONObject(idx)?.let{isMenuStep(it)}==true}?:return base
     val menuTemplate=org.json.JSONObject(base.optJSONObject(menuIndex)?.toString()?:return base)
-     .put("vpnServerMenuStep",true).put("enabled",true)
+     .put("vpnServerMenuStep",true)
     val expanded=org.json.JSONArray()
     var currentCountryName=""
     var currentCountryStep:org.json.JSONObject?=null
@@ -4662,7 +4710,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     fun cloneStep(step:org.json.JSONObject,asNavigationClone:Boolean=false):org.json.JSONObject{
      val copy=org.json.JSONObject(step.toString())
      if(asNavigationClone){
-      copy.put("vpnServerMenuStep",false).put("vpnCountrySelectStep",false).put("vpnServerSelectStep",false).put("vpnNavigationReplayClone",true)
+      copy.put("vpnServerMenuStep",false).put("vpnCountrySelectStep",false).put("vpnServerSelectStep",false)
+       .put("vpnNavigationReplayClone",true).put("repeatStepCount",1)
      }
      copy.put("vpnNavigationExpanded",true)
      return copy
@@ -4750,7 +4799,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
       }
      }
      expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
-     if(isServer)serverCountInCountry++
+     if(isServer&&original.optBoolean("enabled",true))serverCountInCountry++
     }
     return expanded
    }
@@ -4770,6 +4819,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    val check=org.json.JSONObject(template.toString())
     .put("vpnOpenStep",true)
     .put("vpnOpenOncePerEntry",false)
+    .put("repeatStepCount",1)
     .put("_vpnOpenGeneratedCheck",true)
     .put("_vpnOpenCheckAfterType",kind)
     .put("_vpnOpenCheckAfterName",listOf("vpnServerName","vpnCountryName","targetLabel","text","label")
@@ -4791,7 +4841,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     for(j in i+1 until route.length()){
      val next=route.optJSONObject(j)?:continue
      if(next.optBoolean("vpnCountrySelectStep",false))break
-     if(next.optBoolean("vpnServerSelectStep",false)){hasServerInCountry=true;break}
+     if(next.optBoolean("vpnServerSelectStep",false)&&next.optBoolean("enabled",true)){hasServerInCountry=true;break}
     }
     if(!hasServerInCountry)appendOpenCheck(step,"country")
    }
@@ -4935,12 +4985,14 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   var marked=0
   for(i in changeIndexes){
    val st=steps.optJSONObject(i)?:continue
-   st.put("vpnServerSelectStep",true).put("vpnServerName","تغيير تلقائي").put("vpnChangeOnlyMode",true).put("enabled",true)
+   st.put("vpnServerSelectStep",true).put("vpnServerName","تغيير تلقائي").put("vpnChangeOnlyMode",true)
+   if(!st.has("enabled"))st.put("enabled",true)
    steps.put(i,st);marked++
   }
   for(i in openIndexes){
    val st=steps.optJSONObject(i)?:continue
-   st.put("vpnOpenStep",true).put("vpnOpenOncePerEntry",true).put("enabled",true)
+   st.put("vpnOpenStep",true).put("vpnOpenOncePerEntry",true)
+   if(!st.has("enabled"))st.put("enabled",true)
    steps.put(i,st);marked++
   }
   return marked
@@ -5099,10 +5151,21 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1,preserveActiveRouteSnapshot:Boolean=false){
   aiRunGeneratedNames.clear()
   try{
-   val originalSteps=org.json.JSONArray(raw)
+   val originalSteps=sanitizeVpnRouteForStorage(org.json.JSONArray(raw))
+   aiRunEditableRouteSnapshot=org.json.JSONArray(originalSteps.toString())
+   aiRunEditableRouteName=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty()
    val detectedSource=org.json.JSONArray(originalSteps.toString())
    autoMarkVpnOpenSteps(detectedSource)
-   val baseSteps=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(detectedSource))
+   val expandedNavigation=expandVpnServerNavigationSteps(detectedSource)
+   val baseSteps=if(aiVpnQuickRouteTestMode){
+    // Quick route test is navigation-only: no Open, disconnect/reconnect, or speed check.
+    org.json.JSONArray().also{navigationOnly->
+     for(i in 0 until expandedNavigation.length()){
+      val item=expandedNavigation.optJSONObject(i)?:continue
+      if(!item.optBoolean("vpnOpenStep",false)&&!item.optBoolean("_vpnOpenGeneratedCheck",false))navigationOnly.put(item)
+     }
+    }
+   }else positionVpnOpenChecksAfterSelections(expandedNavigation)
    if(aiVpnProfileTestMode){
     var country=""
     for(i in 0 until baseSteps.length()){
@@ -5160,7 +5223,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    // Playback can use a temporary one-step or expanded array. Do not let it replace
    // the full editable route or change the active saved-path identity.
    if(!preserveActiveRouteSnapshot){
-    learningPrefs.edit().putString("steps",steps.toString()).putInt("stepCount",steps.length()).apply()
+    learningPrefs.edit().putString("steps",originalSteps.toString()).putInt("stepCount",originalSteps.length()).apply()
     if(learningPrefs.getString("activeSavedPath","").orEmpty().isBlank()){
      val libraryPrefs=getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE)
      val savedPaths=try{org.json.JSONObject(libraryPrefs.getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
@@ -6254,7 +6317,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
   }catch(_:Exception){null}
  }
- private fun isExternalVpnConnected():Boolean=externalVpnNetwork(false)!=null
+ private fun isExternalVpnConnected():Boolean=isAndroidVpnTransportActive()
  // Confirm that the active VPN tunnel belongs to the VPN app whose Open
  // button is about to run. A different VPN app must never cause Open to skip.
  private fun isVpnAppUiConnected(expectedPackage:String):Boolean{
@@ -6279,35 +6342,23 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   return false
  }
  private fun isExternalVpnConnectedForPackage(expectedPackage:String):Boolean{
-  if(expectedPackage.isBlank())return false
-  return try{
-   val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-   val vpnNetworks=cm.allNetworks.filter{network->
-    val caps=cm.getNetworkCapabilities(network)
-    caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&
-     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-   }
-   if(vpnNetworks.isEmpty())return false
-   if(android.os.Build.VERSION.SDK_INT>=31){
-    val ownerUids=vpnNetworks.mapNotNull{network->
-     cm.getNetworkCapabilities(network)?.ownerUid?.takeIf{it>=0}
+   if(expectedPackage.isBlank())return false
+   return try{
+    val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+    val vpnNetworks=cm.allNetworks.filter{network->
+     cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true
     }
-    if(ownerUids.isNotEmpty()){
-     ownerUids.any{uid->packageManager.getPackagesForUid(uid)?.contains(expectedPackage)==true}
-    }else{
-     isVpnAppUiConnected(expectedPackage)
-    }
-   }else{
-    // Android 10-11: pair an active VPN transport with a positive connected
-    // state shown by the exact VPN app in the foreground; never trust another app's tunnel alone.
-    isVpnAppUiConnected(expectedPackage)
+    if(vpnNetworks.isEmpty())return false
+    if(android.os.Build.VERSION.SDK_INT>=31){
+     val ownerUids=vpnNetworks.mapNotNull{network->cm.getNetworkCapabilities(network)?.ownerUid?.takeIf{it>=0}}
+     if(ownerUids.isNotEmpty())ownerUids.any{uid->packageManager.getPackagesForUid(uid)?.contains(expectedPackage)==true}
+     else isVpnAppUiConnected(expectedPackage)
+    }else isVpnAppUiConnected(expectedPackage)
+   }catch(e:Exception){
+    android.util.Log.w("ClickNoor","Unable to verify VPN owner for $expectedPackage",e);false
    }
-  }catch(e:Exception){
-   android.util.Log.w("ClickNoor","Unable to verify VPN owner for $expectedPackage",e)
-   false
   }
- }
- private fun isExternalVpnReady():Boolean=externalVpnNetwork(true)!=null
+  private fun isExternalVpnReady():Boolean=externalVpnNetwork(true)!=null
  private fun isVpnControlStep(step:org.json.JSONObject?):Boolean{
   if(step==null)return false
   return step.optBoolean("vpnServerMenuStep",false) ||
