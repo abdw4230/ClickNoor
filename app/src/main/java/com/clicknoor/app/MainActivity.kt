@@ -1822,9 +1822,34 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun currentSteps(): JSONArray = try {
-        JSONArray(learning.getString("steps", "[]").orEmpty())
-    } catch (_: Exception) { JSONArray() }
+    private fun sanitizeSavedVpnRoute(source: JSONArray): JSONArray {
+        val cleaned = JSONArray()
+        for (index in 0 until source.length()) {
+            val original = source.optJSONObject(index) ?: continue
+            if (original.optBoolean("vpnNavigationReplayClone", false) ||
+                original.optBoolean("_vpnOpenGeneratedCheck", false)) continue
+            val step = JSONObject(original.toString())
+            if (step.optBoolean("_vpnSkippedByPreflight", false)) step.put("enabled", true)
+            listOf(
+                "_referenceSourceIndex", "_vpnExecutionCopy", "vpnNavigationExpanded",
+                "vpnNavigationReplayClone", "_vpnOpenGeneratedCheck", "_vpnOpenCheckAfterType",
+                "_vpnOpenCheckAfterName", "_vpnOpenCheckAfterSourceIndex", "_vpnSkippedByPreflight",
+                "_vpnTestUnitBoundary", "_vpnTestUnitName", "_vpnTestUnitCountry", "_vpnTestUnitKey",
+                "_repeatDoneRuntime", "_repeatCheckedAtNextIndex"
+            ).forEach { step.remove(it) }
+            cleaned.put(step)
+        }
+        return cleaned
+    }
+
+    private fun currentSteps(): JSONArray {
+        val raw = try { JSONArray(learning.getString("steps", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        val cleaned = sanitizeSavedVpnRoute(raw)
+        if (cleaned.toString() != raw.toString()) {
+            learning.edit().putString("steps", cleaned.toString()).putInt("stepCount", cleaned.length()).apply()
+        }
+        return cleaned
+    }
 
     // One-time, non-destructive upgrade for routes created by older ClickNoor builds.
     // Only steps with a real semantic label are switched from fixed coordinates to
@@ -2472,9 +2497,23 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
     }
 
-    private fun readLibrary(): JSONObject = try {
-        JSONObject(library.getString("paths", "{}").orEmpty())
-    } catch (_: Exception) { JSONObject() }
+    private fun readLibrary(): JSONObject {
+        val all = try { JSONObject(library.getString("paths", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        var changed = false
+        val names = ArrayList<String>()
+        val keys = all.keys()
+        while (keys.hasNext()) names.add(keys.next())
+        for (name in names) {
+            val raw = all.optJSONArray(name) ?: continue
+            val cleaned = sanitizeSavedVpnRoute(raw)
+            if (cleaned.toString() != raw.toString()) {
+                all.put(name, cleaned)
+                changed = true
+            }
+        }
+        if (changed) library.edit().putString("paths", all.toString()).apply()
+        return all
+    }
 
     private fun pathNames(all: JSONObject = readLibrary()): Array<String> {
         val names = ArrayList<String>()
@@ -3646,15 +3685,16 @@ class MainActivity : Activity() {
             addView(vpnServerMenuStep)
             addView(androidPermissionStep)
             addView(note("سجّل نقرة الموافقة الفعلية على نافذة Android ثم علّم هذه الخطوة؛ سيعيد ClickNoor تنفيذ اللمسة المسجلة في موضعها داخل المسار. لا تُنفّذ اللمسة إلا بعد ظهور نافذة الموافقة."))
-            addView(note("سجّل فتح القائمة مرة واحدة فقط؛ سيعيد ClickNoor فتحها تلقائيًا عند تبديل السيرفر أو الدولة."))
+            addView(note("سجّل فتح القائمة مرة واحدة فقط؛ أي تكرار تحتاجه الدول والسيرفرات يتم داخل نسخة تشغيل مؤقتة، ولا يُضاف أو يُحفظ كخطوات داخل المسار."))
             addView(vpnCountrySelectStep)
+            addView(note("إلغاء تفعيل هذه الخطوة يتخطى الدولة وكل السيرفرات التابعة لها أثناء التشغيل فقط؛ تظل محفوظة هنا بنفس الأسماء والترتيب ويمكن إعادة تفعيلها لاحقًا."))
             addView(vpnCountryName)
             addView(vpnCountryConnectedKeyword)
             addView(vpnCountryOnceForServers)
             addView(note("عند التفعيل تُختار الدولة مرة واحدة ثم تتغير السيرفرات فقط. عند إلغاء التحديد يعاد اختيار الدولة قبل كل سيرفر."))
             addView(vpnOpenStep)
             addView(vpnOpenOncePerEntry)
-            addView(note("علّم نقرة Open/تشغيل فقط إن كانت موجودة. لو التطبيق يتصل تلقائيًا بعد اختيار السيرفر، اتركها غير محددة وسيكمل المسار طبيعيًا."))
+            addView(note("علّم نقرة Open الأصلية فقط. في التشغيل العادي يستخدمها المحرك داخليًا للفصل ثم إعادة الاتصال والتحقق من حالة VPN في أندرويد بعد كل سيرفر/دولة؛ لا يضيف نقرات أو خطوات إلى المسار. الاختبار السريع يظل تنقلًا فقط بلا فحص سرعة."))
             addView(note("فعّل العلامة على النقرة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت نقرة بإحداثيات فقط. الاسم اختياري للتعريف بنتيجة الدولة."))
             addView(vpnServerSelectStep)
             addView(temporaryAdProtectionStep)
@@ -4576,14 +4616,15 @@ class MainActivity : Activity() {
             addView(vpnServerMenuStep)
             addView(androidPermissionStep)
             addView(note("سجّل نقرة الموافقة الفعلية على نافذة Android ثم علّم هذه الخطوة؛ سيعيد ClickNoor تنفيذ اللمسة المسجلة في موضعها داخل المسار. لا تُنفّذ اللمسة إلا بعد ظهور نافذة الموافقة."))
-            addView(note("سجّل فتح القائمة مرة واحدة فقط؛ سيعيد ClickNoor فتحها تلقائيًا عند تبديل السيرفر أو الدولة."))
+            addView(note("سجّل فتح القائمة مرة واحدة فقط؛ أي تكرار تحتاجه الدول والسيرفرات يتم داخل نسخة تشغيل مؤقتة، ولا يُضاف أو يُحفظ كخطوات داخل المسار."))
             addView(vpnCountrySelectStep)
+            addView(note("إلغاء تفعيل هذه الخطوة يتخطى الدولة وكل السيرفرات التابعة لها أثناء التشغيل فقط؛ تظل محفوظة هنا بنفس الأسماء والترتيب ويمكن إعادة تفعيلها لاحقًا."))
             addView(vpnCountryName)
             addView(vpnCountryOnceForServers)
             addView(note("عند التفعيل تُختار الدولة مرة واحدة ثم تتغير السيرفرات فقط. عند إلغاء التحديد يعاد اختيار الدولة قبل كل سيرفر."))
             addView(vpnOpenStep)
             addView(vpnOpenOncePerEntry)
-            addView(note("علّم نقرة Open/تشغيل فقط إن كانت موجودة. لو التطبيق يتصل تلقائيًا بعد اختيار السيرفر، اتركها غير محددة وسيكمل المسار طبيعيًا."))
+            addView(note("علّم نقرة Open الأصلية فقط. في التشغيل العادي يستخدمها المحرك داخليًا للفصل ثم إعادة الاتصال والتحقق من حالة VPN في أندرويد بعد كل سيرفر/دولة؛ لا يضيف نقرات أو خطوات إلى المسار. الاختبار السريع يظل تنقلًا فقط بلا فحص سرعة."))
             addView(note("فعّل العلامة على الخطوة التي تختار الدولة داخل تطبيق VPN، حتى لو كانت بإحداثيات فقط. الاسم اختياري."))
             addView(vpnServerSelectStep)
             addView(vpnServerName)
