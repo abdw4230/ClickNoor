@@ -135,25 +135,81 @@ object GalleryImageRotation {
     fun getRotationDisplayFolder(context: Context): Uri? =
         prefs(context).getString(DISPLAY_FOLDER, null)?.let { Uri.parse(it) }
 
+    private fun openImageInput(context: Context, uri: Uri): java.io.InputStream? {
+        return if (uri.scheme == "file") {
+            try { java.io.FileInputStream(java.io.File(uri.path ?: "")) } catch (_: Exception) { null }
+        } else {
+            try { context.contentResolver.openInputStream(uri) } catch (_: Exception) { null }
+        }
+    }
+
+    private fun imageMime(context: Context, uri: Uri, name: String): String {
+        val fromProvider = try { context.contentResolver.getType(uri) } catch (_: Exception) { null }
+        if (!fromProvider.isNullOrBlank()) return fromProvider
+        return when (name.substringAfterLast('.', "").lowercase()) {
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "heic" -> "image/heic"
+            "heif" -> "image/heif"
+            "bmp" -> "image/bmp"
+            else -> "image/jpeg"
+        }
+    }
+
+    private fun uniqueFileName(directory: java.io.File, fileName: String): String {
+        val base = fileName.ifBlank { "ClickNoor-image.jpg" }
+        val dot = base.lastIndexOf('.')
+        val stem = if (dot > 0) base.substring(0, dot) else base
+        val ext = if (dot > 0) base.substring(dot) else ""
+        var candidate = base
+        var suffix = 1
+        while (java.io.File(directory, candidate).exists()) {
+            candidate = stem + "_" + suffix + ext
+            suffix++
+        }
+        return candidate
+    }
+
     private fun transferToFolder(context: Context, sourceUri: Uri, targetTree: Uri, fileName: String): Uri? {
-        // A stored source may be a plain document URI returned by moveDocument. First try it
-        // directly, then retry through the originally selected source tree grant.
         val scopedSource = treeScoped(context, sourceUri)
-        val input = try { context.contentResolver.openInputStream(sourceUri) } catch (_: Exception) { null }
-            ?: try { context.contentResolver.openInputStream(scopedSource) } catch (_: Exception) { null }
-            ?: return null
-        val sourceType = try { context.contentResolver.getType(sourceUri) } catch (_: Exception) { null }
-            ?: try { context.contentResolver.getType(scopedSource) } catch (_: Exception) { null }
-            ?: "image/jpeg"
+        val baseName = fileName.ifBlank { "ClickNoor-image.jpg" }
+        val source = openImageInput(context, sourceUri) ?: openImageInput(context, scopedSource) ?: return null
+        val mime = imageMime(context, sourceUri, baseName)
+
+        // In-app folder manager destinations use file:// and are written directly.
+        if (targetTree.scheme == "file") {
+            val directory = java.io.File(targetTree.path ?: "")
+            if ((!directory.exists() && !directory.mkdirs()) || !directory.isDirectory || !directory.canWrite()) {
+                try { source.close() } catch (_: Exception) {}
+                return null
+            }
+            val destination = java.io.File(directory, uniqueFileName(directory, baseName))
+            return try {
+                source.use { input -> destination.outputStream().use { output -> input.copyTo(output); output.flush() } }
+                if (sourceUri.scheme == "file") {
+                    try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) {}
+                } else {
+                    try { DocumentsContract.deleteDocument(context.contentResolver, sourceUri) } catch (_: Exception) {
+                        try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) } catch (_: Exception) {}
+                    }
+                }
+                Uri.fromFile(destination)
+            } catch (_: Exception) {
+                try { destination.delete() } catch (_: Exception) {}
+                null
+            }
+        }
+
         val target = try { DocumentFile.fromTreeUri(context, targetTree) } catch (_: Exception) { null } ?: run {
-            try { input.close() } catch (_: Exception) {}
+            try { source.close() } catch (_: Exception) {}
             return null
         }
         if (!target.isDirectory) {
-            try { input.close() } catch (_: Exception) {}
+            try { source.close() } catch (_: Exception) {}
             return null
         }
-        val base = fileName.ifBlank { "ClickNoor-image.jpg" }
+        val base = baseName
         val dot = base.lastIndexOf('.')
         val stem = if (dot > 0) base.substring(0, dot) else base
         val ext = if (dot > 0) base.substring(dot) else ""
@@ -163,18 +219,16 @@ object GalleryImageRotation {
             candidate = stem + "_" + suffix + ext
             suffix++
         }
-        val created = try { target.createFile(sourceType, candidate) } catch (_: Exception) { null } ?: run {
-            try { input.close() } catch (_: Exception) {}
+        val created = try { target.createFile(mime, candidate) } catch (_: Exception) { null } ?: run {
+            try { source.close() } catch (_: Exception) {}
             return null
         }
         return try {
-            input.use { stream ->
+            source.use { stream ->
                 val output = context.contentResolver.openOutputStream(created.uri, "w")
                     ?: throw IllegalStateException("المجلد المحدد لا يسمح بإنشاء ملف")
                 output.use { destination -> stream.copyTo(destination); destination.flush() }
             }
-            // Copy first; only then attempt to delete the old document. Providers may reject
-            // deletion even when writing succeeds, so keep the new document as the active copy.
             try { DocumentsContract.deleteDocument(context.contentResolver, sourceUri) } catch (_: Exception) {
                 try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) } catch (_: Exception) {}
             }
@@ -182,6 +236,27 @@ object GalleryImageRotation {
         } catch (_: Exception) {
             try { created.delete() } catch (_: Exception) {}
             null
+        }
+    }
+
+    private fun restoreFileToDocumentParent(context: Context, fileUri: Uri, parentUri: Uri, fileName: String): Boolean {
+        val file = try { java.io.File(fileUri.path ?: "") } catch (_: Exception) { return false }
+        if (!file.isFile) return false
+        val parent = treeScoped(context, parentUri)
+        val mime = imageMime(context, fileUri, fileName)
+        val destination = try { DocumentsContract.createDocument(context.contentResolver, parent, mime, fileName) } catch (_: Exception) { null } ?: return false
+        return try {
+            java.io.FileInputStream(file).use { input ->
+                context.contentResolver.openOutputStream(destination, "w")?.use { output ->
+                    input.copyTo(output)
+                    output.flush()
+                } ?: throw IllegalStateException("تعذر الكتابة في المجلد الأصلي")
+            }
+            if (!file.delete()) throw IllegalStateException("تعذر إزالة النسخة المؤقتة")
+            true
+        } catch (_: Exception) {
+            try { DocumentsContract.deleteDocument(context.contentResolver, destination) } catch (_: Exception) {}
+            false
         }
     }
 
@@ -303,6 +378,13 @@ object GalleryImageRotation {
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             val current = treeScoped(context, Uri.parse(item.optString("currentUri")))
+            if (current.scheme == "file") {
+                val restoredToOriginal = restoreFileToDocumentParent(
+                    context, current, Uri.parse(item.optString("originalParent")), item.optString("name")
+                )
+                if (restoredToOriginal) restored++ else { remaining.put(item); blocked++ }
+                continue
+            }
             val sourceParent = if (item.optBoolean("revealed", false))
                 (getRotationDisplayFolder(context) ?: Uri.parse(item.optString("originalParent")))
             else Uri.parse(item.optString("hiddenParent"))
@@ -355,9 +437,14 @@ object GalleryImageRotation {
             if (raw.isBlank()) continue
             val uri = try { Uri.parse(raw) } catch (_: Exception) { continue }
             val scoped = treeScoped(context, uri)
-            val doc = try { DocumentFile.fromSingleUri(context, scoped) } catch (_: Exception) { null }
-            if (doc != null && doc.exists()) {
-                result.add(HiddenImage(item.optString("name", doc.name ?: "صورة"), scoped, item.optBoolean("revealed", false)))
+            if (scoped.scheme == "file") {
+                val file = try { java.io.File(scoped.path ?: "") } catch (_: Exception) { null }
+                if (file != null && file.isFile) result.add(HiddenImage(item.optString("name", file.name), scoped, item.optBoolean("revealed", false)))
+            } else {
+                val doc = try { DocumentFile.fromSingleUri(context, scoped) } catch (_: Exception) { null }
+                if (doc != null && doc.exists()) {
+                    result.add(HiddenImage(item.optString("name", doc.name ?: "صورة"), scoped, item.optBoolean("revealed", false)))
+                }
             }
         }
         return result
