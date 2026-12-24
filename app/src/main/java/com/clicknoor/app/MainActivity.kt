@@ -2588,13 +2588,7 @@ class MainActivity : Activity() {
             addView(Button(this@MainActivity).apply {
                 text = "تحديد مجلد عرض الصور مع كل تكرار"
                 isAllCaps = false
-                setOnClickListener {
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    }
-                    try { startActivityForResult(intent, REQUEST_GALLERY_DISPLAY_TREE) }
-                    catch (_: Exception) { Toast.makeText(this@MainActivity, "تعذر فتح اختيار مجلد العرض", Toast.LENGTH_LONG).show() }
-                }
+                setOnClickListener { startGalleryDisplayFolderBrowser() }
             }, LinearLayout.LayoutParams(-1, dp(48)))
             addView(note("مجلد العرض المحفوظ: " + (GalleryImageRotation.getRotationDisplayFolder(this@MainActivity)?.lastPathSegment ?: "لم يتم تحديده بعد") + ". سيُستخدم تلقائيًا مع كل تكرار دون سؤالك مرة أخرى."))
             addView(Button(this@MainActivity).apply {
@@ -4946,6 +4940,60 @@ class MainActivity : Activity() {
                 7105 -> if (grantResults.size >= 2 && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) browseGalleryExtractionDirectory(Environment.getExternalStorageDirectory()) else Toast.makeText(this, "لم يتم منح أذونات الملفات", Toast.LENGTH_LONG).show()
             }
         } else Toast.makeText(this, "لم يتم منح إذن التخزين", Toast.LENGTH_LONG).show()
+    }
+
+    private fun startGalleryDisplayFolderBrowser() {
+        if (Build.VERSION.SDK_INT >= 30 && !hasAllFilesAccess()) {
+            ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                .setTitle("السماح لمدير ملفات ClickNoor")
+                .setMessage("سيستخدم ClickNoor مدير الملفات الداخلي لاختيار مجلد عرض الصور وحفظه مباشرة، دون فتح مدير ملفات خارجي.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("منح الإذن") { _, _ ->
+                    try {
+                        startActivity(Intent(SystemSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + packageName)))
+                    } catch (_: Exception) {
+                        startActivity(Intent(SystemSettings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                }.show()
+            return
+        }
+        if (Build.VERSION.SDK_INT in 23..29 &&
+            (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED ||
+             checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+            requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 7105)
+            return
+        }
+        browseGalleryDisplayDirectory(Environment.getExternalStorageDirectory())
+    }
+
+    private fun browseGalleryDisplayDirectory(directory: File) {
+        if (!directory.exists() || !directory.isDirectory || !directory.canRead()) {
+            Toast.makeText(this, "لا يمكن فتح هذا المجلد", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dirs = directory.listFiles()?.filter { it.isDirectory && it.canWrite() }
+            ?.sortedBy { it.name.lowercase() } ?: emptyList()
+        val labels = mutableListOf<String>()
+        if (directory.parentFile != null) labels.add("⬆ .. (المجلد السابق)")
+        dirs.forEach { labels.add("📁 " + it.name) }
+        labels.add("✓ اختيار هذا المجلد")
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("مدير ملفات ClickNoor\n" + directory.absolutePath)
+            .setItems(labels.toTypedArray()) { _, which ->
+                val offset = if (directory.parentFile != null) 1 else 0
+                when {
+                    directory.parentFile != null && which == 0 ->
+                        browseGalleryDisplayDirectory(directory.parentFile!!)
+                    which == labels.lastIndex -> {
+                        GalleryImageRotation.setRotationDisplayFolder(this, Uri.fromFile(directory))
+                        Toast.makeText(this, "تم حفظ مجلد العرض من مدير ملفات ClickNoor الداخلي.", Toast.LENGTH_LONG).show()
+                        showGalleryImageManager()
+                    }
+                    else -> dirs.getOrNull(which - offset)?.let { browseGalleryDisplayDirectory(it) }
+                }
+            }
+            .setNegativeButton("إلغاء", null).show()
     }
 
     private fun startGalleryExtractionFolderBrowser() {
