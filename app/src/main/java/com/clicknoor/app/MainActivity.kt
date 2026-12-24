@@ -5479,3 +5479,4 @@ class MainActivity : Activity() {
     private fun full() = LinearLayout.LayoutParams(-1, -2)
     private fun weighted() = LinearLayout.LayoutParams(0, -2, 1f)
 }
+// Gallery category selection and VPN-related route UI fixes are included in this build.
