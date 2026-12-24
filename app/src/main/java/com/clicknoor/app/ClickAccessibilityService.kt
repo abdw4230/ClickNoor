@@ -491,9 +491,11 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
     Triple("📋","إضافة خطوة لصق من الكلمات المحفوظة أو عشوائي",{
      try{
       val chooser=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle("إضافة خطوة لصق")
-       .setItems(arrayOf("لصق كلمة من الكلمات المحفوظة","لصق نص عشوائي","استبدال محتوى خانة الكتابة بكلمة محفوظة أو نص آخر")){_,which->
+       .setItems(arrayOf("لصق كلمة من الكلمات المحفوظة","لصق نص عشوائي","استبدال محتوى خانة الكتابة بكلمة محفوظة أو نص آخر","لصق واستبدال من حافظة الهاتف")){_,which->
         try{
-         if(which==2){
+         if(which==3){
+          savePhoneClipboardReplacePasteStep()
+         }else if(which==2){
           val sourceDialog=ThemedFloatingAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
            .setTitle("مصدر النص البديل")
             .setItems(arrayOf("كتابة النص يدويًا","اختيار كلمة من الكلمات المحفوظة","توليد نص عشوائي")){_,source->
@@ -1545,6 +1547,21 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   commitPathStep(org.json.JSONObject().put("type","paste").put("replaceExistingWord",true).put("content",replacement).put("text","استبدال محتوى خانة الكتابة بالكامل").put("monitor",prefs.getBoolean("monitorNextStep",true)).put("recordedAt",System.currentTimeMillis()),steps)
+ }
+ private fun savePhoneClipboardReplacePasteStep(){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  commitPathStep(
+   org.json.JSONObject()
+    .put("type","paste")
+    .put("pasteMode","phone_clipboard")
+    .put("replaceExistingWord",true)
+    .put("text","لصق واستبدال من حافظة الهاتف")
+    .put("monitor",prefs.getBoolean("monitorNextStep",true))
+    .put("recordedAt",System.currentTimeMillis()),
+   steps
+  )
+  android.widget.Toast.makeText(this,"أُضيفت خطوة استبدال النص بمحتوى حافظة الهاتف وقت التنفيذ",android.widget.Toast.LENGTH_LONG).show()
  }
  private fun createRandomPasteValue(alphabet:String,length:Int):String{
   val chars=alphabet.toList().distinct().toMutableList()
