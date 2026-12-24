@@ -4330,7 +4330,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     if(!hasServers){
      val countryResult=results.optJSONObject("$pkg|$selectedCountry|country-only")
      val countryGrade=countryResult?.optString("grade").orEmpty()
-     if(countryGrade=="ضعيف"||countryGrade=="فشل"){
+     if(countryGrade.isNotBlank() && countryGrade !in listOf("ممتاز","قوي","متوسط")){
       step.put("enabled",false).put("_vpnSkippedByPreflight",true);route.put(i,step);skipped++
      }
     }
@@ -4339,7 +4339,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     val key="$pkg|$country|server:$i"
     val result=results.optJSONObject(key)?:continue
     val grade=result.optString("grade").trim()
-    if(grade!="ضعيف"&&grade!="فشل")continue
+    if(grade in listOf("ممتاز","قوي","متوسط"))continue
     step.put("enabled",false).put("_vpnSkippedByPreflight",true)
     route.put(i,step)
     var trigger=-1
