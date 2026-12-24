@@ -4496,10 +4496,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
       scanCountry=countryName(item)
       val key=normalizeCountry(scanCountry)
       if(key.isNotBlank()){
-       if(!countryStepByKey.containsKey(key)){
-        countryOrder.add(key)
-        countryStepByKey[key]=item
-       }
+       if(!countryOrder.contains(key))countryOrder.add(key)
+       if(!countryStepByKey.containsKey(key))countryStepByKey[key]=item
        serversByCountry.putIfAbsent(key, mutableListOf())
       }
      }else if(item.optBoolean("vpnServerSelectStep",false)){
@@ -4512,7 +4510,13 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
       }
       val serverName=listOf("vpnServerName","targetLabel","text","contentDescription","label")
        .map{item.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
-      val serverKey=countryKey+"|"+serverName.lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
+      val stableServerIdentity=if(serverName.isNotBlank()){
+       serverName.lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
+      }else{
+       listOf("startX","startY","x","y","targetX","targetY","stepId","id")
+        .map{item.optString(it).trim()}.firstOrNull{it.isNotBlank()} ?: "source-index-$i"
+      }
+      val serverKey=countryKey+"|"+stableServerIdentity
       if(seenServerKeys.add(serverKey))serversByCountry.getOrPut(countryKey){mutableListOf()}.add(item)
      }
     }
