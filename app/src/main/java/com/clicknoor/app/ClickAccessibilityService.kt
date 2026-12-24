@@ -6206,7 +6206,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
    queue.add(root)
    var visited=0
-   val positive= arrayOf("connected","disconnect","disconnecting","vpn is on","protected","متصل","قطع الاتصال","إيقاف الاتصال","ايقاف الاتصال","تم الاتصال","الحماية مفعلة","الحماية نشطة")
+   val positive= arrayOf("connected","disconnect","vpn is on","protected","connecting","جاري الاتصال","جارى الاتصال","جار الاتصال","جاري التوصيل","متصل","قطع الاتصال","إيقاف الاتصال","ايقاف الاتصال","تم الاتصال","الحماية مفعلة","الحماية نشطة")
    while(queue.isNotEmpty()&&visited<1400){
     val node=queue.removeFirst();visited++
     val value=(node.text?.toString().orEmpty()+" "+node.contentDescription?.toString().orEmpty())
