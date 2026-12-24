@@ -4490,70 +4490,9 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      base.put(clean)
     }
 
-    // Rebuild execution-only VPN navigation as contiguous country groups.
-    // Preserve the first occurrence of each server within its assigned country.
-    val countryOrder=ArrayList<String>()
-    val countryStepByKey=LinkedHashMap<String,org.json.JSONObject>()
-    val serversByCountry=LinkedHashMap<String,MutableList<org.json.JSONObject>>()
-    var scanCountry=""
-    val seenServerKeys=HashSet<String>()
-    for(i in 0 until base.length()){
-     val item=base.optJSONObject(i)?:continue
-     if(item.optBoolean("vpnCountrySelectStep",false)){
-      scanCountry=item.optString("vpnCountryName").trim()
-       .ifBlank{item.optString("targetLabel").trim()}
-       .ifBlank{item.optString("text").trim()}
-      val key=normalizeCountryKey(scanCountry)
-      if(key.isNotBlank()){
-       if(!countryOrder.contains(key))countryOrder.add(key)
-       if(!countryStepByKey.containsKey(key))countryStepByKey[key]=item
-       serversByCountry.putIfAbsent(key, mutableListOf())
-      }
-     }else if(item.optBoolean("vpnServerSelectStep",false)){
-      val assigned=item.optString("vpnServerCountryName").trim().ifBlank{scanCountry}
-      val countryKey=normalizeCountryKey(assigned)
-      if(countryKey.isBlank())continue
-      if(!countryStepByKey.containsKey(countryKey) && !countryOrder.contains(countryKey)){
-       countryOrder.add(countryKey)
-       serversByCountry.putIfAbsent(countryKey, mutableListOf())
-      }
-      val serverName=listOf("vpnServerName","targetLabel","text","contentDescription","label")
-       .map{item.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
-      val stableServerIdentity=if(serverName.isNotBlank()){
-       serverName.lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
-      }else{
-       listOf("startX","startY","x","y","targetX","targetY","stepId","id")
-        .map{item.optString(it).trim()}.firstOrNull{it.isNotBlank()} ?: "source-index-$i"
-      }
-      val serverKey=countryKey+"|"+stableServerIdentity
-      if(seenServerKeys.add(serverKey))serversByCountry.getOrPut(countryKey){mutableListOf()}.add(item)
-     }
-    }
-    if(countryOrder.isNotEmpty()){
-     val normalized=org.json.JSONArray()
-     var inserted=false
-     for(i in 0 until base.length()){
-      val item=base.optJSONObject(i)?:continue
-      // The server-picker/menu action is a required user-recorded step.
-      // Reorder only country and server selectors; never absorb/remove the
-      // original "choose server" action while rebuilding country groups.
-      val navigation=item.optBoolean("vpnCountrySelectStep",false)||
-       item.optBoolean("vpnServerSelectStep",false)
-      if(navigation){
-       if(!inserted){
-        inserted=true
-        for(key in countryOrder){
-         countryStepByKey[key]?.let{normalized.put(it)}
-         (serversByCountry[key]?:emptyList()).forEach{normalized.put(it)}
-        }
-       }
-      }else normalized.put(item)
-     }
-     if(inserted){
-      while(base.length()>0)base.remove(base.length()-1)
-      for(k in 0 until normalized.length())base.put(normalized.optJSONObject(k))
-     }
-    }
+    // Keep the exact saved route order. Do not regroup/sort countries or
+    // servers by metadata here: stale country labels or a disabled country
+    // must never move the remaining countries away from their recorded order.
     fun isMenuStep(step:org.json.JSONObject):Boolean{
      if(step.optBoolean("vpnServerMenuStep",false))return true
      val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
