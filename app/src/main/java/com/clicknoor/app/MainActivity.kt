@@ -3656,7 +3656,7 @@ class MainActivity : Activity() {
             addView(note("يمكنك مسح الاسم الملتقط وكتابة الاسم الصحيح بنفسك. ينطبق هذا الاسم على النقرة العادية والمتعددة والمطوّلة، ولا يغيّر عدد الضغطات أو مدتها أو إحداثياتها. الاسم المكتوب هو الذي سيستخدمه التعرف على الهدف عند تشغيل المسار؛ وللتنفيذ بالإحداثيات فقط فعّل منع الرصد."))
             addView(android.widget.Button(this@MainActivity).apply {
                 animateButtonColors(this, cyan)
-                text = "تغيير طريقة تنفيذ هذه النقرة دون إعادة تسجيلها"
+                text = "البدائل إذا فشلت هذه الخطوة"
                 isAllCaps = false
                 setOnClickListener {
                     if (saveTapEdits()) showExecutionModePicker(steps, index, savedName)
@@ -4628,7 +4628,7 @@ class MainActivity : Activity() {
             }
             addView(android.widget.Button(this@MainActivity).apply {
                 animateButtonColors(this, cyan)
-                text = "تغيير طريقة تنفيذ هذه الخطوة دون إعادة تسجيلها"
+                text = "البدائل إذا فشلت هذه الخطوة"
                 isAllCaps = false
                 setOnClickListener { saveCondition(); showExecutionModePicker(steps, index, savedName) }
             })
