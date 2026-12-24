@@ -2791,7 +2791,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    statusLabel?.text="إعادة محاولة Open على نفس السيرفر ("+(retryAttempt+1)+"/2) — لن يتم تغيير السيرفر"
    h.postDelayed({
     if(!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
-    val retryWasConnected=hasAndroidVpnConnectionForPackage(expectedPackage)
+    val retryWasConnected=isAndroidVpnTransportActive()
     tapOpenAgain{sent->
      if(!sent)retrySameOpen(reason+"_retry_tap_failed")
      else verifyVpnOpenAfterTap(steps,index,step,expectedPackage,retryWasConnected,onVerified,retryAttempt+1)
@@ -2810,7 +2810,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      statusLabel?.text="متوقف أثناء التحقق من اتصال VPN — الخطوة "+(index+1)
      return
     }
-    val connected=hasAndroidVpnConnectionForPackage(expectedPackage)
+    val connected=isAndroidVpnTransportActive()
     val elapsed=android.os.SystemClock.elapsedRealtime()-phaseStarted
     if(phase=="disconnect"){
      if(!connected)disconnectConfirmedPolls++ else disconnectConfirmedPolls=0
@@ -3207,7 +3207,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      ?:aiLastForegroundPackageName.takeIf{it.isNotBlank()&&it!=packageName}
      ?:aiVpnTestPackage
    }
-   val openVpnWasConnectedBefore=openVpnStep&&isExternalVpnConnectedForPackage(openVpnPackage)
+   val openVpnWasConnectedBefore=openVpnStep&&isAndroidVpnTransportActive()
    val advanceAfterSuccessfulTap:()->Unit={
     if(openVpnStep){
      verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={
