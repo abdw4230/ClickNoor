@@ -3481,6 +3481,749 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val label=node.text?.toString().orEmpty().ifBlank{node.contentDescription?.toString().orEmpty()}.trim()
   return if(actionable && isReliableTargetLabel(label)) label else null
  }
+private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
+   val monitor=step.optBoolean("monitor",true)
+   // Coordinate-only steps must replay immediately at the recorded point.
+   // Do not wait for semantic labels, target visibility, or page text first.
+   val forceRecordedCoordinates=step.optBoolean("coordinateOnly",false) || !monitor
+   val recordedX=step.optDouble("x",-1.0)
+   val recordedY=step.optDouble("y",-1.0)
+   // Coordinate-only steps still require the recorded page to be recognized and stable.
+   // They skip element-name matching, but never skip page readiness validation.
+
+   val waitForTarget=step.optBoolean("waitForTarget",false)
+   val strategyKey=stepStrategyKey(step,index)
+   val preferredStrategy=preferredStepStrategy(strategyKey)
+   val semanticLabels=targetLabelsForStep(step)
+   val hasSemanticLabel=semanticLabels.isNotEmpty()
+   // Coordinate-only disables target-name matching, never page-load readiness checks.
+   val started=android.os.SystemClock.elapsedRealtime()
+   val beforeTap=aiWindowSignature()
+   val openVpnStep=step.optBoolean("vpnOpenStep",false)
+   val vpnProfiles=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+   val profilePackage=vpnProfiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
+   val openVpnPackage=profilePackage.ifBlank{
+    currentForegroundPackageName().takeIf{it.isNotBlank()&&it!=packageName}
+     ?:aiVpnOpenObservedPackage.takeIf{it.isNotBlank()&&it!=packageName}
+     ?:aiLastForegroundPackageName.takeIf{it.isNotBlank()&&it!=packageName}
+     ?:aiVpnTestPackage
+   }
+   val openVpnWasConnectedBefore=openVpnStep&&isExternalVpnConnectedForPackage(openVpnPackage)
+   val advanceAfterSuccessfulTap:()->Unit={
+    if(openVpnStep){
+     verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={
+      runAiStep(steps,index+1)
+     })
+    }else runAiStep(steps,index+1)
+   }
+   val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
+   // Keep semantic retries short when a captured label (often an app name) cannot be resolved; the original recorded point remains the fallback.
+   val coordinatePageGate=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") &&
+    step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
+   // Never time out into a blind coordinate tap: wait until the saved page profile
+   // matches, or until the current page has loaded and remained stable.
+   val targetWaitTimeout=if(numberedFileSearch)120000L else if(hasSemanticLabel || waitForTarget || coordinatePageGate)Long.MAX_VALUE else 3500L
+   var lastNumberedScrollAt=0L
+   var lastNumberedSignature=""
+   var unchangedNumberedPolls=0
+   var lastVpnSelectionScrollAt=0L
+   var lastVpnSelectionSignature=""
+   var unchangedVpnSelectionPolls=0
+   var vpnSelectionScrollReversed=true
+   var vpnSelectionScrollAttempts=0
+   var vpnServerSearchPass=0
+   var vpnServerCountryReopenAttempted=false
+   var numberedScrollForward=true
+   var numberedDirectionReversed=false
+   val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel) &&
+    step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
+   val learnedTransition=savedScreenProfileTransition(index)
+   val learnedBeforeSignature=learnedTransition?.optString("before").orEmpty()
+   val learnedBeforePackage=learnedTransition?.optString("package").orEmpty()
+   var coordinateAttempted=false
+   var previousPageSignature=beforeTap
+   var stablePagePolls=0
+   var pageTextSeen=false
+   val coverLabel=semanticLabels.firstOrNull().orEmpty()
+   val coverWaitEnabled=!forceRecordedCoordinates && step.optBoolean("waitForCoverToPass",false)
+   val poll=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning || aiCurrentStepIndex!=index)return
+    // Keep the barrier active while waiting for a named or coordinate target.
+    ensureAiStepTouchGuard()
+    if(aiManualTouchActive){statusLabel?.text="لمستك اليدوية — انتظار رفع الإصبع قبل تنفيذ الخطوة";h.postDelayed(this,120L);return}
+    if(aiPlanPauseRequested || aiPlanPaused){
+     aiPlanPaused=true;stopAiStepTouchGuard()
+     aiPlanPauseRequested=false
+     aiPausedAtIndex=index
+     statusLabel?.text="متوقف عند انتظار ظهور الهدف — الخطوة "+(index+1)
+     return
+    }
+    // Semantic references remain pending until the matching element appears.
+    // Never convert a slow page load into a missing-target failure or stale-coordinate tap.
+    if(android.os.SystemClock.elapsedRealtime()-started>=targetWaitTimeout){
+     val savedX=step.optDouble("x",-1.0).toFloat()
+     val savedY=step.optDouble("y",-1.0).toFloat()
+     if(coverWaitEnabled && !isTargetUncoveredByHigherWindow(coverLabel,savedX,savedY)){
+      statusLabel?.text="الشريط أو الطبقة ما زالت تغطي «"+coverLabel+"» — لن أستخدم الإحداثيات القديمة، أنتظر انكشاف المرجع"
+      h.postDelayed(this,35L)
+      return
+     }
+     // Explicit wait-for-target means defer this step and continue the route.
+     // Never fire stale coordinates just because the target did not appear yet.
+     if(waitForTarget && !numberedFileSearch && coverLabel.isNotBlank()){
+      deferMissingAiTarget(steps,index,step,coverLabel,description)
+      return
+     }
+     // A coordinate-only step must never fall through to its stored point before page validation.
+     if(!coordinatePageGate && !coordinateAttempted && savedX>=0f && savedY>=0f){
+      val savedViewId=step.optString("viewIdResourceName").ifBlank{step.optString("viewId")}
+       .ifBlank{savedScreenProfileTransition(index)?.optJSONObject("targetReference")?.optString("viewIdResourceName").orEmpty()}
+      val liveTargetCenter=if(semanticLabels.isNotEmpty())semanticLabels.mapNotNull{currentBoundsCenter(it,savedViewId)}.firstOrNull() else null
+      if(semanticLabels.isNotEmpty() && liveTargetCenter==null){
+       statusLabel?.text="المرجع «"+coverLabel+"» لم يظهر بعد — لن أستخدم موضعًا قديمًا، أواصل البحث عن الكلمة نفسها"
+       h.postDelayed(this,100L)
+       return
+      }
+      coordinateAttempted=true
+      statusLabel?.text="طريقة النقر المباشر لم تنجح — تجربة لمسة إحداثية على موضع المرجع الحالي"
+      val coordinateStep=org.json.JSONObject(step.toString()).put("coordinateOnly",true).put("monitor",false)
+      if(liveTargetCenter!=null)coordinateStep.put("x",liveTargetCenter.first.toDouble()).put("y",liveTargetCenter.second.toDouble())
+      dispatchCoordinateTapSequence(steps,index,coordinateStep){success->
+       if(!aiPlanRunning)return@dispatchCoordinateTapSequence
+       if(success){
+        saveStepStrategy(strategyKey,"coordinates")
+        statusLabel?.text="نجحت الإحداثيات الاحتياطية — حفظها لهذه الخطوة في التكرارات القادمة"
+        if(openVpnStep)advanceAfterSuccessfulTap()
+        else waitForUiSettled(beforeTap,true,null,350L,{
+         clearStepStrategy(strategyKey)
+         pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات الاحتياطية لكن لم يصل حدث يؤكد نتيجة الشاشة؛ ستُجرّب طريقة بديلة في التكرار التالي")
+        }){advanceAfterSuccessfulTap()}
+       }else{
+        clearStepStrategy(strategyKey)
+        // Third safe method: hit-test the CURRENT matched element bounds and ask its
+        // clickable accessibility node to perform the action. Never use the old point.
+        val exactNodeRetry=liveTargetCenter!=null &&
+         isTargetUncoveredByHigherWindow(coverLabel,liveTargetCenter.first,liveTargetCenter.second) &&
+         performCoordinateNodeClick(liveTargetCenter.first,liveTargetCenter.second)
+        if(exactNodeRetry){
+         statusLabel?.text="نجح بديل النقر الثالث على العنصر المطابق نفسه — باستخدام معرّف العنصر وموضعه الحالي"
+         waitForUiSettled(beforeTap,true,null,350L,{
+          pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقر عبر عقدة العنصر لكن لم يظهر تأكيد النتيجة")
+         }){advanceAfterSuccessfulTap()}
+         return@dispatchCoordinateTapSequence
+        }
+        // Last distinct fallback: if coordinate gestures and the exact-point
+        // node action failed, retry a single monitored tap through ACTION_CLICK
+        // using the saved label. Never turn long-press or multi-tap into one click.
+        val semanticRetry=step.optLong("longPressMs",0L)==0L &&
+         step.optInt("tapCount",1)==1 && semanticLabels.any{label->clickText(label)}
+        if(semanticRetry){
+         statusLabel?.text="نجحت طريقة النقر البديلة باسم العنصر بعد تجربة الإحداثيات"
+         waitForUiSettled(beforeTap,true,null,350L,{
+          pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقر البديل لكن لم يظهر تأكيد للنتيجة")
+         }){advanceAfterSuccessfulTap()}
+        }else if(waitForTarget && !numberedFileSearch && coverLabel.isNotBlank())
+         deferMissingAiTarget(steps,index,step,coverLabel,description)
+        else skipMissingTargetCycle(steps,index,description,coverLabel.ifBlank{description})
+       }
+      }
+      return
+     }
+     if(waitForTarget && !numberedFileSearch && coverLabel.isNotBlank()){
+      deferMissingAiTarget(steps,index,step,coverLabel,description)
+      return
+     }
+     skipMissingTargetCycle(steps,index,description,coverLabel.ifBlank{description})
+     return
+    }
+    if(numberedFileSearch){
+     val now=android.os.SystemClock.elapsedRealtime()
+     if(now-lastNumberedScrollAt>=75L){
+      val visibleRange=visibleNumberedFileRange(step)
+      val signature=visibleRange?.let{"${it.first}:${it.second}"} ?: aiWindowSignature()
+      if(signature==lastNumberedSignature)unchangedNumberedPolls++ else {unchangedNumberedPolls=0;lastNumberedSignature=signature}
+      if(unchangedNumberedPolls==12 && !numberedDirectionReversed){
+       numberedScrollForward=!numberedScrollForward
+       numberedDirectionReversed=true
+      }
+      val desired=step.optInt("numberedDesiredNumber",0)
+      val forward=when{
+       visibleRange==null->numberedScrollForward
+       else->{
+        val low=minOf(visibleRange.first,visibleRange.second)
+        val high=maxOf(visibleRange.first,visibleRange.second)
+        val ascending=visibleRange.first<=visibleRange.second
+        when{
+         desired>high->ascending
+         desired<low->!ascending
+         else->numberedScrollForward
+        }
+       }
+      }
+      val root=rootInActiveWindow
+      var scrollNode:AccessibilityNodeInfo?=null
+      val scrolled=try{
+       if(root!=null){scrollNode=findScrollable(root);scrollNode?.performAction(if(forward)AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)==true}else false
+      }catch(_:Exception){false}
+      finally{scrollNode?.recycle();root?.recycle()}
+      if(scrolled){
+       lastNumberedScrollAt=now
+       numberedScrollForward=forward
+       statusLabel?.text="أبحث عن الملف "+description+" — تمرير تلقائي "+(if(forward)"للأسفل" else "للأعلى")+" حتى يظهر"
+       h.postDelayed(this,55L)
+       return
+      }else if(unchangedNumberedPolls>=24){
+       skipMissingTargetCycle(steps,index,description,"لم أجد اسم الملف في عناصر مدير الملفات بعد البحث والتمرير في الاتجاهين؛ لم يتم النقر عشوائيًا")
+       return
+      }
+     }
+    }
+    if(handleTransientOverlay(steps,index))return
+    // VPN country/server items may be outside the visible list. Search by the
+    // saved semantic label first; while absent, scroll the current list in both
+    // directions. The normal target matcher remains the only code allowed to tap.
+    val vpnSelectionStep=step.optBoolean("vpnCountrySelectStep",false)||step.optBoolean("vpnServerSelectStep",false)
+    if(vpnSelectionStep && semanticLabels.isNotEmpty()){
+     val wantedVisible=semanticLabels.any{currentBoundsCenter(it,step.optString("viewIdResourceName").ifBlank{step.optString("viewId")})!=null}
+     val scrollNow=android.os.SystemClock.elapsedRealtime()
+     if(!wantedVisible && scrollNow-lastVpnSelectionScrollAt>=110L && vpnSelectionScrollAttempts<80){
+      val signature=aiWindowSignature()
+      if(signature==lastVpnSelectionSignature)unchangedVpnSelectionPolls++ else {unchangedVpnSelectionPolls=0;lastVpnSelectionSignature=signature}
+      if(unchangedVpnSelectionPolls>=7 && vpnSelectionScrollReversed){
+       // First scan is bottom-to-top. Once the top is reached, reverse
+       // direction and perform the second scan from top to bottom.
+       vpnSelectionScrollReversed=false
+       unchangedVpnSelectionPolls=0
+       lastVpnSelectionSignature=""
+      }else if(unchangedVpnSelectionPolls>=7 && !vpnSelectionScrollReversed && step.optBoolean("vpnServerSelectStep",false)){
+       // A complete down+up scan did not reveal the server. Re-tap the
+       // explicitly associated country once (some VPN apps close the server
+       // list when returning to the screen), then perform one full second scan.
+       if(!vpnServerCountryReopenAttempted){
+        var countryName=step.optString("vpnServerCountryName").trim()
+        if(countryName.isBlank()){
+         for(countryIndex in index-1 downTo 0){
+          val previous=steps.optJSONObject(countryIndex)?:continue
+          if(previous.optBoolean("vpnCountrySelectStep",false)){
+           countryName=previous.optString("vpnCountryName").trim()
+            .ifBlank{previous.optString("targetLabel").trim()}
+            .ifBlank{previous.optString("text").trim()}
+           if(countryName.isNotBlank())break
+          }
+         }
+        }
+        vpnServerCountryReopenAttempted=true
+        if(countryName.isNotBlank() && clickTextAcrossInteractiveWindows(countryName)){
+         vpnServerSearchPass=1
+         vpnSelectionScrollReversed=true
+         vpnSelectionScrollAttempts=0
+         unchangedVpnSelectionPolls=0
+         lastVpnSelectionSignature=""
+         lastVpnSelectionScrollAt=scrollNow
+         statusLabel?.text="لم يظهر السيرفر بعد البحث الأول — أعدت النقر على الدولة «"+countryName+"» وأبدأ البحث الثاني"
+         h.postDelayed(this,650L)
+         return
+        }
+        statusLabel?.text="لم أتمكن من إعادة فتح قائمة الدولة — سأجري محاولة البحث الثانية دون نقر عشوائي"
+        vpnServerSearchPass=1
+        vpnSelectionScrollReversed=true
+        vpnSelectionScrollAttempts=0
+        unchangedVpnSelectionPolls=0
+        lastVpnSelectionSignature=""
+        lastVpnSelectionScrollAt=scrollNow
+        h.postDelayed(this,450L)
+        return
+       }else{
+        skipMissingTargetCycle(steps,index,description,"لم يظهر السيرفر «"+semanticLabels.first()+"» بعد محاولتي بحث رأسي كاملتين"+if(vpnServerCountryReopenAttempted)" وإعادة فتح الدولة مرة واحدة" else "")
+        return
+       }
+      }
+      // VPN country/server search must move vertically only. Do not use
+      // ACTION_SCROLL on an arbitrary scrollable node: some VPN apps expose
+      // horizontal carousels first, which sends the search sideways.
+      lastVpnSelectionScrollAt=scrollNow
+      vpnSelectionScrollAttempts++
+      val verticalDirection=if(vpnSelectionScrollReversed)"up" else "down"
+      statusLabel?.text="أبحث عن "+(if(step.optBoolean("vpnCountrySelectStep",false))"الدولة " else "السيرفر ")+semanticLabels.first()+" — محاولة "+(vpnServerSearchPass+1)+"، تمرير رأسي "+(if(verticalDirection=="down")"للأسفل" else "للأعلى")
+      runScrollGestures(verticalDirection,1,760,0.22f,500L){
+       if(aiPlanRunning && aiCurrentStepIndex==index)h.post(this)
+      }
+      return
+     }
+    }
+    // Last-millisecond cover check: do not send the tap if another banner appeared
+    // after the initial wait. Poll quickly so the tap follows the banner's disappearance.
+    if(coverWaitEnabled &&
+       !isTargetUncoveredByHigherWindow(coverLabel,step.optDouble("x",-1.0).toFloat(),step.optDouble("y",-1.0).toFloat())){
+     statusLabel?.text="الهدف «"+coverLabel+"» لم يصبح مكشوفًا بالكامل بعد — انتظار مرور الشريط ثم النقر على نفس المرجع"
+     h.postDelayed(this,25L)
+     return
+    }
+    if(coordinateFallback && !coordinateAttempted){
+     // Full-page text/signature checks are only for coordinate-only steps.
+     // A semantic reference is matched directly by its current element bounds.
+     val currentPageSignature=aiWindowSignature()
+     if(hasLoadedPageText())pageTextSeen=true
+     if(pageTextSeen && currentPageSignature.isNotBlank() && currentPageSignature==previousPageSignature) stablePagePolls++
+     else {stablePagePolls=0;previousPageSignature=currentPageSignature}
+     // A saved route profile replaces the old fixed page-stability delay:
+     // tap as soon as the learned pre-step page is recognized.
+     val pageAge=android.os.SystemClock.elapsedRealtime()-started
+     val pageChanged=currentPageSignature.isNotBlank() && currentPageSignature!=beforeTap
+     val learnedBeforeReady=learnedBeforeSignature.isNotBlank() &&
+      (learnedBeforePackage.isBlank() || learnedBeforePackage==currentForegroundPackageName()) &&
+      screenProfileSimilarity(learnedBeforeSignature,currentPageSignature)>=0.60f
+     val pageReady=if(learnedBeforeSignature.isNotBlank()) learnedBeforeReady
+      else (pageTextSeen || pageChanged) && stablePagePolls>=3 && pageAge>=650L
+     val stableExistingPage=learnedBeforeSignature.isBlank() && !pageTextSeen && !pageChanged &&
+      currentPageSignature.isNotBlank() && stablePagePolls>=5 && pageAge>=1200L
+     if(!pageReady && !stableExistingPage){
+      statusLabel?.text=when{
+       !pageTextSeen && !pageChanged->"انتظار تحميل الصفحة وظهور محتواها قبل النقر بالإحداثيات"
+       else->"الصفحة ظهرت — قياس ثباتها قبل النقر بالإحداثيات"
+      }
+      h.postDelayed(this,(90L/getAiSpeedFactor()).toLong().coerceAtLeast(if(isDeviceUnderPressure())120L else 45L))
+      return
+     }
+     coordinateAttempted=true
+     val coordinateStep=org.json.JSONObject(step.toString()).put("coordinateOnly",true).put("monitor",false)
+     statusLabel?.text="تنفيذ الإحداثيات المسجلة — الاسم غير موثوق أو الطريقة المحفوظة هي الإحداثيات"
+     dispatchCoordinateTapSequence(steps,index,coordinateStep){success->
+      if(!aiPlanRunning)return@dispatchCoordinateTapSequence
+      if(success){
+       saveStepStrategy(strategyKey,"coordinates")
+       statusLabel?.text="نجحت الإحداثيات — حفظ الطريقة لهذه الخطوة في التكرارات القادمة"
+       val retryCoordinateTap:()->Unit={
+        val retryBefore=aiWindowSignature()
+        statusLabel?.text="لم تظهر نتيجة النقرة — إعادة المحاولة مرة واحدة"
+        dispatchCoordinateTapSequence(steps,index,coordinateStep){retried->
+         if(!aiPlanRunning)return@dispatchCoordinateTapSequence
+         if(retried)waitForUiSettled(retryBefore,true,null,120L,{
+          clearStepStrategy(strategyKey)
+          pauseAiStepForConfirmation(steps,index,description,"بعد إعادة النقرة لم تظهر النتيجة المطلوبة؛ راجع الخطوة")
+         }){advanceAfterSuccessfulTap()}
+         else pauseAiStepForConfirmation(steps,index,description,"فشلت إعادة النقرة بالإحداثيات")
+        }
+       }
+       waitForUiSettled(currentPageSignature,true,retryCoordinateTap,120L,{
+        clearStepStrategy(strategyKey)
+        pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات لكن لم تظهر نتيجة الصفحة المحفوظة بعد إعادة المحاولة")
+       }){advanceAfterSuccessfulTap()}
+      }else{
+       clearStepStrategy(strategyKey)
+       if(semanticLabels.isNotEmpty()){
+        statusLabel?.text="الإحداثيات لم تنجح — العودة لتجربة التعرف على العنصر باسمه"
+        h.post{if(aiPlanRunning)waitForAiTapTarget(steps,index,step,description)}
+       }else{
+        skipFailedAiStep(steps,index,description,"فشل تنفيذ الإحداثيات المسجلة ولم يوجد اسم موثوق لتجربة بديل آخر")
+       }
+      }
+     }
+     return
+    }
+    aiStepEventBaseline=aiStepUiEventCount;aiStepLocalBaselineSignature=aiWindowLocalSignature()
+    aiStepLastEventType=""
+    aiStepLastEventText=""
+    if(numberedFileSearch){
+     val currentCenter=findAiVisualTargetCenter(coverLabel)
+     if(currentCenter==null){
+      statusLabel?.text="اسم الملف لم يظهر بعد — متابعة البحث دون نقر"
+      h.postDelayed(this,(100L/getAiSpeedFactor()).toLong().coerceAtLeast(60L))
+      return
+     }
+     // Move the saved touch to the file's CURRENT bounds while preserving
+     // its original tap/long-press duration and multi-tap settings.
+     step.put("x",currentCenter.first.toDouble()).put("y",currentCenter.second.toDouble())
+      .put("coordinateOnly",true).put("monitor",false)
+     statusLabel?.text="تم العثور على الملف — تنفيذ نفس نوع اللمسة المسجلة"
+     dispatchCoordinateTapSequence(steps,index,step){success->
+      if(!aiPlanRunning)return@dispatchCoordinateTapSequence
+      if(!success){skipFailedAiStep(steps,index,description,"ظهر الملف لكن تعذر تنفيذ اللمسة المسجلة");return@dispatchCoordinateTapSequence}
+      waitForUiSettled(beforeTap,true,null,250L,{
+       pauseAiStepForConfirmation(steps,index,description,"تم الضغط على الملف لكن لم يصل حدث يؤكد نتيجة الشاشة")
+      }){advanceAfterSuccessfulTap()}
+     }
+     return
+    }
+    // Resolve the reference's CURRENT on-screen bounds, then replay the exact
+    // recorded gesture at that position. No page-stability wait is inserted here:
+    // the next step performs its own reference match and waits only if it is absent.
+    val recordedScreenScale=recordedCoordinateScale(step.optInt("screenWidth",step.optInt("screenWidthPx",0)),step.optInt("screenHeight",step.optInt("screenHeightPx",0)))
+    val referenceX=(step.optDouble("x",-1.0)*recordedScreenScale.first).toFloat()
+    val referenceY=(step.optDouble("y",-1.0)*recordedScreenScale.second).toFloat()
+    val liveReferenceCenter=semanticLabels.asSequence()
+     .mapNotNull{label->currentBoundsCenter(label,step.optString("viewIdResourceName").ifBlank{step.optString("viewId")},referenceX,referenceY)}
+     .firstOrNull()
+    if(liveReferenceCenter!=null){
+     val resolvedGesture=org.json.JSONObject(step.toString())
+      .put("x",liveReferenceCenter.first.toDouble()).put("y",liveReferenceCenter.second.toDouble())
+      .put("coordinateOnly",true).put("monitor",false)
+     statusLabel?.text="تطابق المرجع في موضعه الحالي — تنفيذ اللمسة المسجلة فورًا"
+     dispatchCoordinateTapSequence(steps,index,resolvedGesture){success->
+      if(!aiPlanRunning || aiCurrentStepIndex!=index)return@dispatchCoordinateTapSequence
+      if(success){
+       saveStepStrategy(strategyKey,"live_bounds")
+       statusLabel?.text="تم تنفيذ اللمسة على موضع المرجع المطابق"
+       advanceAfterSuccessfulTap()
+      }else{
+       statusLabel?.text="المرجع ما زال ظاهرًا — إعادة محاولة اللمسة على موضعه الحالي"
+       h.postDelayed(this,(45L/getAiSpeedFactor()).toLong().coerceAtLeast(25L))
+      }
+     }
+     return
+    }
+    val usedStrategy=performAiTapWithStrategy(step,strategyKey)
+    if(usedStrategy!=null){
+     statusLabel?.text=when(usedStrategy){
+      "semantic"->"تم التعرف على الزر باسمه الحقيقي — حفظ طريقة التنفيذ لهذه الخطوة"
+      "live_bounds"->"تم العثور على موضع الزر الحالي — حفظ طريقة النقر لهذه الخطوة"
+      else->"تم تنفيذ الخطوة بالطريقة المحفوظة"
+     }
+     val appIconLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+      .map{step.optString(it).trim()}.firstOrNull{isReliableTargetLabel(it)}.orEmpty()
+     val continueAfterTap:()->Unit={advanceAfterSuccessfulTap()}
+     if(step.optBoolean("verifyAppExit",false) && appIconLabel.isNotBlank()){
+      if(!retryAppIconUntilStable(steps,index,step,appIconLabel,continueAfterTap))continueAfterTap()
+     }else{
+      // App-exit verification is opt-in per edited step; never apply it globally.
+      continueAfterTap()
+     }
+    }else{
+     statusLabel?.text=if(semanticLabels.isEmpty())"لا يوجد اسم موثوق للهدف — سيتم الاعتماد على الإحداثيات المسجلة" else "أبحث عن الهدف بالاسم الحقيقي قبل تجربة الإحداثيات: "+description
+     // AI target recognition keeps its normal cadence; speed applies to actions only.
+     val aiFactor=getAiSpeedFactor()
+      val retryDelay=if(step.optBoolean("waitForCoverToPass",false))20L else (aiAdaptiveDelayMs.coerceIn(100L,420L)/aiFactor).toLong().coerceAtLeast(55L)
+     h.postDelayed(this,retryDelay)
+    }
+   }
+  }
+  statusLabel?.text=if(waitForTarget) "انتظار الهدف المحدد لهذه الخطوة دون مهلة: "+description else "انتظار ظهور الهدف قبل النقر: "+description
+  h.post(poll)
+ }
+ private var pendingPlaybackEvent: String? = null
+ private var aiVisualPendingIndex:Int = -1
+ private var aiVisualPendingPath:String = ""
+ private var aiVisualPendingSteps:org.json.JSONArray? = null
+ private var aiVisualPendingStep:org.json.JSONObject? = null
+ private var aiVisualPendingText:String = ""
+ private var aiVisualPendingTimeout:Runnable? = null
+ private val playbackTimeout: Runnable = Runnable {
+  if(playbackWaiting){
+   playbackWaiting=false
+   waitingForImage=false
+   pendingPlaybackEvent?.let { playbackFallback(it) }
+   pendingPlaybackEvent=null
+   h.postDelayed(playbackTask,delay)
+  }
+ }
+ private fun playbackTouch(parts:List<String>, matchedCenter:Pair<Float,Float>?=null){
+  if(parts.size<4) return
+  val duration=parts[1].toLongOrNull()?.coerceIn(40L,60000L)?:60L
+  val points=parts[2].split(";").mapNotNull{pair->
+   val xy=pair.split(",")
+   if(xy.size<2)null else {
+    val x=xy[0].toFloatOrNull(); val y=xy[1].toFloatOrNull()
+    if(x==null||y==null)null else x to y
+   }
+  }
+  if(points.isEmpty()) return
+  // The recorded image is cropped around the gesture's centroid. Translate the
+  // entire path by the difference between the old and newly detected centroids.
+  val oldCenterX=points.map{it.first}.average().toFloat()
+  val oldCenterY=points.map{it.second}.average().toFloat()
+  val dx=matchedCenter?.first?.minus(oldCenterX)?:0f
+  val dy=matchedCenter?.second?.minus(oldCenterY)?:0f
+  val path=Path().apply{
+   moveTo(points.first().first+dx,points.first().second+dy)
+   points.drop(1).forEach{lineTo(it.first+dx,it.second+dy)}
+  }
+  try{
+   val gesture=GestureDescription.Builder()
+    .addStroke(GestureDescription.StrokeDescription(path,0L,duration))
+    .build()
+   dispatchAutomatedGesture(gesture,path=path)
+  }catch(_:Exception){}
+ }
+
+ private fun playbackFallback(line:String){
+  val parts=line.split("|")
+  if(parts.size<3)return
+  val isLong=parts[0]=="LONG_CLICK"
+  val label=parts[2]
+  // Re-resolve the accessible control at its current position first.
+  val acted=if(label.isNotBlank()){
+   if(isLong) longClickText(label) else clickText(label)
+  }else false
+  if(acted)return
+
+  // Legacy image-path fields are ignored: screenshot matching is disabled.
+  // Older recordings always retain their original coordinates as a safe fallback.
+  if(parts.size>=5){
+   val x=parts[3].toFloatOrNull()
+   val y=parts[4].toFloatOrNull()
+   if(x!=null && y!=null && x>0 && y>0){
+    if(isLong) longTap(x,y) else tap(x,y)
+   }
+  }
+ }
+ private val playbackTask: Runnable = object:Runnable { override fun run(){
+  if(!active || playbackIndex>=playbackEvents.size){stop();return}
+  val parts=playbackEvents[playbackIndex++].split("|")
+  if(parts.size>=3){
+   if(parts[0]=="TOUCH"){
+    // New recordings carry a semantic anchor when the accessibility tree exposes
+    // one. Resolve its current center and translate the full tap/long-press/swipe path.
+    // If the label is missing or the target moved beyond recognition, replay saved coordinates.
+    val reference=parts.getOrNull(4).orEmpty()
+    val semanticLabel=reference.takeIf{it.startsWith("semantic:")}?.removePrefix("semantic:")?.trim().orEmpty()
+    val matchedCenter=if(semanticLabel.isNotBlank())findAiVisualTargetCenter(semanticLabel)else null
+    playbackTouch(parts,matchedCenter)
+   }
+   if(parts[0]=="CLICK" || parts[0]=="LONG_CLICK"){
+    playbackFallback(playbackEvents[playbackIndex-1])
+   }
+   if(parts[0]=="SCROLL"){ if(parts.getOrNull(1)=="BACKWARD") scrollBackward() else scrollForward() }
+  }
+  if(playbackIndex<playbackEvents.size) h.postDelayed(this,playbackGap(playbackEvents.getOrNull(playbackIndex-1), playbackEvents.getOrNull(playbackIndex))) else h.postDelayed({stop()},250)
+ } }
+ private fun playbackGap(current:String?, next:String?):Long {
+  val currentTime=current?.split("|")?.lastOrNull()?.toLongOrNull()
+  val nextTime=next?.split("|")?.lastOrNull()?.toLongOrNull()
+  if(currentTime==null || nextTime==null) return delay
+  return ((nextTime-currentTime)/userPlaybackSpeedFactor()).toLong().coerceIn(80L,60000L)
+ }
+ private fun startPlayback(interval:Long){
+  val raw=getSharedPreferences("clicknoor_recording",MODE_PRIVATE).getString("events","").orEmpty()
+  playbackEvents=raw.lineSequence().filter{it.isNotBlank()}.toList()
+  if(playbackEvents.isEmpty()) return
+  flushPendingScroll(); recording=false; stopRelayCapture(); delay=interval; playbackIndex=0; playbackWaiting=false; active=true; h.removeCallbacks(task); h.removeCallbacks(playbackTask); showControlPanel(); updateStatus(); h.post(playbackTask)
+ }
+ private fun findEditableNode(node:AccessibilityNodeInfo):AccessibilityNodeInfo?{
+  if(node.isVisibleToUser && node.isEnabled && node.isEditable)return AccessibilityNodeInfo.obtain(node)
+  for(i in 0 until node.childCount){
+   val child=node.getChild(i)?:continue
+   val found=try{findEditableNode(child)}finally{child.recycle()}
+   if(found!=null)return found
+  }
+  return null
+ }
+ private fun findTextActionNode(node:AccessibilityNodeInfo,labels:Set<String>):AccessibilityNodeInfo?{
+  val label=(node.text?.toString()?:node.contentDescription?.toString()).orEmpty().trim().lowercase()
+  if(node.isVisibleToUser && node.isEnabled && node.isClickable && label in labels)return AccessibilityNodeInfo.obtain(node)
+  for(i in 0 until node.childCount){
+   val child=node.getChild(i)?:continue
+   val found=try{findTextActionNode(child,labels)}finally{child.recycle()}
+   if(found!=null)return found
+  }
+  return null
+ }
+ private fun scrollForward():Boolean {
+  val root=rootInActiveWindow?:return false
+  var targetNode:AccessibilityNodeInfo?=null
+  return try { targetNode=findScrollable(root); targetNode?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)==true } finally { targetNode?.recycle(); root.recycle() }
+ }
+ private fun findScrollable(node:AccessibilityNodeInfo):AccessibilityNodeInfo? {
+  if(node.isScrollable && node.isVisibleToUser) return AccessibilityNodeInfo.obtain(node)
+  for(i in 0 until node.childCount){ val child=node.getChild(i)?:continue; val found=try{findScrollable(child)}finally{child.recycle()}; if(found!=null)return found }
+  return null
+ }
+
+ private var aiSelectionOverlay:FrameLayout?=null
+ private fun startAiTapSelection(prompt:String){
+  if(aiSelectionOverlay!=null)return
+  try{
+   val root=FrameLayout(this).apply{setBackgroundColor(Color.TRANSPARENT)}
+   val touch=View(this).apply{
+    var pressStartedAt=0L
+    val capturedPoints=ArrayList<Pair<Float,Float>>()
+   setOnTouchListener{_,event->
+     if(event.actionMasked==MotionEvent.ACTION_DOWN){
+      pressStartedAt=android.os.SystemClock.uptimeMillis()
+      capturedPoints.clear();capturedPoints.add(event.rawX to event.rawY)
+     }
+     if(event.actionMasked==MotionEvent.ACTION_MOVE){
+      if(capturedPoints.size<120)capturedPoints.add(event.rawX to event.rawY)
+     }
+     if(event.actionMasked==MotionEvent.ACTION_UP){
+      if(capturedPoints.isEmpty() || kotlin.math.abs(capturedPoints.last().first-event.rawX)+kotlin.math.abs(capturedPoints.last().second-event.rawY)>2f)capturedPoints.add(event.rawX to event.rawY)
+      val heldMs=(android.os.SystemClock.uptimeMillis()-pressStartedAt).coerceIn(80L,5000L)
+      val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+      val longPress=prefs.getBoolean("pendingLongPress",false)
+      val replacement=prefs.getBoolean("pendingReplacement",false)
+      val manualSwipe=prefs.getBoolean("pendingManualSwipe",false)
+      val gestureType=prefs.getString("pendingReplacementGesture","tap").orEmpty()
+      val x=event.rawX;val y=event.rawY
+      val targetLabel=labelAtScreenPoint(x,y)
+      val isSwipe=(replacement || manualSwipe) && gestureType=="swipe" && capturedPoints.size>2
+      val duration=if(isSwipe)heldMs.coerceIn(80L,60000L) else if(longPress)heldMs else 90L
+      // Store semantic target label and exact gesture path; no screenshot is requested.
+       val path=Path().apply{
+       val pts=if(isSwipe)capturedPoints else listOf(x to y)
+       moveTo(pts.first().first,pts.first().second)
+       pts.drop(1).forEach{lineTo(it.first,it.second)}
+      }
+      stopAiTapSelection()
+      val gesture=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,duration)).build()
+      dispatchGesture(gesture,object:GestureResultCallback(){
+       override fun onCompleted(g:GestureDescription?){
+        val requestedCount=prefs.getInt("pendingMultiTapCount",1).coerceIn(1,20)
+        val requestedInterval=prefs.getLong("pendingMultiTapIntervalMs",1000L).coerceIn(100L,60000L)
+        val replacementIndex=prefs.getInt("replaceStepIndex",-1)
+        val savedPath=prefs.getString("replaceSavedPath",prefs.getString("activeSavedPath","")).orEmpty()
+        val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+        val newStep=if(isSwipe){
+         org.json.JSONObject().put("type","touch").put("durationMs",duration)
+          .put("points",capturedPoints.joinToString(";"){"${it.first},${it.second}"})
+          .put("screenWidth",realScreenMetrics().widthPixels)
+          .put("screenHeight",realScreenMetrics().heightPixels)
+          .put("text",if(targetLabel.isNotBlank())targetLabel else "سحب مسجل")
+          .put("targetLabel",targetLabel)
+          .put("monitor",prefs.getBoolean("monitorNextStep",true))
+          .put("coordinateOnly",!prefs.getBoolean("monitorNextStep",true))
+          .put("recordedAt",System.currentTimeMillis())
+        }else {
+         val monitor=consumeNextStepMonitor()
+         org.json.JSONObject().put("type","tap").put("monitor",monitor).put("coordinateOnly",!monitor)
+          .put("x",x.toDouble()).put("y",y.toDouble())
+           .put("screenWidth",realScreenMetrics().widthPixels).put("screenHeight",realScreenMetrics().heightPixels)
+          .put("text",targetLabel).put("targetLabel",targetLabel)
+          .put("tapCount",if(replacement)1 else requestedCount).put("tapIntervalMs",requestedInterval)
+          .put("longPressMs",if(longPress)heldMs else 0L).put("recordedAt",System.currentTimeMillis())
+        }
+        val branchCaptureIndex=prefs.getInt("searchBranchCaptureIndex",-1)
+        val branchCaptureMode=prefs.getString("searchBranchCaptureMode","").orEmpty()
+        if(branchCaptureIndex in 0 until steps.length() && branchCaptureMode in setOf("found","missing")){
+         val searchStep=steps.optJSONObject(branchCaptureIndex)
+         if(searchStep!=null){
+          val key=if(branchCaptureMode=="found") "searchBranchFound" else "searchBranchMissing"
+          val branchSteps=searchStep.optJSONArray(key)?:org.json.JSONArray()
+          newStep.put("_isAdditionalStep",true).put("_stepRole","additional")
+           .put("_additionalStepKind",if(branchCaptureMode=="found") "search_found" else "search_missing")
+           .put("_additionalStepOwnerIndex",branchCaptureIndex)
+           .put("_additionalStepOrder",branchSteps.length())
+          branchSteps.put(newStep)
+          searchStep.put(key,branchSteps)
+          steps.put(branchCaptureIndex,searchStep)
+          persistAiLearningSteps(steps)
+         }
+         prefs.edit().remove("searchBranchCaptureIndex").remove("searchBranchCaptureMode")
+          .putBoolean("pendingLongPress",false).putBoolean("pendingManualSwipe",false)
+          .putBoolean("pendingReplacement",false).putString("pendingReplacementGesture","tap").apply()
+         val branchName=if(branchCaptureMode=="found") "ظهور الهدف" else "عدم ظهور الهدف"
+         sendBroadcast(Intent(AI_TAP_RESULT).setPackage(packageName).putExtra("message","تمت إضافة الخطوة إلى فرع "+branchName+" فقط"))
+         android.widget.Toast.makeText(this@ClickAccessibilityService,"تم حفظ الخطوة داخل الفرع الشرطي فقط، ولن تعمل في المسار الأساسي",android.widget.Toast.LENGTH_LONG).show()
+         return
+        }
+        val manualAlternativeIndex=prefs.getInt("pendingManualAlternativeStepIndex",-1)
+        if(prefs.getBoolean("pendingManualAlternativeCapture",false) && manualAlternativeIndex in 0 until steps.length()){
+         prefs.edit().putString("pendingManualAlternativeData",newStep.toString())
+          .putBoolean("pendingManualAlternativeCapture",false)
+          .putBoolean("pendingLongPress",false).putBoolean("pendingManualSwipe",false)
+          .putBoolean("pendingReplacement",false).putString("pendingReplacementGesture","tap").apply()
+         confirmManualAlternativeCapture(steps,manualAlternativeIndex,newStep)
+         return
+        }
+        val inserting=prefs.getInt("insertStepIndex",-1)>=0
+        val stepCount=if(replacement || longPress || isSwipe){
+         commitPathStep(newStep,steps)
+        }else appendAiLearnedStep(x,y,targetLabel,requestedCount,requestedInterval)
+        prefs.edit().putInt("pendingMultiTapCount",1).putLong("pendingMultiTapIntervalMs",1000L)
+         .putBoolean("pendingLongPress",false).putBoolean("pendingReplacement",false).putBoolean("pendingManualSwipe",false).putString("pendingReplacementGesture","tap").apply()
+        val message=if(inserting) "تمت إضافة خطوة جديدة بعد الخطوة المحددة في نفس ترتيب المسار"
+         else if(replacement) "تم استبدال الخطوة القديمة بخطوة جديدة في نفس الترتيب"
+         else if(isSwipe) "تم تسجيل خطوة السحب رقم "+stepCount
+         else if(longPress) "تم تسجيل نقرة مطولة لمدة "+heldMs+" مللي ثانية في الخطوة "+stepCount
+         else if(requestedCount>1) "تمت إضافة "+requestedCount+" ضغطات في الخطوة "+stepCount+" بالفاصل "+(requestedInterval/1000f)+" ثانية."
+         else "تم تسجيل الخطوة "+stepCount+" وتنفيذ النقرة عند "+x.toInt()+", "+y.toInt()+". اضغط الزر العائم لتسجيل الخطوة التالية."
+        getSharedPreferences("clicknoor_ai",MODE_PRIVATE).edit().putString("lastInteractiveResult",message).apply()
+        sendBroadcast(Intent(AI_TAP_RESULT).setPackage(packageName).putExtra("message",message))
+        android.widget.Toast.makeText(this@ClickAccessibilityService,"تم تنفيذ النقرة. ما الخطوة التالية؟",android.widget.Toast.LENGTH_LONG).show()
+       }
+       override fun onCancelled(g:GestureDescription?){
+        val manualIndex=prefs.getInt("pendingManualAlternativeStepIndex",-1)
+        if(prefs.getBoolean("pendingManualAlternativeCapture",false) && manualIndex>=0){
+         val currentSteps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+         prefs.edit().putBoolean("pendingManualAlternativeCapture",false).apply()
+         requestManualAlternative(currentSteps,manualIndex,"الخطوة "+(manualIndex+1),"تعذر تنفيذ البديل الذي حددته")
+        }
+        val message="تعذر تنفيذ النقرة. حاول تحديد المكان مرة أخرى."
+        getSharedPreferences("clicknoor_ai",MODE_PRIVATE).edit().putString("lastInteractiveResult",message).apply()
+        sendBroadcast(Intent(AI_TAP_RESULT).setPackage(packageName).putExtra("message",message))
+       }
+      },h)
+     }
+     true
+    }
+   }
+   root.addView(touch,FrameLayout.LayoutParams(-1,-1))
+   val hint=TextView(this).apply{text="＋";textSize=13f;typeface=android.graphics.Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE);gravity=Gravity.CENTER;contentDescription=prompt.ifBlank{"تحديد موضع الخطوة"};background=GradientDrawable().apply{setColor(Color.rgb(18,110,105));shape=GradientDrawable.OVAL;setStroke(dp(1),Color.WHITE)}}
+   val hintParams=FrameLayout.LayoutParams(dp(28),dp(28),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=dp(8)}
+   root.addView(hint,hintParams)
+   val wm=getSystemService(WINDOW_SERVICE) as WindowManager
+   val params=WindowManager.LayoutParams(-1,-1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT)
+   wm.addView(root,params);aiSelectionOverlay=root
+   // Keep the floating ClickNoor panel above the transparent selector so its own
+   // buttons receive touches and execute semantic actions instead of coordinate taps.
+   try{
+    val panel=bubble
+    val panelParams=overlayParams
+    if(panel!=null && panelParams!=null){
+     try{overlayManager?.removeView(panel)}catch(_:Exception){}
+     overlayManager?.addView(panel,panelParams)
+    }
+   }catch(_:Exception){}
+  }catch(e:Exception){aiSelectionOverlay=null;android.widget.Toast.makeText(this,"تعذر فتح وضع تحديد مكان النقرة",android.widget.Toast.LENGTH_LONG).show()}
+ }
+ private fun stopAiTapSelection(){try{aiSelectionOverlay?.let{(getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it)}}catch(_:Exception){};aiSelectionOverlay=null}
+
+ private fun labelAtScreenPoint(x:Float,y:Float):String {
+  // The capture relay/overlay belongs to ClickNoor and may hold focus.
+  // Resolve the app window underneath it by screen bounds and window layer,
+  // but never inspect launcher/system windows as a fallback.
+  try{
+   val candidates=windows.mapNotNull { window ->
+    if(window.type!=AccessibilityWindowInfo.TYPE_APPLICATION)return@mapNotNull null
+    val bounds=android.graphics.Rect()
+    window.getBoundsInScreen(bounds)
+    if(!bounds.contains(x.toInt(),y.toInt()))return@mapNotNull null
+    val root=try{window.root}catch(_:Exception){null}?:return@mapNotNull null
+    val pkg=try{root.packageName?.toString().orEmpty()}catch(_:Exception){""}
+    if(pkg.isBlank() || pkg==packageName){root.recycle();return@mapNotNull null}
+    Triple(window,root,pkg)
+   }.sortedByDescending { it.first.layer }
+   for((window,root,pkg) in candidates){
+    val found=try{findLabelAtPoint(root,x.toInt(),y.toInt())}finally{root.recycle()}
+    if(!found.isNullOrBlank())return found.replace("|"," ").replace("\n"," ").take(160)
+   }
+  }catch(_:Exception){}
+  return ""
+ }
+ private fun findLabelAtPoint(node:AccessibilityNodeInfo,x:Int,y:Int,insideActionable:Boolean=false):String? {
+  val bounds=android.graphics.Rect()
+  node.getBoundsInScreen(bounds)
+  if(!bounds.contains(x,y)) return null
+  // Ignore full-screen/root and full-width navigation containers: they often
+  // expose the app/activity title rather than the control under the finger.
+  val screen=realScreenMetrics()
+  val screenArea=(screen.widthPixels.toLong()*screen.heightPixels.toLong()).coerceAtLeast(1L)
+  val nodeArea=(bounds.width().toLong()*bounds.height().toLong()).coerceAtLeast(0L)
+  val boundedActionable=(node.isClickable || node.isLongClickable) &&
+   nodeArea<=screenArea*30L/100L &&
+   bounds.width()<=screen.widthPixels*0.82f &&
+   bounds.height()<=screen.heightPixels*0.45f
+  val actionable=insideActionable || boundedActionable
+  // Prefer the deepest label inside the smallest actionable control. A
+  // screen-sized clickable parent must not lend its identity to all children.
+  for(i in node.childCount-1 downTo 0){
+   val child=node.getChild(i)?:continue
+   val found=try{findLabelAtPoint(child,x,y,actionable)}finally{child.recycle()}
+   if(!found.isNullOrBlank()) return found
+  }
+  val label=node.text?.toString().orEmpty().ifBlank{node.contentDescription?.toString().orEmpty()}.trim()
+  return if(actionable && isReliableTargetLabel(label)) label else null
+ }
+
   private fun appendAiLearnedStep(x:Float,y:Float,label:String,tapCount:Int=1,tapIntervalMs:Long=1000L):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val steps=try{org.json.JSONArray(prefs.getString("steps","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
@@ -6694,22 +7437,6 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
 
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
-  // Verify a runtime-only Open action before advancing to the next saved step.
-  if(index>0&&!aiVpnQuickRouteTestMode){
-   val previous=steps.optJSONObject(index-1)
-   if(previous?.optBoolean("_vpnOpenVerificationPending",false)==true){
-    val expectedPackage=previous.optString("_vpnExpectedPackage")
-    val wasConnectedBefore=previous.optBoolean("_vpnWasConnectedBeforeTap",false)
-    verifyVpnOpenAfterTap(steps,index-1,previous,expectedPackage,wasConnectedBefore,onVerified={
-     previous.remove("_vpnOpenVerificationPending")
-     previous.remove("_vpnExpectedPackage")
-     previous.remove("_vpnWasConnectedBeforeTap")
-     steps.put(index-1,previous)
-     runAiStep(steps,index)
-    })
-    return
-   }
-  }
   if(!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&!aiVpnRecoveryActive)ensureAiVpnBackgroundMonitor(steps)
   // Repeat the entire previous action, not just its tap count. This boundary is
   // shared by taps, long presses, swipes and other completed actions. Search
@@ -7144,22 +7871,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    return
   }
   val activeStep=steps.optJSONObject(index)
-     if(activeStep?.optBoolean("vpnOpenStep",false)==true&&!aiVpnQuickRouteTestMode&&
-      !activeStep.optBoolean("_vpnOpenVerificationPending",false)){
-    val profiles=try{org.json.JSONArray(runPrefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-    val profilePackage=profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
-    val expectedPackage=profilePackage.ifBlank{
-     activePackage.takeIf{it.isNotBlank()&&it!=packageName}
-      ?:aiVpnOpenObservedPackage.takeIf{it.isNotBlank()&&it!=packageName}
-      ?:aiLastForegroundPackageName.takeIf{it.isNotBlank()&&it!=packageName}
-      ?:aiVpnTestPackage
-    }
-    activeStep.put("_vpnOpenVerificationPending",true)
-     .put("_vpnExpectedPackage",expectedPackage)
-     .put("_vpnWasConnectedBeforeTap",hasAndroidVpnConnectionForPackage(expectedPackage))
-    steps.put(index,activeStep)
-   }
-val isVpnAppStep = activeStep?.optBoolean("vpnOpenStep",false)==true ||
+  val isVpnAppStep = activeStep?.optBoolean("vpnOpenStep",false)==true ||
    activeStep?.optBoolean("vpnServerSelectStep",false)==true ||
    activeStep?.optBoolean("vpnCountrySelectStep",false)==true
   if(isVpnAppStep && activePackage.isNotBlank()){
