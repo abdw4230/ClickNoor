@@ -3532,6 +3532,7 @@ class MainActivity : Activity() {
                     .put("vpnServerMenuStep", vpnServerMenuStep.isChecked)
                     .put("androidPermissionStep", androidPermissionStep.isChecked)
                     .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
+                    // The editor has explicitly confirmed this marker state, including unchecked.
                     .put("vpnCountrySelectStepManuallySet", true)
                     .put("vpnCountryOnceForServers", vpnCountryOnceForServers.isChecked)
                     .put("vpnOpenStep", vpnOpenStep.isChecked)
@@ -4464,6 +4465,7 @@ class MainActivity : Activity() {
                 .put("vpnServerMenuStep", vpnServerMenuStep.isChecked)
                 .put("androidPermissionStep", androidPermissionStep.isChecked)
                 .put("vpnCountrySelectStep", vpnCountrySelectStep.isChecked)
+                    // The editor has explicitly confirmed this marker state, including unchecked.
                     .put("vpnCountrySelectStepManuallySet", true)
                 .put("vpnCountryOnceForServers", vpnCountryOnceForServers.isChecked)
                 .put("vpnOpenStep", vpnOpenStep.isChecked)
