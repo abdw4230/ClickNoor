@@ -4694,6 +4694,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     .put("vpnOpenStep",true)
     .put("vpnOpenOncePerEntry",false)
     .put("repeatStepCount",1)
+    .put("tapCount",1)
+    .put("longPressMs",0L)
     .put("_vpnOpenGeneratedCheck",true)
     .put("_vpnOpenCheckAfterType",kind)
     .put("_vpnOpenCheckAfterName",listOf("vpnServerName","vpnCountryName","targetLabel","text","label")
