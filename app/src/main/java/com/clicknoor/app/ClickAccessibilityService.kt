@@ -6078,12 +6078,14 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
    if(vpnNetworks.isEmpty())return false
    if(android.os.Build.VERSION.SDK_INT>=31){
-    val owned=vpnNetworks.any{network->
-     val caps=cm.getNetworkCapabilities(network)?:return@any false
-     val ownerUid=caps.ownerUid
-     ownerUid>=0&&packageManager.getPackagesForUid(ownerUid)?.contains(expectedPackage)==true
+    val ownerUids=vpnNetworks.mapNotNull{network->
+     cm.getNetworkCapabilities(network)?.ownerUid?.takeIf{it>=0}
     }
-    owned||isVpnAppUiConnected(expectedPackage)
+    if(ownerUids.isNotEmpty()){
+     ownerUids.any{uid->packageManager.getPackagesForUid(uid)?.contains(expectedPackage)==true}
+    }else{
+     isVpnAppUiConnected(expectedPackage)
+    }
    }else{
     // Android 10-11: pair an active VPN transport with a positive connected
     // state shown by the exact VPN app in the foreground; never trust another app's tunnel alone.
