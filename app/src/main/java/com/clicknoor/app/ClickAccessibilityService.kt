@@ -4716,7 +4716,10 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   for((selected,country) in selections){
    val countryStep=steps.optJSONObject(selected)?:continue
    countryStep.put("vpnCountrySelectStep",true).put("vpnCountryName",country)
-    .put("vpnCountryOnceForServers",true).put("enabled",true)
+    .put("vpnCountryOnceForServers",true)
+   // Preserve the editor checkbox. Only initialize enabled for legacy steps
+   // that never stored this field; never re-enable a deliberately disabled country.
+   if(!countryStep.has("enabled"))countryStep.put("enabled",true)
    steps.put(selected,countryStep)
   }
   if(hasExplicitBoundaries)return 0
