@@ -4589,6 +4589,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
         currentCountryStep=template
         serverCountInCountry=0
         hasSelectedCountry=true
+       }
       }
       if(serverCountInCountry>0){
        // Every additional server needs the picker. Preserve the checkbox on
