@@ -18,6 +18,7 @@ object GalleryImageRotation {
     private const val ITEMS = "items"
     private const val LAST = "lastRevealed"
     private const val ENABLED = "autoRotate"
+    private const val ROTATION_CATEGORY = "rotationCategory"
     private const val SELECTED_ROOT = "selectedRootUri"
     private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "tif", "tiff", "dng")
 
@@ -131,7 +132,12 @@ object GalleryImageRotation {
     fun rotateForNextCycle(context: Context): Result {
         if (!prefs(context).getBoolean(ENABLED, false)) return Result(true, "التدوير التلقائي متوقف.")
         val items = read(context)
-        if (items.length() < 2) return Result(false, "يلزم إخفاء صورتين على الأقل لمنع ظهور الصورة نفسها مرتين متتاليتين.", items.length())
+        val category = getRotationCategory(context)
+        val eligible = (0 until items.length()).filter { index ->
+            val item = items.optJSONObject(index) ?: return@filter false
+            category == "all" || item.optString("category", "other") == category
+        }
+        if (eligible.size < 2) return Result(false, "القسم المحدد يحتاج صورتين مخفيتين على الأقل. نزّل صورًا إضافية من نفس القسم أو اختر الكل.", eligible.size)
 
         // Re-hide the last exposed image before revealing the next one.
         for (i in 0 until items.length()) {
@@ -145,10 +151,10 @@ object GalleryImageRotation {
             save(context, items)
         }
 
-        var unseen = (0 until items.length()).filter { items.optJSONObject(it)?.optBoolean("seen", false) != true }
+        var unseen = eligible.filter { items.optJSONObject(it)?.optBoolean("seen", false) != true }
         if (unseen.isEmpty()) {
-            for (i in 0 until items.length()) items.optJSONObject(i)?.put("seen", false)
-            unseen = (0 until items.length()).toList()
+            for (i in eligible) items.optJSONObject(i)?.put("seen", false)
+            unseen = eligible
         }
         val last = prefs(context).getString(LAST, "").orEmpty()
         var candidates = unseen.filter { key(items.optJSONObject(it) ?: JSONObject()) != last }
@@ -163,9 +169,9 @@ object GalleryImageRotation {
         item.put("currentUri", moved.toString()).put("revealed", true).put("seen", true)
         val selectedKey = key(item)
         save(context, items, selectedKey)
-        return Result(true, "تم إظهار صورة جديدة. المتبقي في هذه الدورة: " +
-            (0 until items.length()).count { items.optJSONObject(it)?.optBoolean("seen", false) != true } +
-            " من " + items.length(), items.length())
+        return Result(true, "تم إظهار صورة جديدة من القسم المحدد. المتبقي في هذه الدورة: " +
+            eligible.count { items.optJSONObject(it)?.optBoolean("seen", false) != true } +
+            " من " + eligible.size, eligible.size)
     }
 
     /** Copy every managed image into a user-selected phone folder, then remove its hidden/original source. */
@@ -263,6 +269,15 @@ object GalleryImageRotation {
         prefs(context).edit().putBoolean(ENABLED, enabled).apply()
     }
     fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(ENABLED, false)
+
+    fun setRotationCategory(context: Context, category: String) {
+        val safe = category.takeIf { it in setOf("all", "girls", "boys") } ?: "all"
+        prefs(context).edit().putString(ROTATION_CATEGORY, safe).apply()
+    }
+
+    fun getRotationCategory(context: Context): String =
+        prefs(context).getString(ROTATION_CATEGORY, "all")?.takeIf { it in setOf("all", "girls", "boys") } ?: "all"
+
     fun listHiddenImages(context: Context): List<HiddenImage> {
         val items = read(context)
         val result = ArrayList<HiddenImage>(items.length())
@@ -295,7 +310,7 @@ object GalleryImageRotation {
     @Synchronized
     fun addDownloadedImage(
         context: Context, fileName: String, mimeType: String, bytes: ByteArray,
-        sourceUrl: String, license: String, attribution: String
+        sourceUrl: String, license: String, attribution: String, category: String = "other"
     ): Result {
         if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) return Result(false, "حجم الصورة غير صالح.")
         val rootText = prefs(context).getString(SELECTED_ROOT, null).orEmpty()
@@ -334,7 +349,8 @@ object GalleryImageRotation {
             .put("hiddenParent", hidden.uri.toString())
             .put("currentUri", file.uri.toString())
             .put("revealed", false).put("seen", false)
-            .put("sourceUrl", sourceUrl).put("license", license).put("attribution", attribution))
+            .put("sourceUrl", sourceUrl).put("license", license).put("attribution", attribution)
+            .put("category", category.takeIf { it in setOf("girls", "boys", "other") } ?: "other"))
         save(context, items)
         return Result(true, "تمت إضافة الصورة إلى المكتبة المشتركة.", items.length())
     }
