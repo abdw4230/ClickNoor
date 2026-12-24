@@ -6046,23 +6046,48 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
  private fun isExternalVpnConnected():Boolean=externalVpnNetwork(false)!=null
  // Confirm that the active VPN tunnel belongs to the VPN app whose Open
  // button is about to run. A different VPN app must never cause Open to skip.
+ private fun isVpnAppUiConnected(expectedPackage:String):Boolean{
+  if(expectedPackage.isBlank())return false
+  val root=try{rootInActiveWindow}catch(_:Exception){null}?:return false
+  try{
+   if(root.packageName?.toString()!=expectedPackage)return false
+   val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
+   queue.add(root)
+   var visited=0
+   val positive= arrayOf("connected","disconnect","disconnecting","vpn is on","protected","متصل","قطع الاتصال","إيقاف الاتصال","ايقاف الاتصال","تم الاتصال","الحماية مفعلة","الحماية نشطة")
+   while(queue.isNotEmpty()&&visited<1400){
+    val node=queue.removeFirst();visited++
+    val value=(node.text?.toString().orEmpty()+" "+node.contentDescription?.toString().orEmpty())
+     .trim().lowercase(java.util.Locale.ROOT)
+    if(value.isNotBlank()&&positive.any{value.contains(it)})return true
+    for(i in 0 until node.childCount){node.getChild(i)?.let{queue.add(it)}}
+   }
+  }catch(e:Exception){
+   android.util.Log.w("ClickNoor","Unable to inspect VPN app UI for $expectedPackage",e)
+  }finally{try{root.recycle()}catch(_:Exception){}}
+  return false
+ }
  private fun isExternalVpnConnectedForPackage(expectedPackage:String):Boolean{
   if(expectedPackage.isBlank())return false
   return try{
    val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+   val vpnNetworks=cm.allNetworks.filter{network->
+    val caps=cm.getNetworkCapabilities(network)
+    caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&
+     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+   }
+   if(vpnNetworks.isEmpty())return false
    if(android.os.Build.VERSION.SDK_INT>=31){
-    cm.allNetworks.any{network->
+    val owned=vpnNetworks.any{network->
      val caps=cm.getNetworkCapabilities(network)?:return@any false
-     if(!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
-      !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))return@any false
      val ownerUid=caps.ownerUid
-     if(ownerUid<0)return@any false
-     packageManager.getPackagesForUid(ownerUid)?.contains(expectedPackage)==true
+     ownerUid>=0&&packageManager.getPackagesForUid(ownerUid)?.contains(expectedPackage)==true
     }
+    owned||isVpnAppUiConnected(expectedPackage)
    }else{
-    // Android 10-11 do not expose VPN network ownership through the public
-    // API. Never guess based on another app's tunnel; keep Open enabled.
-    false
+    // Android 10-11: pair an active VPN transport with a positive connected
+    // state shown by the exact VPN app in the foreground; never trust another app's tunnel alone.
+    isVpnAppUiConnected(expectedPackage)
    }
   }catch(e:Exception){
    android.util.Log.w("ClickNoor","Unable to verify VPN owner for $expectedPackage",e)
