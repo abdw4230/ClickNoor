@@ -6700,13 +6700,13 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    if(previous?.optBoolean("_vpnOpenVerificationPending",false)==true){
     val expectedPackage=previous.optString("_vpnExpectedPackage")
     val wasConnectedBefore=previous.optBoolean("_vpnWasConnectedBeforeTap",false)
-    verifyVpnOpenAfterTap(steps,index-1,previous,expectedPackage,wasConnectedBefore){
+    verifyVpnOpenAfterTap(steps,index-1,previous,expectedPackage,wasConnectedBefore,onVerified={
      previous.remove("_vpnOpenVerificationPending")
      previous.remove("_vpnExpectedPackage")
      previous.remove("_vpnWasConnectedBeforeTap")
      steps.put(index-1,previous)
      runAiStep(steps,index)
-    }
+    })
     return
    }
   }
@@ -7146,9 +7146,13 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   val activeStep=steps.optJSONObject(index)
      if(activeStep?.optBoolean("vpnOpenStep",false)==true&&!aiVpnQuickRouteTestMode&&
       !activeStep.optBoolean("_vpnOpenVerificationPending",false)){
-    val expectedPackage=activePackage.takeIf{it.isNotBlank()&&it!=packageName}?:aiVpnTestPackage.ifBlank{
-     val profiles=try{org.json.JSONArray(runPrefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-     profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
+    val profiles=try{org.json.JSONArray(runPrefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+    val profilePackage=profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
+    val expectedPackage=profilePackage.ifBlank{
+     activePackage.takeIf{it.isNotBlank()&&it!=packageName}
+      ?:aiVpnOpenObservedPackage.takeIf{it.isNotBlank()&&it!=packageName}
+      ?:aiLastForegroundPackageName.takeIf{it.isNotBlank()&&it!=packageName}
+      ?:aiVpnTestPackage
     }
     activeStep.put("_vpnOpenVerificationPending",true)
      .put("_vpnExpectedPackage",expectedPackage)
