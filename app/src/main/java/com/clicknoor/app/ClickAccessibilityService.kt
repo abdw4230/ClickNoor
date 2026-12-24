@@ -4331,6 +4331,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     val routeWithFreshCountryGroups=org.json.JSONArray(savedRoute.toString())
     // Rebuild country ranges from explicit country-selection markers each run.
     autoMarkVpnCountrySegments(routeWithFreshCountryGroups)
+    autoMarkVpnOpenSteps(routeWithFreshCountryGroups)
     autoMarkVpnChangeOpenControls(routeWithFreshCountryGroups)
     val expandedRoute=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups))
     // Ordinary repeated playback consumes the saved grades immediately. It does
@@ -5057,6 +5058,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   try{
    val originalSteps=org.json.JSONArray(raw)
    val detectedSource=org.json.JSONArray(originalSteps.toString())
+   autoMarkVpnOpenSteps(detectedSource)
    val baseSteps=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(detectedSource))
    if(aiVpnProfileTestMode){
     var country=""
@@ -6389,7 +6391,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   val paths=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE).getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val saved=paths.optJSONArray(routeName)?:return false
   if(pkg.isBlank()||saved.length()==0)return false
-  val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(org.json.JSONArray(saved.toString())))
+  val recoverySource=org.json.JSONArray(saved.toString())
+  autoMarkVpnOpenSteps(recoverySource)
+  val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(recoverySource))
   val route=applyVpnPreflightFastSelection(expanded,pkg)
   if(route.length()==0)return false
   aiVpnRecoveryMainSteps=org.json.JSONArray(mainSteps.toString())
