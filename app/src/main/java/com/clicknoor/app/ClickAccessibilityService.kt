@@ -4454,6 +4454,18 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     // remains untouched in the route editor/library.
     fun normalizeCountryKey(value:String)=value.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
     val disabledCountries=HashSet<String>()
+    // A server is eligible for at most one tap per country in this execution
+    // copy. Keep the first occurrence and discard later duplicates, even when
+    // the saved route contains the same server more than once.
+    val seenServerKeys=HashSet<String>()
+    fun serverIdentity(step:org.json.JSONObject,country:String):String{
+     val name=listOf("vpnServerName","targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
+      .map{step.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
+     if(name.isBlank())return ""
+     val normalizedName=name.lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ").trim()
+     val normalizedCountry=country.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
+     return "$normalizedCountry|$normalizedName"
+    }
     for(i in 0 until source.length()){
      val item=source.optJSONObject(i)?:continue
      if(item.optBoolean("vpnCountrySelectStep",false) && !item.optBoolean("enabled",true)){
@@ -4489,6 +4501,11 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
       val effectiveCountry=inheritedCountry.ifBlank{assigned}
       if(inheritedCountryDisabled ||
        (effectiveCountry.isNotBlank() && normalizeCountryKey(effectiveCountry) in disabledCountries))continue
+      val identity=serverIdentity(clean,effectiveCountry)
+      if(identity.isNotBlank() && !seenServerKeys.add(identity)){
+       android.util.Log.d("ClickNoor","Skipping duplicate VPN server in execution copy: $identity")
+       continue
+      }
      }
      base.put(clean)
     }
