@@ -136,30 +136,48 @@ object GalleryImageRotation {
         prefs(context).getString(DISPLAY_FOLDER, null)?.let { Uri.parse(it) }
 
     private fun transferToFolder(context: Context, sourceUri: Uri, targetTree: Uri, fileName: String): Uri? {
-        // SAF providers differ: canWrite() and delete() are not consistently implemented.
-        // Verify the actual create/write operation instead of rejecting a usable folder early.
-        val source = try { DocumentFile.fromSingleUri(context, sourceUri) } catch (_: Exception) { null } ?: return null
-        if (!source.exists()) return null
-        val target = try { DocumentFile.fromTreeUri(context, targetTree) } catch (_: Exception) { null } ?: return null
-        if (!target.isDirectory) return null
-        val base = fileName.ifBlank { source.name ?: "ClickNoor-image.jpg" }
+        // A stored source may be a plain document URI returned by moveDocument. First try it
+        // directly, then retry through the originally selected source tree grant.
+        val scopedSource = treeScoped(context, sourceUri)
+        val input = try { context.contentResolver.openInputStream(sourceUri) } catch (_: Exception) { null }
+            ?: try { context.contentResolver.openInputStream(scopedSource) } catch (_: Exception) { null }
+            ?: return null
+        val sourceType = try { context.contentResolver.getType(sourceUri) } catch (_: Exception) { null }
+            ?: try { context.contentResolver.getType(scopedSource) } catch (_: Exception) { null }
+            ?: "image/jpeg"
+        val target = try { DocumentFile.fromTreeUri(context, targetTree) } catch (_: Exception) { null } ?: run {
+            try { input.close() } catch (_: Exception) {}
+            return null
+        }
+        if (!target.isDirectory) {
+            try { input.close() } catch (_: Exception) {}
+            return null
+        }
+        val base = fileName.ifBlank { "ClickNoor-image.jpg" }
         val dot = base.lastIndexOf('.')
         val stem = if (dot > 0) base.substring(0, dot) else base
         val ext = if (dot > 0) base.substring(dot) else ""
         var candidate = base
         var suffix = 1
-        while (target.findFile(candidate) != null) { candidate = stem + "_" + suffix + ext; suffix++ }
-        val created = try { target.createFile(source.type ?: "image/jpeg", candidate) } catch (_: Exception) { null } ?: return null
+        while (try { target.findFile(candidate) != null } catch (_: Exception) { false }) {
+            candidate = stem + "_" + suffix + ext
+            suffix++
+        }
+        val created = try { target.createFile(sourceType, candidate) } catch (_: Exception) { null } ?: run {
+            try { input.close() } catch (_: Exception) {}
+            return null
+        }
         return try {
-            val input = context.contentResolver.openInputStream(source.uri) ?: throw IllegalStateException("تعذر قراءة الصورة الأصلية")
             input.use { stream ->
                 val output = context.contentResolver.openOutputStream(created.uri, "w")
                     ?: throw IllegalStateException("المجلد المحدد لا يسمح بإنشاء ملف")
                 output.use { destination -> stream.copyTo(destination); destination.flush() }
             }
-            // Some SAF providers allow creating files but refuse deletion. A successful copy
-            // is still a valid transfer; keep the source tracked so rotation can continue.
-            try { source.delete() } catch (_: Exception) { false }
+            // Copy first; only then attempt to delete the old document. Providers may reject
+            // deletion even when writing succeeds, so keep the new document as the active copy.
+            try { DocumentsContract.deleteDocument(context.contentResolver, sourceUri) } catch (_: Exception) {
+                try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) } catch (_: Exception) {}
+            }
             created.uri
         } catch (_: Exception) {
             try { created.delete() } catch (_: Exception) {}
@@ -186,7 +204,7 @@ object GalleryImageRotation {
             val item = items.optJSONObject(i) ?: continue
             if (!item.optBoolean("revealed", false)) continue
             val current = Uri.parse(item.optString("currentUri"))
-            val moved = transferToFolder(context, current, Uri.parse(item.optString("hiddenParent")), item.optString("name"))
+            val moved = transferToFolder(context, current, treeScoped(context, Uri.parse(item.optString("hiddenParent"))), item.optString("name"))
                 ?: return Result(false, "تعذر إعادة إخفاء الصورة السابقة من مجلد العرض؛ لم يتم تغيير الصورة الحالية.", items.length())
             item.put("currentUri", moved.toString()).put("revealed", false)
             save(context, items)
