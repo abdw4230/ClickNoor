@@ -6232,7 +6232,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     android.util.Log.w("ClickNoor","Unable to verify VPN owner for $expectedPackage",e);false
    }
   }
-  private fun isExternalVpnReady():Boolean=externalVpnNetwork(true)!=null
+  private fun isExternalVpnReady():Boolean=isAndroidVpnTransportActive()
  private fun isVpnControlStep(step:org.json.JSONObject?):Boolean{
   if(step==null)return false
   return step.optBoolean("vpnServerMenuStep",false) ||
