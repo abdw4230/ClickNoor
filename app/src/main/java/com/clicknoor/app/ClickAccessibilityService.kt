@@ -4643,6 +4643,13 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
         currentCountryStep=template
         serverCountInCountry=0
         hasSelectedCountry=true
+       }else{
+        // This server belongs to a country whose country-selection marker was
+        // explicitly removed. Never inherit the previous country's selector.
+        currentCountryName=assignedCountry
+        currentCountryStep=null
+        serverCountInCountry=0
+        hasSelectedCountry=false
        }
       }
       if(serverCountInCountry>0){
@@ -4679,7 +4686,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   if(hasVpnContext){
    for(i in 0 until steps.length()){
     val item=steps.optJSONObject(i)?:continue
-    if(item.optBoolean("vpnCountrySelectStep",false))continue
+    if(item.optBoolean("vpnCountrySelectStep",false) || item.optBoolean("vpnCountrySelectStepManuallySet",false))continue
     val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel")
      .map{item.optString(it).orEmpty()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
     val countryPicker=listOf("choose country","select country","country selection","الدولة","اختار الدولة","اختر الدولة","اختيار الدولة")
@@ -4703,7 +4710,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    val step=steps.optJSONObject(i)?:continue
    if(step.optBoolean("vpnNavigationReplayClone",false))continue
    if(!step.optBoolean("vpnCountrySelectStep",false))continue
-   step.put("enabled",true)
+   // Keep the user independent step-enabled setting; a country marker must not force execution.
    steps.put(i,step)
    val rawName=step.optString("vpnCountryName").trim()
     .ifBlank{step.optString("targetLabel").trim()}
