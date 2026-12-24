@@ -50,6 +50,7 @@ class MainActivity : Activity() {
         private const val REQUEST_EXPORT_PATH = 7102
         private const val REQUEST_BACKGROUND_IMAGE = 7103
         private const val REQUEST_GALLERY_TREE = 7104
+        private const val REQUEST_GALLERY_DISPLAY_TREE = 7110
     }
 
     private inner class ThemedAppAlertBuilder(context:android.content.Context):AlertDialog.Builder(context){
@@ -2559,7 +2560,20 @@ class MainActivity : Activity() {
                 isAllCaps = false
                 setOnClickListener { startActivity(Intent(this@MainActivity, SmartGalleryActivity::class.java)) }
             }, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(note("اختر مجلد الصور مثل DCIM أو Pictures. ينقل ClickNoor الملفات الأصلية إلى مجلد مخفي داخل كل مجلد. عند استخراج جميع الصور سيطلب منك اختيار مجلد الوجهة باستخدام مدير ملفات ClickNoor الداخلي."))
+            addView(note("اختر مجلد الصور مثل DCIM أو Pictures. ينقل ClickNoor الملفات الأصلية إلى مجلد مخفي داخل كل مجلد."))
+            addView(Button(this@MainActivity).apply {
+                text = "تحديد مجلد عرض الصور مع كل تكرار"
+                isAllCaps = false
+                setOnClickListener {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    }
+                    try { startActivityForResult(intent, REQUEST_GALLERY_DISPLAY_TREE) }
+                    catch (_: Exception) { Toast.makeText(this@MainActivity, "تعذر فتح اختيار مجلد العرض", Toast.LENGTH_LONG).show() }
+                    dialog.dismiss()
+                }
+            }, LinearLayout.LayoutParams(-1, dp(48)))
+            addView(note("مجلد العرض المحفوظ: " + (GalleryImageRotation.getRotationDisplayFolder(this@MainActivity)?.lastPathSegment ?: "لم يتم تحديده بعد") + ". سيُستخدم تلقائيًا مع كل تكرار دون سؤالك مرة أخرى."))
             addView(Button(this@MainActivity).apply {
                 text = "عرض جميع الصور المخفية"
                 isAllCaps = false
@@ -5208,6 +5222,17 @@ class MainActivity : Activity() {
                     }.start()
                 } catch (e: Exception) {
                     Toast.makeText(this, "تعذر منح صلاحية المجلد: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+                }
+            }
+            REQUEST_GALLERY_DISPLAY_TREE -> {
+                try {
+                    contentResolver.takePersistableUriPermission(uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    GalleryImageRotation.setRotationDisplayFolder(this, uri)
+                    Toast.makeText(this, "تم حفظ مجلد عرض الصور. سيُستخدم تلقائيًا مع كل تكرار.", Toast.LENGTH_LONG).show()
+                    showGalleryImageManager()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "تعذر حفظ مجلد العرض: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
                 }
             }
             REQUEST_BACKGROUND_IMAGE -> {
