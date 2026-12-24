@@ -229,8 +229,12 @@ object GalleryImageRotation {
                     ?: throw IllegalStateException("المجلد المحدد لا يسمح بإنشاء ملف")
                 output.use { destination -> stream.copyTo(destination); destination.flush() }
             }
-            try { DocumentsContract.deleteDocument(context.contentResolver, sourceUri) } catch (_: Exception) {
-                try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) } catch (_: Exception) {}
+            if (sourceUri.scheme == "file") {
+                try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) {}
+            } else {
+                try { DocumentsContract.deleteDocument(context.contentResolver, sourceUri) } catch (_: Exception) {
+                    try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) } catch (_: Exception) {}
+                }
             }
             created.uri
         } catch (_: Exception) {
@@ -320,6 +324,28 @@ object GalleryImageRotation {
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             val current = treeScoped(context, Uri.parse(item.optString("currentUri")))
+            if (current.scheme == "file") {
+                val sourceFile = try { java.io.File(current.path ?: "") } catch (_: Exception) { null }
+                if (sourceFile == null || !sourceFile.isFile) {
+                    remaining.put(item); failed++; continue
+                }
+                val baseName = item.optString("name").ifBlank { sourceFile.name }
+                val dot = baseName.lastIndexOf('.')
+                val stem = if (dot > 0) baseName.substring(0, dot) else baseName
+                val ext = if (dot > 0) baseName.substring(dot) else ""
+                var destination = java.io.File(targetDirectory, baseName)
+                var suffix = 1
+                while (destination.exists()) { destination = java.io.File(targetDirectory, stem + "_" + suffix + ext); suffix++ }
+                try {
+                    sourceFile.copyTo(destination, overwrite = false)
+                    if (!sourceFile.delete()) throw IllegalStateException("تعذر إزالة الملف من مجلد العرض")
+                    extracted++
+                } catch (_: Exception) {
+                    try { destination.delete() } catch (_: Exception) {}
+                    remaining.put(item); failed++
+                }
+                continue
+            }
             val source = try { DocumentFile.fromSingleUri(context, current) } catch (_: Exception) { null }
             if (source == null || !source.exists()) {
                 remaining.put(item)
