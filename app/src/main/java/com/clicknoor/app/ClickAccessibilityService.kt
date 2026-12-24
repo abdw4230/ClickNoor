@@ -2825,7 +2825,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore){
       runAiStep(steps,index+1)
      }
-    }else advanceAfterSuccessfulTap()
+    }else runAiStep(steps,index+1)
    }
    val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
    // Keep semantic retries short when a captured label (often an app name) cannot be resolved; the original recorded point remains the fallback.
@@ -4339,7 +4339,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     // Rebuild country ranges from explicit country-selection markers each run.
     autoMarkVpnCountrySegments(routeWithFreshCountryGroups)
     autoMarkVpnChangeOpenControls(routeWithFreshCountryGroups)
-    val expandedRoute=expandVpnServerNavigationSteps(routeWithFreshCountryGroups)
+    val expandedRoute=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups))
     // Ordinary repeated playback consumes the saved grades immediately. It does
     // not run the 30-second per-server preflight gate; that gate is test-mode only.
     val route=applyVpnPreflightFastSelection(expandedRoute,pkg)
@@ -4717,6 +4717,50 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     }
     return expanded
    }
+ private fun positionVpnOpenChecksAfterSelections(source:org.json.JSONArray):org.json.JSONArray{
+  val route=org.json.JSONArray(source.toString())
+  val openTemplateIndex=(0 until route.length()).firstOrNull{i->
+   route.optJSONObject(i)?.optBoolean("vpnOpenStep",false)==true
+  }?:return route
+  val template=org.json.JSONObject(route.optJSONObject(openTemplateIndex)!!.toString())
+  val hasSelection=(0 until route.length()).any{i->
+   val step=route.optJSONObject(i)?:return@any false
+   step.optBoolean("vpnServerSelectStep",false)||step.optBoolean("vpnCountrySelectStep",false)
+  }
+  if(!hasSelection)return route
+  val positioned=org.json.JSONArray()
+  fun appendOpenCheck(after:org.json.JSONObject,kind:String){
+   val check=org.json.JSONObject(template.toString())
+    .put("vpnOpenStep",true)
+    .put("vpnOpenOncePerEntry",false)
+    .put("_vpnOpenGeneratedCheck",true)
+    .put("_vpnOpenCheckAfterType",kind)
+    .put("_vpnOpenCheckAfterName",listOf("vpnServerName","vpnCountryName","targetLabel","text","label")
+     .map{after.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty())
+    .put("_vpnOpenCheckAfterSourceIndex",after.optInt("_referenceSourceIndex",-1))
+   positioned.put(check)
+  }
+  for(i in 0 until route.length()){
+   val step=route.optJSONObject(i)?:continue
+   // The original Open position is intentionally discarded. Its action is
+   // replayed immediately after each actual server, or after a country with
+   // no servers, regardless of where Open was saved in the editor.
+   if(step.optBoolean("vpnOpenStep",false))continue
+   positioned.put(step)
+   if(step.optBoolean("vpnServerSelectStep",false)){
+    appendOpenCheck(step,"server")
+   }else if(step.optBoolean("vpnCountrySelectStep",false)){
+    var hasServerInCountry=false
+    for(j in i+1 until route.length()){
+     val next=route.optJSONObject(j)?:continue
+     if(next.optBoolean("vpnCountrySelectStep",false))break
+     if(next.optBoolean("vpnServerSelectStep",false)){hasServerInCountry=true;break}
+    }
+    if(!hasServerInCountry)appendOpenCheck(step,"country")
+   }
+  }
+  return positioned
+ }
  private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
   if(steps.length()<2)return 0
   // Boundary markers are positional; clear stale positions after route edits.
@@ -5020,7 +5064,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   try{
    val originalSteps=org.json.JSONArray(raw)
    val detectedSource=org.json.JSONArray(originalSteps.toString())
-   val baseSteps=expandVpnServerNavigationSteps(detectedSource)
+   val baseSteps=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(detectedSource))
    if(aiVpnProfileTestMode){
     var country=""
     for(i in 0 until baseSteps.length()){
@@ -6348,7 +6392,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   val paths=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE).getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val saved=paths.optJSONArray(routeName)?:return false
   if(pkg.isBlank()||saved.length()==0)return false
-  val expanded=expandVpnServerNavigationSteps(org.json.JSONArray(saved.toString()))
+  val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(org.json.JSONArray(saved.toString())))
   val route=applyVpnPreflightFastSelection(expanded,pkg)
   if(route.length()==0)return false
   aiVpnRecoveryMainSteps=org.json.JSONArray(mainSteps.toString())
