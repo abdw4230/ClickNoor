@@ -1498,32 +1498,20 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
     "draft_"+java.util.UUID.randomUUID().toString().also{prefs.edit().putString("activeRouteIdentity",it).apply()}
    }
   }
-  val assignments=try{org.json.JSONObject(prefs.getString("routeUniqueNames","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  val routeNames=assignments.optJSONObject(route)?:org.json.JSONObject()
-  var name=routeNames.optString(gender).trim()
-  if(name.isBlank()){
-   val pool=builtInArabicNames(female)
-   val used=org.json.JSONObject()
-   val keys=assignments.keys()
-   while(keys.hasNext()){
-    val r=assignments.optJSONObject(keys.next())?:continue
-    listOf("female","male").forEach{g->
-     val v=r.optString(g).trim()
-     if(v.isNotBlank())used.put(v,true)
-    }
-   }
-   val available=pool.filterNot{used.has(it)}
-   if(available.isEmpty()){
-    android.widget.Toast.makeText(this,"استهلكت الأسماء المتاحة لهذا النوع؛ أضف قائمة أسماء جديدة أو احذف تعيينات قديمة",android.widget.Toast.LENGTH_LONG).show()
-    return
-   }
-   name=available[java.security.SecureRandom().nextInt(available.size)]
-   routeNames.put(gender,name);assignments.put(route,routeNames)
-   prefs.edit().putString("routeUniqueNames",assignments.toString()).apply()
-  }
-  val label=if(female)"لصق اسم بنت: $name" else "لصق اسم ولد: $name"
-  if(replace)saveReplacePasteStep(name) else savePasteStep(name,label)
-  android.widget.Toast.makeText(this,"اسم هذا المسار: $name",android.widget.Toast.LENGTH_LONG).show()
+  // Store a dynamic name instruction, not a fixed name. Playback chooses one
+  // name per route and gender for each new run and reuses it across that run's repeats.
+  val step=org.json.JSONObject()
+   .put("type","paste")
+   .put("pasteMode","random_name")
+   .put("nameGender",gender)
+   .put("nameRouteKey",route)
+   .put("replaceExistingWord",replace)
+   .put("text",if(replace) "استبدال باسم ${if(female)"بنت" else "ولد"} عشوائي مع كل تشغيل" else "لصق اسم ${if(female)"بنت" else "ولد"} عشوائي مع كل تشغيل")
+   .put("monitor",prefs.getBoolean("monitorNextStep",true))
+   .put("recordedAt",System.currentTimeMillis())
+  val saved=commitPathStep(step)
+  android.widget.Toast.makeText(this,if(replace)"تمت إضافة استبدال الاسم العشوائي لهذا المسار" else "تمت إضافة لصق الاسم العشوائي لهذا المسار",android.widget.Toast.LENGTH_LONG).show()
+  statusLabel?.text="تم حفظ خطوة الاسم العشوائي في "+saved
  }
  private fun savePasteStep(value:String,label:String){
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -1562,6 +1550,17 @@ if(pts.isNotEmpty()){val p=pts[index++%pts.size];tap(p.first,p.second)}
    steps
   )
   android.widget.Toast.makeText(this,"أُضيفت خطوة استبدال النص بمحتوى حافظة الهاتف وقت التنفيذ",android.widget.Toast.LENGTH_LONG).show()
+ }
+ private val aiRunGeneratedNames=HashMap<String,String>()
+ private fun randomArabicNameForRun(step:org.json.JSONObject):String{
+  val gender=step.optString("nameGender","female")
+  val route=step.optString("nameRouteKey","default")
+  val key=route+":"+gender
+  return aiRunGeneratedNames.getOrPut(key){
+   val female=gender!="male"
+   val pool=builtInArabicNames(female)
+   pool[java.security.SecureRandom().nextInt(pool.size)]
+  }
  }
  private fun createRandomPasteValue(alphabet:String,length:Int):String{
   val chars=alphabet.toList().distinct().toMutableList()
@@ -4814,7 +4813,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   },1500L)
  }
 
- private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1,preserveActiveRouteSnapshot:Boolean=false){
+ private fun executeAiPlan(
+  aiRunGeneratedNames.clear()raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1,preserveActiveRouteSnapshot:Boolean=false){
   try{
    val originalSteps=org.json.JSONArray(raw)
    val detectedSource=org.json.JSONArray(originalSteps.toString())
@@ -7231,6 +7231,8 @@ notifyMovedRepeatedPathButton(step,index)
          manager.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
         else manager.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
        }catch(_:Exception){""}
+      }else if(step.optString("pasteMode")=="random_name"){
+       randomArabicNameForRun(step)
       }else if(step.optString("pasteMode")=="random"){
        val alphabet=step.optString("alphabet","ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
        val unique=alphabet.toList().distinct()
