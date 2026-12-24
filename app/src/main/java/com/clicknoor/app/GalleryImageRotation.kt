@@ -20,6 +20,7 @@ object GalleryImageRotation {
     private const val ENABLED = "autoRotate"
     private const val ROTATION_CATEGORY = "rotationCategory"
     private const val SELECTED_ROOT = "selectedRootUri"
+    private const val DISPLAY_FOLDER = "rotationDisplayFolderUri"
     private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "tif", "tiff", "dng")
 
     data class Result(val ok: Boolean, val message: String, val count: Int = 0)
@@ -127,6 +128,40 @@ object GalleryImageRotation {
         else Result(false, if (failed > 0) "تعذر نقل الصور. تأكد من صلاحية المجلد المحدد." else "الصور المحددة مسجلة بالفعل.", items.length())
     }
 
+    fun setRotationDisplayFolder(context: Context, uri: Uri) {
+        prefs(context).edit().putString(DISPLAY_FOLDER, uri.toString()).apply()
+    }
+
+    fun getRotationDisplayFolder(context: Context): Uri? =
+        prefs(context).getString(DISPLAY_FOLDER, null)?.let { Uri.parse(it) }
+
+    private fun transferToFolder(context: Context, sourceUri: Uri, targetTree: Uri, fileName: String): Uri? {
+        val source = try { DocumentFile.fromSingleUri(context, treeScoped(context, sourceUri)) } catch (_: Exception) { null } ?: return null
+        if (!source.exists()) return null
+        val target = try { DocumentFile.fromTreeUri(context, targetTree) } catch (_: Exception) { null } ?: return null
+        if (!target.isDirectory || !target.canWrite()) return null
+        val base = fileName.ifBlank { source.name ?: "ClickNoor-image.jpg" }
+        val dot = base.lastIndexOf('.')
+        val stem = if (dot > 0) base.substring(0, dot) else base
+        val ext = if (dot > 0) base.substring(dot) else ""
+        var candidate = base
+        var suffix = 1
+        while (target.findFile(candidate) != null) { candidate = stem + "_" + suffix + ext; suffix++ }
+        val created = target.createFile(source.type ?: "image/jpeg", candidate) ?: return null
+        return try {
+            val input = context.contentResolver.openInputStream(source.uri) ?: throw IllegalStateException("source")
+            input.use { stream ->
+                val output = context.contentResolver.openOutputStream(created.uri) ?: throw IllegalStateException("target")
+                output.use { stream.copyTo(it) }
+            }
+            if (!source.delete()) throw IllegalStateException("delete")
+            created.uri
+        } catch (_: Exception) {
+            try { created.delete() } catch (_: Exception) {}
+            null
+        }
+    }
+
     /** Called once after each completed route repetition (success or failure). */
     @Synchronized
     fun rotateForNextCycle(context: Context): Result {
@@ -139,14 +174,15 @@ object GalleryImageRotation {
         }
         if (eligible.size < 2) return Result(false, "القسم المحدد يحتاج صورتين مخفيتين على الأقل. نزّل صورًا إضافية من نفس القسم أو اختر الكل.", eligible.size)
 
-        // Re-hide the last exposed image before revealing the next one.
+        val displayFolder = getRotationDisplayFolder(context)
+            ?: return Result(false, "حدد مجلد عرض الصور أولًا من زر «تحديد مجلد عرض الصور مع كل تكرار».", items.length())
+        // Re-hide the previously displayed image from the chosen display folder.
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             if (!item.optBoolean("revealed", false)) continue
-            val from = Uri.parse(item.optString("originalParent"))
-            val to = Uri.parse(item.optString("hiddenParent"))
-            val current = treeScoped(context, Uri.parse(item.optString("currentUri")))
-            val moved = move(context, current, from, to) ?: return Result(false, "تعذر إخفاء الصورة السابقة؛ لم يتم تغيير الصورة الحالية.", items.length())
+            val current = Uri.parse(item.optString("currentUri"))
+            val moved = transferToFolder(context, current, Uri.parse(item.optString("hiddenParent")), item.optString("name"))
+                ?: return Result(false, "تعذر إعادة إخفاء الصورة السابقة من مجلد العرض؛ لم يتم تغيير الصورة الحالية.", items.length())
             item.put("currentUri", moved.toString()).put("revealed", false)
             save(context, items)
         }
@@ -161,15 +197,13 @@ object GalleryImageRotation {
         if (candidates.isEmpty()) candidates = unseen
         val selected = candidates[SecureRandom().nextInt(candidates.size)]
         val item = items.getJSONObject(selected)
-        val from = Uri.parse(item.optString("hiddenParent"))
-        val to = Uri.parse(item.optString("originalParent"))
         val current = Uri.parse(item.optString("currentUri"))
-        val moved = move(context, current, from, to)
-            ?: return Result(false, "تعذر إظهار الصورة التالية في مجلدها الأصلي.", items.length())
+        val moved = transferToFolder(context, current, displayFolder, item.optString("name"))
+            ?: return Result(false, "تعذر عرض الصورة في المجلد الذي حددته. تأكد من صلاحية المجلد ومساحته.", items.length())
         item.put("currentUri", moved.toString()).put("revealed", true).put("seen", true)
         val selectedKey = key(item)
         save(context, items, selectedKey)
-        return Result(true, "تم إظهار صورة جديدة من القسم المحدد. المتبقي في هذه الدورة: " +
+        return Result(true, "تم عرض صورة جديدة في مجلد العرض المحدد. المتبقي في هذه الدورة: " +
             eligible.count { items.optJSONObject(it)?.optBoolean("seen", false) != true } +
             " من " + eligible.size, eligible.size)
     }
