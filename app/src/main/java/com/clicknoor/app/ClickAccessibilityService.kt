@@ -2823,8 +2823,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   // We wait for confirmed disconnection, then tap Open again and verify the
   // newly established tunnel. If it was initially off, the first tap is the
   // connect action and must not be followed by another toggle.
-  phase=if(disconnectTapRequired)"disconnect" else "verify"
-  statusLabel?.text=if(disconnectTapRequired)
+  phase=if(wasConnectedBefore)"disconnect" else "verify"
+  statusLabel?.text=if(wasConnectedBefore)
    "تم الضغط على Open — انتظار فصل الاتصال الحالي قبل إعادة تشغيله"
    else "تم الضغط على Open — فحص اتصال VPN الجديد"
   h.post(poll)
