@@ -2820,6 +2820,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val openVpnStep=step.optBoolean("vpnOpenStep",false)
    val openVpnPackage=currentForegroundPackageName()
    val openVpnWasConnectedBefore=openVpnStep&&isExternalVpnConnectedForPackage(openVpnPackage)
+   val advanceAfterSuccessfulTap:()->Unit={
+    if(openVpnStep){
+     verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore){
+      runAiStep(steps,index+1)
+     }
+    }else advanceAfterSuccessfulTap()
+   }
    val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
    // Keep semantic retries short when a captured label (often an app name) cannot be resolved; the original recorded point remains the fallback.
    val coordinatePageGate=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") &&
@@ -2900,12 +2907,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         statusLabel?.text="نجحت الإحداثيات الاحتياطية — حفظها لهذه الخطوة في التكرارات القادمة"
         if(openVpnStep){
          verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore){
-          if(aiPlanRunning)runAiStep(steps,index+1)
+          advanceAfterSuccessfulTap()
          }
         }else waitForUiSettled(beforeTap,true,null,350L,{
          clearStepStrategy(strategyKey)
          pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات الاحتياطية لكن لم يصل حدث يؤكد نتيجة الشاشة؛ ستُجرّب طريقة بديلة في التكرار التالي")
-        }){if(aiPlanRunning)runAiStep(steps,index+1)}
+        }){advanceAfterSuccessfulTap()}
        }else{
         clearStepStrategy(strategyKey)
         // Third safe method: hit-test the CURRENT matched element bounds and ask its
@@ -2917,7 +2924,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
          statusLabel?.text="نجح بديل النقر الثالث على العنصر المطابق نفسه — باستخدام معرّف العنصر وموضعه الحالي"
          waitForUiSettled(beforeTap,true,null,350L,{
           pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقر عبر عقدة العنصر لكن لم يظهر تأكيد النتيجة")
-         }){if(aiPlanRunning)runAiStep(steps,index+1)}
+         }){advanceAfterSuccessfulTap()}
          return@dispatchCoordinateTapSequence
         }
         // Last distinct fallback: if coordinate gestures and the exact-point
@@ -2929,7 +2936,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
          statusLabel?.text="نجحت طريقة النقر البديلة باسم العنصر بعد تجربة الإحداثيات"
          waitForUiSettled(beforeTap,true,null,350L,{
           pauseAiStepForConfirmation(steps,index,description,"تم إرسال النقر البديل لكن لم يظهر تأكيد للنتيجة")
-         }){if(aiPlanRunning)runAiStep(steps,index+1)}
+         }){advanceAfterSuccessfulTap()}
         }else if(waitForTarget && !numberedFileSearch && coverLabel.isNotBlank())
          deferMissingAiTarget(steps,index,step,coverLabel,description)
         else skipMissingTargetCycle(steps,index,description,coverLabel.ifBlank{description})
@@ -3109,14 +3116,14 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
          if(retried)waitForUiSettled(retryBefore,true,null,120L,{
           clearStepStrategy(strategyKey)
           pauseAiStepForConfirmation(steps,index,description,"بعد إعادة النقرة لم تظهر النتيجة المطلوبة؛ راجع الخطوة")
-         }){if(aiPlanRunning)runAiStep(steps,index+1)}
+         }){advanceAfterSuccessfulTap()}
          else pauseAiStepForConfirmation(steps,index,description,"فشلت إعادة النقرة بالإحداثيات")
         }
        }
        waitForUiSettled(currentPageSignature,true,retryCoordinateTap,120L,{
         clearStepStrategy(strategyKey)
         pauseAiStepForConfirmation(steps,index,description,"تم تنفيذ الإحداثيات لكن لم تظهر نتيجة الصفحة المحفوظة بعد إعادة المحاولة")
-       }){if(aiPlanRunning)runAiStep(steps,index+1)}
+       }){advanceAfterSuccessfulTap()}
       }else{
        clearStepStrategy(strategyKey)
        if(semanticLabels.isNotEmpty()){
@@ -3149,7 +3156,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       if(!success){skipFailedAiStep(steps,index,description,"ظهر الملف لكن تعذر تنفيذ اللمسة المسجلة");return@dispatchCoordinateTapSequence}
       waitForUiSettled(beforeTap,true,null,250L,{
        pauseAiStepForConfirmation(steps,index,description,"تم الضغط على الملف لكن لم يصل حدث يؤكد نتيجة الشاشة")
-      }){if(aiPlanRunning)runAiStep(steps,index+1)}
+      }){advanceAfterSuccessfulTap()}
      }
      return
     }
@@ -3174,9 +3181,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        statusLabel?.text="تم تنفيذ اللمسة على موضع المرجع المطابق"
        if(openVpnStep){
         verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore){
-         if(aiPlanRunning)runAiStep(steps,index+1)
+         advanceAfterSuccessfulTap()
         }
-       }else runAiStep(steps,index+1)
+       }else advanceAfterSuccessfulTap()
       }else{
        statusLabel?.text="المرجع ما زال ظاهرًا — إعادة محاولة اللمسة على موضعه الحالي"
        h.postDelayed(this,(45L/getAiSpeedFactor()).toLong().coerceAtLeast(25L))
@@ -3193,28 +3200,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      }
      val appIconLabel=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
       .map{step.optString(it).trim()}.firstOrNull{isReliableTargetLabel(it)}.orEmpty()
-     val continueAfterTap:()->Unit={
-      if(openVpnStep){
-       verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore){
-        if(aiPlanRunning)runAiStep(steps,index+1)
-       }
-      }else if(semanticLabels.isNotEmpty()){
-       // The next step's reference is the readiness check; do not wait for a full-page signature.
-       if(aiPlanRunning)runAiStep(steps,index+1)
-      }else if(!monitor){
-       if(aiPlanRunning)runAiStep(steps,index+1)
-      }else{
-       waitForUiSettled(beforeTap,true,null,350L,{
-        if(step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0)
-         saveStepStrategy(strategyKey,"coordinates")
-        else clearStepStrategy(strategyKey)
-        pauseAiStepForConfirmation(steps,index,description,"لم يظهر أثر لطريقة التعرف الحالية — ستُجرّب الإحداثيات في التكرار التالي")
-       }){
-        if(aiPlanRunning)runAiStep(steps,index+1)
-       }
-      }
-      Unit
-     }
+     val continueAfterTap:()->Unit={advanceAfterSuccessfulTap()}
      if(step.optBoolean("verifyAppExit",false) && appIconLabel.isNotBlank()){
       if(!retryAppIconUntilStable(steps,index,step,appIconLabel,continueAfterTap))continueAfterTap()
      }else{
