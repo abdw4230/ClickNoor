@@ -5335,13 +5335,27 @@ class MainActivity : Activity() {
                 try {
                     contentResolver.takePersistableUriPermission(uri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                    Thread {
-                        val result = GalleryImageRotation.hideImages(this, uri, GalleryImageRotation.getRotationCategory(this))
-                        runOnUiThread {
-                            Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
-                            render()
+                    val categories = arrayOf("الكل — بنات وأولاد وأخرى", "بنات", "أولاد", "أخرى")
+                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("اختر القسم الذي تُضاف إليه الصور")
+                        .setSingleChoiceItems(categories, 0) { categoryDialog, selected ->
+                            categoryDialog.dismiss()
+                            val category = when (selected) {
+                                1 -> "girls"
+                                2 -> "boys"
+                                3 -> "other"
+                                else -> "all"
+                            }
+                            Thread {
+                                val result = GalleryImageRotation.hideImages(this, uri, category)
+                                runOnUiThread {
+                                    Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+                                    render()
+                                }
+                            }.start()
                         }
-                    }.start()
+                        .setNegativeButton("إلغاء", null)
+                        .show()
                 } catch (e: Exception) {
                     Toast.makeText(this, "تعذر منح صلاحية المجلد: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
                 }

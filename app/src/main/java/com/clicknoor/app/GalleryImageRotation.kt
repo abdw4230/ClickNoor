@@ -310,9 +310,13 @@ object GalleryImageRotation {
                 }
             }
             if (copied <= 0L) throw IllegalStateException("الملف المنقول فارغ")
-            val sourceDoc = try { DocumentFile.fromSingleUri(context, scopedSource) } catch (_: Exception) { null }
-            val deleted = try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) }
+            val deleted = if (sourceUri.scheme == "file") {
+                try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) { false }
+            } else {
+                val sourceDoc = try { DocumentFile.fromSingleUri(context, scopedSource) } catch (_: Exception) { null }
+                try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) }
                 catch (_: Exception) { sourceDoc?.delete() == true }
+            }
             if (!deleted) throw IllegalStateException("تعذر حذف المصدر بعد نسخ الصورة")
             try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
             destinationUri

@@ -4853,7 +4853,14 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     }
     trigger=!hasServerInCountry&&step.optBoolean("enabled",true)
    }
-   if(trigger)step.put("_vpnRuntimeOpenTemplate",org.json.JSONObject(template.toString()))
+   if(trigger){
+    val runtimeTemplate=org.json.JSONObject(template.toString())
+    // The Open step may be anywhere in the saved route. Replaying its semantic
+    // label after a server tap can fail because the VPN screen has changed.
+    // Use the user's recorded coordinates as a runtime-only tap at this point.
+    runtimeTemplate.put("coordinateOnly",true).put("monitor",false)
+    step.put("_vpnRuntimeOpenTemplate",runtimeTemplate)
+   }
    positioned.put(step)
   }
   return positioned
