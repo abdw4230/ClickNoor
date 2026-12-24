@@ -1835,6 +1835,7 @@ class MainActivity : Activity() {
                 "vpnNavigationReplayClone", "_vpnOpenGeneratedCheck", "_vpnOpenCheckAfterType",
                 "_vpnOpenCheckAfterName", "_vpnOpenCheckAfterSourceIndex", "_vpnSkippedByPreflight",
                 "_vpnTestUnitBoundary", "_vpnTestUnitName", "_vpnTestUnitCountry", "_vpnTestUnitKey",
+                "_vpnOpenVerificationPending", "_vpnExpectedPackage", "_vpnWasConnectedBeforeTap",
                 "_repeatDoneRuntime", "_repeatCheckedAtNextIndex"
             ).forEach { step.remove(it) }
             cleaned.put(step)
