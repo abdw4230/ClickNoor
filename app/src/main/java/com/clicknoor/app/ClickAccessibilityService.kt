@@ -4527,8 +4527,11 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      var inserted=false
      for(i in 0 until base.length()){
       val item=base.optJSONObject(i)?:continue
+      // The server-picker/menu action is a required user-recorded step.
+      // Reorder only country and server selectors; never absorb/remove the
+      // original "choose server" action while rebuilding country groups.
       val navigation=item.optBoolean("vpnCountrySelectStep",false)||
-       item.optBoolean("vpnServerSelectStep",false)||item.optBoolean("vpnServerMenuStep",false)
+       item.optBoolean("vpnServerSelectStep",false)
       if(navigation){
        if(!inserted){
         inserted=true
