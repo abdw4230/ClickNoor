@@ -2592,8 +2592,8 @@ class MainActivity : Activity() {
             isAllCaps = false
             setOnClickListener {
                 val enable = !GalleryImageRotation.isEnabled(this@MainActivity)
-                if (enable && GalleryImageRotation.count(this@MainActivity) < 2) {
-                    Toast.makeText(this@MainActivity, "أخفِ صورتين على الأقل أولاً حتى لا تتكرر الصورة نفسها متتالياً.", Toast.LENGTH_LONG).show()
+                if (enable && GalleryImageRotation.countForRotationCategory(this@MainActivity) < 2) {
+                    Toast.makeText(this@MainActivity, "أخفِ صورتين على الأقل من القسم المحدد أولاً حتى لا تتكرر الصورة نفسها متتالياً.", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
                 GalleryImageRotation.setEnabled(this@MainActivity, enable)
