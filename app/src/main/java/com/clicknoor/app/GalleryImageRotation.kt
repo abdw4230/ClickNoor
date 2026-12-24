@@ -49,6 +49,10 @@ object GalleryImageRotation {
     }
 
     private fun treeScoped(context: Context, uri: Uri): Uri {
+        // A URI already built through a SAF tree carries its own tree grant.
+        // Do not accidentally rebind a display-folder URI to the library tree.
+        val alreadyTreeScoped = try { DocumentsContract.isTreeUri(uri) } catch (_: Exception) { false }
+        if (alreadyTreeScoped) return uri
         val tree = prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
         return scopeInTree(uri, tree)
     }
