@@ -136,7 +136,7 @@ object GalleryImageRotation {
         prefs(context).getString(DISPLAY_FOLDER, null)?.let { Uri.parse(it) }
 
     private fun transferToFolder(context: Context, sourceUri: Uri, targetTree: Uri, fileName: String): Uri? {
-        val source = try { DocumentFile.fromSingleUri(context, treeScoped(context, sourceUri)) } catch (_: Exception) { null } ?: return null
+        val source = try { DocumentFile.fromSingleUri(context, sourceUri) } catch (_: Exception) { null } ?: return null
         if (!source.exists()) return null
         val target = try { DocumentFile.fromTreeUri(context, targetTree) } catch (_: Exception) { null } ?: return null
         if (!target.isDirectory || !target.canWrite()) return null
