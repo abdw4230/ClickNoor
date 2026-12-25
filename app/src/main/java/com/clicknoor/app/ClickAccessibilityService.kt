@@ -7003,7 +7003,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
 
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
-  if(!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&!aiVpnRecoveryActive)ensureAiVpnBackgroundMonitor(steps)
+  // No background VPN quality scans during route repeats. The full preflight test
+  // owns connection/IP/speed checks; normal playback only consumes its saved results.
   // Repeat the entire previous action, not just its tap count. This boundary is
   // shared by taps, long presses, swipes and other completed actions. Search
   // steps retain their existing dedicated search/branch behavior unchanged.
