@@ -1960,6 +1960,20 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  private fun reconcileResumeIndexWithScreen(steps:org.json.JSONArray,checkpointIndex:Int):Int{
   val safeCheckpoint=checkpointIndex.coerceIn(0,steps.length().coerceAtLeast(1)-1)
   val currentPackage=currentForegroundPackageName()
+  val savedPackage=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   .getString("interruptedRunPackage","").orEmpty()
+  // A VPN route may contain ordinary recorded tap steps (not only steps
+  // carrying vpnServerSelectStep/vpnCountrySelectStep flags). In that case a
+  // missing/changed Accessibility signature must not block the saved tap.
+  // Stay in the same external VPN app and resume the exact checkpoint; never
+  // infer a different route position or switch app/server from a weak profile.
+  val sameExternalVpnApp=isVpnManagedRoute(steps) &&
+   currentPackage.isNotBlank() && currentPackage!=packageName &&
+   (savedPackage.isBlank() || savedPackage==currentPackage)
+  if(sameExternalVpnApp){
+   statusLabel?.text="مسار VPN — استكمال نفس الخطوة المحفوظة داخل تطبيق VPN الحالي دون اشتراط مرجع شاشة"
+   return safeCheckpoint
+  }
   val currentSignature=aiWindowSignature()
   if(currentPackage.isBlank() || currentSignature.isBlank())return -1
   data class ScreenCandidate(val resumeIndex:Int,val score:Float,val source:String)
@@ -1990,8 +2004,6 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // checkpoint was saved, resume the exact saved step. The step's own live
    // target/coordinate strategy remains responsible for dispatch; never jump
    // to HOME or silently change the app, VPN country, or server.
-   val savedPackage=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-    .getString("interruptedRunPackage","").orEmpty()
    val sameSavedApp=currentPackage.isNotBlank() && savedPackage.isNotBlank() &&
     savedPackage==currentPackage
    val checkpointStep=steps.optJSONObject(safeCheckpoint)
