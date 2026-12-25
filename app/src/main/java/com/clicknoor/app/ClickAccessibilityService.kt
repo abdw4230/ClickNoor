@@ -2001,8 +2001,37 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return best.resumeIndex.coerceIn(0,safeCheckpoint)
  }
  private var aiReferenceRestartUsed=false
+ private fun isVpnManagedRoute(steps:org.json.JSONArray):Boolean{
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   if(step.optBoolean("vpnOpenStep",false) ||
+      step.optBoolean("vpnServerSelectStep",false) ||
+      step.optBoolean("vpnCountrySelectStep",false)) return true
+  }
+  return false
+ }
  private fun restartLatestRepeatedRouteFromHome(steps:org.json.JSONArray){
   if(!aiPlanRunning || aiPlanPaused)return
+  // VPN routes must never be sent to Android HOME as a screen-reference fallback.
+  // A sparse/changed Accessibility tree is not proof that the VPN app or server
+  // session should be abandoned. Keep the same app, server, cycle and step;
+  // pause safely so the user can inspect/recover instead of silently restarting.
+  if(isVpnManagedRoute(steps)){
+   val failedStep=aiPausedAtIndex.coerceIn(0,steps.length().coerceAtLeast(1)-1)
+   persistAiResumeCheckpoint(failedStep,"تعذر مطابقة مرجع الشاشة داخل مسار VPN — إيقاف آمن دون الرجوع للرئيسية")
+   aiCurrentStepIndex=failedStep
+   aiPausedAtIndex=failedStep
+   aiPlanPaused=true
+   aiPlanPauseRequested=false
+   stopAiStepTouchGuard()
+   recordAiCycleIssue(aiPlanCyclesDone+1,failedStep,"تعذر مطابقة شاشة VPN",
+    "لم يتم العثور على مرجع شاشة موثوق. تم إيقاف المسار عند نفس الخطوة دون فتح الشاشة الرئيسية أو تغيير تطبيق VPN أو الدولة أو السيرفر أو احتساب التكرار فاشلًا.",
+    steps.optJSONObject(failedStep),"paused")
+   statusLabel?.text="مسار VPN متوقف بأمان عند الخطوة "+(failedStep+1)+" — لم يتم الرجوع للرئيسية أو تغيير السيرفر"
+   countdownLabel?.text="التكرار محفوظ كما هو؛ استكمل بعد التأكد من شاشة تطبيق VPN"
+   android.widget.Toast.makeText(this,"تعذر مطابقة شاشة VPN؛ تم إيقاف المسار عند نفس الخطوة دون الرجوع للرئيسية أو تغيير السيرفر.",android.widget.Toast.LENGTH_LONG).show()
+   return
+  }
   val cycleNumber=aiPlanCyclesDone+1
   if(aiReferenceRestartUsed){
    val failedStep=aiPausedAtIndex.coerceIn(0,steps.length().coerceAtLeast(1)-1)
