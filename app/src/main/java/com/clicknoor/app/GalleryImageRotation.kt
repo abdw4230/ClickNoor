@@ -364,11 +364,37 @@ object GalleryImageRotation {
     }
 
     fun setRotationDisplayFolder(context: Context, uri: Uri) {
-        prefs(context).edit().putString(DISPLAY_FOLDER, uri.toString()).apply()
+        val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        context.contentResolver.takePersistableUriPermission(uri, flags)
+        val root = DocumentFile.fromTreeUri(context, uri)
+            ?: throw IllegalStateException("تعذر فتح مجلد عرض الصور")
+        if (!root.exists() || !root.isDirectory)
+            throw IllegalStateException("مجلد عرض الصور غير صالح أو لم يعد موجودًا")
+        val persisted = context.contentResolver.persistedUriPermissions.any {
+            it.uri == uri && it.isReadPermission && it.isWritePermission
+        }
+        if (!persisted)
+            throw IllegalStateException("أندرويد لم يمنح صلاحية الكتابة الدائمة لمجلد العرض؛ أعد اختياره")
+        val probe = try { root.createFile("application/octet-stream", ".clicknoor_display_test") }
+            catch (_: Exception) { null }
+            ?: throw IllegalStateException("مجلد العرض لا يسمح بالكتابة؛ اختر مجلدًا عاديًا")
+        if (!probe.delete())
+            throw IllegalStateException("تعذر حذف ملف اختبار الصلاحية من مجلد العرض")
+        prefs(context).edit().putString(DISPLAY_FOLDER, uri.toString()).commit()
     }
 
-    fun getRotationDisplayFolder(context: Context): Uri? =
-        prefs(context).getString(DISPLAY_FOLDER, null)?.let { Uri.parse(it) }
+    fun getRotationDisplayFolder(context: Context): Uri? {
+        val raw = prefs(context).getString(DISPLAY_FOLDER, null) ?: return null
+        val uri = try { Uri.parse(raw) } catch (_: Exception) { return null }
+        val granted = context.contentResolver.persistedUriPermissions.any {
+            it.uri == uri && it.isReadPermission && it.isWritePermission
+        }
+        if (!granted) return null
+        return try {
+            DocumentFile.fromTreeUri(context, uri)?.takeIf { it.exists() && it.isDirectory }?.let { uri }
+        } catch (_: Exception) { null }
+    }
 
     private fun openImageInput(context: Context, uri: Uri): java.io.InputStream? {
         return if (uri.scheme == "file") {
