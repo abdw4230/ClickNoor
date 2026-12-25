@@ -459,6 +459,7 @@ object GalleryImageRotation {
             DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
         } catch (_: Exception) { return current }
         return try {
+            var resolved: Uri? = null
             context.contentResolver.query(
                 childrenUri,
                 arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
@@ -466,16 +467,16 @@ object GalleryImageRotation {
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                 val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                while (cursor.moveToNext()) {
+                while (cursor.moveToNext() && resolved == null) {
                     val name = if (nameColumn >= 0) cursor.getString(nameColumn).orEmpty() else ""
                     if (name == fileName && idColumn >= 0) {
                         val documentId = cursor.getString(idColumn) ?: continue
                         val found = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
-                        if (openImageInput(context, found, tree)?.use { true } == true) return@use found
+                        if (openImageInput(context, found, tree)?.use { true } == true) resolved = found
                     }
                 }
-                null
-            } ?: current
+            }
+            resolved ?: current
         } catch (_: Exception) { current }
     }
 
