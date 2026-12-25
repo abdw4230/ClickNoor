@@ -2880,7 +2880,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    finished=true
    unregisterNetworkWatcher()
    saveResult(true)
-   startVpnBackgroundPostOpenCheck(steps,index,expectedPackage)
+   // No post-Open internet/IP/speed checks during route execution.
    statusLabel?.text=if(wasConnectedBefore)
     "تم تأكيد فصل اتصال VPN القديم وإعادة تشغيله — نفق VPN نشط في أندرويد"
     else "تم تأكيد نفق VPN في أندرويد بعد خطوة Open"
@@ -3347,7 +3347,10 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    val runtimeOpenTemplate=step.optJSONObject("_vpnRuntimeOpenTemplate")
    val openVpnWasConnectedBefore=(openVpnStep||runtimeOpenTemplate!=null)&&isAndroidVpnTransportActive()
    val advanceAfterSuccessfulTap:()->Unit={
-    if(openVpnStep){
+    if(aiVpnQuickRouteTestMode){
+     // Pure recorded-route replay: never wait for VPN state, internet, exit IP, or speed.
+     runAiStep(steps,index+1)
+    }else if(openVpnStep){
      verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={
       runAiStep(steps,index+1)
      })
@@ -5327,7 +5330,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    val expandedNavigation=expandVpnServerNavigationSteps(detectedSource)
    // Quick test uses the same full navigation and Open steps; it only skips speed measurement.
    val baseSteps=positionVpnOpenChecksAfterSelections(expandedNavigation)
-   if(aiVpnProfileTestMode || aiVpnQuickRouteTestMode){
+   if(aiVpnProfileTestMode){
     var country=""
     for(i in 0 until baseSteps.length()){
      val st=baseSteps.optJSONObject(i)?:continue
@@ -7031,12 +7034,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   // through the ordinary route engine at its exact position. It does not grant
   // or bypass Android consent; the user-recorded action is the consent action.
   // Evaluate a marked country segment after its end step has completed.
-  if(index>0 && (aiVpnProfileTestMode || aiVpnQuickRouteTestMode)){
+  if(index>0 && aiVpnProfileTestMode){
    val done=steps.optJSONObject(index-1)
    if(done?.optBoolean("_vpnTestUnitBoundary",false)==true){val key=done.optString("_vpnTestUnitKey")
     if(key.isNotBlank()&&aiVpnCountryCheckKeys.add("unit:"+key)){waitAndMeasureVpnTestUnit(steps,index,key,done.optString("_vpnTestUnitName").ifBlank{"وحدة VPN"},done.optString("_vpnTestUnitCountry").trim(),!aiVpnQuickRouteTestMode);return}}
   }
-  if(index>0 && !aiVpnProfileTestMode && !aiVpnQuickRouteTestMode){
+  if(false){ // Do not inspect VPN during normal route repeats; use preflight cache only.
    val endStep=steps.optJSONObject(index-1)
    val countryName=endStep?.optString("vpnCountryName").orEmpty().trim()
    if(endStep?.optString("vpnCountryBoundary")=="end" && countryName.isNotBlank()){
