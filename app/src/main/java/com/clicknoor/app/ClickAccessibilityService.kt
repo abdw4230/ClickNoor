@@ -2825,7 +2825,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         reconnectTapSent=true
         phase="verify"
         phaseStarted=android.os.SystemClock.elapsedRealtime()
-        h.postDelayed(this,180L)
+        h.postDelayed(this,80L)
        }
       }
       return
@@ -2833,7 +2833,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      if(elapsed>=timeout)retrySameOpen("old_vpn_tunnel_did_not_disconnect")
      else{
       statusLabel?.text="انتظار فصل اتصال VPN القديم قبل إعادة التشغيل — "+(elapsed/1000L)+" ثانية"
-      h.postDelayed(this,180L)
+      h.postDelayed(this,80L)
      }
      return
     }
@@ -2848,7 +2848,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(elapsed>=timeout)retrySameOpen("new_vpn_tunnel_not_detected")
     else{
      statusLabel?.text="انتظار ظهور اتصال VPN في أندرويد — "+(elapsed/1000L)+" ثانية"
-     h.postDelayed(this,180L)
+     h.postDelayed(this,80L)
     }
    }
   }
