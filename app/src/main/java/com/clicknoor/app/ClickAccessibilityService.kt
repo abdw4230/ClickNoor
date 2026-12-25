@@ -4849,8 +4849,12 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      return listOf("اختر خادم","اختيار خادم","اختر السيرفر","اختيار السيرفر","قائمة الخوادم","قائمة السيرفرات","choose server","select server","server list","servers list")
       .any{label.contains(it)}
     }
-    // "Choose server" is a user-recorded standalone action. Keep it only
-    // where the user placed it; never synthesize or replay it around servers.
+    // A saved "choose server" step is the reusable navigation template.
+    // Keep its first recorded occurrence at its exact position, then replay
+    // execution-only copies before each later country/server boundary.
+    // If the route has no such template, do not invent a blind menu action.
+    val menuIndex=(0 until base.length()).firstOrNull{idx->base.optJSONObject(idx)?.let{isMenuStep(it)}==true}
+    val menuTemplate=menuIndex?.let{org.json.JSONObject(base.optJSONObject(it)!!.toString()).put("vpnServerMenuStep",true)}
     val expanded=org.json.JSONArray()
     var currentCountryName=""
     var currentCountryStep:org.json.JSONObject?=null
@@ -4871,6 +4875,14 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      return copy
     }
     var firstMenuPreserved=false
+    fun addMenu(){
+     val template=menuTemplate?:return
+     val previous=if(expanded.length()>0)expanded.optJSONObject(expanded.length()-1) else null
+     if(previous!=null && isMenuStep(previous))return
+     // The first menu tap is the saved step; all later copies exist only in
+     // this execution array and cannot change the user's saved route.
+     expanded.put(cloneStep(template,true))
+    }
     fun addCountry(step:org.json.JSONObject){
      expanded.put(cloneStep(step,true))
     }
@@ -4895,6 +4907,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      val isCountry=original.optBoolean("vpnCountrySelectStep",false)
      val isServer=original.optBoolean("vpnServerSelectStep",false)
      if(isCountry){
+      addMenu()
       val nextCountryName=countryName(original)
       val nextCountryKey=normalizeCountry(nextCountryName)
       val isRepeatedOnceCountry=
@@ -4931,9 +4944,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
        }
       }
       if(serverCountInCountry>0){
-       // The user controls the standalone choose-server action in the
-       // saved route. Never add it here, and never let it alter Open handling.
-       // Only repeat country selection when the once-only option is disabled.
+       // Reopen the server picker before each subsequent server. The menu
+       // action is separate from Open; country selection follows its own option.
+       addMenu()
        val countryStep=currentCountryStep
        if(countryStep!=null&&!countryStep.optBoolean("vpnCountryOnceForServers",false)){
         addCountry(countryStep)
@@ -5107,7 +5120,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
  private fun autoMarkVpnChangeOpenControls(steps:org.json.JSONArray):Int{
   val hasCountryOrServer=(0 until steps.length()).any{i->
    val st=steps.optJSONObject(i)?:return@any false
-   st.optBoolean("vpnServerSelectStep",false)||
+   st.optBoolean("vpnServerMenuStep",false)||st.optBoolean("vpnServerSelectStep",false)||
     st.optBoolean("vpnCountrySelectStep",false)||st.optString("vpnCountryBoundary").isNotBlank()
   }
   if(hasCountryOrServer)return 0
@@ -5146,7 +5159,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
  private fun autoMarkVpnOpenSteps(steps:org.json.JSONArray):Int{
   val hasVpnCountryOrServer=(0 until steps.length()).any{i->
    val step=steps.optJSONObject(i)?:return@any false
-   step.optBoolean("vpnServerSelectStep",false)||
+   step.optBoolean("vpnServerMenuStep",false)||step.optBoolean("vpnServerSelectStep",false)||
     step.optBoolean("vpnCountrySelectStep",false)||step.optString("vpnCountryBoundary").isNotBlank()
   }
   if(!hasVpnCountryOrServer)return 0
