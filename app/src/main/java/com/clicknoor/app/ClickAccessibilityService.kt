@@ -4762,8 +4762,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    return if(base>0.0&&current>0.0)(current/base*100.0).coerceAtMost(200.0) else -1.0
   }
   private fun adjustVpnGradeForBaseline(grade:String,relativePercent:Double,baseline:org.json.JSONObject=org.json.JSONObject()):String{
-   if(relativePercent<0)return grade
    val baseDownload=baseline.optDouble("downloadMbps",-1.0)
+   if(relativePercent<0 && baseDownload<=0.0 && grade=="ضعيف")return "متوسط"
    // When the ordinary Wi-Fi/mobile connection is already slow, absolute Mbps
    // thresholds must not blame the VPN server for the underlying network.
    if(baseDownload>0.0 && baseDownload<2.0 && relativePercent>=70.0 && grade=="ضعيف")return "متوسط"
@@ -5295,7 +5295,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      if(countryResults.optJSONObject(key)?.optBoolean("passed",false)==true)countryPassed++ else countryFailed++
     }
    }
-   android.widget.Toast.makeText(this,"انتهى الفحص المسبق: التطبيقات نجحت $passed وفشلت $failed. مقاطع الدول المحددة: نجح $countryPassed وفشل $countryFailed. قياس سرعة التنزيل والرفع لم يُنفذ.",android.widget.Toast.LENGTH_LONG).show()
+   android.widget.Toast.makeText(this,"انتهى الفحص المسبق: التطبيقات نجحت $passed وفشلت $failed. مقاطع الدول والسيرفرات: نجح $countryPassed وفشل $countryFailed. تم قياس السرعة ومقارنتها بسرعة الإنترنت الأصلي.",android.widget.Toast.LENGTH_LONG).show()
    return
   }
   val pkg=queue.optString(nextIndex)
@@ -6657,7 +6657,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       (previousUp<=0.0||up<=0.0||up<previousUp*0.35)
      val ratioDrop=previousDown>0.0&&previousBaselineDown>0.0&&currentPhysicalDown>0.0&&down>0.0&&
       (down/currentPhysicalDown)<((previousDown/previousBaselineDown)*0.45)
-     val speedSevere=checkSpeed&&!networkDegraded&&(directDrop||ratioDrop)
+     val speedSevere=checkSpeed&&previousBaselineDown>0.0&&currentPhysicalDown>0.0&&!networkDegraded&&(directDrop||ratioDrop)
      val speedDropPercent=if(previousDown>0.0&&down>0.0)down/previousDown*100.0 else 1000.0
      h.post{
       if(!aiPlanRunning||aiVpnRecoveryActive||aiWaitingForInternet)return@post
