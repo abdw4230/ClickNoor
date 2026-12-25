@@ -117,7 +117,12 @@ object GalleryImageRotation {
             val documentId = if (hasDocumentId) DocumentsContract.getDocumentId(uri)
                 else if (isTree) DocumentsContract.getTreeDocumentId(uri)
                 else DocumentsContract.getDocumentId(uri)
-            val effectiveTree = tree ?: embeddedTree(uri) ?: if (isTree) uri else null
+            // A DocumentFile child URI also satisfies isTreeUri(), but it is
+            // NOT the grant root. Normalize any supplied child back to the
+            // exact /tree/<grant> URI before rebuilding the document URI.
+            val effectiveTree = tree?.let { embeddedTree(it) ?: it }
+                ?: embeddedTree(uri)
+                ?: if (isTree) uri else null
             if (effectiveTree != null) DocumentsContract.buildDocumentUriUsingTree(effectiveTree, documentId)
             else uri
         } catch (_: Exception) { uri }
@@ -132,7 +137,8 @@ object GalleryImageRotation {
         val path = try {
             if (uri.scheme == "file") uri.path
             else if (uri.authority == "com.android.externalstorage.documents") {
-                val id = if (DocumentsContract.isTreeUri(uri)) DocumentsContract.getTreeDocumentId(uri)
+                val id = if (uri.toString().contains("/document/")) DocumentsContract.getDocumentId(uri)
+                    else if (DocumentsContract.isTreeUri(uri)) DocumentsContract.getTreeDocumentId(uri)
                     else DocumentsContract.getDocumentId(uri)
                 val split = id.split(":", limit = 2)
                 if (split.size != 2) null
@@ -152,7 +158,8 @@ object GalleryImageRotation {
 
     private fun isHiddenDestination(uri: Uri): Boolean {
         return try {
-            val id = if (DocumentsContract.isTreeUri(uri)) DocumentsContract.getTreeDocumentId(uri)
+            val id = if (uri.toString().contains("/document/")) DocumentsContract.getDocumentId(uri)
+                else if (DocumentsContract.isTreeUri(uri)) DocumentsContract.getTreeDocumentId(uri)
                 else DocumentsContract.getDocumentId(uri)
             id.substringAfter(':', id).split('/').any { it.startsWith(".") }
         } catch (_: Exception) {
@@ -170,9 +177,12 @@ object GalleryImageRotation {
         // Keep the SAF tree embedded in each stored document URI. Never scope an
         // older hidden folder through the most recently selected library folder:
         // doing so can address a different document with the same document ID.
+        // isTreeUri() is also true for child document URIs carrying a
+        // /tree/.../document/... path. Use the embedded grant root, not the
+        // child folder itself, when creating sibling/child document URIs.
+        embeddedTree(parent)?.let { return it }
         val alreadyTreeScoped = try { DocumentsContract.isTreeUri(parent) } catch (_: Exception) { false }
         if (alreadyTreeScoped) return parent
-        embeddedTree(parent)?.let { return it }
         val display = getRotationDisplayFolder(context)
         if (display != null && display.toString() == parent.toString()) return display
         return prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
