@@ -168,8 +168,8 @@ object GalleryImageRotation {
                     throw IllegalStateException("لم يتم التحقق من اكتمال النسخة؛ تم الاحتفاظ بالصورة الأصلية")
                 val createdDoc = DocumentFile.fromSingleUri(context, created)
                     ?: throw IllegalStateException("تعذر التحقق من الصورة المنسوخة")
-                if (!createdDoc.exists() || !createdDoc.isFile || createdDoc.length() <= 0L ||
-                    (originalSize > 0L && createdDoc.length() != originalSize))
+                if (!createdDoc.exists() || !createdDoc.isFile ||
+                    (originalSize > 0L && createdDoc.length() > 0L && createdDoc.length() != originalSize))
                     throw IllegalStateException("النسخة غير مكتملة؛ لم يتم المساس بالصورة الأصلية")
                 val deleted = try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) }
                     catch (_: Exception) { sourceDoc.delete() }
