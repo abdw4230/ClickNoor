@@ -1985,6 +1985,23 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    }
   }
   if(candidates.isEmpty()){
+   // VPN navigation must not be blocked by a missing learned page profile.
+   // Keep the saved checkpoint in the same VPN app and let the recorded step
+   // resolve its live accessibility label/coordinates; a successful transition
+   // is learned normally by recordAiRouteScreenTransition().
+   val checkpointStep=steps.optJSONObject(safeCheckpoint)
+   val isVpnNavigationStep=checkpointStep?.let{
+    it.optBoolean("vpnServerSelectStep",false) ||
+     it.optBoolean("vpnCountrySelectStep",false) ||
+     it.optBoolean("vpnOpenStep",false)
+   }==true
+   val savedPackage=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    .getString("interruptedRunPackage","").orEmpty()
+   if(isVpnNavigationStep && currentPackage.isNotBlank() &&
+      (savedPackage.isBlank() || savedPackage==currentPackage)){
+    statusLabel?.text="لا يوجد مرجع شاشة محفوظ لهذه الخطوة — متابعة الخطوة المحفوظة داخل نفس تطبيق VPN وتعلّم المرجع الجديد بعد نجاحها"
+    return safeCheckpoint
+   }
    statusLabel?.text="تعذر العثور على تطابق موثوق في مراجع المسار"
    return -1
   }
@@ -2550,7 +2567,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    normalizeTargetLabel(raw).split(Regex("[^\\p{L}\\p{N}]+"))
     .filter{it.length>=3 && isReliableTargetLabel(it)}
   } else emptyList()
-  return (readable+ids+stableAnchors).filter{isReliableTargetLabel(it)}.distinct()
+  val vpnMenuAliases=if(step.optBoolean("vpnServerSelectStep",false))
+   listOf("فتح لائحة التنقل","فتح قائمة التنقل","قائمة الخوادم","اختر خادم","Choose server","Open navigation drawer")
+  else emptyList()
+  return (readable+ids+stableAnchors+vpnMenuAliases).filter{isReliableTargetLabel(it)}.distinct()
  }
  private fun stepStrategyKey(step:org.json.JSONObject,index:Int):String{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
