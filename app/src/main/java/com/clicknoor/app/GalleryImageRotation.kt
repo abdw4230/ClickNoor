@@ -224,7 +224,8 @@ object GalleryImageRotation {
         var folder = parent.findFile(".ClickNoorHidden")
         if (folder == null) folder = parent.createDirectory(".ClickNoorHidden")
         if (folder == null || !folder.isDirectory) return null
-        if (folder.findFile(".nomedia") == null) folder.createFile("application/octet-stream", ".nomedia")
+        val marker = folder.findFile(".nomedia") ?: folder.createFile("application/octet-stream", ".nomedia")
+        if (marker == null || !marker.exists()) return null
         return folder
     }
 
@@ -255,13 +256,13 @@ object GalleryImageRotation {
         if (candidates.isEmpty()) return Result(false, "لم يتم العثور على صور داخل المجلد المحدد.")
         val items = read(context)
         prefs(context).edit().putString(SELECTED_ROOT, treeUri.toString()).commit()
-        val known = HashSet<String>()
-        for (i in 0 until items.length()) known.add(key(items.optJSONObject(i) ?: JSONObject()))
         var moved = 0
         var failed = 0
         for ((parent, file) in candidates) {
-            val id = parent.uri.toString() + "/" + file.name.orEmpty()
-            if (known.contains(id)) continue
+            // Use the actual document URI, not just its filename. If an earlier
+            // run left stale metadata while the source image remained visible,
+            // this visible file must be attempted again rather than skipped.
+            val id = parent.uri.toString() + "/" + file.uri.toString()
             val hidden = ensureHiddenFolder(parent)
             if (hidden == null) { failed++; continue }
             val movedUri = move(context, file.uri, parent.uri, hidden.uri)
@@ -276,7 +277,6 @@ object GalleryImageRotation {
                 .put("seen", false)
                 .put("category", safeCategory)
             items.put(item)
-            known.add(id)
             moved++
             save(context, items)
         }
