@@ -2937,7 +2937,6 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    override fun run(){
     if(finished)return
     if(!aiPlanRunning||aiCurrentStepIndex!=index){finished=true;unregisterNetworkWatcher();return}
-    ensureAiStepTouchGuard()
     if(aiManualTouchActive){statusLabel?.text="لمستك اليدوية — انتظار رفع الإصبع قبل تنفيذ الخطوة";h.postDelayed(this,120L);return}
     if(aiPlanPauseRequested||aiPlanPaused){
      aiPlanPaused=true;stopAiStepTouchGuard()
@@ -2960,12 +2959,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }
     if(phase=="reconnect"){
      // The second Open tap is in progress. Never issue another toggle tap.
-     h.postDelayed(this,80L)
+     h.postDelayed(this,25L)
      return
     }
     if(connected){finishVerified();return}
     if(elapsed>=timeout)retrySameOpen("new_vpn_tunnel_not_detected")
-    else h.postDelayed(this,80L)
+    else h.postDelayed(this,25L)
    }
   }
   // Android's VPN transport callback runs independently of route delays:
