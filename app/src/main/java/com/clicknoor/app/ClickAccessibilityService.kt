@@ -5422,7 +5422,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    aiEstimateAdaptiveMs=aiAdaptiveDelayMs.coerceIn(220L,2200L)
    aiEstimateUiMs=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else aiEstimateAdaptiveMs
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
-   statusLabel?.text=if(aiVpnQuickRouteTestMode)"اختبار VPN السريع: إعادة تشغيل الخطوات دون فحص أو انتظار اتصال أو قياس سرعة" else if(selectedVpn!=null)"بدء المسار بعد تجهيز VPN: "+selectedVpn!!.second else "بدء تشغيل المسار"
+   statusLabel?.text=if(aiVpnQuickRouteTestMode)"اختبار مسار VPN السريع: تنفيذ كل خطوات المسار والتحقق من ترتيبها دون فحص إنترنت أو IP أو سرعة" else if(selectedVpn!=null)"بدء المسار بعد تجهيز VPN: "+selectedVpn!!.second else "بدء تشغيل المسار"
    val beginRouteExecution={
     if(aiPlanRunning){
      if(selectedVpn!=null){aiPlanStartIndex=0;aiCurrentStepIndex=0;launchExternalVpnProfile(selectedVpn!!.second,steps)}
@@ -7630,9 +7630,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     quickResults.put(aiVpnTestPackage,org.json.JSONObject()
      .put("package",aiVpnTestPackage).put("passed",passed)
      .put("routeName",quickPrefs.getString("externalVpnTestPath","").orEmpty())
-     .put("checkedAt",System.currentTimeMillis()).put("mode","quick_route_open_connection_no_speed")
-     .put("testedUnits",aiVpnQuickVerifiedOpenCount)
-     .put("message",if(passed)"تم تنفيذ Open وتأكيد الفصل وإعادة الاتصال من حالة أندرويد بعد كل وحدة دون فحص إنترنت أو قياس سرعة" else "لم يكتمل تأكيد فصل VPN وإعادة اتصاله من حالة أندرويد لكل وحدات الاختبار؛ راجع سجل النتائج"))
+     .put("checkedAt",System.currentTimeMillis()).put("mode","quick_route_logic_android_vpn_state_only")
+     .put("testedUnits",aiVpnQuickVerifiedOpenCount).put("completedRouteCycles",aiPlanCyclesDone).put("completedRouteSteps",steps.length())
+     .put("message",if(passed)"اكتمل تنفيذ خطوات المسار دون أخطاء، وتم تأكيد حالات Open من أندرويد فقط؛ لم يُفحص الإنترنت أو IP أو السرعة" else "لم يكتمل المسار أو تعثرت خطوة Open؛ راجع سجل الخطوات لمعرفة موضع الخلل"))
     quickPrefs.edit().putString("externalVpnQuickTestResults",quickResults.toString()).apply()
     android.widget.Toast.makeText(this,if(passed)"نجح اختبار التنقل السريع للدول والسيرفرات" else "انتهى اختبار التنقل السريع مع وجود تعثر",android.widget.Toast.LENGTH_LONG).show()
     aiVpnQuickRouteTestMode=false
