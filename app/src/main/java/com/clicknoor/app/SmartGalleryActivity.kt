@@ -350,6 +350,7 @@ class SmartGalleryActivity : Activity() {
         Thread {
             var done = 0
             var failed = 0
+            val failureDetails = ArrayList<String>()
             chosen.forEachIndexed { index, item ->
                 try {
                     // Prefer the original URL exposed by Google's result card;
@@ -408,8 +409,8 @@ class SmartGalleryActivity : Activity() {
                         downloadedFrom, item.license, item.attribution,
                         categoryKey
                     )
-                    if (result.ok) done++ else failed++
-                } catch (_: Exception) { failed++ }
+                    if (result.ok) done++ else { failed++; synchronized(failureDetails) { if (failureDetails.size < 5) failureDetails.add(result.message) } }
+                } catch (e: Exception) { failed++; synchronized(failureDetails) { if (failureDetails.size < 5) failureDetails.add(e.message ?: e.javaClass.simpleName) } }
                 val currentDone = done
                 val currentFailed = failed
                 runOnUiThread {
@@ -419,7 +420,8 @@ class SmartGalleryActivity : Activity() {
             runOnUiThread {
                 selected.clear()
                 adapter.notifyDataSetChanged()
-                status.text = "اكتمل التنزيل: أُضيفت $done صورة إلى المكتبة المشتركة، وتعذر $failed."
+                val detail = failureDetails.distinct().joinToString("؛ ").take(420)
+                status.text = "اكتمل التنزيل: أُضيفت $done صورة إلى المكتبة المشتركة، وتعذر $failed." + if (detail.isNotBlank()) "\nسبب الفشل: $detail" else ""
                 setBusy(false)
                 download.isEnabled = false
             }
