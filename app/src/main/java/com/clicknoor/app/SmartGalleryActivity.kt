@@ -60,7 +60,7 @@ class SmartGalleryActivity : Activity() {
         buildUi()
         if (!GalleryImageRotation.hasLibraryFolder(this)) {
             AlertDialog.Builder(this).setTitle("مجلد مكتبة الصور")
-                .setMessage("اختر مجلد الصور الذي سيحتوي على مكتبة ClickNoor المخفية. ستُحفظ الصور داخله في مجلد مخفي، ويمكن استعادتها لاحقًا.")
+                .setMessage("اختر مجلدًا لاستعادة الصور المنزلة إليه عند الحاجة. يحتفظ ClickNoor بالصور داخل مساحة التطبيق الخاصة بعد التحقق من حفظها.")
                 .setPositiveButton("اختيار المجلد") { _, _ -> chooseFolder() }
                 .setNegativeButton("لاحقًا") { _, _ -> finish() }.show()
         }
