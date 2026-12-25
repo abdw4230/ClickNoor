@@ -4849,11 +4849,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      return listOf("اختر خادم","اختيار خادم","اختر السيرفر","اختيار السيرفر","قائمة الخوادم","قائمة السيرفرات","choose server","select server","server list","servers list")
       .any{label.contains(it)}
     }
-    // Older saved routes may contain repeated picker taps without the editor marker.
-    // Detect one usable template, then remove every duplicate from the execution copy.
-    val menuIndex=(0 until base.length()).firstOrNull{idx->base.optJSONObject(idx)?.let{isMenuStep(it)}==true}?:return base
-    val menuTemplate=org.json.JSONObject(base.optJSONObject(menuIndex)?.toString()?:return base)
-     .put("vpnServerMenuStep",true)
+    // "Choose server" is a user-recorded standalone action. Keep it only
+    // where the user placed it; never synthesize or replay it around servers.
     val expanded=org.json.JSONArray()
     var currentCountryName=""
     var currentCountryStep:org.json.JSONObject?=null
@@ -4874,14 +4871,6 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      return copy
     }
     var firstMenuPreserved=false
-        fun addMenu(){
-     // Do not append another choose-server action immediately after one already present.
-     val previous=if(expanded.length()>0)expanded.optJSONObject(expanded.length()-1) else null
-     if(previous!=null && isMenuStep(previous))return
-     // Additional navigation taps are execution-only clones; preserve the first saved action.
-     val menu=cloneStep(menuTemplate,true)
-     expanded.put(menu)
-    }
     fun addCountry(step:org.json.JSONObject){
      expanded.put(cloneStep(step,true))
     }
@@ -4919,9 +4908,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
        // execution route. Preserve its first tap and drop later duplicates.
        continue
       }
-      // Open the picker before each distinct country; keep the first recorded
-      // menu action and normalize only extra/misplaced copies.
-      addMenu()
+      // Country selection follows the saved route order. The standalone
+      // choose-server action is never inserted by country navigation.
       currentCountryName=nextCountryName
       currentCountryStep=original
       if(nextCountryKey.isNotBlank()&&original.optBoolean("vpnCountryOnceForServers",false))onceOnlyCountriesSeen.add(nextCountryKey)
@@ -4935,7 +4923,6 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       if(currentCountryName.isBlank()&&wantedKey.isNotBlank()){
        val template=countryTemplates[wantedKey]
        if(template!=null){
-        addMenu()
         addCountry(template)
         currentCountryName=assignedCountry
         currentCountryStep=template
@@ -4944,11 +4931,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
        }
       }
       if(serverCountInCountry>0){
-       // Every server after the first requires the saved "choose server" action.
-       // When "select country once" is enabled, keep the current country and
-       // reopen only the server picker; do not tap the country again.
-       // When it is disabled, preserve the full menu -> country -> server order.
-       addMenu()
+       // The user controls the standalone choose-server action in the
+       // saved route. Never add it here, and never let it alter Open handling.
+       // Only repeat country selection when the once-only option is disabled.
        val countryStep=currentCountryStep
        if(countryStep!=null&&!countryStep.optBoolean("vpnCountryOnceForServers",false)){
         addCountry(countryStep)
@@ -5122,7 +5107,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
  private fun autoMarkVpnChangeOpenControls(steps:org.json.JSONArray):Int{
   val hasCountryOrServer=(0 until steps.length()).any{i->
    val st=steps.optJSONObject(i)?:return@any false
-   st.optBoolean("vpnServerMenuStep",false)||st.optBoolean("vpnServerSelectStep",false)||
+   st.optBoolean("vpnServerSelectStep",false)||
     st.optBoolean("vpnCountrySelectStep",false)||st.optString("vpnCountryBoundary").isNotBlank()
   }
   if(hasCountryOrServer)return 0
@@ -5161,7 +5146,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
  private fun autoMarkVpnOpenSteps(steps:org.json.JSONArray):Int{
   val hasVpnCountryOrServer=(0 until steps.length()).any{i->
    val step=steps.optJSONObject(i)?:return@any false
-   step.optBoolean("vpnServerMenuStep",false)||step.optBoolean("vpnServerSelectStep",false)||
+   step.optBoolean("vpnServerSelectStep",false)||
     step.optBoolean("vpnCountrySelectStep",false)||step.optString("vpnCountryBoundary").isNotBlank()
   }
   if(!hasVpnCountryOrServer)return 0
