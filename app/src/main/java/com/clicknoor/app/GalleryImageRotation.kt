@@ -85,9 +85,12 @@ object GalleryImageRotation {
         } catch (_: Exception) { uri }
     }
 
-    /** Refresh Android's media index after a file is moved into a visible folder. */
-    private fun notifyGalleryIndex(context: Context, uri: Uri) {
+    /** Refresh the media index only for files moved into a visible folder. */
+    private fun notifyGalleryIndex(context: Context, uri: Uri, scanVisible: Boolean = true) {
         try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
+        // Explicitly scanning a file inside .ClickNoorHidden can make some
+        // providers re-add it to MediaStore despite the folder's .nomedia file.
+        if (!scanVisible) return
         val path = try {
             if (uri.scheme == "file") uri.path
             else if (uri.authority == "com.android.externalstorage.documents") {
@@ -109,6 +112,22 @@ object GalleryImageRotation {
         }
     }
 
+    private fun isHiddenDestination(uri: Uri): Boolean {
+        return try {
+            val id = if (DocumentsContract.isTreeUri(uri)) DocumentsContract.getTreeDocumentId(uri)
+                else DocumentsContract.getDocumentId(uri)
+            id.substringAfter(':', id).split('/').any { it.startsWith(".") }
+        } catch (_: Exception) {
+            uri.scheme == "file" && (uri.path ?: "").split('/').any { it.startsWith(".") }
+        }
+    }
+
+    private fun deleteDocumentSafely(context: Context, uri: Uri): Boolean {
+        val providerDeleted = try { DocumentsContract.deleteDocument(context.contentResolver, uri) } catch (_: Exception) { false }
+        if (providerDeleted) return true
+        return try { DocumentFile.fromSingleUri(context, uri)?.delete() == true } catch (_: Exception) { false }
+    }
+
     private fun treeForParent(context: Context, parent: Uri): Uri? {
         // Keep the SAF tree embedded in each stored document URI. Never scope an
         // older hidden folder through the most recently selected library folder:
@@ -127,15 +146,35 @@ object GalleryImageRotation {
         val scopedSource = scopeInTree(source, fromTree)
         val scopedFrom = scopeInTree(from, fromTree)
         val scopedTo = scopeInTree(to, toTree)
+        val hiddenTarget = isHiddenDestination(scopedTo)
 
-        // Prefer a provider-native move, but many Android document providers do
-        // not implement moveDocument. Fall back to copy + verified delete.
+        // Prefer the provider's atomic move operation. Verify the destination
+        // before accepting it; never report a copy as hidden while the original
+        // is still visible in its source folder.
         try {
             val moved = DocumentsContract.moveDocument(context.contentResolver, scopedSource, scopedFrom, scopedTo)
             if (moved != null) {
-                val visibleUri = scopeInTree(moved, toTree)
-                notifyGalleryIndex(context, visibleUri)
-                return visibleUri
+                val destination = scopeInTree(moved, toTree)
+                val destinationDoc = DocumentFile.fromSingleUri(context, destination)
+                if (destinationDoc?.exists() == true && destinationDoc.isFile) {
+                    val sourceStillExists = try {
+                        DocumentFile.fromSingleUri(context, scopedSource)?.exists() == true
+                    } catch (_: Exception) { false }
+                    if (!sourceStillExists || destination == scopedSource) {
+                        notifyGalleryIndex(context, destination, scanVisible = !hiddenTarget)
+                        return destination
+                    }
+                    // Some providers return a destination but leave the source.
+                    // Delete the source only after the destination is verified.
+                    if (deleteDocumentSafely(context, scopedSource)) {
+                        notifyGalleryIndex(context, destination, scanVisible = !hiddenTarget)
+                        return destination
+                    }
+                    // Both copies would remain visible/managed; remove only the
+                    // newly created destination and preserve the original.
+                    try { deleteDocumentSafely(context, destination) } catch (_: Exception) {}
+                    return null
+                }
             }
         } catch (_: Exception) { }
 
@@ -146,6 +185,7 @@ object GalleryImageRotation {
             val name = sourceDoc.name?.takeIf { it.isNotBlank() } ?: "ClickNoor-image.jpg"
             val mime = sourceDoc.type?.takeIf { it.isNotBlank() } ?: "image/jpeg"
             val created = DocumentsContract.createDocument(context.contentResolver, scopedTo, mime, name) ?: return null
+            var sourceRemoved = false
             try {
                 val input = context.contentResolver.openInputStream(scopedSource)
                     ?: throw IllegalStateException("تعذر قراءة الملف الأصلي")
@@ -171,19 +211,18 @@ object GalleryImageRotation {
                 if (!createdDoc.exists() || !createdDoc.isFile ||
                     (originalSize > 0L && createdDoc.length() > 0L && createdDoc.length() != originalSize))
                     throw IllegalStateException("النسخة غير مكتملة؛ لم يتم المساس بالصورة الأصلية")
-                val deleted = try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) }
-                    catch (_: Exception) { sourceDoc.delete() }
-                // If the provider refuses to delete the original, keep the verified
-                // copy and report it as the hidden item. Never delete the copy as rollback.
-                val visibleUri = scopeInTree(created, toTree)
-                notifyGalleryIndex(context, visibleUri)
-                visibleUri
+                if (!deleteDocumentSafely(context, scopedSource))
+                    throw IllegalStateException("تعذر إزالة الصورة الأصلية؛ تم الاحتفاظ بها دون تغيير")
+                sourceRemoved = true
+                val destination = scopeInTree(created, toTree)
+                notifyGalleryIndex(context, destination, scanVisible = !hiddenTarget)
+                destination
             } catch (_: Exception) {
-                // Roll back the destination only while the original is still present.
-                // If a provider already removed the original, keep the copied image.
+                // If the original still exists, remove the temporary copy. If it
+                // was already removed, preserve the verified destination.
                 val originalStillExists = try { sourceDoc.exists() } catch (_: Exception) { false }
-                if (originalStillExists) {
-                    try { DocumentsContract.deleteDocument(context.contentResolver, created) } catch (_: Exception) {}
+                if (!sourceRemoved && originalStillExists) {
+                    try { deleteDocumentSafely(context, created) } catch (_: Exception) {}
                 }
                 null
             }
@@ -674,8 +713,7 @@ object GalleryImageRotation {
     }
 
     fun hasLibraryFolder(context: Context): Boolean =
-        prefs(context).getString(LIBRARY_ROOT, null).orEmpty().isNotBlank() ||
-            prefs(context).getString(SELECTED_ROOT, null).orEmpty().isNotBlank()
+        prefs(context).getString(LIBRARY_ROOT, null).orEmpty().isNotBlank()
 
     /** Store a licensed downloaded image directly in the shared hidden gallery folder. */
     @Synchronized
@@ -684,11 +722,10 @@ object GalleryImageRotation {
         sourceUrl: String, license: String, attribution: String, category: String = "other"
     ): Result {
         if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) return Result(false, "حجم الصورة غير صالح.")
-        val storedLibrary = prefs(context).getString(LIBRARY_ROOT, null).orEmpty()
-        val legacyLibrary = prefs(context).getString(SELECTED_ROOT, null).orEmpty()
-        val rootText = storedLibrary.ifBlank { legacyLibrary }
-        if (rootText.isBlank()) return Result(false, "اختر مجلد مكتبة الصور أولاً.")
-        if (storedLibrary.isBlank()) prefs(context).edit().putString(LIBRARY_ROOT, rootText).apply()
+        // Download storage is deliberately independent from the source tree
+        // selected for hiding original gallery images. Never silently reuse it.
+        val rootText = prefs(context).getString(LIBRARY_ROOT, null).orEmpty()
+        if (rootText.isBlank()) return Result(false, "اختر مجلد مكتبة الصور أولاً؛ مجلد الصور الأصلية المخفية منفصل.")
         val root = DocumentFile.fromTreeUri(context, Uri.parse(rootText))
             ?: return Result(false, "تعذر الوصول إلى مجلد مكتبة الصور.")
         if (!root.canWrite()) return Result(false, "لا توجد صلاحية كتابة في مجلد مكتبة الصور.")
