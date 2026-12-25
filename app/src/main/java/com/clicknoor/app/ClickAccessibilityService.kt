@@ -5174,16 +5174,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    val detectedSource=org.json.JSONArray(originalSteps.toString())
    autoMarkVpnOpenSteps(detectedSource)
    val expandedNavigation=expandVpnServerNavigationSteps(detectedSource)
-   val baseSteps=if(aiVpnQuickRouteTestMode){
-    // Quick route test is navigation-only: no Open, disconnect/reconnect, or speed check.
-    org.json.JSONArray().also{navigationOnly->
-     for(i in 0 until expandedNavigation.length()){
-      val item=expandedNavigation.optJSONObject(i)?:continue
-      if(!item.optBoolean("vpnOpenStep",false)&&!item.optBoolean("_vpnOpenGeneratedCheck",false))navigationOnly.put(item)
-     }
-    }
-   }else positionVpnOpenChecksAfterSelections(expandedNavigation)
-   if(aiVpnProfileTestMode){
+   // Quick test uses the same full navigation and Open steps; it only skips speed measurement.
+   val baseSteps=positionVpnOpenChecksAfterSelections(expandedNavigation)
+   if(aiVpnProfileTestMode || aiVpnQuickRouteTestMode){
     var country=""
     for(i in 0 until baseSteps.length()){
      val st=baseSteps.optJSONObject(i)?:continue
@@ -6729,7 +6722,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   previous.put("_repeatCheckedAtNextIndex",nextIndex)
   steps.put(nextIndex-1,previous)
  }
-  private fun waitAndMeasureVpnTestUnit(steps:org.json.JSONArray,resumeIndex:Int,key:String,name:String,country:String){
+  private fun waitAndMeasureVpnTestUnit(steps:org.json.JSONArray,resumeIndex:Int,key:String,name:String,country:String,measureSpeed:Boolean=true){
    val began=android.os.SystemClock.elapsedRealtime()
    val limit=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
    val connectedKeyword=vpnConnectedKeywordForWait(steps,resumeIndex)
@@ -6766,8 +6759,19 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
           .put("connectedKeyword",connectedKeyword).put("keywordConfirmed",keywordSeen).put("checkedAt",System.currentTimeMillis())
           .put("connectWaitMs",elapsed).put("timeoutMs",limit).put("vpnConnected",true).put("internetValidated",true).put("passed",true)
          val exitKeys=verifiedExit.keys();while(exitKeys.hasNext()){val k=exitKeys.next();r.put(k,verifiedExit.get(k))}
+         if(!measureSpeed){
+          r.put("grade","غير مقاس").put("speedStatus","skipped_by_quick_test")
+          h.post{
+           val p=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+           val all=try{org.json.JSONObject(p.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+           all.put(key,r);p.edit().putString("externalVpnCountryPreflightResults",all.toString()).apply()
+           statusLabel?.text="$name: تم تأكيد اتصال VPN الحقيقي — اختبار سريع دون قياس السرعة"
+           if(aiPlanRunning||aiVpnProfileTestMode||aiVpnQuickRouteTestMode)runAiStep(steps,resumeIndex)
+          }
+          return@Thread
+         }
          val samples=ArrayList<Long>()
-         repeat(3){var connection:java.net.HttpURLConnection?=null
+         repeat(1){var connection:java.net.HttpURLConnection?=null
           try{val t=android.os.SystemClock.elapsedRealtime()
            connection=vpnNetwork!!.openConnection(java.net.URL("https://connectivitycheck.gstatic.com/generate_204")) as java.net.HttpURLConnection
            connection.requestMethod="GET";connection.connectTimeout=4000;connection.readTimeout=4000;connection.useCaches=false
@@ -6865,7 +6869,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   if(index>0 && aiVpnProfileTestMode){
    val done=steps.optJSONObject(index-1)
    if(done?.optBoolean("_vpnTestUnitBoundary",false)==true){val key=done.optString("_vpnTestUnitKey")
-    if(key.isNotBlank()&&aiVpnCountryCheckKeys.add("unit:"+key)){waitAndMeasureVpnTestUnit(steps,index,key,done.optString("_vpnTestUnitName").ifBlank{"وحدة VPN"},done.optString("_vpnTestUnitCountry").trim());return}}
+    if(key.isNotBlank()&&aiVpnCountryCheckKeys.add("unit:"+key)){waitAndMeasureVpnTestUnit(steps,index,key,done.optString("_vpnTestUnitName").ifBlank{"وحدة VPN"},done.optString("_vpnTestUnitCountry").trim(),!aiVpnQuickRouteTestMode);return}}
   }
   if(index>0 && !aiVpnProfileTestMode && !aiVpnQuickRouteTestMode){
    val endStep=steps.optJSONObject(index-1)
