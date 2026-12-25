@@ -247,6 +247,8 @@ object GalleryImageRotation {
     fun hideImages(context: Context, treeUri: Uri, category: String = "all"): Result {
         val root = DocumentFile.fromTreeUri(context, treeUri)
             ?: return Result(false, "تعذر فتح المجلد المحدد.")
+        if (!root.exists() || !root.isDirectory || !root.canRead() || !root.canWrite())
+            return Result(false, "المجلد المحدد لا يملك صلاحية القراءة والكتابة؛ اختر مجلدًا آخر من المعرض.")
         val safeCategory = category.takeIf { it in setOf("all", "girls", "boys", "other") } ?: "all"
         val candidates = ArrayList<Pair<DocumentFile, DocumentFile>>()
         collectImages(root, candidates)
