@@ -515,9 +515,11 @@ object GalleryImageRotation {
         val sourceTree = treeForParent(context, sourceParent)
         val scopedSource = if (sourceUri.scheme == "file") sourceUri else scopeInTree(sourceUri, sourceTree)
         // Reuse the verified SAF move path when both folders are document-provider locations.
-        if (sourceUri.scheme != "file" && targetTree.scheme != "file") {
+        if (sourceUri.scheme != "file" && targetTree.scheme != "file" && !preserveSource) {
             return move(context, scopedSource, sourceParent, targetTree)
         }
+        // A display copy must never use moveDocument: the hidden source stays
+        // in the library so the next cycle and restore operation can still read it.
         val baseName = fileName.ifBlank { "ClickNoor-image.jpg" }
         val source = openImageInput(context, sourceUri, sourceTree)
             ?: openImageInput(context, scopedSource, sourceTree)
