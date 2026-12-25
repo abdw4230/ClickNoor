@@ -107,9 +107,17 @@ object GalleryImageRotation {
     private fun scopeInTree(uri: Uri, tree: Uri?): Uri {
         return try {
             val isTree = DocumentsContract.isTreeUri(uri)
-            val documentId = if (isTree) DocumentsContract.getTreeDocumentId(uri)
+            // A child document returned by DocumentFile.fromTreeUri(...).listFiles()
+            // still contains /tree/<root>/document/<child>. isTreeUri() is true
+            // for BOTH the tree root and its child documents. Using
+            // getTreeDocumentId() unconditionally collapses every child back to
+            // the root directory, causing openInputStream() to fail with EISDIR.
+            // Preserve the actual child document ID whenever /document/ exists.
+            val hasDocumentId = uri.toString().contains("/document/")
+            val documentId = if (hasDocumentId) DocumentsContract.getDocumentId(uri)
+                else if (isTree) DocumentsContract.getTreeDocumentId(uri)
                 else DocumentsContract.getDocumentId(uri)
-            val effectiveTree = tree ?: if (isTree) uri else null
+            val effectiveTree = tree ?: embeddedTree(uri) ?: if (isTree) uri else null
             if (effectiveTree != null) DocumentsContract.buildDocumentUriUsingTree(effectiveTree, documentId)
             else uri
         } catch (_: Exception) { uri }
