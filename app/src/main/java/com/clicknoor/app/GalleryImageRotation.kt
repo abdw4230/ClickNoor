@@ -273,6 +273,22 @@ object GalleryImageRotation {
         }
     }
 
+    private fun recordGalleryDiagnostic(context: Context, operation: String, reason: String, extra: String = "") {
+        try {
+            val prefs = context.getSharedPreferences("clicknoor_ai_issues", Context.MODE_PRIVATE)
+            val rows = try { JSONArray(prefs.getString("issues", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+            rows.put(JSONObject()
+                .put("time", System.currentTimeMillis()).put("status", "failed")
+                .put("pathName", "إدارة صور المعرض").put("cycle", 0).put("step", 0)
+                .put("stepType", "gallery").put("target", operation)
+                .put("description", "تشخيص عملية صور المعرض").put("reason", reason)
+                .put("packageName", context.packageName)
+                .put("diagnosticReport", "العملية: $operation\\nالسبب التفصيلي: $reason\\nتفاصيل إضافية: $extra"))
+            while (rows.length() > 1000) rows.remove(0)
+            prefs.edit().putString("issues", rows.toString()).apply()
+        } catch (_: Exception) { }
+    }
+
     /** Copy to app-private storage, verify, then remove the original via its SAF grant. */
     @Synchronized
     fun hideImages(context: Context, treeUri: Uri, category: String = "all"): Result {
@@ -334,6 +350,8 @@ object GalleryImageRotation {
                 moved++
                 save(context, items)
             } catch (e: Exception) {
+                recordGalleryDiagnostic(context, "إخفاء الصورة: $baseName", e.message ?: e.javaClass.name,
+                    "URI المصدر: $sourceUri\\nالمجلد المحدد: $treeUri\\nنوع الاستثناء: ${e.javaClass.name}")
                 // If the original still exists, discard only the private copy.
                 val originalStillExists = try {
                     DocumentFile.fromSingleUri(context, sourceUri)?.exists() == true
@@ -767,7 +785,12 @@ object GalleryImageRotation {
         val displayCopy = transferToFolder(
             context, current, Uri.parse(item.optString("hiddenParent")), displayFolder,
             item.optString("name"), preserveSource = true
-        ) ?: return Result(false, "تعذر نسخ الصورة إلى مجلد العرض. السبب: " + lastTransferFailure.ifBlank { "لم يحدد مزود الملفات سبب الفشل" }, items.length())
+        ) ?: run {
+            val reason = lastTransferFailure.ifBlank { "لم يحدد مزود الملفات سبب الفشل" }
+            recordGalleryDiagnostic(context, "نسخ الصورة إلى مجلد العرض: ${item.optString("name")}", reason,
+                "URI المصدر: $current\\nURI مجلد العرض: $displayFolder\\nURI المجلد المخفي: $hiddenParent")
+            return Result(false, "تعذر نسخ الصورة إلى مجلد العرض. السبب: $reason", items.length())
+        }
         item.put("displayUri", displayCopy.toString())
             .put("revealed", true).put("seen", true)
         val selectedKey = key(item)
