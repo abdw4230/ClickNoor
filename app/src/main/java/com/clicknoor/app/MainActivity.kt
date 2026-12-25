@@ -1039,6 +1039,7 @@ class MainActivity : Activity() {
             Triple("＋" to (learning.getString("activeSavedPath", "").orEmpty().takeIf { it.isNotBlank() }?.let { "حفظ: $it" } ?: "حفظ المسار الحالي"), accent, { saveCurrentPathDialog() }),
             Triple("▧" to "الخلفيات", Color.rgb(91, 82, 175), { showHomeBackgroundDialog() }),
             Triple("⚠ $issuesCount" to "رسائل الأخطاء", Color.rgb(135, 48, 68), { showPathIssuesDialog() }),
+            Triple("ⓘ" to "مركز تشخيص الأخطاء", Color.rgb(150, 76, 48), { showPathIssuesDialog() }),
             Triple("✓" to "التكرارات الناجحة", Color.rgb(25, 135, 105), { showSuccessfulCyclesDialog() }),
             Triple("↗ $movedIssuesCount" to "أخطاء الزر المنقول", Color.rgb(24, 125, 132), { showPathIssuesDialog(movedOnly = true) }),
             Triple("🔔" to "إشعارات التشغيل", Color.rgb(91, 72, 170), { showRunNotificationsDialog() }),
@@ -1727,11 +1728,19 @@ class MainActivity : Activity() {
                         setPadding(0, dp(10), 0, dp(4))
                     })
                     val detailScroll = ScrollView(this@MainActivity).apply { addView(detailContent) }
-                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                    val detailDialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
                         .setTitle("تفاصيل المشكلة")
                         .setView(detailScroll)
                         .setPositiveButton("رجوع") { _, _ -> showPathIssuesDialog(movedOnly) }
-                        .show()
+                        .create()
+                    detailDialog.setOnShowListener {
+                        detailDialog.window?.setLayout(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        detailScroll.isFillViewport = true
+                    }
+                    detailDialog.show()
                 }
                 content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
                     bottomMargin = dp(9)
