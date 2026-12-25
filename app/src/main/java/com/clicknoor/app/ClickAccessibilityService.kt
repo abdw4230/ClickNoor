@@ -4930,8 +4930,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
        // execution route. Preserve its first tap and drop later duplicates.
        continue
       }
-      // Countries with servers defer the picker and Open actions to servers.
-      addCountry(original,!countryHasServers)
+      // Mark this actual country step; do not insert a duplicate selection.
+      original.put("vpnCountryOnlySelection",!countryHasServers)
       currentCountryName=nextCountryName
       currentCountryStep=original
       if(nextCountryKey.isNotBlank()&&original.optBoolean("vpnCountryOnceForServers",false))onceOnlyCountriesSeen.add(nextCountryKey)
