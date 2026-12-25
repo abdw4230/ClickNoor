@@ -1590,6 +1590,54 @@ class MainActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         if (!movedOnly) {
+            val categoryOf: (JSONObject) -> String = { issue ->
+                val raw = (issue.optString("stepType") + " " + issue.optString("target") + " " +
+                    issue.optString("pathName") + " " + issue.optString("description")).lowercase(java.util.Locale.ROOT)
+                when {
+                    raw.contains("gallery") || raw.contains("صورة") || raw.contains("معرض") -> "الصور والمعرض"
+                    raw.contains("vpn") || raw.contains("open") || raw.contains("خادم") || raw.contains("سيرفر") -> "VPN والاتصال"
+                    raw.contains("permission") || raw.contains("صلاح") -> "الصلاحيات"
+                    raw.contains("import") || raw.contains("export") || raw.contains("استيراد") || raw.contains("تصدير") -> "الاستيراد والتصدير"
+                    else -> "المسارات والتنفيذ"
+                }
+            }
+            val categoryCounts = allRows.filter { it.optString("status") == "failed" || it.optString("status") == "second_attempt_failed" }
+                .groupingBy(categoryOf).eachCount()
+            val categorySummary = if (categoryCounts.isEmpty()) "لا توجد إخفاقات مصنفة بعد" else
+                categoryCounts.entries.sortedByDescending { it.value }.joinToString("   •   ") { "${it.key}: ${it.value}" }
+            content.addView(TextView(this).apply {
+                text = "تصنيف المشاكل\\n$categorySummary"
+                textSize = 12f
+                setTextColor(Color.rgb(170, 205, 230))
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = shape(Color.rgb(28, 40, 66), 12)
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+            content.addView(TextView(this).apply {
+                text = "نسخ تقرير التشخيص الكامل"
+                textSize = 14f
+                gravity = Gravity.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setPadding(dp(12), dp(13), dp(12), dp(13))
+                background = shape(Color.rgb(42, 104, 145), 12)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    val report = buildString {
+                        append("ClickNoor AI — تقرير التشخيص الكامل\\n")
+                        append("وقت إنشاء التقرير: ").append(java.text.SimpleDateFormat("yyyy/MM/dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())).append("\\n")
+                        append("إجمالي السجلات: ").append(allRows.size).append("\\n")
+                        append("تصنيف الإخفاقات: ").append(categorySummary).append("\\n\\n")
+                        allRows.forEachIndexed { i, row ->
+                            append("========== المشكلة ").append(i + 1).append(" ==========\\n")
+                            append(row.toString()).append("\\n\\n")
+                        }
+                    }
+                    val clip = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clip.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor Diagnostic Report", report))
+                    Toast.makeText(this@MainActivity, "تم نسخ تقرير التشخيص الكامل", Toast.LENGTH_LONG).show()
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
             val finalFailures = allRows.filter { it.optString("status") == "failed" || it.optString("status") == "second_attempt_failed" }
                 .filter { it.optInt("cycle") > 0 }
                 .distinctBy { it.optString("pathName") + ":" + it.optInt("cycle") }
@@ -1731,6 +1779,12 @@ class MainActivity : Activity() {
                     val detailDialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
                         .setTitle("تفاصيل المشكلة")
                         .setView(detailScroll)
+                        .setNeutralButton("نسخ التقرير") { _, _ ->
+                            val fullReport = "ClickNoor AI — تقرير مشكلة\\n" + issue.toString()
+                            val clip = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clip.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor Issue", fullReport))
+                            Toast.makeText(this@MainActivity, "تم نسخ تفاصيل المشكلة", Toast.LENGTH_SHORT).show()
+                        }
                         .setPositiveButton("رجوع") { _, _ -> showPathIssuesDialog(movedOnly) }
                         .create()
                     detailDialog.setOnShowListener {
