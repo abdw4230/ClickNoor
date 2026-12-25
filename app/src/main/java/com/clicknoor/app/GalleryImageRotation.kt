@@ -416,12 +416,26 @@ object GalleryImageRotation {
         } catch (_: Exception) { null }
     }
 
-    private fun openImageInput(context: Context, uri: Uri): java.io.InputStream? {
-        return if (uri.scheme == "file") {
-            try { java.io.FileInputStream(java.io.File(uri.path ?: "")) } catch (_: Exception) { null }
-        } else {
-            try { context.contentResolver.openInputStream(uri) } catch (_: Exception) { null }
+    private fun openImageInput(context: Context, uri: Uri, sourceTree: Uri? = null): java.io.InputStream? {
+        if (uri.scheme == "file") {
+            return try { java.io.FileInputStream(java.io.File(uri.path ?: "")) } catch (_: Exception) { null }
         }
+        // A SAF document URI may have been stored without its tree grant, or
+        // may need to be rebuilt using the exact tree embedded in that URI.
+        // Try the original URI first, then its own embedded grant, and only
+        // then the parent folder's grant. Never substitute the currently
+        // selected gallery folder for an older image's original tree.
+        val candidates = LinkedHashSet<Uri>()
+        candidates.add(uri)
+        embeddedTree(uri)?.let { exactTree ->
+            candidates.add(scopeInTree(uri, exactTree))
+        }
+        if (sourceTree != null) candidates.add(scopeInTree(uri, sourceTree))
+        for (candidate in candidates) {
+            val stream = try { context.contentResolver.openInputStream(candidate) } catch (_: Exception) { null }
+            if (stream != null) return stream
+        }
+        return null
     }
 
     private fun imageMime(context: Context, uri: Uri, name: String): String {
@@ -461,7 +475,12 @@ object GalleryImageRotation {
             return move(context, scopedSource, sourceParent, targetTree)
         }
         val baseName = fileName.ifBlank { "ClickNoor-image.jpg" }
-        val source = openImageInput(context, sourceUri) ?: openImageInput(context, scopedSource) ?: run { lastTransferFailure = "تعذر فتح الصورة المخفية للقراءة؛ URI=" + sourceUri; return null }
+        val source = openImageInput(context, sourceUri, sourceTree)
+            ?: openImageInput(context, scopedSource, sourceTree)
+            ?: run {
+                lastTransferFailure = "تعذر فتح الصورة المخفية للقراءة بعد تجربة رابطها الأصلي وصلاحية مجلدها؛ URI=" + sourceUri
+                return null
+            }
         val mime = imageMime(context, sourceUri, baseName)
         val originalSize = if (sourceUri.scheme == "file") {
             try { java.io.File(sourceUri.path ?: "").length() } catch (_: Exception) { 0L }
