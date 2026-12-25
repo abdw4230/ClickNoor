@@ -225,7 +225,7 @@ object GalleryImageRotation {
         if (folder == null) folder = parent.createDirectory(".ClickNoorHidden")
         if (folder == null || !folder.isDirectory) return null
         val marker = folder.findFile(".nomedia") ?: folder.createFile("application/octet-stream", ".nomedia")
-        if (marker == null || !marker.exists()) return null
+        if (marker == null) return null
         return folder
     }
 
@@ -248,8 +248,8 @@ object GalleryImageRotation {
     fun hideImages(context: Context, treeUri: Uri, category: String = "all"): Result {
         val root = DocumentFile.fromTreeUri(context, treeUri)
             ?: return Result(false, "تعذر فتح المجلد المحدد.")
-        if (!root.exists() || !root.isDirectory || !root.canRead() || !root.canWrite())
-            return Result(false, "المجلد المحدد لا يملك صلاحية القراءة والكتابة؛ اختر مجلدًا آخر من المعرض.")
+        if (!root.exists() || !root.isDirectory)
+            return Result(false, "المجلد المحدد غير متاح أو ليس مجلدًا صالحًا.")
         val safeCategory = category.takeIf { it in setOf("all", "girls", "boys", "other") } ?: "all"
         val candidates = ArrayList<Pair<DocumentFile, DocumentFile>>()
         collectImages(root, candidates)
@@ -736,8 +736,8 @@ object GalleryImageRotation {
         )
         val root = DocumentFile.fromTreeUri(context, treeUri)
             ?: throw IllegalStateException("تعذر فتح مجلد مكتبة الصور")
-        if (!root.isDirectory || !root.canWrite())
-            throw IllegalStateException("المجلد المحدد لا يسمح بإنشاء ملفات؛ اختر مجلدًا آخر")
+        if (!root.isDirectory)
+            throw IllegalStateException("المجلد المحدد غير صالح؛ اختر مجلدًا آخر")
         // Download library is separate from the user's source folder for hiding.
         // Changing it must never overwrite the tree containing already-hidden originals.
         prefs(context).edit().putString(LIBRARY_ROOT, treeUri.toString()).commit()
@@ -759,8 +759,8 @@ object GalleryImageRotation {
         if (rootText.isBlank()) return Result(false, "اختر مجلد مكتبة الصور أولاً؛ مجلد الصور الأصلية المخفية منفصل.")
         val root = DocumentFile.fromTreeUri(context, Uri.parse(rootText))
             ?: return Result(false, "تعذر الوصول إلى مجلد مكتبة الصور؛ أعد اختيار مجلد المكتبة.")
-        if (!root.exists() || !root.isDirectory || !root.canWrite())
-            return Result(false, "مجلد مكتبة الصور غير متاح للكتابة؛ أعد اختياره من التطبيق.")
+        if (!root.exists() || !root.isDirectory)
+            return Result(false, "مجلد مكتبة الصور غير متاح؛ أعد اختياره من التطبيق.")
         val items = read(context)
         if ((0 until items.length()).any { items.optJSONObject(it)?.optString("sourceUrl") == sourceUrl }) {
             return Result(true, "الصورة موجودة بالفعل.", items.length())
