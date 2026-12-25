@@ -22,6 +22,7 @@ object GalleryImageRotation {
     private const val ENABLED = "autoRotate"
     private const val ROTATION_CATEGORY = "rotationCategory"
     private const val SELECTED_ROOT = "selectedRootUri"
+    private const val LIBRARY_ROOT = "downloadLibraryRootUri"
     private const val DISPLAY_FOLDER = "rotationDisplayFolderUri"
     private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "tif", "tiff", "dng")
 
@@ -99,6 +100,11 @@ object GalleryImageRotation {
     }
 
     private fun treeForParent(context: Context, parent: Uri): Uri? {
+        // Keep the SAF tree embedded in each stored document URI. Never scope an
+        // older hidden folder through the most recently selected library folder:
+        // doing so can address a different document with the same document ID.
+        val alreadyTreeScoped = try { DocumentsContract.isTreeUri(parent) } catch (_: Exception) { false }
+        if (alreadyTreeScoped) return parent
         val display = getRotationDisplayFolder(context)
         if (display != null && display.toString() == parent.toString()) return display
         return prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
@@ -532,12 +538,9 @@ object GalleryImageRotation {
     @Synchronized
     fun restoreAll(context: Context): Result {
         val items = read(context)
-        val rootText = prefs(context).getString(SELECTED_ROOT, null).orEmpty()
-        val libraryTree = if (rootText.isNotBlank()) Uri.parse(rootText) else null
-        val libraryRoot = libraryTree?.let { DocumentFile.fromTreeUri(context, it) }
-        if (items.length() > 0 && (libraryRoot == null || !libraryRoot.isDirectory || !libraryRoot.canWrite())) {
-            return Result(false, "تعذر الوصول إلى مجلد مكتبة الصور. أعد اختياره وامنح التطبيق صلاحية القراءة والكتابة.", items.length())
-        }
+        // Each image remembers its own original SAF tree in its stored URI.
+        // Do not validate or rebind every old image against the latest selected root.
+        val libraryTree = prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
         var restored = 0
         var blocked = 0
         val remaining = JSONArray()
@@ -567,7 +570,7 @@ object GalleryImageRotation {
                 continue
             }
 
-            val target = scopeInTree(originalParent, libraryTree)
+            val target = scopeInTree(originalParent, treeForParent(context, originalParent) ?: libraryTree)
             if (sourceParent.toString() == originalParent.toString()) {
                 restored++
                 continue
@@ -641,11 +644,14 @@ object GalleryImageRotation {
         context.contentResolver.takePersistableUriPermission(
             treeUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         )
-        prefs(context).edit().putString(SELECTED_ROOT, treeUri.toString()).apply()
+        // Download library is separate from the user's source folder for hiding.
+        // Changing it must never overwrite the tree containing already-hidden originals.
+        prefs(context).edit().putString(LIBRARY_ROOT, treeUri.toString()).apply()
     }
 
     fun hasLibraryFolder(context: Context): Boolean =
-        prefs(context).getString(SELECTED_ROOT, null).orEmpty().isNotBlank()
+        prefs(context).getString(LIBRARY_ROOT, null).orEmpty().isNotBlank() ||
+            prefs(context).getString(SELECTED_ROOT, null).orEmpty().isNotBlank()
 
     /** Store a licensed downloaded image directly in the shared hidden gallery folder. */
     @Synchronized
@@ -654,8 +660,11 @@ object GalleryImageRotation {
         sourceUrl: String, license: String, attribution: String, category: String = "other"
     ): Result {
         if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) return Result(false, "حجم الصورة غير صالح.")
-        val rootText = prefs(context).getString(SELECTED_ROOT, null).orEmpty()
+        val storedLibrary = prefs(context).getString(LIBRARY_ROOT, null).orEmpty()
+        val legacyLibrary = prefs(context).getString(SELECTED_ROOT, null).orEmpty()
+        val rootText = storedLibrary.ifBlank { legacyLibrary }
         if (rootText.isBlank()) return Result(false, "اختر مجلد مكتبة الصور أولاً.")
+        if (storedLibrary.isBlank()) prefs(context).edit().putString(LIBRARY_ROOT, rootText).apply()
         val root = DocumentFile.fromTreeUri(context, Uri.parse(rootText))
             ?: return Result(false, "تعذر الوصول إلى مجلد مكتبة الصور.")
         if (!root.canWrite()) return Result(false, "لا توجد صلاحية كتابة في مجلد مكتبة الصور.")
