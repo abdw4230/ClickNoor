@@ -545,10 +545,25 @@ object GalleryImageRotation {
             }
             if (copied <= 0L || (originalSize > 0L && copied != originalSize))
                 throw IllegalStateException("لم يتم التحقق من اكتمال الصورة المنقولة")
-            val destinationDoc = try { DocumentFile.fromSingleUri(context, destinationUri) } catch (_: Exception) { null }
-            if (destinationDoc == null || !destinationDoc.exists() || !destinationDoc.isFile ||
-                (destinationDoc.length() > 0L && destinationDoc.length() != copied))
-                throw IllegalStateException("تعذر التحقق من الصورة داخل مجلد العرض")
+            // Some SAF providers (including folders selected through Android's
+            // picker) create the document successfully but return incomplete
+            // metadata from DocumentFile.fromSingleUri. Verify the actual bytes
+            // through ContentResolver instead; this also works when the display
+            // folder is the same tree as the original library folder.
+            val verifiedBytes = try {
+                context.contentResolver.openInputStream(destinationUri)?.use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                    }
+                    total
+                } ?: -1L
+            } catch (_: Exception) { -1L }
+            if (verifiedBytes <= 0L || verifiedBytes != copied)
+                throw IllegalStateException("تعذر التحقق من اكتمال الصورة داخل مجلد العرض")
             if (!preserveSource) {
                 val deleted = if (sourceUri.scheme == "file") {
                     try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) { false }
