@@ -2773,7 +2773,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   var finished=false
   var phase=if(wasConnectedBefore)"disconnect" else "verify"
   var networkCallback:ConnectivityManager.NetworkCallback?=null
-  lateinit var poll:Runnable
+  var poll:Runnable?=null
   fun unregisterNetworkWatcher(){
    val callback=networkCallback
    networkCallback=null
@@ -2842,7 +2842,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     reconnectTapSent=true
     phase="verify"
     phaseStarted=android.os.SystemClock.elapsedRealtime()
-    h.post(poll)
+    poll?.let{h.post(it)}
    }
   }
   poll=object:Runnable{
@@ -2905,7 +2905,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   statusLabel?.text=if(wasConnectedBefore)
    "تم الضغط على Open — مراقبة حالة VPN في أندرويد لإعادة الضغط فور الفصل"
    else "تم الضغط على Open — مراقبة اتصال VPN في أندرويد مباشرة"
-  h.post(poll)
+  poll?.let{h.post(it)}
  }
 
 private var pendingPlaybackEvent: String? = null
