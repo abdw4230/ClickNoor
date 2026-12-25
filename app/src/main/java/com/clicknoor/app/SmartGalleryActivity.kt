@@ -111,7 +111,7 @@ class SmartGalleryActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
-            settings.userAgentString = "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
+            settings.userAgentString = "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/152.0 Mobile Safari/537.36"
             addJavascriptInterface(GoogleImageBridge(), "ClickNoorBridge")
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
@@ -119,8 +119,12 @@ class SmartGalleryActivity : Activity() {
                     return host != "google.com" && !host.endsWith(".google.com")
                 }
                 override fun onPageFinished(view: WebView, url: String) {
-                    if (url.startsWith("https://www.google.com/search?") && googleSearchActive) {
-                        view.postDelayed({ extractGoogleThumbnails() }, 1200)
+                    if (!googleSearchActive) return
+                    when {
+                        url.contains("consent.google.com", ignoreCase = true) ->
+                            status.text = "Google يطلب تأكيدًا للمتابعة؛ أكمل التأكيد داخل نافذة Google الظاهرة ثم انتظر جمع الصور."
+                        url.contains("google.com/search", ignoreCase = true) && url.contains("tbm=isch", ignoreCase = true) ->
+                            view.postDelayed({ if (googleSearchActive) extractGoogleThumbnails() }, 1200)
                     }
                 }
             }
