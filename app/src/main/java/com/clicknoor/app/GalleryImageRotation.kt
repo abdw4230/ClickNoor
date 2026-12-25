@@ -51,9 +51,11 @@ object GalleryImageRotation {
     }
 
     private fun deleteStoredUri(context: Context, uri: Uri): Boolean {
-        return if (uri.scheme == "file") {
+        val deleted = if (uri.scheme == "file") {
             try { java.io.File(uri.path ?: "").delete() } catch (_: Exception) { false }
         } else deleteDocumentSafely(context, treeScoped(context, uri))
+        if (deleted) notifyGalleryIndex(context, uri, scanVisible = false)
+        return deleted
     }
 
     private fun read(context: Context): JSONArray = try {
@@ -314,6 +316,7 @@ object GalleryImageRotation {
                     if (originalStillExists)
                         throw IllegalStateException("تعذر حذف الأصل من المعرض؛ تم الإبقاء عليه دون تغيير")
                 }
+                notifyGalleryIndex(context, sourceUri, scanVisible = false)
 
                 val item = JSONObject()
                     .put("id", id)
@@ -545,6 +548,7 @@ object GalleryImageRotation {
                 (destinationDoc.length() > 0L && destinationDoc.length() != copied))
                 throw IllegalStateException("لم يتم التحقق من اكتمال الصورة المستعادة")
             if (!file.delete()) throw IllegalStateException("تعذر إزالة النسخة المؤقتة")
+            notifyGalleryIndex(context, destination, scanVisible = true)
             true
         } catch (_: Exception) {
             try { DocumentsContract.deleteDocument(context.contentResolver, destination) } catch (_: Exception) {}
@@ -667,6 +671,7 @@ object GalleryImageRotation {
                     if (!destination.isFile || destination.length() != sourceFile.length())
                         throw IllegalStateException("لم يتم التحقق من اكتمال نسخة الاستخراج")
                     if (!sourceFile.delete()) throw IllegalStateException("تعذر إزالة الملف من مجلد العرض")
+                    notifyGalleryIndex(context, Uri.fromFile(destination), scanVisible = true)
                     extracted++
                 } catch (_: Exception) {
                     try { destination.delete() } catch (_: Exception) {}
@@ -708,6 +713,7 @@ object GalleryImageRotation {
                     destination.delete()
                     throw IllegalStateException("تعذر إزالة النسخة المخفية بعد نسخها")
                 }
+                notifyGalleryIndex(context, Uri.fromFile(destination), scanVisible = true)
                 extracted++
             } catch (_: Exception) {
                 try { destination.delete() } catch (_: Exception) {}
