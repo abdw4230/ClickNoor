@@ -835,19 +835,17 @@ object GalleryImageRotation {
     fun hasLibraryFolder(context: Context): Boolean =
         prefs(context).getString(LIBRARY_ROOT, null).orEmpty().isNotBlank()
 
-    /** Store a licensed downloaded image directly in the shared hidden gallery folder. */
+    /** Store downloaded images in app-private storage; the chosen library folder is their restore destination. */
     @Synchronized
     fun addDownloadedImage(
         context: Context, fileName: String, mimeType: String, bytes: ByteArray,
         sourceUrl: String, license: String, attribution: String, category: String = "other"
     ): Result {
         if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) return Result(false, "حجم الصورة غير صالح.")
-        // Download storage is deliberately independent from the source tree
-        // selected for hiding original gallery images. Never silently reuse it.
         val rootText = prefs(context).getString(LIBRARY_ROOT, null).orEmpty()
         if (rootText.isBlank()) return Result(false, "اختر مجلد مكتبة الصور أولاً؛ مجلد الصور الأصلية المخفية منفصل.")
         val root = DocumentFile.fromTreeUri(context, Uri.parse(rootText))
-            ?: return Result(false, "تعذر الوصول إلى مجلد مكتبة الصور؛ أعد اختيار مجلد المكتبة.")
+            ?: return Result(false, "تعذر الوصول إلى مجلد مكتبة الصور؛ أعد اختياره من التطبيق.")
         if (!root.exists() || !root.isDirectory)
             return Result(false, "مجلد مكتبة الصور غير متاح؛ أعد اختياره من التطبيق.")
         val items = read(context)
@@ -856,55 +854,37 @@ object GalleryImageRotation {
         }
         val safeCategory = category.takeIf { it in setOf("girls", "boys", "other") } ?: "other"
         val categoryFolderName = when (safeCategory) { "girls" -> "صور_البنات"; "boys" -> "صور_الولاد"; else -> "صور_أخرى" }
-        val categoryFolder = root.findFile(categoryFolderName)?.takeIf { it.isDirectory }
+        val restoreFolder = root.findFile(categoryFolderName)?.takeIf { it.isDirectory }
             ?: root.createDirectory(categoryFolderName)
-            ?: return Result(false, "تعذر إنشاء مجلد القسم: $categoryFolderName")
-        val hidden = ensureHiddenFolder(categoryFolder) ?: return Result(false, "تعذر إنشاء مجلد الصور المخفية للقسم.")
-        val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "commons_image.jpg" }
-        val dot = safeName.lastIndexOf('.')
-        val stem = if (dot > 0) safeName.substring(0, dot) else safeName
-        val ext = if (dot > 0) safeName.substring(dot) else ".jpg"
-        var uniqueName = safeName
-        var suffix = 1
-        while (hidden.findFile(uniqueName) != null) {
-            uniqueName = "${stem}_${suffix}${ext}"
-            suffix++
-        }
-        val file = hidden.createFile(mimeType.ifBlank { "image/jpeg" }, uniqueName)
-            ?: return Result(false, "تعذر إنشاء ملف الصورة داخل المكتبة.")
+            ?: return Result(false, "تعذر إنشاء مجلد الاستعادة للقسم: $categoryFolderName")
+        val privateDirectory = privateStorage(context, "downloaded/$safeCategory")
+            ?: return Result(false, "تعذر إنشاء مساحة آمنة لمكتبة الصور داخل التطبيق.")
+        val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "google_image.jpg" }
+        val uniqueName = uniqueFileName(privateDirectory, safeName)
+        val file = java.io.File(privateDirectory, uniqueName)
         try {
-            context.contentResolver.openOutputStream(file.uri, "w")?.use { output ->
+            file.outputStream().use { output ->
                 output.write(bytes)
                 output.flush()
-            } ?: throw IllegalStateException("تعذر حفظ الصورة")
-            // Read the saved document back before recording it as a successful
-            // download. Some SAF providers create zero-byte placeholders silently.
-            var verifiedBytes = 0L
-            context.contentResolver.openInputStream(file.uri)?.use { input ->
-                val buffer = ByteArray(32 * 1024)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    verifiedBytes += n
-                }
-            } ?: throw IllegalStateException("تعذر التحقق من الصورة بعد حفظها")
-            if (verifiedBytes != bytes.size.toLong())
+            }
+            if (!file.isFile || file.length() != bytes.size.toLong())
                 throw IllegalStateException("حجم الصورة المحفوظة لا يطابق البيانات التي تم تنزيلها")
         } catch (e: Exception) {
             try { file.delete() } catch (_: Exception) {}
             return Result(false, "فشل حفظ الصورة والتحقق منها: ${e.message.orEmpty()}")
         }
-        val id = "commons:" + sourceUrl
+        val id = "google:" + sourceUrl
         items.put(JSONObject()
             .put("id", id).put("name", uniqueName)
-            .put("originalParent", categoryFolder.uri.toString())
-            .put("hiddenParent", hidden.uri.toString())
-            .put("currentUri", file.uri.toString())
+            .put("originalParent", restoreFolder.uri.toString())
+            .put("hiddenParent", Uri.fromFile(privateDirectory).toString())
+            .put("currentUri", Uri.fromFile(file).toString())
+            .put("privateStored", true)
             .put("revealed", false).put("seen", false)
             .put("sourceUrl", sourceUrl).put("license", license).put("attribution", attribution)
             .put("category", safeCategory))
         save(context, items)
-        return Result(true, "تمت إضافة الصورة إلى المكتبة المشتركة.", items.length())
+        return Result(true, "تم تنزيل الصورة والتحقق منها وحفظها داخل مكتبة ClickNoor الآمنة.", items.length())
     }
 
     fun count(context: Context): Int = read(context).length()
