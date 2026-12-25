@@ -4883,7 +4883,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      expanded.put(cloneStep(template,true))
     }
     fun addCountry(step:org.json.JSONObject){
-     expanded.put(cloneStep(step,true))
+     // Repeated country selections are real choices too: retain their marker
+     // so the matching Open action is verified before the next picker tap.
+     expanded.put(cloneStep(step))
     }
     for(i in 0 until base.length()){
      val step=base.optJSONObject(i)?:continue
