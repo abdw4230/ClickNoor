@@ -2763,10 +2763,20 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  ){
   val timeout=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
+  val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
   var phaseStarted=android.os.SystemClock.elapsedRealtime()
   var disconnectConfirmedPolls=0
   var reconnectTapSent=false
+  var reconnectTapInFlight=false
+  var finished=false
   var phase=if(wasConnectedBefore)"disconnect" else "verify"
+  var networkCallback:ConnectivityManager.NetworkCallback?=null
+  lateinit var poll:Runnable
+  fun unregisterNetworkWatcher(){
+   val callback=networkCallback
+   networkCallback=null
+   if(callback!=null)try{cm.unregisterNetworkCallback(callback)}catch(_:Exception){}
+  }
   fun saveResult(passed:Boolean,failure:String=""){
    val result=org.json.JSONObject().put("package",expectedPackage)
     .put("passed",passed).put("wasConnectedBefore",wasConnectedBefore)
@@ -2776,12 +2786,25 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
     .putString("externalVpnOpenVerificationLastResult",result.toString()).apply()
   }
+  fun finishVerified(){
+   if(finished)return
+   finished=true
+   unregisterNetworkWatcher()
+   saveResult(true)
+   statusLabel?.text=if(wasConnectedBefore)
+    "تم تأكيد فصل اتصال VPN القديم وإعادة تشغيله — نفق VPN نشط في أندرويد"
+    else "تم تأكيد نفق VPN في أندرويد بعد خطوة Open"
+   onVerified()
+  }
   fun tapOpenAgain(onComplete:(Boolean)->Unit){
    if(step.optBoolean("coordinateOnly",false)||!step.optBoolean("monitor",true)||targetLabelsForStep(step).isEmpty()){
     dispatchCoordinateTapSequence(steps,index,org.json.JSONObject(step.toString()),onComplete)
    }else onComplete(performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)))
   }
   fun retrySameOpen(reason:String){
+   if(finished)return
+   finished=true
+   unregisterNetworkWatcher()
    if(retryAttempt>=2){
     saveResult(false,reason+"_after_retries")
     statusLabel?.text="فشل فصل/إعادة اتصال VPN بعد محاولتين إضافيتين — تم إيقاف المسار عند نفس خطوة Open دون تغيير السيرفر"
@@ -2793,14 +2816,37 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
     val retryWasConnected=isAndroidVpnTransportActive()
     tapOpenAgain{sent->
-     if(!sent)retrySameOpen(reason+"_retry_tap_failed")
-     else verifyVpnOpenAfterTap(steps,index,step,expectedPackage,retryWasConnected,onVerified,retryAttempt+1)
+     if(!sent){
+      finished=false
+      retrySameOpen(reason+"_retry_tap_failed")
+     }else verifyVpnOpenAfterTap(steps,index,step,expectedPackage,retryWasConnected,onVerified,retryAttempt+1)
     }
-   },1200L)
+   },250L)
   }
-  val poll=object:Runnable{
+  fun startReconnectImmediately(){
+   if(finished||phase!="disconnect"||reconnectTapInFlight||reconnectTapSent)return
+   if(!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return
+   // Android's VPN loss event is the primary trigger. This state check also
+   // catches a disconnect that happened just before callback registration.
+   if(isAndroidVpnTransportActive())return
+   reconnectTapInFlight=true
+   phase="reconnect"
+   phaseStarted=android.os.SystemClock.elapsedRealtime()
+   statusLabel?.text="أندرويد أكد فصل VPN — تنفيذ Open فورًا لإعادة الاتصال"
+   tapOpenAgain{sent->
+    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@tapOpenAgain
+    reconnectTapInFlight=false
+    if(!sent){retrySameOpen("reconnect_tap_failed");return@tapOpenAgain}
+    reconnectTapSent=true
+    phase="verify"
+    phaseStarted=android.os.SystemClock.elapsedRealtime()
+    h.post(poll)
+   }
+  }
+  poll=object:Runnable{
    override fun run(){
-    if(!aiPlanRunning||aiCurrentStepIndex!=index)return
+    if(finished)return
+    if(!aiPlanRunning||aiCurrentStepIndex!=index){finished=true;unregisterNetworkWatcher();return}
     ensureAiStepTouchGuard()
     if(aiManualTouchActive){statusLabel?.text="لمستك اليدوية — انتظار رفع الإصبع قبل تنفيذ الخطوة";h.postDelayed(this,120L);return}
     if(aiPlanPauseRequested||aiPlanPaused){
@@ -2808,53 +2854,55 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      aiPlanPauseRequested=false
      aiPausedAtIndex=index
      statusLabel?.text="متوقف أثناء التحقق من اتصال VPN — الخطوة "+(index+1)
+     h.postDelayed(this,120L)
      return
     }
     val connected=isAndroidVpnTransportActive()
     val elapsed=android.os.SystemClock.elapsedRealtime()-phaseStarted
     if(phase=="disconnect"){
-     if(!connected)disconnectConfirmedPolls++ else disconnectConfirmedPolls=0
-     if(disconnectConfirmedPolls>=2){
-      phase="reconnect"
-      phaseStarted=android.os.SystemClock.elapsedRealtime()
-      statusLabel?.text="تم تأكيد فصل VPN القديم — الضغط على Open لإعادة الاتصال"
-      tapOpenAgain{sent->
-       if(!aiPlanRunning||aiCurrentStepIndex!=index)return@tapOpenAgain
-       if(!sent)retrySameOpen("reconnect_tap_failed")
-       else{
-        reconnectTapSent=true
-        phase="verify"
-        phaseStarted=android.os.SystemClock.elapsedRealtime()
-        h.postDelayed(this,80L)
-       }
-      }
-      return
-     }
+     if(!connected){
+      disconnectConfirmedPolls++
+      if(disconnectConfirmedPolls>=1){startReconnectImmediately();return}
+     }else disconnectConfirmedPolls=0
      if(elapsed>=timeout)retrySameOpen("old_vpn_tunnel_did_not_disconnect")
-     else{
-      statusLabel?.text="انتظار فصل اتصال VPN القديم قبل إعادة التشغيل — "+(elapsed/1000L)+" ثانية"
-      h.postDelayed(this,80L)
-     }
+     else h.postDelayed(this,80L)
      return
     }
-    if(connected){
-     saveResult(true)
-     statusLabel?.text=if(wasConnectedBefore)
-      "تم فصل اتصال VPN القديم ثم إعادة تشغيله — تم تأكيد نفق VPN في أندرويد"
-      else "تم تأكيد نفق VPN في أندرويد بعد خطوة Open"
-     onVerified()
-     return
-    }
-    if(elapsed>=timeout)retrySameOpen("new_vpn_tunnel_not_detected")
-    else{
-     statusLabel?.text="انتظار ظهور اتصال VPN في أندرويد — "+(elapsed/1000L)+" ثانية"
+    if(phase=="reconnect"){
+     // The second Open tap is in progress. Never issue another toggle tap.
      h.postDelayed(this,80L)
+     return
     }
+    if(connected){finishVerified();return}
+    if(elapsed>=timeout)retrySameOpen("new_vpn_tunnel_not_detected")
+    else h.postDelayed(this,80L)
    }
   }
+  // Android's VPN transport callback runs independently of route delays:
+  // onLost triggers the next Open immediately; onAvailable completes early.
+  try{
+   val request=android.net.NetworkRequest.Builder()
+    .addTransportType(NetworkCapabilities.TRANSPORT_VPN).build()
+   val callback=object:ConnectivityManager.NetworkCallback(){
+    override fun onLost(network:android.net.Network){
+     h.post{
+      if(!finished&&phase=="disconnect"&&!isAndroidVpnTransportActive())startReconnectImmediately()
+     }
+    }
+    override fun onAvailable(network:android.net.Network){
+     h.post{
+      if(!finished&&phase=="verify"&&isAndroidVpnTransportActive())finishVerified()
+     }
+    }
+   }
+   networkCallback=callback
+   cm.registerNetworkCallback(request,callback)
+  }catch(e:Exception){
+   android.util.Log.w("ClickNoor","Unable to register immediate VPN state callback",e)
+  }
   statusLabel?.text=if(wasConnectedBefore)
-   "تم الضغط على Open — انتظار فصل الاتصال الحالي ثم إعادة تشغيله"
-   else "تم الضغط على Open — انتظار تأكيد اتصال VPN في أندرويد"
+   "تم الضغط على Open — مراقبة حالة VPN في أندرويد لإعادة الضغط فور الفصل"
+   else "تم الضغط على Open — مراقبة اتصال VPN في أندرويد مباشرة"
   h.post(poll)
  }
 
