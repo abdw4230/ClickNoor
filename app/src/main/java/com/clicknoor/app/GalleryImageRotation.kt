@@ -637,7 +637,19 @@ object GalleryImageRotation {
         var failed = 0
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
-            val current = treeScoped(context, Uri.parse(item.optString("currentUri")))
+            if (item.optBoolean("privateStored", false) && item.optBoolean("revealed", false)) {
+                val displayText = item.optString("displayUri")
+                if (displayText.isNotBlank()) {
+                    val displayUri = Uri.parse(displayText)
+                    if (uriExists(context, displayUri) && !deleteStoredUri(context, displayUri)) {
+                        remaining.put(item); failed++; continue
+                    }
+                }
+                item.put("revealed", false).remove("displayUri")
+                save(context, items)
+            }
+            val currentRaw = Uri.parse(item.optString("currentUri"))
+            val current = if (item.optBoolean("privateStored", false)) currentRaw else treeScoped(context, currentRaw)
             if (current.scheme == "file") {
                 val sourceFile = try { java.io.File(current.path ?: "") } catch (_: Exception) { null }
                 if (sourceFile == null || !sourceFile.isFile) {
@@ -726,10 +738,27 @@ object GalleryImageRotation {
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             val revealed = item.optBoolean("revealed", false)
-            val sourceParent = if (revealed) getRotationDisplayFolder(context)
-                ?: Uri.parse(item.optString("originalParent"))
-            else Uri.parse(item.optString("hiddenParent"))
             val originalParent = Uri.parse(item.optString("originalParent"))
+            if (item.optBoolean("privateStored", false)) {
+                val displayText = item.optString("displayUri")
+                if (revealed && displayText.isNotBlank()) {
+                    val displayUri = Uri.parse(displayText)
+                    if (uriExists(context, displayUri) && !deleteStoredUri(context, displayUri)) {
+                        remaining.put(item); blocked++; continue
+                    }
+                }
+                val privateSource = Uri.parse(item.optString("currentUri"))
+                if (privateSource.scheme == "file" &&
+                    restoreFileToDocumentParent(context, privateSource, originalParent, item.optString("name"))) {
+                    restored++
+                } else {
+                    remaining.put(item); blocked++
+                }
+                continue
+            }
+            val sourceParent = if (revealed) getRotationDisplayFolder(context)
+                ?: originalParent
+            else Uri.parse(item.optString("hiddenParent"))
             val sourceTree = treeForParent(context, sourceParent)
             val currentRaw = Uri.parse(item.optString("currentUri"))
             val current = if (currentRaw.scheme == "file") currentRaw else scopeInTree(currentRaw, sourceTree)
