@@ -2996,19 +2996,33 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // Android's VPN loss event is the primary trigger. This state check also
    // catches a disconnect that happened just before callback registration.
    if(isAndroidVpnTransportActive())return
-   reconnectTapInFlight=true
-   phase="reconnect"
+   // Give the VPN app and Android a quiet settling interval between the
+   // disconnect tap and the reconnect tap. Re-check the tunnel afterwards:
+   // if it came back by itself, never send a second toggle that would drop it.
+   phase="settling"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
-   statusLabel?.text="أندرويد أكد فصل VPN — تنفيذ Open فورًا لإعادة الاتصال"
-   tapOpenAgain{sent->
-    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@tapOpenAgain
-    reconnectTapInFlight=false
-    if(!sent){retrySameOpen("reconnect_tap_failed");return@tapOpenAgain}
-    reconnectTapSent=true
-    phase="verify"
+   statusLabel?.text="تم تأكيد فصل VPN — انتظار ثانية لاستقرار الحالة قبل إعادة التشغيل"
+   h.postDelayed({
+    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postDelayed
+    if(isAndroidVpnTransportActive()){
+     phase="verify"
+     phaseStarted=android.os.SystemClock.elapsedRealtime()
+     poll?.let{h.post(it)}
+     return@postDelayed
+    }
+    reconnectTapInFlight=true
+    phase="reconnect"
     phaseStarted=android.os.SystemClock.elapsedRealtime()
-    poll?.let{h.post(it)}
-   }
+    tapOpenAgain{sent->
+     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@tapOpenAgain
+     reconnectTapInFlight=false
+     if(!sent){retrySameOpen("reconnect_tap_failed");return@tapOpenAgain}
+     reconnectTapSent=true
+     phase="verify"
+     phaseStarted=android.os.SystemClock.elapsedRealtime()
+     poll?.let{h.post(it)}
+    }
+   },1000L)
   }
   poll=object:Runnable{
    override fun run(){
