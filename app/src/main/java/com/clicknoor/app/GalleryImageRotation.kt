@@ -470,9 +470,11 @@ object GalleryImageRotation {
                 while (cursor.moveToNext() && resolved == null) {
                     val name = if (nameColumn >= 0) cursor.getString(nameColumn).orEmpty() else ""
                     if (name == fileName && idColumn >= 0) {
-                        val documentId = cursor.getString(idColumn) ?: continue
-                        val found = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
-                        if (openImageInput(context, found, tree)?.use { true } == true) resolved = found
+                        val documentId = cursor.getString(idColumn)
+                        if (!documentId.isNullOrBlank()) {
+                            val found = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+                            if (openImageInput(context, found, tree)?.use { true } == true) resolved = found
+                        }
                     }
                 }
             }
