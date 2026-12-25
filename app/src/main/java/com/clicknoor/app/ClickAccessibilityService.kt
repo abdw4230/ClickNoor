@@ -2763,6 +2763,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  ){
   val timeout=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
+  // Pause the slower quality monitor while Open intentionally toggles the VPN.
+  stopAiVpnBackgroundMonitor()
   val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
   var phaseStarted=android.os.SystemClock.elapsedRealtime()
   var disconnectConfirmedPolls=0
@@ -2817,8 +2819,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     val retryWasConnected=isAndroidVpnTransportActive()
     tapOpenAgain{sent->
      if(!sent){
-      finished=false
-      retrySameOpen(reason+"_retry_tap_failed")
+      saveResult(false,reason+"_retry_tap_failed")
+      pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ إعادة محاولة Open على نفس السيرفر؛ لم يتم الانتقال للسيرفر التالي.")
      }else verifyVpnOpenAfterTap(steps,index,step,expectedPackage,retryWasConnected,onVerified,retryAttempt+1)
     }
    },250L)
@@ -2891,7 +2893,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }
     override fun onAvailable(network:android.net.Network){
      h.post{
-      if(!finished&&phase=="verify"&&isAndroidVpnTransportActive())finishVerified()
+      if(!finished&&!aiPlanPaused&&!aiPlanPauseRequested&&phase=="verify"&&isAndroidVpnTransportActive())finishVerified()
      }
     }
    }
