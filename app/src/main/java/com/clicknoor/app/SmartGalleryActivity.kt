@@ -188,8 +188,8 @@ class SmartGalleryActivity : Activity() {
         // Use natural Arabic phrases for Google Images; keep SafeSearch enabled below.
         // The women category remains restricted to adult women, not minors.
         val phrase = when (category.selectedItemPosition) {
-            1 -> "صور بنات كيوت"
-            2 -> "صور شباب جينتل"
+            1 -> "صور نساء بالغات"
+            2 -> "صور رجال بالغين"
             else -> "صور طبيعة ومناظر وسيارات وحيوانات"
         }
         images.clear(); selected.clear(); bitmapCache.clear(); adapter.notifyDataSetChanged()
@@ -215,12 +215,13 @@ class SmartGalleryActivity : Activity() {
                         if (googleCollected + batch.size >= googleRequested) break
                         val item = array.optJSONObject(i) ?: continue
                         val src = item.optString("src")
+                        val full = item.optString("full").takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: src
                         if (!(src.startsWith("https://") || src.startsWith("http://") || src.startsWith("data:image/"))) continue
                         if (src.startsWith("blob:") || !googleSeenUrls.add(src)) continue
-                        val title = item.optString("alt").ifBlank { "معاينة من Google Images" }
+                        val title = item.optString("alt").ifBlank { "صورة من Google Images" }
                         val sourcePage = item.optString("page").takeIf { it.startsWith("http") }.orEmpty()
                         val mime = if (src.startsWith("data:image/")) src.substringAfter("data:").substringBefore(';') else "image/jpeg"
-                        batch.add(ImageResult(title, src, src, mime, "Google Images preview – راجع حقوق المصدر", "", sourcePage))
+                        batch.add(ImageResult(title, src, full, mime, "Google Images result – راجع حقوق المصدر", "", sourcePage))
                     }
                     googleCollected += batch.size
                 }
@@ -277,7 +278,9 @@ class SmartGalleryActivity : Activity() {
                   if (!src || src.startsWith('blob:') || w < 70 || h < 70 || seen.has(src)) continue;
                   seen.add(src);
                   const link = im.closest('a');
-                  out.push({src:src, alt:im.alt || '', page:link ? link.href : ''});
+                  const card = im.closest('div[data-iurl], div[data-ri]') || im.parentElement;
+                  const full = (card && (card.getAttribute('data-iurl') || card.getAttribute('data-src'))) || im.getAttribute('data-iurl') || '';
+                  out.push({src:src, full:full, alt:im.alt || '', page:link ? link.href : ''});
                 }
                 return out;
               }
@@ -294,11 +297,10 @@ class SmartGalleryActivity : Activity() {
                     stagnant++;
                   }
                   if (total >= target) break;
-                  const step = Math.max(550, Math.floor(window.innerHeight * 0.8));
+                  const step = Math.max(420, Math.floor(window.innerHeight * 0.72));
+                  // Incremental scrolling lets Google lazy-load each result row.
                   window.scrollBy(0, step);
-                  document.documentElement.scrollTop = document.documentElement.scrollHeight;
-                  document.body.scrollTop = document.body.scrollHeight;
-                  await wait(950);
+                  await wait(800);
                 }
                 window.ClickNoorBridge.finished(total >= target ? 'target' : 'exhausted');
               }
@@ -333,41 +335,66 @@ class SmartGalleryActivity : Activity() {
         if (busy || selected.isEmpty()) return
         val chosen = selected.toList().sorted().mapNotNull { images.getOrNull(it) }
         setBusy(true)
-        status.text = "جارٍ تنزيل ${chosen.size} صورة من معاينات Google وإخفاؤها..."
+        status.text = "جارٍ تنزيل ${chosen.size} صورة من Google Images وحفظها في مكتبة منفصلة..."
         Thread {
             var done = 0
             var failed = 0
             chosen.forEachIndexed { index, item ->
                 try {
-                    // Save the same preview-sized image shown in the results grid.
-                    // Do not fetch the original/full-resolution file.
-                    val downloaded = if (item.thumb.startsWith("data:image/")) {
-                        val comma = item.thumb.indexOf(',')
-                        if (comma < 0) throw IllegalStateException("معاينة غير صالحة")
-                        val bytes = Base64.decode(item.thumb.substring(comma + 1), Base64.DEFAULT)
-                        val mime = item.thumb.substringAfter("data:").substringBefore(';')
-                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalStateException("ملف معاينة تالف")
-                        Pair(bytes, mime)
-                    } else {
-                        val request = Request.Builder().url(item.thumb)
-                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36").build()
-                        client.newCall(request).execute().use { response ->
-                            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
-                            val body = response.body ?: throw IllegalStateException("ملف فارغ")
-                            val bytes = body.bytes()
-                            if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) throw IllegalStateException("حجم الصورة غير صالح")
-                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalStateException("المعاينة ليست صورة صالحة")
-                            val mime = body.contentType()?.toString()?.substringBefore(';')?.takeIf { it.startsWith("image/") } ?: item.mime
-                            Pair(bytes, mime)
-                        }
+                    // Prefer the original URL exposed by Google's result card;
+                    // fall back to its preview if the source server blocks it.
+                    val candidates = listOf(item.full, item.thumb).filter { it.isNotBlank() }.distinct()
+                    var downloaded: Pair<ByteArray, String>? = null
+                    var downloadedFrom = ""
+                    var lastError: Exception? = null
+                    for (candidate in candidates) {
+                        try {
+                            val pair = if (candidate.startsWith("data:image/")) {
+                                val comma = candidate.indexOf(',')
+                                if (comma < 0) throw IllegalStateException("معاينة غير صالحة")
+                                val bytes = Base64.decode(candidate.substring(comma + 1), Base64.DEFAULT)
+                                val mime = candidate.substringAfter("data:").substringBefore(';')
+                                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                                if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024 || bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                                    throw IllegalStateException("ملف الصورة غير صالح")
+                                Pair(bytes, mime)
+                            } else {
+                                val request = Request.Builder().url(candidate)
+                                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/152 Mobile Safari/537.36")
+                                    .header("Referer", item.descriptionUrl.ifBlank { "https://www.google.com/" })
+                                    .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                                    .build()
+                                client.newCall(request).execute().use { response ->
+                                    if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
+                                    val body = response.body ?: throw IllegalStateException("ملف فارغ")
+                                    val bytes = body.bytes()
+                                    if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) throw IllegalStateException("حجم الصورة غير صالح")
+                                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalStateException("الرابط لا يعيد صورة")
+                                    val mime = body.contentType()?.toString()?.substringBefore(';')?.takeIf { it.startsWith("image/") } ?: item.mime
+                                    Pair(bytes, mime)
+                                }
+                            }
+                            downloaded = pair
+                            downloadedFrom = candidate
+                            break
+                        } catch (e: Exception) { lastError = e }
                     }
+                    val imageBytes = downloaded ?: throw (lastError ?: IllegalStateException("تعذر تنزيل الصورة"))
+                    val extension = when (imageBytes.second.lowercase()) {
+                        "image/png" -> ".png"
+                        "image/webp" -> ".webp"
+                        "image/gif" -> ".gif"
+                        "image/heic" -> ".heic"
+                        else -> ".jpg"
+                    }
+                    val rawName = item.title.substringAfterLast('/').replace(Regex("[^A-Za-z0-9_-]"), "_").trim('_').take(70)
+                    val fileName = rawName.ifBlank { "google_image_${index + 1}" }.let { if (it.contains('.')) it else it + extension }
                     val result = GalleryImageRotation.addDownloadedImage(
-                        this, item.title.substringAfterLast('/').takeLast(90), downloaded.second, downloaded.first,
-                        item.descriptionUrl.ifBlank { item.thumb }, item.license, item.attribution,
+                        this, fileName, imageBytes.second, imageBytes.first,
+                        downloadedFrom, item.license, item.attribution,
                         when (category.selectedItemPosition) { 1 -> "girls"; 2 -> "boys"; else -> "other" }
                     )
                     if (result.ok) done++ else failed++
