@@ -5263,7 +5263,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    aiEstimateAdaptiveMs=aiAdaptiveDelayMs.coerceIn(220L,2200L)
    aiEstimateUiMs=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else aiEstimateAdaptiveMs
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
-   statusLabel?.text=if(aiVpnQuickRouteTestMode)"اختبار التنقل السريع: تنفيذ خطوات الدول والسيرفرات دون فحص اتصال أو سرعة" else if(selectedVpn!=null)"بدء المسار بعد تجهيز VPN: "+selectedVpn!!.second else "بدء تشغيل المسار"
+   statusLabel?.text=if(aiVpnQuickRouteTestMode)"اختبار VPN السريع: تنفيذ Open بعد كل دولة وسيرفر وتأكيد الاتصال الحقيقي دون قياس السرعة" else if(selectedVpn!=null)"بدء المسار بعد تجهيز VPN: "+selectedVpn!!.second else "بدء تشغيل المسار"
    val beginRouteExecution={
     if(aiPlanRunning){
      if(selectedVpn!=null){aiPlanStartIndex=0;aiCurrentStepIndex=0;launchExternalVpnProfile(selectedVpn!!.second,steps)}
