@@ -4954,17 +4954,22 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
         hasSelectedCountry=true
        }
       }
+      var countryReselectedForThisServer=false
       if(serverCountInCountry>0){
-       // If country selection is not once-only, reselect it before each
-       // additional server; the picker tap above remains a separate action.
+       // When country selection is not once-only, the next server cycle is:
+       // picker -> repeated country -> server. The picker belongs before the
+       // repeated country, so do not insert another picker between country/server.
        val countryStep=currentCountryStep
        if(countryStep!=null&&!countryStep.optBoolean("vpnCountryOnceForServers",false)){
+        addMenu()
         addCountry(countryStep,false)
+        countryReselectedForThisServer=true
        }
       }
-      // The first server after a country is selected directly. For every
-      // subsequent server, reopen the picker immediately before its selection.
-      if(serverCountInCountry>0)addMenu()
+      // The first server follows its country directly. With once-only country
+      // selection, later servers each get their own picker tap. If the country
+      // is reselected, its picker was already placed immediately before it.
+      if(serverCountInCountry>0&&!countryReselectedForThisServer)addMenu()
      }
      expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
      if(isServer&&original.optBoolean("enabled",true))serverCountInCountry++
