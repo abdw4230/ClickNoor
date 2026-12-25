@@ -477,26 +477,44 @@ object GalleryImageRotation {
             DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
         } catch (_: Exception) { return current }
         return try {
-            var resolved: Uri? = null
-            context.contentResolver.query(
-                childrenUri,
-                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-                null, null, null
-            )?.use { cursor ->
-                val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                while (cursor.moveToNext() && resolved == null) {
-                    val name = if (nameColumn >= 0) cursor.getString(nameColumn).orEmpty() else ""
-                    if (name == fileName && idColumn >= 0) {
-                        val documentId = cursor.getString(idColumn)
-                        if (!documentId.isNullOrBlank()) {
-                            val found = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
-                            if (openImageInput(context, found, tree)?.use { true } == true) resolved = found
+            // Legacy hidden files are stored one level below the selected root
+            // (inside .ClickNoorHidden). A direct-child-only lookup misses them
+            // when an older SAF document URI has gone stale. Walk a small,
+            // bounded directory tree and accept only a readable exact filename.
+            val visited = HashSet<String>()
+            fun findReadable(folderId: String, depth: Int): Uri? {
+                if (depth > 4 || !visited.add(folderId)) return null
+                val childUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId)
+                return context.contentResolver.query(
+                    childUri,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE
+                    ),
+                    null, null, null
+                )?.use { cursor ->
+                    val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    var match: Uri? = null
+                    while (cursor.moveToNext() && match == null) {
+                        if (idColumn < 0) continue
+                        val documentId = cursor.getString(idColumn).orEmpty()
+                        if (documentId.isBlank()) continue
+                        val name = if (nameColumn >= 0) cursor.getString(nameColumn).orEmpty() else ""
+                        val mime = if (mimeColumn >= 0) cursor.getString(mimeColumn).orEmpty() else ""
+                        val found = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+                        if (name == fileName && mime != DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (openImageInput(context, found, tree)?.use { true } == true) match = found
+                        } else if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            match = findReadable(documentId, depth + 1)
                         }
                     }
+                    match
                 }
             }
-            resolved ?: current
+            findReadable(parentId, 0) ?: current
         } catch (_: Exception) { current }
     }
 
