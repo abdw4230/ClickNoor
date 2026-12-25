@@ -3022,7 +3022,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      phaseStarted=android.os.SystemClock.elapsedRealtime()
      poll?.let{h.post(it)}
     }
-   },1000L)
+   },100L)
   }
   poll=object:Runnable{
    override fun run(){
