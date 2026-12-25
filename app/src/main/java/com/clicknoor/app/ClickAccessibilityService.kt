@@ -2841,9 +2841,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }.start()
  }
 
- // Verify the result of the recorded Open tap. If a tunnel was already active
- // before the tap and the tap toggled it off, retry Open exactly once. If there
- // was no tunnel beforehand, never issue a second toggle tap.
+ // Verify Open using Android VPN transport state only. Real VPN exit/internet
+ // validation belongs to the VPN test wait, which uses the user-configured timeout.
+ // If retries are needed, allow exactly two additional attempts.
  private fun verifyVpnOpenAfterTap(
   steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,expectedPackage:String,
   wasConnectedBefore:Boolean,onVerified:()->Unit,retryAttempt:Int=0
@@ -2895,13 +2895,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    if(finished)return
    finished=true
    unregisterNetworkWatcher()
-   if(retryAttempt>=10){
-    saveResult(false,reason+"_after_10_retries")
-    statusLabel?.text="تعذر تأكيد اتصال VPN بعد 10 محاولات إضافية — تم إيقاف المسار عند نفس خطوة Open دون تغيير السيرفر"
+   if(retryAttempt>=2){
+    saveResult(false,reason+"_after_2_retries")
+    statusLabel?.text="تعذر تأكيد حالة VPN بعد محاولتين إضافيتين — تم إيقاف المسار عند نفس خطوة Open دون تغيير السيرفر"
     pauseAiStepForConfirmation(steps,index,"Open","تعذر تأكيد فصل الاتصال وإعادة تشغيله. لم يتم الانتقال إلى السيرفر التالي.")
     return
    }
-   statusLabel?.text="إعادة محاولة تشغيل Open على نفس السيرفر ("+(retryAttempt+1)+"/10) — انتظار حالة أندرويد قبل أي محاولة أخرى، ولن يتم تغيير السيرفر"
+   statusLabel?.text="إعادة محاولة Open على نفس السيرفر ("+(retryAttempt+1)+"/2) — انتظار تغيّر حالة أندرويد فقط، ولن يتم تغيير السيرفر"
    h.postDelayed({
     if(!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
     val retryWasConnected=isAndroidVpnTransportActive()
@@ -6883,7 +6883,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    val began=android.os.SystemClock.elapsedRealtime()
    val limit=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
    val connectedKeyword=vpnConnectedKeywordForWait(steps,resumeIndex)
-   statusLabel?.text="اختبار $name: انتظار اتصال VPN الحقيقي — علامة VPN وحدها لا تكفي"
+   statusLabel?.text="اختبار $name: فحص فوري لاتصال VPN الحقيقي — مهلة الانتظار حسب الإعداد"
    val poll=object:Runnable{
     var checking=false
     override fun run(){
@@ -6971,8 +6971,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
          }
         }.start()
        }else if(elapsed<limit){
-        statusLabel?.text="اختبار $name: جاري الاتصال — لم يبدأ قياس الجودة بعد"
-        h.postDelayed(this,80L)
+        statusLabel?.text="اختبار $name: فحص اتصال VPN الحقيقي... الوقت المتبقي ضمن المهلة المحددة"
+        h.postDelayed(this,50L)
        }else{
         val r=org.json.JSONObject().put("unit",name).put("unitKey",key).put("country",country).put("expectedCountry",country)
          .put("checkedAt",System.currentTimeMillis()).put("connectWaitMs",elapsed).put("timeoutMs",limit)
