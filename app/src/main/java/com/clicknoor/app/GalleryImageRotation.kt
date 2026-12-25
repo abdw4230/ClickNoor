@@ -179,7 +179,12 @@ object GalleryImageRotation {
                 notifyGalleryIndex(context, visibleUri)
                 visibleUri
             } catch (_: Exception) {
-                try { DocumentsContract.deleteDocument(context.contentResolver, created) } catch (_: Exception) {}
+                // Roll back the destination only while the original is still present.
+                // If a provider already removed the original, keep the copied image.
+                val originalStillExists = try { sourceDoc.exists() } catch (_: Exception) { false }
+                if (originalStillExists) {
+                    try { DocumentsContract.deleteDocument(context.contentResolver, created) } catch (_: Exception) {}
+                }
                 null
             }
         } catch (_: Exception) { null }
