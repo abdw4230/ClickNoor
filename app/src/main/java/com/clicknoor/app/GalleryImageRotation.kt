@@ -906,8 +906,17 @@ object GalleryImageRotation {
         prefs(context).edit().putString(LIBRARY_ROOT, treeUri.toString()).commit()
     }
 
-    fun hasLibraryFolder(context: Context): Boolean =
-        prefs(context).getString(LIBRARY_ROOT, null).orEmpty().isNotBlank()
+    fun hasLibraryFolder(context: Context): Boolean {
+        val raw = prefs(context).getString(LIBRARY_ROOT, null).orEmpty()
+        if (raw.isBlank()) return false
+        return try {
+            val uri = Uri.parse(raw)
+            val granted = context.contentResolver.persistedUriPermissions.any {
+                it.uri == uri && it.isReadPermission && it.isWritePermission
+            }
+            granted && DocumentFile.fromTreeUri(context, uri)?.let { it.exists() && it.isDirectory } == true
+        } catch (_: Exception) { false }
+    }
 
     /** Store downloaded images in app-private storage; the chosen library folder is their restore destination. */
     @Synchronized
