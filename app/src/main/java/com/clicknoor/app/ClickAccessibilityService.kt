@@ -2746,9 +2746,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return true
  }
  private fun isAndroidVpnTransportActive():Boolean{
+  // Read Android's current default network first. A VPN transport is the
+  // only signal used here; do not inspect the VPN app, labels, or its UI.
   return try{
    val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-   cm.allNetworks.any{network->cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true}
+   val active=cm.activeNetwork ?: return false
+   cm.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true
   }catch(_:Exception){false}
  }
  private fun hasAndroidVpnConnectionForPackage(expectedPackage:String):Boolean{
@@ -2952,7 +2955,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       if(disconnectConfirmedPolls>=1){startReconnectImmediately();return}
      }else disconnectConfirmedPolls=0
      if(elapsed>=timeout)retrySameOpen("old_vpn_tunnel_did_not_disconnect")
-     else h.postDelayed(this,80L)
+     else h.postDelayed(this,25L)
      return
     }
     if(phase=="reconnect"){
@@ -2973,12 +2976,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val callback=object:ConnectivityManager.NetworkCallback(){
     override fun onLost(network:android.net.Network){
      h.post{
-      if(!finished&&phase=="disconnect"&&!isAndroidVpnTransportActive())startReconnectImmediately()
+      if(!finished&&phase=="disconnect"&&cm.activeNetwork?.let{cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true}!=true)startReconnectImmediately()
      }
     }
     override fun onAvailable(network:android.net.Network){
      h.post{
-      if(!finished&&!aiPlanPaused&&!aiPlanPauseRequested&&phase=="verify"&&isAndroidVpnTransportActive())finishVerified()
+      if(!finished&&!aiPlanPaused&&!aiPlanPauseRequested&&phase=="verify"&&cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true)finishVerified()
      }
     }
    }
