@@ -707,9 +707,13 @@ object GalleryImageRotation {
         context.contentResolver.takePersistableUriPermission(
             treeUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         )
+        val root = DocumentFile.fromTreeUri(context, treeUri)
+            ?: throw IllegalStateException("تعذر فتح مجلد مكتبة الصور")
+        if (!root.isDirectory || !root.canWrite())
+            throw IllegalStateException("المجلد المحدد لا يسمح بإنشاء ملفات؛ اختر مجلدًا آخر")
         // Download library is separate from the user's source folder for hiding.
         // Changing it must never overwrite the tree containing already-hidden originals.
-        prefs(context).edit().putString(LIBRARY_ROOT, treeUri.toString()).apply()
+        prefs(context).edit().putString(LIBRARY_ROOT, treeUri.toString()).commit()
     }
 
     fun hasLibraryFolder(context: Context): Boolean =
@@ -727,8 +731,9 @@ object GalleryImageRotation {
         val rootText = prefs(context).getString(LIBRARY_ROOT, null).orEmpty()
         if (rootText.isBlank()) return Result(false, "اختر مجلد مكتبة الصور أولاً؛ مجلد الصور الأصلية المخفية منفصل.")
         val root = DocumentFile.fromTreeUri(context, Uri.parse(rootText))
-            ?: return Result(false, "تعذر الوصول إلى مجلد مكتبة الصور.")
-        if (!root.canWrite()) return Result(false, "لا توجد صلاحية كتابة في مجلد مكتبة الصور.")
+            ?: return Result(false, "تعذر الوصول إلى مجلد مكتبة الصور؛ أعد اختيار مجلد المكتبة.")
+        if (!root.exists() || !root.isDirectory || !root.canWrite())
+            return Result(false, "مجلد مكتبة الصور غير متاح للكتابة؛ أعد اختياره من التطبيق.")
         val items = read(context)
         if ((0 until items.length()).any { items.optJSONObject(it)?.optString("sourceUrl") == sourceUrl }) {
             return Result(true, "الصورة موجودة بالفعل.", items.length())
@@ -752,11 +757,26 @@ object GalleryImageRotation {
         val file = hidden.createFile(mimeType.ifBlank { "image/jpeg" }, uniqueName)
             ?: return Result(false, "تعذر إنشاء ملف الصورة داخل المكتبة.")
         try {
-            context.contentResolver.openOutputStream(file.uri)?.use { it.write(bytes) }
-                ?: throw IllegalStateException("تعذر حفظ الصورة")
+            context.contentResolver.openOutputStream(file.uri, "w")?.use { output ->
+                output.write(bytes)
+                output.flush()
+            } ?: throw IllegalStateException("تعذر حفظ الصورة")
+            // Read the saved document back before recording it as a successful
+            // download. Some SAF providers create zero-byte placeholders silently.
+            var verifiedBytes = 0L
+            context.contentResolver.openInputStream(file.uri)?.use { input ->
+                val buffer = ByteArray(32 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    verifiedBytes += n
+                }
+            } ?: throw IllegalStateException("تعذر التحقق من الصورة بعد حفظها")
+            if (verifiedBytes != bytes.size.toLong())
+                throw IllegalStateException("حجم الصورة المحفوظة لا يطابق البيانات التي تم تنزيلها")
         } catch (e: Exception) {
             try { file.delete() } catch (_: Exception) {}
-            return Result(false, "فشل حفظ الصورة: ${e.message.orEmpty()}")
+            return Result(false, "فشل حفظ الصورة والتحقق منها: ${e.message.orEmpty()}")
         }
         val id = "commons:" + sourceUrl
         items.put(JSONObject()
