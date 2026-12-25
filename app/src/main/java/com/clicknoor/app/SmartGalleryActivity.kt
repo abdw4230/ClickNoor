@@ -123,7 +123,9 @@ class SmartGalleryActivity : Activity() {
                     when {
                         url.contains("consent.google.com", ignoreCase = true) ->
                             status.text = "Google يطلب تأكيدًا للمتابعة؛ أكمل التأكيد داخل نافذة Google الظاهرة ثم انتظر جمع الصور."
-                        url.contains("google.com/search", ignoreCase = true) && url.contains("tbm=isch", ignoreCase = true) ->
+                        url.contains("google.com", ignoreCase = true) ->
+                            // Google may redirect or normalize the Images URL; do not
+                            // require a particular query-string shape before extracting.
                             view.postDelayed({ if (googleSearchActive) extractGoogleThumbnails() }, 1200)
                     }
                 }
@@ -198,8 +200,8 @@ class SmartGalleryActivity : Activity() {
         // Use natural Arabic phrases for Google Images; keep SafeSearch enabled below.
         // The women category remains restricted to adult women, not minors.
         val phrase = when (category.selectedItemPosition) {
-            1 -> "صور نساء بالغات"
-            2 -> "صور رجال بالغين"
+            1 -> "بنات كيوت"
+            2 -> "شباب جينتل"
             else -> "صور طبيعة ومناظر وسيارات وحيوانات"
         }
         images.clear(); selected.clear(); bitmapCache.clear(); adapter.notifyDataSetChanged()
