@@ -364,6 +364,21 @@ object GalleryImageRotation {
     }
 
     fun setRotationDisplayFolder(context: Context, uri: Uri) {
+        // The in-app file browser returns file:// URIs. They are ordinary File
+        // directories, not SAF tree grants; calling takePersistableUriPermission
+        // on them throws and used to close the app when the user tapped "choose".
+        if (uri.scheme == "file") {
+            val directory = java.io.File(uri.path ?: "")
+            if (!directory.exists() || !directory.isDirectory || !directory.canWrite())
+                throw IllegalStateException("مجلد عرض الصور غير صالح أو لا يسمح بالكتابة")
+            val probe = try { java.io.File.createTempFile(".clicknoor_display_test", ".tmp", directory) }
+                catch (e: Exception) { throw IllegalStateException("تعذر اختبار الكتابة في مجلد العرض: ${e.message.orEmpty()}") }
+            if (!probe.delete())
+                throw IllegalStateException("تعذر حذف ملف اختبار الصلاحية من مجلد العرض")
+            prefs(context).edit().putString(DISPLAY_FOLDER, uri.toString()).commit()
+            return
+        }
+
         val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
             android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         context.contentResolver.takePersistableUriPermission(uri, flags)
@@ -387,6 +402,10 @@ object GalleryImageRotation {
     fun getRotationDisplayFolder(context: Context): Uri? {
         val raw = prefs(context).getString(DISPLAY_FOLDER, null) ?: return null
         val uri = try { Uri.parse(raw) } catch (_: Exception) { return null }
+        if (uri.scheme == "file") {
+            val directory = try { java.io.File(uri.path ?: "") } catch (_: Exception) { return null }
+            return uri.takeIf { directory.exists() && directory.isDirectory && directory.canWrite() }
+        }
         val granted = context.contentResolver.persistedUriPermissions.any {
             it.uri == uri && it.isReadPermission && it.isWritePermission
         }
