@@ -463,7 +463,7 @@ object GalleryImageRotation {
                 } ?: throw IllegalStateException("تعذر الكتابة في المجلد الأصلي")
             }
             val destinationDoc = DocumentFile.fromSingleUri(context, destination)
-            if (copied != file.length() || destinationDoc?.exists() != true ||
+            if (copied != file.length() || destinationDoc == null || !destinationDoc.exists() ||
                 (destinationDoc.length() > 0L && destinationDoc.length() != copied))
                 throw IllegalStateException("لم يتم التحقق من اكتمال الصورة المستعادة")
             if (!file.delete()) throw IllegalStateException("تعذر إزالة النسخة المؤقتة")
