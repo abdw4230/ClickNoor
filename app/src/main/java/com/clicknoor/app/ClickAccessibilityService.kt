@@ -5218,6 +5218,12 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    learningPrefs.edit().putString("activeReferenceRouteName",referenceRoute).apply()
    aiVpnBaseRouteSteps=org.json.JSONArray(originalSteps.toString())
    aiVpnCountryCheckKeys.clear()
+   if(aiVpnQuickRouteTestMode){
+    val oldResults=try{org.json.JSONObject(learningPrefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    val oldKeys=oldResults.keys().asSequence().toList()
+    oldKeys.forEach{key->if(oldResults.optJSONObject(key)?.optString("unitKey").orEmpty().startsWith(aiVpnTestPackage+"|"))oldResults.remove(key)}
+    learningPrefs.edit().putString("externalVpnCountryPreflightResults",oldResults.toString()).apply()
+   }
    aiVpnBaseStartIndex=startIndex.coerceIn(0,baseSteps.length())
    var selectedVpn:Triple<org.json.JSONArray,String,Int>?=null
    if(!aiVpnProfileTestMode && !aiVpnQuickRouteTestMode) selectedVpn=prepareNextExternalVpnCycle(baseSteps,-1,aiVpnBaseStartIndex)
@@ -6750,7 +6756,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       val actualVpnReady=verifiedExit.optString("exitCheckStatus")=="verified"&&verifiedExit.optString("exitIp").isNotBlank()
       h.post{
        checking=false
-       if(!aiPlanRunning&&!aiVpnProfileTestMode)return@post
+       if(!aiPlanRunning&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode)return@post
        val keywordSeen=connectedKeyword.isBlank()||isVpnConnectedKeywordVisible(connectedKeyword)
        // A saved UI keyword is diagnostic only; it must not veto a proven VPN tunnel.
        if(actualVpnReady&&vpnNetwork!=null){
@@ -6785,7 +6791,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
          val baseline=measurePhysicalNetworkBaseline(token)
          val speed=measureVpnThroughput(vpnNetwork!!,token)
          val relativePercent=vpnRelativeSpeedPercent(speed,baseline)
-         val down=speed.optDouble("downloadMbps",0.0);val stable=samples.size*100/3
+         val down=speed.optDouble("downloadMbps",0.0);val stable=samples.size*100
          // A proven VPN exit IP is valid even when the latency probe endpoint is blocked.
          // Use measured throughput as the fallback quality signal in that case.
          val rawGrade=if(samples.size<2){
