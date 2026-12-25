@@ -2890,11 +2890,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    onVerified()
   }
   fun tapOpenAgain(onComplete:(Boolean)->Unit){
-   // Reuse the exact saved Open action and coordinates immediately. Do not
-   // enter the normal page/target readiness scan here: Android has just
-   // confirmed the disconnect and this second toggle must not wait for a
-   // second semantic search or coordinate-page gate.
-   onComplete(performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)))
+   // Replay the same dispatch mode as the saved Open step. Coordinate-only
+   // Open steps must go through the guarded coordinate dispatcher; routing
+   // them through semantic matching loses their recorded tap and can search
+   // for an unrelated label (for example, the selected country "Berlin").
+   val labels=targetLabelsForStep(step)
+   val coordinateDispatch=step.optBoolean("coordinateOnly",false) ||
+    !step.optBoolean("monitor",true) || labels.isEmpty()
+   if(coordinateDispatch){
+    dispatchCoordinateTapSequence(steps,index,step){sent->onComplete(sent)}
+   }else{
+    onComplete(performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)))
+   }
   }
   fun retrySameOpen(reason:String){
    if(finished)return
