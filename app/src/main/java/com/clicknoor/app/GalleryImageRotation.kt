@@ -49,12 +49,22 @@ object GalleryImageRotation {
         return ext in imageExtensions || file.type?.startsWith("image/") == true
     }
 
+    private fun embeddedTree(uri: Uri): Uri? {
+        // DocumentFile child URIs created from ACTION_OPEN_DOCUMENT_TREE retain
+        // /tree/<grant>/document/<id>. Recover that exact grant instead of
+        // rebinding the document ID to whichever folder was selected most recently.
+        val raw=uri.toString()
+        val marker="/document/"
+        val at=raw.indexOf(marker)
+        if(at<0)return null
+        return try{Uri.parse(raw.substring(0,at))}catch(_:Exception){null}
+    }
+
     private fun treeScoped(context: Context, uri: Uri): Uri {
-        // A URI already built through a SAF tree carries its own tree grant.
-        // Do not accidentally rebind a display-folder URI to the library tree.
-        val alreadyTreeScoped = try { DocumentsContract.isTreeUri(uri) } catch (_: Exception) { false }
-        if (alreadyTreeScoped) return uri
-        val tree = prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
+        val alreadyTree = try { DocumentsContract.isTreeUri(uri) } catch (_: Exception) { false }
+        if (alreadyTree) return uri
+        val tree = embeddedTree(uri)
+            ?: prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
         return scopeInTree(uri, tree)
     }
 
@@ -105,6 +115,7 @@ object GalleryImageRotation {
         // doing so can address a different document with the same document ID.
         val alreadyTreeScoped = try { DocumentsContract.isTreeUri(parent) } catch (_: Exception) { false }
         if (alreadyTreeScoped) return parent
+        embeddedTree(parent)?.let { return it }
         val display = getRotationDisplayFolder(context)
         if (display != null && display.toString() == parent.toString()) return display
         return prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
@@ -130,7 +141,8 @@ object GalleryImageRotation {
 
         return try {
             val sourceDoc = DocumentFile.fromSingleUri(context, scopedSource) ?: return null
-            if (!sourceDoc.exists()) return null
+            if (!sourceDoc.exists() || !sourceDoc.isFile) return null
+            val originalSize = sourceDoc.length()
             val name = sourceDoc.name?.takeIf { it.isNotBlank() } ?: "ClickNoor-image.jpg"
             val mime = sourceDoc.type?.takeIf { it.isNotBlank() } ?: "image/jpeg"
             val created = DocumentsContract.createDocument(context.contentResolver, scopedTo, mime, name) ?: return null
@@ -152,10 +164,17 @@ object GalleryImageRotation {
                         dst.flush()
                     }
                 }
-                if (copied <= 0L) throw IllegalStateException("الملف المنقول فارغ")
+                if (copied <= 0L || (originalSize > 0L && copied != originalSize))
+                    throw IllegalStateException("لم يتم التحقق من اكتمال النسخة؛ تم الاحتفاظ بالصورة الأصلية")
+                val createdDoc = DocumentFile.fromSingleUri(context, created)
+                    ?: throw IllegalStateException("تعذر التحقق من الصورة المنسوخة")
+                if (!createdDoc.exists() || !createdDoc.isFile || createdDoc.length() <= 0L ||
+                    (originalSize > 0L && createdDoc.length() != originalSize))
+                    throw IllegalStateException("النسخة غير مكتملة؛ لم يتم المساس بالصورة الأصلية")
                 val deleted = try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) }
                     catch (_: Exception) { sourceDoc.delete() }
-                if (!deleted) throw IllegalStateException("تعذر حذف المصدر بعد التحقق من النسخة")
+                // If the provider refuses to delete the original, keep the verified
+                // copy and report it as the hidden item. Never delete the copy as rollback.
                 val visibleUri = scopeInTree(created, toTree)
                 notifyGalleryIndex(context, visibleUri)
                 visibleUri
