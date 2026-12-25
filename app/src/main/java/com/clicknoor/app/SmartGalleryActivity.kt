@@ -80,6 +80,12 @@ class SmartGalleryActivity : Activity() {
             setPadding(0, dp(8), 0, dp(12))
         }
         root.addView(heading)
+        val libraryFolderButton = Button(this).apply {
+            text = "اختيار أو تغيير مجلد مكتبة الصور"
+            isAllCaps = false
+            setOnClickListener { chooseFolder() }
+        }
+        root.addView(libraryFolderButton, LinearLayout.LayoutParams(-1, dp(44)))
         category = Spinner(this).apply {
             adapter = ArrayAdapter(this@SmartGalleryActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("أخرى — طبيعة وسيارات ومناظر", "بنات — نساء بالغات", "ولاد — رجال بالغون"))
@@ -334,6 +340,7 @@ class SmartGalleryActivity : Activity() {
     private fun downloadSelected() {
         if (busy || selected.isEmpty()) return
         val chosen = selected.toList().sorted().mapNotNull { images.getOrNull(it) }
+        val categoryKey = when (category.selectedItemPosition) { 1 -> "girls"; 2 -> "boys"; else -> "other" }
         setBusy(true)
         status.text = "جارٍ تنزيل ${chosen.size} صورة من Google Images وحفظها في مكتبة منفصلة..."
         Thread {
@@ -395,7 +402,7 @@ class SmartGalleryActivity : Activity() {
                     val result = GalleryImageRotation.addDownloadedImage(
                         this, fileName, imageBytes.second, imageBytes.first,
                         downloadedFrom, item.license, item.attribution,
-                        when (category.selectedItemPosition) { 1 -> "girls"; 2 -> "boys"; else -> "other" }
+                        categoryKey
                     )
                     if (result.ok) done++ else failed++
                 } catch (_: Exception) { failed++ }
