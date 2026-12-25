@@ -160,7 +160,10 @@ object GalleryImageRotation {
                     val sourceStillExists = try {
                         DocumentFile.fromSingleUri(context, scopedSource)?.exists() == true
                     } catch (_: Exception) { false }
-                    if (!sourceStillExists || destination == scopedSource) {
+                    val sameDocument = try {
+                        DocumentsContract.getDocumentId(destination) == DocumentsContract.getDocumentId(scopedSource)
+                    } catch (_: Exception) { destination == scopedSource }
+                    if (!sourceStillExists || sameDocument) {
                         notifyGalleryIndex(context, destination, scanVisible = !hiddenTarget)
                         return destination
                     }
