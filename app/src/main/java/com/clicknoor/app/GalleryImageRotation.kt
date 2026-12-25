@@ -438,6 +438,47 @@ object GalleryImageRotation {
         return null
     }
 
+    /**
+     * Older hidden-library entries can retain a stale child content URI even
+     * though the app still has permission to the hidden parent folder. Resolve
+     * the exact child by its saved filename through that parent's SAF tree.
+     */
+    private fun resolveStoredImageUri(context: Context, current: Uri, parent: Uri, fileName: String): Uri {
+        if (current.scheme == "file") return current
+        val tree = treeForParent(context, parent) ?: return current
+        val direct = listOf(current, scopeInTree(current, tree))
+        for (candidate in direct) {
+            if (openImageInput(context, candidate, tree)?.use { true } == true) return candidate
+        }
+        val scopedParent = scopeInTree(parent, tree)
+        val parentId = try {
+            if (DocumentsContract.isTreeUri(scopedParent)) DocumentsContract.getTreeDocumentId(scopedParent)
+            else DocumentsContract.getDocumentId(scopedParent)
+        } catch (_: Exception) { return current }
+        val childrenUri = try {
+            DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        } catch (_: Exception) { return current }
+        return try {
+            context.contentResolver.query(
+                childrenUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null, null, null
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val name = if (nameColumn >= 0) cursor.getString(nameColumn).orEmpty() else ""
+                    if (name == fileName && idColumn >= 0) {
+                        val documentId = cursor.getString(idColumn) ?: continue
+                        val found = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+                        if (openImageInput(context, found, tree)?.use { true } == true) return@use found
+                    }
+                }
+                null
+            } ?: current
+        } catch (_: Exception) { current }
+    }
+
     private fun imageMime(context: Context, uri: Uri, name: String): String {
         val fromProvider = try { context.contentResolver.getType(uri) } catch (_: Exception) { null }
         if (!fromProvider.isNullOrBlank()) return fromProvider
@@ -708,7 +749,13 @@ object GalleryImageRotation {
         if (candidates.isEmpty()) candidates = unseen
         val selected = candidates[SecureRandom().nextInt(candidates.size)]
         val item = items.getJSONObject(selected)
-        val current = Uri.parse(item.optString("currentUri"))
+        val currentRaw = Uri.parse(item.optString("currentUri"))
+        val hiddenParent = Uri.parse(item.optString("hiddenParent"))
+        val current = resolveStoredImageUri(context, currentRaw, hiddenParent, item.optString("name"))
+        if (current != currentRaw) {
+            item.put("currentUri", current.toString())
+            save(context, items)
+        }
         // Always copy into the independently selected display folder. Keep the
         // managed hidden source untouched so it can be restored to its own folder
         // later and so the display folder need not share its original tree/provider.
