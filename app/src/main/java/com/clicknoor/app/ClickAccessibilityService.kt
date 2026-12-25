@@ -2890,9 +2890,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    onVerified()
   }
   fun tapOpenAgain(onComplete:(Boolean)->Unit){
-   if(step.optBoolean("coordinateOnly",false)||!step.optBoolean("monitor",true)||targetLabelsForStep(step).isEmpty()){
-    dispatchCoordinateTapSequence(steps,index,org.json.JSONObject(step.toString()),onComplete)
-   }else onComplete(performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)))
+   // Reuse the exact saved Open action and coordinates immediately. Do not
+   // enter the normal page/target readiness scan here: Android has just
+   // confirmed the disconnect and this second toggle must not wait for a
+   // second semantic search or coordinate-page gate.
+   onComplete(performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)))
   }
   fun retrySameOpen(reason:String){
    if(finished)return
