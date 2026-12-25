@@ -2632,7 +2632,7 @@ class MainActivity : Activity() {
                 isAllCaps = false
                 setOnClickListener { startActivity(Intent(this@MainActivity, SmartGalleryActivity::class.java)) }
             }, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(note("اختر مجلد الصور مثل DCIM أو Pictures. ينقل ClickNoor الملفات الأصلية إلى مجلد مخفي داخل كل مجلد."))
+            addView(note("اختر مجلدًا من المعرض. يحفظ ClickNoor نسخة آمنة داخل مساحة التطبيق الخاصة، ويتحقق منها قبل إزالة الأصل من المعرض؛ لن تحتاج إلى مجلد مخفي ظاهر في مدير الملفات."))
             addView(Button(this@MainActivity).apply {
                 text = "تحديد مجلد عرض الصور مع كل تكرار"
                 isAllCaps = false
@@ -2644,6 +2644,11 @@ class MainActivity : Activity() {
                 isAllCaps = false
                 setOnClickListener { showHiddenGalleryImages() }
             }, LinearLayout.LayoutParams(-1, dp(46)))
+            val restoreButton = Button(this@MainActivity).apply {
+                text = "استعادة الصور إلى مجلداتها الأصلية"
+                isAllCaps = false
+            }
+            addView(restoreButton, LinearLayout.LayoutParams(-1, dp(46)))
         }
         val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("إدارة صور المعرض")
@@ -2652,6 +2657,16 @@ class MainActivity : Activity() {
             .setNegativeButton("استخراج جميع الصور للمعرض", null)
             .setPositiveButton("اختيار مجلد وإخفاء صوره", null)
             .create()
+        (box.getChildAt(box.childCount - 1) as? Button)?.setOnClickListener {
+            dialog.dismiss()
+            Thread {
+                val result = GalleryImageRotation.restoreAll(this)
+                runOnUiThread {
+                    Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+                    showGalleryImageManager()
+                }
+            }.start()
+        }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
