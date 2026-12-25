@@ -157,26 +157,11 @@ object GalleryImageRotation {
                 val destination = scopeInTree(moved, toTree)
                 val destinationDoc = DocumentFile.fromSingleUri(context, destination)
                 if (destinationDoc?.exists() == true && destinationDoc.isFile) {
-                    val sourceStillExists = try {
-                        DocumentFile.fromSingleUri(context, scopedSource)?.exists() == true
-                    } catch (_: Exception) { false }
-                    val sameDocument = try {
-                        DocumentsContract.getDocumentId(destination) == DocumentsContract.getDocumentId(scopedSource)
-                    } catch (_: Exception) { destination == scopedSource }
-                    if (!sourceStillExists || sameDocument) {
-                        notifyGalleryIndex(context, destination, scanVisible = !hiddenTarget)
-                        return destination
-                    }
-                    // Some providers return a destination but leave the source.
-                    // Delete the source only after the destination is verified.
-                    if (deleteDocumentSafely(context, scopedSource)) {
-                        notifyGalleryIndex(context, destination, scanVisible = !hiddenTarget)
-                        return destination
-                    }
-                    // Both copies would remain visible/managed; remove only the
-                    // newly created destination and preserve the original.
-                    try { deleteDocumentSafely(context, destination) } catch (_: Exception) {}
-                    return null
+                    // A non-null URI returned by moveDocument is the provider's
+                    // atomic-move confirmation. Do not delete through the stale
+                    // source URI: on some providers it aliases the moved document.
+                    notifyGalleryIndex(context, destination, scanVisible = !hiddenTarget)
+                    return destination
                 }
             }
         } catch (_: Exception) { }
@@ -214,8 +199,11 @@ object GalleryImageRotation {
                 if (!createdDoc.exists() || !createdDoc.isFile ||
                     (originalSize > 0L && createdDoc.length() > 0L && createdDoc.length() != originalSize))
                     throw IllegalStateException("النسخة غير مكتملة؛ لم يتم المساس بالصورة الأصلية")
-                if (!deleteDocumentSafely(context, scopedSource))
-                    throw IllegalStateException("تعذر إزالة الصورة الأصلية؛ تم الاحتفاظ بها دون تغيير")
+                if (!deleteDocumentSafely(context, scopedSource)) {
+                    val originalStillExists = try { sourceDoc.exists() } catch (_: Exception) { true }
+                    if (originalStillExists)
+                        throw IllegalStateException("تعذر إزالة الصورة الأصلية؛ تم الاحتفاظ بها دون تغيير")
+                }
                 sourceRemoved = true
                 val destination = scopeInTree(created, toTree)
                 notifyGalleryIndex(context, destination, scanVisible = !hiddenTarget)
