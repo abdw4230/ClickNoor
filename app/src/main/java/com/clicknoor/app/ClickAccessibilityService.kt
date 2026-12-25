@@ -2825,7 +2825,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
         reconnectTapSent=true
         phase="verify"
         phaseStarted=android.os.SystemClock.elapsedRealtime()
-        h.postDelayed(this,700L)
+        h.postDelayed(this,180L)
        }
       }
       return
@@ -2833,7 +2833,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      if(elapsed>=timeout)retrySameOpen("old_vpn_tunnel_did_not_disconnect")
      else{
       statusLabel?.text="انتظار فصل اتصال VPN القديم قبل إعادة التشغيل — "+(elapsed/1000L)+" ثانية"
-      h.postDelayed(this,700L)
+      h.postDelayed(this,180L)
      }
      return
     }
@@ -2848,7 +2848,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(elapsed>=timeout)retrySameOpen("new_vpn_tunnel_not_detected")
     else{
      statusLabel?.text="انتظار ظهور اتصال VPN في أندرويد — "+(elapsed/1000L)+" ثانية"
-     h.postDelayed(this,700L)
+     h.postDelayed(this,180L)
     }
    }
   }
@@ -6808,7 +6808,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
         }.start()
        }else if(elapsed<limit){
         statusLabel?.text="اختبار $name: جاري الاتصال — لم يبدأ قياس الجودة بعد"
-        h.postDelayed(this,1000L)
+        h.postDelayed(this,200L)
        }else{
         val r=org.json.JSONObject().put("unit",name).put("unitKey",key).put("country",country).put("expectedCountry",country)
          .put("checkedAt",System.currentTimeMillis()).put("connectWaitMs",elapsed).put("timeoutMs",limit)
