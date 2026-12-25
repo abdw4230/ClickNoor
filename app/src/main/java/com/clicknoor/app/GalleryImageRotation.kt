@@ -856,15 +856,27 @@ object GalleryImageRotation {
 
     /** Persist the shared gallery root selected for the smart image library. */
     fun setLibraryFolder(context: Context, treeUri: Uri) {
-        context.contentResolver.takePersistableUriPermission(
-            treeUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        )
+        val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        context.contentResolver.takePersistableUriPermission(treeUri, flags)
         val root = DocumentFile.fromTreeUri(context, treeUri)
-            ?: throw IllegalStateException("تعذر فتح مجلد مكتبة الصور")
-        if (!root.isDirectory)
-            throw IllegalStateException("المجلد المحدد غير صالح؛ اختر مجلدًا آخر")
-        // Download library is separate from the user's source folder for hiding.
-        // Changing it must never overwrite the tree containing already-hidden originals.
+            ?: throw IllegalStateException("تعذر فتح مجلد مكتبة الصور؛ أعد اختيار المجلد من مدير الملفات")
+        if (!root.exists() || !root.isDirectory)
+            throw IllegalStateException("المجلد المحدد غير موجود أو ليس مجلدًا صالحًا")
+        val persisted = context.contentResolver.persistedUriPermissions.any {
+            it.uri == treeUri && it.isReadPermission && it.isWritePermission
+        }
+        if (!persisted)
+            throw IllegalStateException("أندرويد لم يمنح التطبيق صلاحية قراءة وكتابة دائمة لهذا المجلد؛ اختر مجلدًا عاديًا")
+        // Verify actual provider write access now, rather than saving a stale or
+        // read-only tree and failing later during image handling.
+        val probe = try { root.createFile("application/octet-stream", ".clicknoor_write_test") }
+            catch (e: Exception) { null }
+        if (probe == null)
+            throw IllegalStateException("المجلد يفتح للقراءة لكنه لا يسمح بالكتابة؛ اختر مجلدًا آخر")
+        if (!probe.delete())
+            throw IllegalStateException("تم اختبار الكتابة لكن تعذر حذف ملف الاختبار؛ اختر مجلدًا آخر")
+        // Keep the download library separate from the hidden-originals source tree.
         prefs(context).edit().putString(LIBRARY_ROOT, treeUri.toString()).commit()
     }
 
@@ -880,8 +892,14 @@ object GalleryImageRotation {
         if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) return Result(false, "حجم الصورة غير صالح.")
         val rootText = prefs(context).getString(LIBRARY_ROOT, null).orEmpty()
         if (rootText.isBlank()) return Result(false, "اختر مجلد مكتبة الصور أولاً؛ مجلد الصور الأصلية المخفية منفصل.")
-        val root = DocumentFile.fromTreeUri(context, Uri.parse(rootText))
-            ?: return Result(false, "تعذر الوصول إلى مجلد مكتبة الصور؛ أعد اختياره من التطبيق.")
+        val rootUri = Uri.parse(rootText)
+        val persistedWrite = context.contentResolver.persistedUriPermissions.any {
+            it.uri == rootUri && it.isReadPermission && it.isWritePermission
+        }
+        if (!persistedWrite)
+            return Result(false, "صلاحية الكتابة الدائمة للمجلد غير موجودة؛ اضغط اختيار مجلد مكتبة الصور وحدده مرة أخرى.")
+        val root = try { DocumentFile.fromTreeUri(context, rootUri) } catch (e: Exception) { null }
+            ?: return Result(false, "تعذر فتح مجلد مكتبة الصور: صلاحية SAF غير صالحة.")
         if (!root.exists() || !root.isDirectory)
             return Result(false, "مجلد مكتبة الصور غير متاح؛ أعد اختياره من التطبيق.")
         val items = read(context)
@@ -890,9 +908,14 @@ object GalleryImageRotation {
         }
         val safeCategory = category.takeIf { it in setOf("girls", "boys", "other") } ?: "other"
         val categoryFolderName = when (safeCategory) { "girls" -> "صور_البنات"; "boys" -> "صور_الولاد"; else -> "صور_أخرى" }
-        val restoreFolder = root.findFile(categoryFolderName)?.takeIf { it.isDirectory }
-            ?: root.createDirectory(categoryFolderName)
-            ?: return Result(false, "تعذر إنشاء مجلد الاستعادة للقسم: $categoryFolderName")
+        val restoreFolder = try {
+            root.findFile(categoryFolderName)?.takeIf { it.isDirectory }
+                ?: root.createDirectory(categoryFolderName)
+        } catch (e: Exception) {
+            return Result(false, "أندرويد رفض إنشاء مجلد القسم داخل المجلد المحدد: ${e.message.orEmpty()}")
+        } ?: return Result(false, "تعذر إنشاء مجلد القسم داخل المجلد المحدد؛ تحقق من صلاحية الكتابة والمساحة.")
+        if (!restoreFolder.exists() || !restoreFolder.isDirectory)
+            return Result(false, "مجلد القسم غير صالح أو لم يتم إنشاؤه بشكل صحيح.")
         val privateDirectory = privateStorage(context, "downloaded/$safeCategory")
             ?: return Result(false, "تعذر إنشاء مساحة آمنة لمكتبة الصور داخل التطبيق.")
         val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "google_image.jpg" }
