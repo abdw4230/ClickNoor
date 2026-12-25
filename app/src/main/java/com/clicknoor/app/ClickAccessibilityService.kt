@@ -2803,11 +2803,19 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     proof.put("failure",e.javaClass.simpleName)
    }
    val passed=proof.optString("exitCheckStatus")=="verified"&&proof.optString("exitIp").isNotBlank()
+   val down=speed.optDouble("downloadMbps",-1.0)
+   val up=speed.optDouble("uploadMbps",-1.0)
+   val grade=if(!passed)"غير مكتمل" else when{
+    down>=10.0&&up>=2.0->"ممتاز"
+    down>=5.0&&up>0.0->"قوي"
+    down>=2.0&&up>0.0->"متوسط"
+    down>0.0||up>0.0->"ضعيف"
+    else->"اتصال حقيقي — قياس السرعة غير متاح"
+   }
    val result=org.json.JSONObject().put("unit",unitName).put("unitKey",unitKey)
     .put("package",expectedPackage).put("country",country).put("server",server)
     .put("countryOnly",server.isBlank()).put("vpnConnected",network!=null)
-    .put("internetValidated",passed).put("passed",passed)
-    .put("grade",if(!passed)"غير مكتمل" else "تم التحقق — السرعة قيد القياس")
+    .put("internetValidated",passed).put("passed",passed).put("grade",grade)
     .put("measurement","background_post_open").put("checkedAt",checkedAt)
    val proofKeys=proof.keys();while(proofKeys.hasNext()){val k=proofKeys.next();result.put(k,proof.get(k))}
    val speedKeys=speed.keys();while(speedKeys.hasNext()){val k=speedKeys.next();result.put(k,speed.get(k))}
