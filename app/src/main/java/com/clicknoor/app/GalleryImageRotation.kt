@@ -311,6 +311,23 @@ object GalleryImageRotation {
     /** Copy to app-private storage, verify, then remove the original via its SAF grant. */
     @Synchronized
     fun hideImages(context: Context, treeUri: Uri, category: String = "all"): Result {
+        // Keep the exact SAF tree grant for later reads of hidden child documents.
+        // Without a persisted grant, the image can be hidden successfully in the
+        // current process but become unreadable after Android recreates the app.
+        try {
+            val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            context.contentResolver.takePersistableUriPermission(treeUri, flags)
+        } catch (_: SecurityException) {
+            // Some picker/provider combinations expose only one of the requested
+            // modes. Retain each mode independently when it was actually granted.
+            try { context.contentResolver.takePersistableUriPermission(
+                treeUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            ) } catch (_: Exception) {}
+            try { context.contentResolver.takePersistableUriPermission(
+                treeUri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            ) } catch (_: Exception) {}
+        } catch (_: Exception) {}
         val root = DocumentFile.fromTreeUri(context, treeUri)
             ?: return Result(false, "تعذر فتح المجلد المحدد.")
         if (!root.exists() || !root.isDirectory)
