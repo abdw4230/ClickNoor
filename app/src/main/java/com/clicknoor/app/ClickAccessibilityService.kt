@@ -6877,7 +6877,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
        val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
        val vpnNetworks=cm.allNetworks.filter{n->val caps=cm.getNetworkCapabilities(n);caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)}
        for(candidate in vpnNetworks){
-        val proof=inspectVpnExit(candidate)
+        val proof=inspectVpnExit(candidate,fast=true)
         if(proof.optString("exitCheckStatus")=="verified"&&proof.optString("exitIp").isNotBlank()){
          vpnNetwork=candidate;verifiedExit=proof;break
         }
@@ -6906,11 +6906,19 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
           }
           return@Thread
          }
+         // Real VPN exit is confirmed. Continue route immediately while
+         // the one-sample speed measurement continues on this worker thread.
+         h.post{
+          if(aiPlanRunning||aiVpnProfileTestMode){
+           statusLabel?.text="$name: تم تأكيد اتصال VPN الحقيقي — قياس السرعة يعمل في الخلفية"
+           runAiStep(steps,resumeIndex)
+          }
+         }
          val samples=ArrayList<Long>()
          repeat(1){var connection:java.net.HttpURLConnection?=null
           try{val t=android.os.SystemClock.elapsedRealtime()
            connection=vpnNetwork!!.openConnection(java.net.URL("https://connectivitycheck.gstatic.com/generate_204")) as java.net.HttpURLConnection
-           connection.requestMethod="GET";connection.connectTimeout=4000;connection.readTimeout=4000;connection.useCaches=false
+           connection.requestMethod="GET";connection.connectTimeout=1800;connection.readTimeout=1800;connection.useCaches=false
            if(connection.responseCode in 200..299)samples.add(android.os.SystemClock.elapsedRealtime()-t)
           }catch(_:Exception){}finally{try{connection?.disconnect()}catch(_:Exception){}}
          }
@@ -6918,8 +6926,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
          val jitter=if(samples.size>1)samples.zipWithNext().map{kotlin.math.abs(it.second-it.first).toDouble()}.average() else -1.0
          val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
          // Baseline on physical Wi-Fi/mobile immediately before this server/country VPN test.
-         val baseline=measurePhysicalNetworkBaseline(token)
-         val speed=measureVpnThroughput(vpnNetwork!!,token)
+         val baseline=measurePhysicalNetworkBaseline(token,fast=true)
+         val speed=measureVpnThroughput(vpnNetwork!!,token,fast=true)
          val relativePercent=vpnRelativeSpeedPercent(speed,baseline)
          val down=speed.optDouble("downloadMbps",0.0);val stable=samples.size*100
          // A proven VPN exit IP is valid even when the latency probe endpoint is blocked.
@@ -6938,13 +6946,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
           val all=try{org.json.JSONObject(p.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
           all.put(key,r);p.edit().putString("externalVpnCountryPreflightResults",all.toString()).apply()
           refreshExternalVpnCountryRanking(aiVpnTestPackage)
-          statusLabel?.text="$name: $grade — تم تأكيد الاتصال الحقيقي"
-          if(aiPlanRunning||aiVpnProfileTestMode)runAiStep(steps,resumeIndex)
+          statusLabel?.text="$name: $grade — اكتمل فحص السرعة في الخلفية"
          }
         }.start()
        }else if(elapsed<limit){
         statusLabel?.text="اختبار $name: جاري الاتصال — لم يبدأ قياس الجودة بعد"
-        h.postDelayed(this,200L)
+        h.postDelayed(this,80L)
        }else{
         val r=org.json.JSONObject().put("unit",name).put("unitKey",key).put("country",country).put("expectedCountry",country)
          .put("checkedAt",System.currentTimeMillis()).put("connectWaitMs",elapsed).put("timeoutMs",limit)
