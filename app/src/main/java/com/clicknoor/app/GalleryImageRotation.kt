@@ -455,12 +455,17 @@ object GalleryImageRotation {
         val mime = imageMime(context, fileUri, fileName)
         val destination = try { DocumentsContract.createDocument(context.contentResolver, parent, mime, fileName) } catch (_: Exception) { null } ?: return false
         return try {
+            var copied = 0L
             java.io.FileInputStream(file).use { input ->
                 context.contentResolver.openOutputStream(destination, "w")?.use { output ->
-                    input.copyTo(output)
+                    copied = input.copyTo(output)
                     output.flush()
                 } ?: throw IllegalStateException("تعذر الكتابة في المجلد الأصلي")
             }
+            val destinationDoc = DocumentFile.fromSingleUri(context, destination)
+            if (copied != file.length() || destinationDoc?.exists() != true ||
+                (destinationDoc.length() > 0L && destinationDoc.length() != copied))
+                throw IllegalStateException("لم يتم التحقق من اكتمال الصورة المستعادة")
             if (!file.delete()) throw IllegalStateException("تعذر إزالة النسخة المؤقتة")
             true
         } catch (_: Exception) {
@@ -558,6 +563,8 @@ object GalleryImageRotation {
                 while (destination.exists()) { destination = java.io.File(targetDirectory, stem + "_" + suffix + ext); suffix++ }
                 try {
                     sourceFile.copyTo(destination, overwrite = false)
+                    if (!destination.isFile || destination.length() != sourceFile.length())
+                        throw IllegalStateException("لم يتم التحقق من اكتمال نسخة الاستخراج")
                     if (!sourceFile.delete()) throw IllegalStateException("تعذر إزالة الملف من مجلد العرض")
                     extracted++
                 } catch (_: Exception) {
@@ -583,11 +590,19 @@ object GalleryImageRotation {
                 suffix++
             }
             try {
+                val originalSize = source.length()
+                var copied = 0L
                 val input = context.contentResolver.openInputStream(current)
                     ?: throw IllegalStateException("تعذر قراءة الصورة")
                 input.use { stream ->
-                    destination.outputStream().use { output -> stream.copyTo(output) }
+                    destination.outputStream().use { output ->
+                        copied = stream.copyTo(output)
+                        output.flush()
+                    }
                 }
+                if (copied <= 0L || (originalSize > 0L && copied != originalSize) ||
+                    (destination.length() > 0L && destination.length() != copied))
+                    throw IllegalStateException("لم يتم التحقق من اكتمال نسخة الاستخراج")
                 if (!source.delete()) {
                     destination.delete()
                     throw IllegalStateException("تعذر إزالة النسخة المخفية بعد نسخها")
