@@ -6730,7 +6730,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    val poll=object:Runnable{
     var checking=false
     override fun run(){
-     if(!aiPlanRunning&&!aiVpnProfileTestMode)return
+     if(!aiPlanRunning&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode)
      if(checking)return
      val elapsed=android.os.SystemClock.elapsedRealtime()-began
      checking=true
@@ -6866,7 +6866,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   // through the ordinary route engine at its exact position. It does not grant
   // or bypass Android consent; the user-recorded action is the consent action.
   // Evaluate a marked country segment after its end step has completed.
-  if(index>0 && aiVpnProfileTestMode){
+  if(index>0 && (aiVpnProfileTestMode || aiVpnQuickRouteTestMode)){
    val done=steps.optJSONObject(index-1)
    if(done?.optBoolean("_vpnTestUnitBoundary",false)==true){val key=done.optString("_vpnTestUnitKey")
     if(key.isNotBlank()&&aiVpnCountryCheckKeys.add("unit:"+key)){waitAndMeasureVpnTestUnit(steps,index,key,done.optString("_vpnTestUnitName").ifBlank{"وحدة VPN"},done.optString("_vpnTestUnitCountry").trim(),!aiVpnQuickRouteTestMode);return}}
@@ -7394,14 +7394,20 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    aiPlanCyclesDone++
    if(aiVpnProfileTestMode)finishExternalVpnProfileTest()
    if(aiVpnQuickRouteTestMode){
-    val passed=aiPlanFailedCycles.isEmpty()
     val quickPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    val unitResults=try{org.json.JSONObject(quickPrefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    val checked=ArrayList<org.json.JSONObject>()
+    val unitKeys=unitResults.keys()
+    while(unitKeys.hasNext()){val value=unitResults.optJSONObject(unitKeys.next())?:continue
+     if(value.optString("unitKey").startsWith(aiVpnTestPackage+"|"))checked.add(value)}
+    val passed=aiPlanFailedCycles.isEmpty() && checked.isNotEmpty() && checked.all{it.optBoolean("passed",false)}
     val quickResults=try{org.json.JSONObject(quickPrefs.getString("externalVpnQuickTestResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
     quickResults.put(aiVpnTestPackage,org.json.JSONObject()
      .put("package",aiVpnTestPackage).put("passed",passed)
      .put("routeName",quickPrefs.getString("externalVpnTestPath","").orEmpty())
-     .put("checkedAt",System.currentTimeMillis()).put("mode","quick_route_navigation")
-     .put("message",if(passed)"اكتمل مسار اختيار الدول والسيرفرات دون فحص السرعة" else "تعثر مسار اختيار الدول أو السيرفرات؛ راجع سجل الخطوات"))
+     .put("checkedAt",System.currentTimeMillis()).put("mode","quick_route_open_connection_no_speed")
+     .put("testedUnits",checked.size)
+     .put("message",if(passed)"تم تنفيذ Open بعد كل دولة/سيرفر وتأكيد اتصال VPN الحقيقي دون قياس السرعة" else "لم يكتمل تأكيد الاتصال الحقيقي لكل دولة/سيرفر؛ راجع سجل النتائج"))
     quickPrefs.edit().putString("externalVpnQuickTestResults",quickResults.toString()).apply()
     android.widget.Toast.makeText(this,if(passed)"نجح اختبار التنقل السريع للدول والسيرفرات" else "انتهى اختبار التنقل السريع مع وجود تعثر",android.widget.Toast.LENGTH_LONG).show()
     aiVpnQuickRouteTestMode=false
