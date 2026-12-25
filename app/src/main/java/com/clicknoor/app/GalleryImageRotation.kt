@@ -11,9 +11,10 @@ import org.json.JSONObject
 import java.security.SecureRandom
 
 /**
- * Moves the user's original image documents into hidden sibling folders.
- * No image bytes are copied. The original parent and document URIs are kept
- * so every item can be restored to its original folder.
+ * Keeps hidden originals and Google downloads in app-private storage after
+ * verifying each copy and removing the visible source. Original folder URIs
+ * are retained so users can restore files or extract the whole library.
+ * Legacy SAF-hidden items remain supported for backward compatibility.
  */
 object GalleryImageRotation {
     private const val PREFS = "clicknoor_gallery_images"
