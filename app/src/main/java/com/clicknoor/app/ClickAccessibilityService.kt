@@ -2895,13 +2895,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    if(finished)return
    finished=true
    unregisterNetworkWatcher()
-   if(retryAttempt>=2){
-    saveResult(false,reason+"_after_retries")
-    statusLabel?.text="فشل فصل/إعادة اتصال VPN بعد محاولتين إضافيتين — تم إيقاف المسار عند نفس خطوة Open دون تغيير السيرفر"
+   if(retryAttempt>=10){
+    saveResult(false,reason+"_after_10_retries")
+    statusLabel?.text="تعذر تأكيد اتصال VPN بعد 10 محاولات إضافية — تم إيقاف المسار عند نفس خطوة Open دون تغيير السيرفر"
     pauseAiStepForConfirmation(steps,index,"Open","تعذر تأكيد فصل الاتصال وإعادة تشغيله. لم يتم الانتقال إلى السيرفر التالي.")
     return
    }
-   statusLabel?.text="إعادة محاولة Open على نفس السيرفر ("+(retryAttempt+1)+"/2) — لن يتم تغيير السيرفر"
+   statusLabel?.text="إعادة محاولة تشغيل Open على نفس السيرفر ("+(retryAttempt+1)+"/10) — انتظار حالة أندرويد قبل أي محاولة أخرى، ولن يتم تغيير السيرفر"
    h.postDelayed({
     if(!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
     val retryWasConnected=isAndroidVpnTransportActive()
