@@ -4918,7 +4918,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
        }
        lookAhead++
       }
-      if(!countryHasServers)addMenu()
+      // The saved picker action is placed before every country choice.
+      // When servers exist, the first server follows the country directly.
+      addMenu()
       val isRepeatedOnceCountry=
        nextCountryKey.isNotBlank() &&
        (nextCountryKey in onceOnlyCountriesSeen ||
@@ -4960,8 +4962,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
         addCountry(countryStep,false)
        }
       }
-      // One "choose server" tap immediately before every server selection.
-      addMenu()
+      // The first server after a country is selected directly. For every
+      // subsequent server, reopen the picker immediately before its selection.
+      if(serverCountInCountry>0)addMenu()
      }
      expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
      if(isServer&&original.optBoolean("enabled",true))serverCountInCountry++
