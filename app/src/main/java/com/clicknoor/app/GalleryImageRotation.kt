@@ -91,8 +91,9 @@ object GalleryImageRotation {
     }
 
     private fun treeScoped(context: Context, uri: Uri): Uri {
-        val alreadyTree = try { DocumentsContract.isTreeUri(uri) } catch (_: Exception) { false }
-        if (alreadyTree) return uri
+        // isTreeUri() is true for child documents under /tree/.../document/... too.
+        // Always normalize through scopeInTree so a child is never mistaken for
+        // the selected root document.
         val tree = embeddedTree(uri)
             ?: prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
         return scopeInTree(uri, tree)
@@ -488,7 +489,10 @@ object GalleryImageRotation {
         }
         val scopedParent = scopeInTree(parent, tree)
         val parentId = try {
-            if (DocumentsContract.isTreeUri(scopedParent)) DocumentsContract.getTreeDocumentId(scopedParent)
+            if (scopedParent.toString().contains("/document/"))
+                DocumentsContract.getDocumentId(scopedParent)
+            else if (DocumentsContract.isTreeUri(scopedParent))
+                DocumentsContract.getTreeDocumentId(scopedParent)
             else DocumentsContract.getDocumentId(scopedParent)
         } catch (_: Exception) { return current }
         val childrenUri = try {
