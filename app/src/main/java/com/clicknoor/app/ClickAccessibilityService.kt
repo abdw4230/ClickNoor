@@ -4944,13 +4944,13 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
        }
       }
       if(serverCountInCountry>0){
-       // When the country is selected once, servers in that same country are
-       // consecutive: do not reopen the server picker or reselect the country.
-       // If "select country once" is off, reopen the picker and reselect the
-       // country before this server, keeping the required menu -> country -> server order.
+       // Every server after the first requires the saved "choose server" action.
+       // When "select country once" is enabled, keep the current country and
+       // reopen only the server picker; do not tap the country again.
+       // When it is disabled, preserve the full menu -> country -> server order.
+       addMenu()
        val countryStep=currentCountryStep
        if(countryStep!=null&&!countryStep.optBoolean("vpnCountryOnceForServers",false)){
-        addMenu()
         addCountry(countryStep)
        }
       }
