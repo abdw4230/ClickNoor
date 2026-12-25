@@ -2954,17 +2954,17 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       if(disconnectConfirmedPolls>=1){startReconnectImmediately();return}
      }else disconnectConfirmedPolls=0
      if(elapsed>=timeout)retrySameOpen("old_vpn_tunnel_did_not_disconnect")
-     else h.postDelayed(this,25L)
+     else h.postDelayed(this,10L)
      return
     }
     if(phase=="reconnect"){
      // The second Open tap is in progress. Never issue another toggle tap.
-     h.postDelayed(this,25L)
+     h.postDelayed(this,10L)
      return
     }
     if(connected){finishVerified();return}
     if(elapsed>=timeout)retrySameOpen("new_vpn_tunnel_not_detected")
-    else h.postDelayed(this,25L)
+    else h.postDelayed(this,10L)
    }
   }
   // Android's VPN transport callback runs independently of route delays:
@@ -2992,7 +2992,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   statusLabel?.text=if(wasConnectedBefore)
    "تم الضغط على Open — مراقبة حالة VPN في أندرويد لإعادة الضغط فور الفصل"
    else "تم الضغط على Open — مراقبة اتصال VPN في أندرويد مباشرة"
-  poll?.let{h.post(it)}
+  poll?.run()
  }
 
 private var pendingPlaybackEvent: String? = null
