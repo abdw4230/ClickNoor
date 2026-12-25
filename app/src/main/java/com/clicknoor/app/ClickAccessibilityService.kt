@@ -72,7 +72,7 @@ class ClickAccessibilityService: AccessibilityService() {
   statusLabel?.text="تم إيقاف ClickNoor مركزيًا بواسطة المدير — حاجز اللمس مرفوع"
   android.widget.Toast.makeText(this,"تم إيقاف ClickNoor عن بُعد بواسطة المدير",android.widget.Toast.LENGTH_LONG).show()
  }
- private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private var aiPlanFreshRun=false; private var aiVpnProfileTestMode=false; private var aiVpnQuickRouteTestMode=false; private var aiVpnTestPackage=""; private var aiVpnTestCountry=""; private var aiVpnBaseRouteSteps:org.json.JSONArray?=null; private var aiVpnProfileIndex=-1; private var aiVpnSetupStepsCount=0; private var aiVpnRecoveryActive=false; private var aiVpnRecoveryMainSteps:org.json.JSONArray?=null; private var aiVpnRecoveryResumeIndex=0; private var aiVpnRecoveryOriginalSetupCount=0; private var aiVpnBackgroundMonitor:Runnable?=null; private var aiVpnBackgroundBadSamples=0; private var aiVpnBackgroundLastSpeedCheckAt=0L; private val aiVpnCountryCheckKeys=HashSet<String>(); private var aiVpnBaseStartIndex=0; private var aiRunEditableRouteSnapshot:org.json.JSONArray?=null; private var aiRunEditableRouteName=""; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; @Volatile private var aiPlanRunning=false; private var aiRouteScreenshotPendingId=""; private var aiRouteScreenshotPendingIndex=-1; private var aiRouteScreenshotTimeout:Runnable?=null; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var aiCallPauseActive=false; @Volatile private var aiLastForegroundPackageName=""; @Volatile private var aiLastForegroundPageSignature=""; private var aiVpnOpenObservedPackage=""; private var aiVpnOpenEntryGeneration=0L; private val aiVpnOpenExecutedEntries=HashMap<String,Long>(); private var aiVpnOpenPendingStepIndex=-1; private var aiVpnOpenPendingPackage=""; private var aiVpnOpenPendingGeneration=0L; private var aiCallResumeRunnable:Runnable?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanStartedAtMs=0L; private var aiPlanTimer:Runnable?=null; @Volatile private var aiCachedCapacityFactor=1.0f; private var aiCapacityMonitorThread:Thread?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiFallbackExecutionSteps:org.json.JSONArray?=null; private var aiFallbackParentSteps:org.json.JSONArray?=null; private var aiFallbackResumeIndex=-1; private val aiFallbackFailedIndexes=HashSet<Int>(); private var aiFallbackLastStartedIndex=-1; private val aiCycleRetryAttempts=HashMap<Int,Int>(); private val aiCycleFirstFailureDetails=HashMap<Int,String>(); private val aiFallbackRestartedCycles=HashSet<Int>(); private var aiLearningMode=false; private var aiRouteScreenObservations=org.json.JSONArray(); private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiEstimateAdaptiveMs=380L; private var aiEstimateUiMs=380L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiGenericTargetWaitKey=""; private var aiDeferredTargetSteps:org.json.JSONArray?=null; private var aiDeferredTargetStep:org.json.JSONObject?=null; private var aiDeferredTargetIndex=-1; private var aiDeferredTargetReady=false; private var aiDeferredTargetWatcher:Runnable?=null; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLocalBaselineSignature=""; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
+ private val scrollCommit=Runnable { pendingScrollLine?.let{appendRecordedEvent(it)}; pendingScrollLine=null }; private var active=false; private var delay=1000L; private var tapDuration=60L; private var maxCycles=0; private var cycles=0; private var pts=listOf<Pair<Float,Float>>(); private var index=0; private var targetImageUri: String?=null; private var waitingForImage=false; private var target=""; private var bubble:View?=null; private var overlayParams:WindowManager.LayoutParams?=null; private var overlayManager:WindowManager?=null; private var statusLabel:TextView?=null; private var recording=false; private var playbackEvents=listOf<String>(); private var playbackIndex=0; private var playbackWaiting=false; private var pendingScrollLine:String?=null; private val scrollPositions=HashMap<String,Pair<Int,Int>>(); private var relayWindow:FrameLayout?=null; private var relayManager:WindowManager?=null; private var relayParams:WindowManager.LayoutParams?=null; private var relayOverlayTemporarilyRemoved=false; private val aiMovedButtonAlerts=HashSet<String>(); private var aiPlanCycles=1; private var aiPlanStartIndex=0; private var aiPlanCyclesDone=0; private var aiPlanFreshRun=false; private var aiVpnProfileTestMode=false; private var aiVpnQuickRouteTestMode=false; private var aiVpnTestPackage=""; private var aiVpnTestCountry=""; private var aiVpnBaseRouteSteps:org.json.JSONArray?=null; private var aiVpnProfileIndex=-1; private var aiVpnSetupStepsCount=0; private var aiVpnRecoveryActive=false; private var aiVpnRecoveryMainSteps:org.json.JSONArray?=null; private var aiVpnRecoveryResumeIndex=0; private var aiVpnRecoveryOriginalSetupCount=0; private var aiVpnBackgroundMonitor:Runnable?=null; private var aiVpnBackgroundBadSamples=0; private var aiVpnBackgroundSpeedBadSamples=0; private var aiVpnBackgroundLastSpeedCheckAt=0L; private val aiVpnCountryCheckKeys=HashSet<String>(); private var aiVpnBaseStartIndex=0; private var aiRunEditableRouteSnapshot:org.json.JSONArray?=null; private var aiRunEditableRouteName=""; private val aiPlanFailedCycles=ArrayList<Int>(); private var aiCycleFailureKey=""; private var aiRecentsStepPending=false; @Volatile private var aiPlanRunning=false; private var aiRouteScreenshotPendingId=""; private var aiRouteScreenshotPendingIndex=-1; private var aiRouteScreenshotTimeout:Runnable?=null; private var aiManualTouchActive=false; private var aiManualTouchResumeRequired=false; private var aiGestureDispatchInProgress=false; private var aiPreWaitStepIndex=-1; private var aiPreWaitCycle=-1; private var aiPreWaitDeadlineMs=0L; private var aiCoverWaitStepIndex=-1; private var aiCoverWaitCycle=-1; private var aiLastStepStartedAt=0L; private var aiWaitingForInternet=false; private var aiInternetAppInPath=false; private var aiInternetWaitRunnable:Runnable?=null; private var aiInternetWakeLock:PowerManager.WakeLock?=null; private var aiCallPauseActive=false; @Volatile private var aiLastForegroundPackageName=""; @Volatile private var aiLastForegroundPageSignature=""; private var aiVpnOpenObservedPackage=""; private var aiVpnOpenEntryGeneration=0L; private val aiVpnOpenExecutedEntries=HashMap<String,Long>(); private var aiVpnOpenPendingStepIndex=-1; private var aiVpnOpenPendingPackage=""; private var aiVpnOpenPendingGeneration=0L; private var aiCallResumeRunnable:Runnable?=null; private var countdownLabel:TextView?=null; private var aiPlanDeadlineMs=0L; private var aiPlanStartedAtMs=0L; private var aiPlanTimer:Runnable?=null; @Volatile private var aiCachedCapacityFactor=1.0f; private var aiCapacityMonitorThread:Thread?=null; private var aiPlanPauseRequested=false; private var aiPlanPaused=false; private var aiPausedAtIndex=0; private var aiActiveSteps:org.json.JSONArray?=null; private var aiFallbackExecutionSteps:org.json.JSONArray?=null; private var aiFallbackParentSteps:org.json.JSONArray?=null; private var aiFallbackResumeIndex=-1; private val aiFallbackFailedIndexes=HashSet<Int>(); private var aiFallbackLastStartedIndex=-1; private val aiCycleRetryAttempts=HashMap<Int,Int>(); private val aiCycleFirstFailureDetails=HashMap<Int,String>(); private val aiFallbackRestartedCycles=HashSet<Int>(); private var aiLearningMode=false; private var aiRouteScreenObservations=org.json.JSONArray(); private var aiAdaptiveDelayMs=380L; private var aiLastUiLatencyMs=0L; private var aiEstimateAdaptiveMs=380L; private var aiEstimateUiMs=380L; private var aiCurrentStepIndex=0; private var aiStepTimingKey=""; private var aiStepStartedAtMs=0L; private var aiPreDelayAppliedKey=""; private var aiGenericTargetWaitKey=""; private var aiDeferredTargetSteps:org.json.JSONArray?=null; private var aiDeferredTargetStep:org.json.JSONObject?=null; private var aiDeferredTargetIndex=-1; private var aiDeferredTargetReady=false; private var aiDeferredTargetWatcher:Runnable?=null; private var aiStepUiEventCount=0; private var aiStepEventBaseline=0; private var aiStepLocalBaselineSignature=""; private var aiStepLastEventType=""; private var aiStepLastEventText=""; private var aiSkipThroughIndex=-1; private var aiConditionalSkipWord=""; private var aiConditionalSkipCount=0; private var aiConditionalSkipStartStep=1; private var relayRecordingActive=false; private val relayPoints=ArrayList<Pair<Float,Float>>(); private var relayDownAt=0L; private var relayLastSampleAt=0L
  private var activeFloatingMenu:View?=null; private var activeFloatingBubble:TextView?=null
  private var aiFloatingMenuHiddenForRun=false
  private var temporarilyRemovedFloatingOverlay:View?=null
@@ -4748,12 +4748,25 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    })
    return result
   }
+  private fun getSavedExternalVpnPreflightBaseline(token:String,fast:Boolean=true):org.json.JSONObject{
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val saved=prefs.getString("externalVpnPreflightPhysicalBaseline","").orEmpty()
+   if(saved.isNotBlank())return try{org.json.JSONObject(saved)}catch(_:Exception){org.json.JSONObject()}
+   val measured=measurePhysicalNetworkBaseline(token,fast)
+   prefs.edit().putString("externalVpnPreflightPhysicalBaseline",measured.toString())
+    .putLong("externalVpnPreflightPhysicalBaselineAt",System.currentTimeMillis()).apply()
+   return measured
+  }
   private fun vpnRelativeSpeedPercent(vpn:org.json.JSONObject,baseline:org.json.JSONObject):Double{
    val base=baseline.optDouble("downloadMbps",-1.0);val current=vpn.optDouble("downloadMbps",-1.0)
    return if(base>0.0&&current>0.0)(current/base*100.0).coerceAtMost(200.0) else -1.0
   }
-  private fun adjustVpnGradeForBaseline(grade:String,relativePercent:Double):String{
+  private fun adjustVpnGradeForBaseline(grade:String,relativePercent:Double,baseline:org.json.JSONObject=org.json.JSONObject()):String{
    if(relativePercent<0)return grade
+   val baseDownload=baseline.optDouble("downloadMbps",-1.0)
+   // When the ordinary Wi-Fi/mobile connection is already slow, absolute Mbps
+   // thresholds must not blame the VPN server for the underlying network.
+   if(baseDownload>0.0 && baseDownload<2.0 && relativePercent>=70.0 && grade=="ضعيف")return "متوسط"
    return when{relativePercent<50.0->"ضعيف";relativePercent<70.0&&grade in listOf("ممتاز","قوي")->"متوسط";else->grade}
   }
 
@@ -5417,14 +5430,24 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    aiEstimateAdaptiveMs=aiAdaptiveDelayMs.coerceIn(220L,2200L)
    aiEstimateUiMs=if(aiLastUiLatencyMs>0L)aiLastUiLatencyMs.coerceIn(180L,5000L) else aiEstimateAdaptiveMs
    startAiPlanCountdown(steps,(aiPlanCycles-aiPlanCyclesDone).coerceAtLeast(1))
-   statusLabel?.text=if(aiVpnQuickRouteTestMode)"اختبار VPN السريع: تنفيذ Open بعد كل دولة وسيرفر وتأكيد الاتصال الحقيقي دون قياس السرعة" else if(selectedVpn!=null)"بدء المسار بعد تجهيز VPN: "+selectedVpn!!.second else "بدء تشغيل المسار"
+   statusLabel?.text=if(aiVpnQuickRouteTestMode)"اختبار VPN السريع: إعادة تشغيل الخطوات دون فحص أو انتظار اتصال أو قياس سرعة" else if(selectedVpn!=null)"بدء المسار بعد تجهيز VPN: "+selectedVpn!!.second else "بدء تشغيل المسار"
    val beginRouteExecution={
     if(aiPlanRunning){
      if(selectedVpn!=null){aiPlanStartIndex=0;aiCurrentStepIndex=0;launchExternalVpnProfile(selectedVpn!!.second,steps)}
      else runAiStep(steps,aiPlanStartIndex)
     }
    }
-   if(!preserveActiveRouteSnapshot && !aiVpnProfileTestMode)rotateGalleryImageThen{beginRouteExecution()}
+   if(aiVpnProfileTestMode && !aiVpnQuickRouteTestMode){
+    statusLabel?.text="قياس سرعة الإنترنت العادي أولاً قبل اختبار السيرفرات والدول..."
+    Thread{
+     val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
+     val baseline=measurePhysicalNetworkBaseline(token,fast=false)
+     baseline.put("capturedBeforeVpnServerTests",true).put("capturedAt",System.currentTimeMillis())
+     learningPrefs.edit().putString("externalVpnPreflightPhysicalBaseline",baseline.toString())
+      .putLong("externalVpnPreflightPhysicalBaselineAt",System.currentTimeMillis()).apply()
+     h.post{if(aiPlanRunning)beginRouteExecution()}
+    }.start()
+   }else if(!preserveActiveRouteSnapshot && !aiVpnProfileTestMode)rotateGalleryImageThen{beginRouteExecution()}
    else beginRouteExecution()
   }catch(_:Exception){
    aiPlanRunning=false
@@ -6552,10 +6575,11 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   aiVpnBackgroundMonitor?.let{h.removeCallbacks(it)}
   aiVpnBackgroundMonitor=null
   aiVpnBackgroundBadSamples=0
+  aiVpnBackgroundSpeedBadSamples=0
   aiVpnBackgroundLastSpeedCheckAt=0L
  }
  private fun ensureAiVpnBackgroundMonitor(fallbackSteps:org.json.JSONArray){
-  if(!aiPlanRunning||aiVpnProfileTestMode||aiVpnRecoveryActive||aiVpnProfileIndex<0)return
+  if(!aiPlanRunning||aiVpnProfileTestMode||aiVpnQuickRouteTestMode||aiVpnRecoveryActive||aiVpnProfileIndex<0)return
   if(aiVpnBackgroundMonitor!=null)return
   val monitor=object:Runnable{
    override fun run(){
@@ -6580,7 +6604,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      }
      if(serverIndex>=0&&country.isNotBlank())break
     }
-    if(serverIndex<0){h.postDelayed(this,12000L);return}
+    if(serverIndex<0 && country.isBlank()){h.postDelayed(this,12000L);return}
     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
     val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
     val pkg=profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty().trim()
@@ -6592,6 +6616,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      var avg=-1.0
      var successes=0
      var speed=org.json.JSONObject()
+     var physicalSpeed=org.json.JSONObject()
      var vpnReady=false
      try{
       vpnReady=isExternalVpnReady()&&hasValidatedInternet()
@@ -6613,32 +6638,54 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
        if(checkSpeed){
         val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
         speed=measureVpnThroughput(net,token)
+        physicalSpeed=measurePhysicalNetworkBaseline(token,fast=true)
        }
       }
      }catch(_:Exception){}
      val down=speed.optDouble("downloadMbps",-1.0)
      val up=speed.optDouble("uploadMbps",-1.0)
-     val severe=!vpnReady||successes==0||(avg>2200.0&&successes<3)||(checkSpeed&&down>0&&up>0&&down<0.35&&up<0.20)
+     val connectivitySevere=!vpnReady||successes==0||(avg>2200.0&&successes<3)
+     val all=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+     val key=if(serverIndex>=0)"$pkg|$country|server:$serverIndex" else "$pkg|$country|country-only"
+     val previous=all.optJSONObject(key)
+     val previousDown=previous?.optDouble("downloadMbps",-1.0)?:-1.0
+     val previousUp=previous?.optDouble("uploadMbps",-1.0)?:-1.0
+     val previousBaselineDown=previous?.optDouble("baselineDownloadMbps",-1.0)?:-1.0
+     val currentPhysicalDown=physicalSpeed.optDouble("downloadMbps",-1.0)
+     val networkDegraded=previousBaselineDown>0.0&&currentPhysicalDown>0.0&&currentPhysicalDown<previousBaselineDown*0.55
+     val directDrop=previousDown>0.0&&down>0.0&&down<previousDown*0.35&&
+      (previousUp<=0.0||up<=0.0||up<previousUp*0.35)
+     val ratioDrop=previousDown>0.0&&previousBaselineDown>0.0&&currentPhysicalDown>0.0&&down>0.0&&
+      (down/currentPhysicalDown)<((previousDown/previousBaselineDown)*0.45)
+     val speedSevere=checkSpeed&&!networkDegraded&&(directDrop||ratioDrop)
+     val speedDropPercent=if(previousDown>0.0&&down>0.0)down/previousDown*100.0 else 1000.0
      h.post{
       if(!aiPlanRunning||aiVpnRecoveryActive||aiWaitingForInternet)return@post
+      if(checkSpeed)aiVpnBackgroundSpeedBadSamples=if(speedSevere)aiVpnBackgroundSpeedBadSamples+1 else 0
+      val speedDropConfirmed=checkSpeed&&speedSevere&&(speedDropPercent<25.0||aiVpnBackgroundSpeedBadSamples>=2)
+      val severe=connectivitySevere||speedDropConfirmed
       if(!severe){aiVpnBackgroundBadSamples=0;h.postDelayed(this,12000L);return@post}
-      aiVpnBackgroundBadSamples++
-      if(aiVpnBackgroundBadSamples<2){statusLabel?.text="مراقبة VPN: ضعف شديد — إعادة التحقق قبل التبديل";h.postDelayed(this,8000L);return@post}
-      val key="$pkg|$country|server:$serverIndex"
-      val all=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-      val old=all.optJSONObject(key)?:org.json.JSONObject()
-      old.put("unit",serverName.ifBlank{"سيرفر"}).put("unitKey",key).put("grade",if(vpnReady)"ضعيف" else "فشل")
+      if(!speedDropConfirmed){
+       aiVpnBackgroundBadSamples++
+       if(aiVpnBackgroundBadSamples<2){statusLabel?.text="مراقبة VPN: ضعف اتصال — إعادة التحقق قبل التبديل";h.postDelayed(this,8000L);return@post}
+      }
+      val allLatest=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+      val old=allLatest.optJSONObject(key)?:org.json.JSONObject()
+      old.put("unit",serverName.ifBlank{country.ifBlank{"دولة"}}).put("unitKey",key)
+       .put("grade",if(!vpnReady)"فشل" else "ضعيف")
        .put("passed",vpnReady).put("vpnConnected",isExternalVpnConnected()).put("internetValidated",hasValidatedInternet())
        .put("backgroundMonitor",true).put("checkedAt",System.currentTimeMillis()).put("latencyAverageMs",if(avg>=0)avg else org.json.JSONObject.NULL)
-       .put("probeSuccessPercent",successes*100/3)
+       .put("probeSuccessPercent",successes*100/3).put("networkDegraded",networkDegraded)
+       .put("runtimeDropPercent",if(speedDropPercent<1000.0)speedDropPercent else org.json.JSONObject.NULL)
       val sk=speed.keys();while(sk.hasNext()){val k=sk.next();old.put(k,speed.get(k))}
-      all.put(key,old);prefs.edit().putString("externalVpnCountryPreflightResults",all.toString()).apply()
+      val pk=physicalSpeed.keys();while(pk.hasNext()){val k=pk.next();old.put("runtimePhysical"+k.replaceFirstChar{it.uppercase()},physicalSpeed.get(k))}
+      allLatest.put(key,old);prefs.edit().putString("externalVpnCountryPreflightResults",allLatest.toString()).apply()
       aiVpnBackgroundBadSamples=0
       stopAiVpnBackgroundMonitor()
-      statusLabel?.text="ضعف شديد في $serverName — إيقاف مؤقت وتجهيز سيرفر بديل"
+      statusLabel?.text=if(serverName.isNotBlank())"ضعف مفاجئ في $serverName — إيقاف مؤقت وتجهيز بديل" else "ضعف مفاجئ في $country — تجهيز دولة بديلة"
       if(!startRecordedVpnRecovery(active,index)){
        if(!vpnReady)waitForExternalVpn(active,index)
-       else statusLabel?.text="السيرفر ضعيف ولا يوجد مسار بديل صالح محفوظ — أوقفت التبديل التلقائي"
+       else statusLabel?.text="الأداء ضعيف ولا يوجد بديل صالح محفوظ — لم أغيّر الاتصال تلقائيًا"
       }
      }
     }.start()
@@ -6950,7 +6997,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
          val jitter=if(samples.size>1)samples.zipWithNext().map{kotlin.math.abs(it.second-it.first).toDouble()}.average() else -1.0
          val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
          // Baseline on physical Wi-Fi/mobile immediately before this server/country VPN test.
-         val baseline=measurePhysicalNetworkBaseline(token,fast=true)
+         val baseline=getSavedExternalVpnPreflightBaseline(token,fast=true)
          val speed=measureVpnThroughput(vpnNetwork!!,token,fast=true)
          val relativePercent=vpnRelativeSpeedPercent(speed,baseline)
          val down=speed.optDouble("downloadMbps",0.0);val stable=samples.size*100
@@ -6959,7 +7006,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
          val rawGrade=if(samples.size<2){
           when{down>=10.0->"ممتاز";down>=5.0->"قوي";down>=2.0->"متوسط";down>0.0->"ضعيف";else->"غير مكتمل"}
          }else if(avg<250&&down>=10&&stable>=90)"ممتاز" else if(avg<400&&down>=5&&stable>=80)"قوي" else if(avg<700&&down>=2&&stable>=60)"متوسط" else if(down>0.0)"ضعيف" else "غير مكتمل"
-         val grade=adjustVpnGradeForBaseline(rawGrade,relativePercent)
+         val grade=adjustVpnGradeForBaseline(rawGrade,relativePercent,baseline)
          r.put("latencyAverageMs",if(avg>=0)avg else org.json.JSONObject.NULL).put("latencyJitterMs",if(jitter>=0)jitter else org.json.JSONObject.NULL)
           .put("probeSuccessPercent",stable).put("latencySamples",samples.size).put("grade",grade)
           .put("vpnVsBaseDownloadPercent",if(relativePercent>=0)relativePercent else org.json.JSONObject.NULL)
@@ -7136,7 +7183,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
        }
        val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
        // Measure physical Wi-Fi/mobile speed first for this country.
-       val baseline=measurePhysicalNetworkBaseline(token)
+       val baseline=getSavedExternalVpnPreflightBaseline(token,fast=false)
        val throughput=if(activeVpn!=null)measureVpnThroughput(activeVpn,token) else org.json.JSONObject().put("speedStatus","vpn_network_missing")
        val relativePercent=vpnRelativeSpeedPercent(throughput,baseline)
        h.post{
@@ -7150,7 +7197,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
           average<700 && countryDown>=2 && stability>=60 -> "متوسط"
           else -> "ضعيف"
          }
-         val countryGrade=adjustVpnGradeForBaseline(rawCountryGrade,relativePercent)
+         val countryGrade=adjustVpnGradeForBaseline(rawCountryGrade,relativePercent,baseline)
          record.put("grade",countryGrade).put("country",countryName).put("unit",countryName)
           .put("vpnVsBaseDownloadPercent",if(relativePercent>=0)relativePercent else org.json.JSONObject.NULL)
          record.put("latencyAverageMs",if(average>=0)average else org.json.JSONObject.NULL)
@@ -7422,6 +7469,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   // Set the active step before any delayed overlay/cover checks so every
   // step after the first remains eligible for the automatic cover watcher.
   aiCurrentStepIndex=index
+  if(!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&!aiVpnRecoveryActive)ensureAiVpnBackgroundMonitor(steps)
   val activePackage=currentForegroundPackageName()
   if(aiVpnOpenPendingStepIndex>=0 && index!=aiVpnOpenPendingStepIndex){
    if(aiVpnOpenPendingPackage.isNotBlank()) aiVpnOpenExecutedEntries[aiVpnOpenPendingPackage]=aiVpnOpenPendingGeneration
