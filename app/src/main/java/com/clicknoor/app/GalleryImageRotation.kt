@@ -376,7 +376,7 @@ object GalleryImageRotation {
     private fun restoreFileToDocumentParent(context: Context, fileUri: Uri, parentUri: Uri, fileName: String): Boolean {
         val file = try { java.io.File(fileUri.path ?: "") } catch (_: Exception) { return false }
         if (!file.isFile) return false
-        val parent = treeScoped(context, parentUri)
+        val parent = scopeInTree(parentUri, treeForParent(context, parentUri))
         val mime = imageMime(context, fileUri, fileName)
         val destination = try { DocumentsContract.createDocument(context.contentResolver, parent, mime, fileName) } catch (_: Exception) { null } ?: return false
         return try {
