@@ -622,14 +622,19 @@ object GalleryImageRotation {
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             if (!item.optBoolean("revealed", false)) continue
-            if (item.optBoolean("privateStored", false)) {
-                val displayText = item.optString("displayUri")
-                if (displayText.isNotBlank()) {
-                    val displayUri = Uri.parse(displayText)
-                    if (uriExists(context, displayUri) && !deleteStoredUri(context, displayUri))
-                        return Result(false, "تعذر إزالة نسخة العرض السابقة؛ بقيت الصورة الأصلية الآمنة محفوظة.", items.length())
-                }
+            val displayText = item.optString("displayUri")
+            if (displayText.isNotBlank()) {
+                val displayUri = Uri.parse(displayText)
+                if (uriExists(context, displayUri) && !deleteStoredUri(context, displayUri))
+                    return Result(false, "تعذر إزالة نسخة العرض السابقة؛ بقيت الصورة المخفية محفوظة كما هي.", items.length())
                 item.put("revealed", false).remove("displayUri")
+                save(context, items)
+                continue
+            }
+            // Compatibility with older builds that moved non-private images into
+            // the display folder instead of keeping a separate display copy.
+            if (item.optBoolean("privateStored", false)) {
+                item.put("revealed", false)
                 save(context, items)
                 continue
             }
@@ -658,15 +663,16 @@ object GalleryImageRotation {
         if (candidates.isEmpty()) candidates = unseen
         val selected = candidates[SecureRandom().nextInt(candidates.size)]
         val item = items.getJSONObject(selected)
-        val privateStored = item.optBoolean("privateStored", false)
         val current = Uri.parse(item.optString("currentUri"))
-        val moved = transferToFolder(
+        // Always copy into the independently selected display folder. Keep the
+        // managed hidden source untouched so it can be restored to its own folder
+        // later and so the display folder need not share its original tree/provider.
+        val displayCopy = transferToFolder(
             context, current, Uri.parse(item.optString("hiddenParent")), displayFolder,
-            item.optString("name"), preserveSource = privateStored
-        ) ?: return Result(false, "تعذر عرض الصورة في المجلد الذي حددته. تأكد من صلاحية المجلد ومساحته.", items.length())
-        if (privateStored) item.put("displayUri", moved.toString())
-        else item.put("currentUri", moved.toString())
-        item.put("revealed", true).put("seen", true)
+            item.optString("name"), preserveSource = true
+        ) ?: return Result(false, "تعذر نسخ الصورة إلى مجلد العرض الذي حددته. تأكد من صلاحية المجلد ومساحته.", items.length())
+        item.put("displayUri", displayCopy.toString())
+            .put("revealed", true).put("seen", true)
         val selectedKey = key(item)
         save(context, items, selectedKey)
         return Result(true, "تم عرض صورة جديدة في مجلد العرض المحدد. المتبقي في هذه الدورة: " +
@@ -687,13 +693,10 @@ object GalleryImageRotation {
         var failed = 0
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
-            if (item.optBoolean("privateStored", false) && item.optBoolean("revealed", false)) {
-                val displayText = item.optString("displayUri")
-                if (displayText.isNotBlank()) {
-                    val displayUri = Uri.parse(displayText)
-                    if (uriExists(context, displayUri) && !deleteStoredUri(context, displayUri)) {
-                        remaining.put(item); failed++; continue
-                    }
+            if (item.optBoolean("revealed", false) && item.optString("displayUri").isNotBlank()) {
+                val displayUri = Uri.parse(item.optString("displayUri"))
+                if (uriExists(context, displayUri) && !deleteStoredUri(context, displayUri)) {
+                    remaining.put(item); failed++; continue
                 }
                 item.put("revealed", false).remove("displayUri")
                 save(context, items)
@@ -791,14 +794,14 @@ object GalleryImageRotation {
             val item = items.optJSONObject(i) ?: continue
             val revealed = item.optBoolean("revealed", false)
             val originalParent = Uri.parse(item.optString("originalParent"))
-            if (item.optBoolean("privateStored", false)) {
-                val displayText = item.optString("displayUri")
-                if (revealed && displayText.isNotBlank()) {
-                    val displayUri = Uri.parse(displayText)
-                    if (uriExists(context, displayUri) && !deleteStoredUri(context, displayUri)) {
-                        remaining.put(item); blocked++; continue
-                    }
+            if (revealed && item.optString("displayUri").isNotBlank()) {
+                val displayUri = Uri.parse(item.optString("displayUri"))
+                if (uriExists(context, displayUri) && !deleteStoredUri(context, displayUri)) {
+                    remaining.put(item); blocked++; continue
                 }
+                item.put("revealed", false).remove("displayUri")
+            }
+            if (item.optBoolean("privateStored", false)) {
                 val privateSource = Uri.parse(item.optString("currentUri"))
                 if (privateSource.scheme == "file" &&
                     restoreFileToDocumentParent(context, privateSource, originalParent, item.optString("name"))) {
@@ -808,8 +811,11 @@ object GalleryImageRotation {
                 }
                 continue
             }
-            val sourceParent = if (revealed) getRotationDisplayFolder(context)
-                ?: originalParent
+            // New records keep their hidden source in hiddenParent while the
+            // independently selected display folder contains only displayUri.
+            // Old records without displayUri may still have been moved there.
+            val sourceParent = if (revealed && item.optString("displayUri").isBlank())
+                getRotationDisplayFolder(context) ?: originalParent
             else Uri.parse(item.optString("hiddenParent"))
             val sourceTree = treeForParent(context, sourceParent)
             val currentRaw = Uri.parse(item.optString("currentUri"))
@@ -882,7 +888,7 @@ object GalleryImageRotation {
             val raw = item.optString("currentUri")
             if (raw.isBlank()) continue
             val uri = try { Uri.parse(raw) } catch (_: Exception) { continue }
-            val sourceParent = if (item.optBoolean("revealed", false))
+            val sourceParent = if (item.optBoolean("revealed", false) && item.optString("displayUri").isBlank())
                 getRotationDisplayFolder(context) ?: Uri.parse(item.optString("originalParent"))
             else Uri.parse(item.optString("hiddenParent"))
             val scoped = if (uri.scheme == "file") uri else scopeInTree(uri, treeForParent(context, sourceParent))
