@@ -2754,6 +2754,79 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  private fun hasAndroidVpnConnectionForPackage(expectedPackage:String):Boolean{
   return expectedPackage.isNotBlank()&&isExternalVpnConnectedForPackage(expectedPackage)
  }
+ // After Android reports a VPN tunnel, verify usable internet and measure
+ // throughput on that exact VPN Network off the route/UI thread. This runs
+ // for each Open after a server selection and also for country-only selections.
+ private fun startVpnBackgroundPostOpenCheck(steps:org.json.JSONArray,index:Int,expectedPackage:String){
+  var country=""
+  var server=""
+  for(i in 0..index.coerceAtMost(steps.length()-1)){
+   val item=steps.optJSONObject(i)?:continue
+   if(item.optBoolean("vpnCountrySelectStep",false))
+    country=item.optString("vpnCountryName").ifBlank{item.optString("targetLabel")}.trim()
+   if(item.optString("vpnCountryBoundary")=="start")
+    country=item.optString("vpnCountryName").trim().ifBlank{country}
+   if(item.optBoolean("vpnServerSelectStep",false))
+    server=listOf("vpnServerName","targetLabel","text","contentDescription","label")
+     .map{item.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
+  }
+  val unitName=if(server.isNotBlank())listOf(country,server).filter{it.isNotBlank()}.joinToString(" / ")
+   else country.ifBlank{"دولة بدون سيرفر"}
+  val unitKey=if(server.isNotBlank())"$expectedPackage|$country|server:$server|step:$index"
+   else "$expectedPackage|$country|country-only|step:$index"
+  Thread{
+   val checkedAt=System.currentTimeMillis()
+   var network:android.net.Network?=null
+   var proof=org.json.JSONObject().put("exitCheckStatus","vpn_network_unavailable")
+   var speed=org.json.JSONObject().put("speedStatus","skipped_no_verified_vpn")
+   try{
+    val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    val deadline=android.os.SystemClock.elapsedRealtime()+2500L
+    while(android.os.SystemClock.elapsedRealtime()<deadline&&network==null){
+     network=cm.allNetworks.firstOrNull{n->
+      val caps=cm.getNetworkCapabilities(n)
+      caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&
+       caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+     }
+     if(network==null)try{Thread.sleep(60L)}catch(_:InterruptedException){Thread.currentThread().interrupt();break}
+    }
+    if(network!=null){
+     proof=inspectVpnExit(network!!,fast=true)
+     val realInternet=proof.optString("exitCheckStatus")=="verified"&&proof.optString("exitIp").isNotBlank()
+     if(realInternet){
+      val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
+      speed=measureVpnThroughput(network!!,token,fast=true)
+     }
+    }
+   }catch(e:Exception){
+    android.util.Log.w("ClickNoor","Background post-Open VPN check failed",e)
+    proof.put("failure",e.javaClass.simpleName)
+   }
+   val passed=proof.optString("exitCheckStatus")=="verified"&&proof.optString("exitIp").isNotBlank()
+   val result=org.json.JSONObject().put("unit",unitName).put("unitKey",unitKey)
+    .put("package",expectedPackage).put("country",country).put("server",server)
+    .put("countryOnly",server.isBlank()).put("vpnConnected",network!=null)
+    .put("internetValidated",passed).put("passed",passed)
+    .put("grade",if(!passed)"غير مكتمل" else "تم التحقق — السرعة قيد القياس")
+    .put("measurement","background_post_open").put("checkedAt",checkedAt)
+   val proofKeys=proof.keys();while(proofKeys.hasNext()){val k=proofKeys.next();result.put(k,proof.get(k))}
+   val speedKeys=speed.keys();while(speedKeys.hasNext()){val k=speedKeys.next();result.put(k,speed.get(k))}
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val all=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}
+    catch(_:Exception){org.json.JSONObject()}
+   all.put(unitKey,result)
+   prefs.edit().putString("externalVpnCountryPreflightResults",all.toString()).apply()
+   if(passed)refreshExternalVpnCountryRanking(expectedPackage)
+   h.post{
+    if(aiPlanRunning&&aiVpnProfileIndex>=0&&aiCurrentStepIndex==index){
+     statusLabel?.text=if(passed)
+      "$unitName: تم تأكيد الإنترنت عبر VPN — فحص السرعة في الخلفية"
+      else "$unitName: لم يثبت اتصال الإنترنت عبر VPN؛ لم يبدأ قياس السرعة"
+    }
+   }
+  }.start()
+ }
+
  // Verify the result of the recorded Open tap. If a tunnel was already active
  // before the tap and the tap toggled it off, retry Open exactly once. If there
  // was no tunnel beforehand, never issue a second toggle tap.
@@ -2793,6 +2866,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    finished=true
    unregisterNetworkWatcher()
    saveResult(true)
+   startVpnBackgroundPostOpenCheck(steps,index,expectedPackage)
    statusLabel?.text=if(wasConnectedBefore)
     "تم تأكيد فصل اتصال VPN القديم وإعادة تشغيله — نفق VPN نشط في أندرويد"
     else "تم تأكيد نفق VPN في أندرويد بعد خطوة Open"
@@ -4553,8 +4627,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
 
  // Verify the public exit IP and country through the VPN network itself.
  // A failed lookup is unknown, never silently treated as a verified country.
- private fun inspectVpnExit(network:android.net.Network):org.json.JSONObject{
-  val providers=listOf(
+ private fun inspectVpnExit(network:android.net.Network,fast:Boolean=false):org.json.JSONObject{
+  val providers=if(fast)listOf("https://api.ipify.org?format=json") else listOf(
    "https://api.ipify.org?format=json",
    "https://ipwho.is/",
    "https://api64.ipify.org?format=json"
@@ -4563,7 +4637,9 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    var connection:java.net.HttpURLConnection?=null
    try{
     connection=network.openConnection(java.net.URL(endpoint)) as java.net.HttpURLConnection
-    connection.connectTimeout=4500;connection.readTimeout=4500;connection.useCaches=false
+    connection.connectTimeout=if(fast)1800 else 4500
+    connection.readTimeout=if(fast)1800 else 4500
+    connection.useCaches=false
     connection.setRequestProperty("Accept","application/json")
     connection.setRequestProperty("Cache-Control","no-store")
     if(connection.responseCode !in 200..299)continue
@@ -4598,7 +4674,9 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    try{
     val url=URL(if(upload)"https://clicknoor-accounts.bdw423058.workers.dev/v1/speedtest/up" else "https://clicknoor-accounts.bdw423058.workers.dev/v1/speedtest/down?bytes=$bytes")
     connection=network.openConnection(url) as java.net.HttpURLConnection
-    connection.connectTimeout=9000;connection.readTimeout=12000;connection.useCaches=false
+    connection.connectTimeout=if(fast)3500 else 9000
+    connection.readTimeout=if(fast)4500 else 12000
+    connection.useCaches=false
     connection.setRequestProperty("Authorization","Bearer $token")
     connection.setRequestProperty("Cache-Control","no-store")
     val started=android.os.SystemClock.elapsedRealtime()
@@ -4630,7 +4708,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val up=if(upSamples.isNotEmpty())upSamples.average() else -1.0
   if(down>0)result.put("downloadMbps",down).put("downloadSamples",downSamples.size)
   if(up>0)result.put("uploadMbps",up).put("uploadSamples",upSamples.size)
-  result.put("speedBytesPerSamplePerDirection",bytes).put("speedEndpoint","ClickNoor authenticated Worker; VPN-bound; two samples")
+  result.put("speedBytesPerSamplePerDirection",bytes)
+   .put("speedEndpoint","ClickNoor authenticated Worker; VPN-bound; "+sampleCount+" sample(s) per direction")
    .put("speedStatus",if(down>0&&up>0)"complete" else if(down>0||up>0)"partial" else "unavailable")
   return result
  }
