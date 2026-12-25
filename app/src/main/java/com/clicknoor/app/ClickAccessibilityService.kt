@@ -4540,7 +4540,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
 
  // Build a per-VPN ranking from measured country results. This is deliberately
  // advisory: it never edits saved routes or marks an unmeasured country as passed.
- private fun measureVpnThroughput(network:android.net.Network,token:String):org.json.JSONObject{
+ private fun measureVpnThroughput(network:android.net.Network,token:String,fast:Boolean=false):org.json.JSONObject{
   val result=org.json.JSONObject()
   if(token.isBlank())return result.put("speedStatus","login_token_missing")
   fun transfer(upload:Boolean,bytes:Int):Double{
@@ -4572,9 +4572,10 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    }catch(_:Exception){return -1.0}
    finally{try{connection?.disconnect()}catch(_:Exception){}}
   }
-  val bytes=524288
-  val downSamples=List(2){transfer(false,bytes)}.filter{it>0}
-  val upSamples=List(2){transfer(true,bytes)}.filter{it>0}
+  val bytes=if(fast)262144 else 524288
+  val sampleCount=if(fast)1 else 2
+  val downSamples=List(sampleCount){transfer(false,bytes)}.filter{it>0}
+  val upSamples=List(sampleCount){transfer(true,bytes)}.filter{it>0}
   val down=if(downSamples.isNotEmpty())downSamples.average() else -1.0
   val up=if(upSamples.isNotEmpty())upSamples.average() else -1.0
   if(down>0)result.put("downloadMbps",down).put("downloadSamples",downSamples.size)
@@ -4585,7 +4586,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  }
 
   // Measure physical Wi-Fi/mobile directly, bypassing the active VPN tunnel.
-  private fun measurePhysicalNetworkBaseline(token:String):org.json.JSONObject{
+  private fun measurePhysicalNetworkBaseline(token:String,fast:Boolean=false):org.json.JSONObject{
    val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
    val physical=cm.allNetworks.firstOrNull{network->
     val caps=cm.getNetworkCapabilities(network)
@@ -4593,7 +4594,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&
      (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
    }?:return org.json.JSONObject().put("baselineStatus","physical_network_unavailable")
-   val result=measureVpnThroughput(physical,token)
+   val result=measureVpnThroughput(physical,token,fast)
    val caps=cm.getNetworkCapabilities(physical)
    result.put("baselineNetworkType",when{
     caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true->"wifi"
