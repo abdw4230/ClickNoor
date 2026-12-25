@@ -2793,9 +2793,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     if(network!=null){
      proof=inspectVpnExit(network!!,fast=true)
      val realInternet=proof.optString("exitCheckStatus")=="verified"&&proof.optString("exitIp").isNotBlank()
-     if(realInternet){
+     if(realInternet&&!aiVpnQuickRouteTestMode){
       val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
       speed=measureVpnThroughput(network!!,token,fast=true)
+     }else if(realInternet){
+      speed.put("speedStatus","skipped_by_quick_test")
      }
     }
    }catch(e:Exception){
@@ -2805,7 +2807,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val passed=proof.optString("exitCheckStatus")=="verified"&&proof.optString("exitIp").isNotBlank()
    val down=speed.optDouble("downloadMbps",-1.0)
    val up=speed.optDouble("uploadMbps",-1.0)
-   val grade=if(!passed)"غير مكتمل" else when{
+   val grade=if(!passed)"غير مكتمل" else if(aiVpnQuickRouteTestMode)
+    "اتصال حقيقي — قياس السرعة متجاوز في الاختبار السريع" else when{
     down>=10.0&&up>=2.0->"ممتاز"
     down>=5.0&&up>0.0->"قوي"
     down>=2.0&&up>0.0->"متوسط"
