@@ -4894,10 +4894,13 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      return listOf("اختر خادم","اختيار خادم","اختر السيرفر","اختيار السيرفر","قائمة الخوادم","قائمة السيرفرات","choose server","select server","server list","servers list")
       .any{label.contains(it)}
     }
-    // A saved "choose server" step is a reusable tap template, not a
-    // standalone route event. Reposition execution-only copies immediately
-    // before every country/server selection so Open can run after each choice.
-    // If no template was recorded, never invent a blind menu tap.
+    // Required VPN order in the execution-only copy:
+    // 1) saved "choose server" menu before the first country/server;
+    // 2) country once (when its once-only option is enabled), then first server;
+    // 3) after each server's runtime Open action, insert the saved menu again
+    //    before the next server; reselect country only when once-only is OFF.
+    // The saved menu is a reusable tap template, not a new persisted route step.
+    // If no menu template was recorded, never invent a blind menu tap.
     val menuIndex=(0 until base.length()).firstOrNull{idx->base.optJSONObject(idx)?.let{isMenuStep(it)}==true}
     val menuTemplate=menuIndex?.let{org.json.JSONObject(base.optJSONObject(it)!!.toString()).put("vpnServerMenuStep",true)}
     val expanded=org.json.JSONArray()
