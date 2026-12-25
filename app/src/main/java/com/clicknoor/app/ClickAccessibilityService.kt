@@ -1985,24 +1985,28 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    }
   }
   if(candidates.isEmpty()){
-   // VPN navigation must not be blocked by a missing learned page profile.
-   // Keep the saved checkpoint in the same VPN app and let the recorded step
-   // resolve its live accessibility label/coordinates; a successful transition
-   // is learned normally by recordAiRouteScreenTransition().
+   // A learned screen profile is a helper, not a prerequisite for replay.
+   // If Android is still showing the same app that was foregrounded when the
+   // checkpoint was saved, resume the exact saved step. The step's own live
+   // target/coordinate strategy remains responsible for dispatch; never jump
+   // to HOME or silently change the app, VPN country, or server.
+   val savedPackage=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    .getString("interruptedRunPackage","").orEmpty()
+   val sameSavedApp=currentPackage.isNotBlank() && savedPackage.isNotBlank() &&
+    savedPackage==currentPackage
    val checkpointStep=steps.optJSONObject(safeCheckpoint)
    val isVpnNavigationStep=checkpointStep?.let{
     it.optBoolean("vpnServerSelectStep",false) ||
      it.optBoolean("vpnCountrySelectStep",false) ||
      it.optBoolean("vpnOpenStep",false)
    }==true
-   val savedPackage=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-    .getString("interruptedRunPackage","").orEmpty()
-   if(isVpnNavigationStep && currentPackage.isNotBlank() &&
-      (savedPackage.isBlank() || savedPackage==currentPackage)){
-    statusLabel?.text="لا يوجد مرجع شاشة محفوظ لهذه الخطوة — متابعة الخطوة المحفوظة داخل نفس تطبيق VPN وتعلّم المرجع الجديد بعد نجاحها"
+   val knownVpnApp=isVpnNavigationStep && currentPackage.isNotBlank() &&
+    (savedPackage.isBlank() || savedPackage==currentPackage)
+   if(sameSavedApp || knownVpnApp){
+    statusLabel?.text="مرجع الشاشة غير متاح — استكمال نفس الخطوة المحفوظة داخل التطبيق الحالي، والتعلّم من جديد بعد تأكيد نجاح التنفيذ"
     return safeCheckpoint
    }
-   statusLabel?.text="تعذر العثور على تطابق موثوق في مراجع المسار"
+   statusLabel?.text="لم يتطابق مرجع الشاشة ولا يمكن تأكيد بقاء التطبيق نفسه — إيقاف آمن دون تغيير التطبيق"
    return -1
   }
   val ranked=candidates.groupBy{it.resumeIndex}.map{entry->
@@ -8977,9 +8981,11 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
       getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit().putLong("adaptiveDelayMs",aiAdaptiveDelayMs).apply()
      }
      statusLabel?.text="اكتملت مهلة التحقق — متابعة آمنة دون إعادة إرسال النقرة"
-     recordAiRouteScreenTransition(signatureBefore,currentSignature)
+     // A dispatched gesture without an observed UI event or screen change is
+     // not proof that the target accepted it. Keep the previous learned
+     // reference; only confirmed transitions above may replace it.
      recordAiStepVerification(if(eventSeen) "confirmed" else "dispatch_only",
-      if(eventSeen) "تم رصد حدث من التطبيق واستقرت الشاشة" else "تم إرسال الإيماءة وانتهت مهلة التحقق دون دليل كافٍ على تغير الشاشة")
+      if(eventSeen) "تم رصد حدث من التطبيق واستقرت الشاشة" else "تم إرسال الإيماءة دون دليل كافٍ على تغير الشاشة؛ لم يتم تحديث مرجع الخطوة")
      onReady()
      return
     }
