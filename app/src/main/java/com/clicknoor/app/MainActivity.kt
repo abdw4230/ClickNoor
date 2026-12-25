@@ -2628,7 +2628,7 @@ class MainActivity : Activity() {
             addView(note("حدد نوع الصور التي يستخدمها ClickNoor مع كل تكرار للمسار. هذا اختيار عام محفوظ لكل المسارات."))
             addView(rotationCategory, LinearLayout.LayoutParams(-1, dp(48)))
             addView(Button(this@MainActivity).apply {
-                text = "المعرض الذكي — معاينة وتنزيل صور مرخصة"
+                text = "المعرض الذكي — البحث في Google Images وتنزيل الصور"
                 isAllCaps = false
                 setOnClickListener { startActivity(Intent(this@MainActivity, SmartGalleryActivity::class.java)) }
             }, LinearLayout.LayoutParams(-1, dp(48)))
