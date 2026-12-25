@@ -1068,14 +1068,21 @@ object GalleryImageRotation {
             val sourceParent = if (item.optBoolean("revealed", false) && item.optString("displayUri").isBlank())
                 getRotationDisplayFolder(context) ?: Uri.parse(item.optString("originalParent"))
             else Uri.parse(item.optString("hiddenParent"))
-            val scoped = if (uri.scheme == "file") uri else scopeInTree(uri, treeForParent(context, sourceParent))
-            if (scoped.scheme == "file") {
-                val file = try { java.io.File(scoped.path ?: "") } catch (_: Exception) { null }
-                if (file != null && file.isFile) result.add(HiddenImage(item.optString("name", file.name), scoped, item.optBoolean("revealed", false)))
+            // Resolve legacy SAF entries by their saved parent and filename,
+            // exactly as the rotation path does. A stale currentUri must not
+            // hide a still-readable image from the library screen.
+            val resolved = if (uri.scheme == "file") uri
+                else resolveStoredImageUri(context, uri, sourceParent, item.optString("name"))
+            if (resolved.scheme == "file") {
+                val file = try { java.io.File(resolved.path ?: "") } catch (_: Exception) { null }
+                if (file != null && file.isFile && file.canRead()) {
+                    result.add(HiddenImage(item.optString("name", file.name), resolved, item.optBoolean("revealed", false)))
+                }
             } else {
-                val doc = try { DocumentFile.fromSingleUri(context, scoped) } catch (_: Exception) { null }
-                if (doc != null && doc.exists()) {
-                    result.add(HiddenImage(item.optString("name", doc.name ?: "صورة"), scoped, item.optBoolean("revealed", false)))
+                val readable = openImageInput(context, resolved, treeForParent(context, sourceParent))
+                    ?.use { true } == true
+                if (readable) {
+                    result.add(HiddenImage(item.optString("name", "صورة"), resolved, item.optBoolean("revealed", false)))
                 }
             }
         }
@@ -1183,5 +1190,7 @@ object GalleryImageRotation {
         return Result(true, "تم تنزيل الصورة والتحقق منها وحفظها داخل مكتبة ClickNoor الآمنة.", items.length())
     }
 
-    fun count(context: Context): Int = read(context).length()
+    // Report usable, readable library entries rather than stale JSON rows.
+    // This keeps the management counter consistent with the images users can open.
+    fun count(context: Context): Int = listHiddenImages(context).size
 }
