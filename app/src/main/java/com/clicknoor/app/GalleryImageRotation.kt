@@ -402,7 +402,7 @@ object GalleryImageRotation {
         return candidate
     }
 
-    private fun transferToFolder(context: Context, sourceUri: Uri, sourceParent: Uri, targetTree: Uri, fileName: String): Uri? {
+    private fun transferToFolder(context: Context, sourceUri: Uri, sourceParent: Uri, targetTree: Uri, fileName: String, preserveSource: Boolean = false): Uri? {
         val sourceTree = treeForParent(context, sourceParent)
         val scopedSource = if (sourceUri.scheme == "file") sourceUri else scopeInTree(sourceUri, sourceTree)
         // Reuse the verified SAF move path when both folders are document-provider locations.
@@ -437,16 +437,18 @@ object GalleryImageRotation {
                 }
                 if (copied <= 0L || (originalSize > 0L && copied != originalSize) || destination.length() != copied)
                     throw IllegalStateException("لم يتم التحقق من اكتمال الصورة المنقولة")
-                val deleted = if (sourceUri.scheme == "file") {
-                    try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) { false }
-                } else deleteDocumentSafely(context, scopedSource)
-                if (!deleted) {
-                    val sourceStillExists = if (sourceUri.scheme == "file") {
-                        try { java.io.File(sourceUri.path ?: "").exists() } catch (_: Exception) { true }
-                    } else try { DocumentFile.fromSingleUri(context, scopedSource)?.exists() == true } catch (_: Exception) { true }
-                    if (sourceStillExists) throw IllegalStateException("تعذر إزالة المصدر؛ تم الاحتفاظ به دون تغيير")
+                if (!preserveSource) {
+                    val deleted = if (sourceUri.scheme == "file") {
+                        try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) { false }
+                    } else deleteDocumentSafely(context, scopedSource)
+                    if (!deleted) {
+                        val sourceStillExists = if (sourceUri.scheme == "file") {
+                            try { java.io.File(sourceUri.path ?: "").exists() } catch (_: Exception) { true }
+                        } else try { DocumentFile.fromSingleUri(context, scopedSource)?.exists() == true } catch (_: Exception) { true }
+                        if (sourceStillExists) throw IllegalStateException("تعذر إزالة المصدر؛ تم الاحتفاظ به دون تغيير")
+                    }
+                    sourceRemoved = true
                 }
-                sourceRemoved = true
                 Uri.fromFile(destination).also { notifyGalleryIndex(context, it, scanVisible = !isHiddenDestination(it)) }
             } catch (_: Exception) {
                 if (!sourceRemoved) try { destination.delete() } catch (_: Exception) {}
@@ -498,16 +500,18 @@ object GalleryImageRotation {
             if (destinationDoc == null || !destinationDoc.exists() || !destinationDoc.isFile ||
                 (destinationDoc.length() > 0L && destinationDoc.length() != copied))
                 throw IllegalStateException("تعذر التحقق من الصورة داخل مجلد العرض")
-            val deleted = if (sourceUri.scheme == "file") {
-                try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) { false }
-            } else deleteDocumentSafely(context, scopedSource)
-            if (!deleted) {
-                val sourceStillExists = if (sourceUri.scheme == "file") {
-                    try { java.io.File(sourceUri.path ?: "").exists() } catch (_: Exception) { true }
-                } else try { DocumentFile.fromSingleUri(context, scopedSource)?.exists() == true } catch (_: Exception) { true }
-                if (sourceStillExists) throw IllegalStateException("تعذر إزالة المصدر؛ تم الاحتفاظ به دون تغيير")
+            if (!preserveSource) {
+                val deleted = if (sourceUri.scheme == "file") {
+                    try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) { false }
+                } else deleteDocumentSafely(context, scopedSource)
+                if (!deleted) {
+                    val sourceStillExists = if (sourceUri.scheme == "file") {
+                        try { java.io.File(sourceUri.path ?: "").exists() } catch (_: Exception) { true }
+                    } else try { DocumentFile.fromSingleUri(context, scopedSource)?.exists() == true } catch (_: Exception) { true }
+                    if (sourceStillExists) throw IllegalStateException("تعذر إزالة المصدر؛ تم الاحتفاظ به دون تغيير")
+                }
+                sourceRemoved = true
             }
-            sourceRemoved = true
             notifyGalleryIndex(context, destinationUri, scanVisible = !isHiddenDestination(targetParent))
             destinationUri
         } catch (_: Exception) {
@@ -562,26 +566,32 @@ object GalleryImageRotation {
 
         val displayFolder = getRotationDisplayFolder(context)
             ?: return Result(false, "حدد مجلد عرض الصور أولًا من زر «تحديد مجلد عرض الصور مع كل تكرار».", items.length())
-        // Re-hide the previously displayed image from the chosen display folder.
+
+        // Remove the previous display copy. App-private originals stay untouched;
+        // legacy SAF-managed items are moved back using their original behavior.
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             if (!item.optBoolean("revealed", false)) continue
-            val current = Uri.parse(item.optString("currentUri"))
-            // A stale "revealed" flag can remain after the previous display file
-            // was moved or removed outside ClickNoor. That means there is no
-            // previous image to hide, so continue and display the next one.
-            val previousStillExists = if (current.scheme == "file") {
-                try { java.io.File(current.path ?: "").isFile } catch (_: Exception) { false }
-            } else {
-                try { DocumentFile.fromSingleUri(context, treeScoped(context, current))?.exists() == true }
-                catch (_: Exception) { false }
+            if (item.optBoolean("privateStored", false)) {
+                val displayText = item.optString("displayUri")
+                if (displayText.isNotBlank()) {
+                    val displayUri = Uri.parse(displayText)
+                    if (uriExists(context, displayUri) && !deleteStoredUri(context, displayUri))
+                        return Result(false, "تعذر إزالة نسخة العرض السابقة؛ بقيت الصورة الأصلية الآمنة محفوظة.", items.length())
+                }
+                item.put("revealed", false).remove("displayUri")
+                save(context, items)
+                continue
             }
+            val current = Uri.parse(item.optString("currentUri"))
+            val previousStillExists = uriExists(context, current)
             if (!previousStillExists) {
                 item.put("revealed", false)
                 save(context, items)
                 continue
             }
-            val previousParent = if (current.scheme == "file") current else (getRotationDisplayFolder(context) ?: Uri.parse(item.optString("originalParent")))
+            val previousParent = if (current.scheme == "file") current else
+                (getRotationDisplayFolder(context) ?: Uri.parse(item.optString("originalParent")))
             val moved = transferToFolder(context, current, previousParent, Uri.parse(item.optString("hiddenParent")), item.optString("name"))
                 ?: return Result(false, "تعذر إعادة إخفاء الصورة السابقة الموجودة فعليًا؛ لم يتم حذفها أو استبدالها.", items.length())
             item.put("currentUri", moved.toString()).put("revealed", false)
@@ -598,10 +608,15 @@ object GalleryImageRotation {
         if (candidates.isEmpty()) candidates = unseen
         val selected = candidates[SecureRandom().nextInt(candidates.size)]
         val item = items.getJSONObject(selected)
+        val privateStored = item.optBoolean("privateStored", false)
         val current = Uri.parse(item.optString("currentUri"))
-        val moved = transferToFolder(context, current, Uri.parse(item.optString("hiddenParent")), displayFolder, item.optString("name"))
-            ?: return Result(false, "تعذر عرض الصورة في المجلد الذي حددته. تأكد من صلاحية المجلد ومساحته.", items.length())
-        item.put("currentUri", moved.toString()).put("revealed", true).put("seen", true)
+        val moved = transferToFolder(
+            context, current, Uri.parse(item.optString("hiddenParent")), displayFolder,
+            item.optString("name"), preserveSource = privateStored
+        ) ?: return Result(false, "تعذر عرض الصورة في المجلد الذي حددته. تأكد من صلاحية المجلد ومساحته.", items.length())
+        if (privateStored) item.put("displayUri", moved.toString())
+        else item.put("currentUri", moved.toString())
+        item.put("revealed", true).put("seen", true)
         val selectedKey = key(item)
         save(context, items, selectedKey)
         return Result(true, "تم عرض صورة جديدة في مجلد العرض المحدد. المتبقي في هذه الدورة: " +
