@@ -28,6 +28,7 @@ object GalleryImageRotation {
     private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "tif", "tiff", "dng")
 
     data class Result(val ok: Boolean, val message: String, val count: Int = 0)
+    @Volatile private var lastTransferFailure: String = ""
     data class HiddenImage(val name: String, val uri: Uri, val revealed: Boolean)
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -452,6 +453,7 @@ object GalleryImageRotation {
     }
 
     private fun transferToFolder(context: Context, sourceUri: Uri, sourceParent: Uri, targetTree: Uri, fileName: String, preserveSource: Boolean = false): Uri? {
+        lastTransferFailure = ""
         val sourceTree = treeForParent(context, sourceParent)
         val scopedSource = if (sourceUri.scheme == "file") sourceUri else scopeInTree(sourceUri, sourceTree)
         // Reuse the verified SAF move path when both folders are document-provider locations.
@@ -459,7 +461,7 @@ object GalleryImageRotation {
             return move(context, scopedSource, sourceParent, targetTree)
         }
         val baseName = fileName.ifBlank { "ClickNoor-image.jpg" }
-        val source = openImageInput(context, sourceUri) ?: openImageInput(context, scopedSource) ?: return null
+        val source = openImageInput(context, sourceUri) ?: openImageInput(context, scopedSource) ?: run { lastTransferFailure = "تعذر فتح الصورة المخفية للقراءة؛ URI=" + sourceUri; return null }
         val mime = imageMime(context, sourceUri, baseName)
         val originalSize = if (sourceUri.scheme == "file") {
             try { java.io.File(sourceUri.path ?: "").length() } catch (_: Exception) { 0L }
@@ -472,6 +474,7 @@ object GalleryImageRotation {
             val directory = java.io.File(targetTree.path ?: "")
             if ((!directory.exists() && !directory.mkdirs()) || !directory.isDirectory || !directory.canWrite()) {
                 try { source.close() } catch (_: Exception) {}
+                lastTransferFailure = "مجلد العرض file:// غير قابل للكتابة أو تعذر إنشاؤه: " + directory.absolutePath
                 return null
             }
             val destination = java.io.File(directory, uniqueFileName(directory, baseName))
@@ -499,7 +502,8 @@ object GalleryImageRotation {
                     sourceRemoved = true
                 }
                 Uri.fromFile(destination).also { notifyGalleryIndex(context, it, scanVisible = !isHiddenDestination(it)) }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                lastTransferFailure = "فشل النسخ إلى مجلد file://: " + (e.message ?: e.javaClass.simpleName)
                 if (!sourceRemoved) try { destination.delete() } catch (_: Exception) {}
                 null
             }
@@ -535,6 +539,7 @@ object GalleryImageRotation {
         }
         val destinationUri = createdUri ?: run {
             try { source.close() } catch (_: Exception) {}
+            lastTransferFailure = "مزود مجلد العرض رفض إنشاء ملف جديد داخل: " + targetParent
             return null
         }
         var sourceRemoved = false
@@ -583,7 +588,8 @@ object GalleryImageRotation {
             }
             notifyGalleryIndex(context, destinationUri, scanVisible = !isHiddenDestination(targetParent))
             destinationUri
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            lastTransferFailure = "فشل الكتابة/التحقق داخل مجلد SAF: " + (e.message ?: e.javaClass.simpleName) + " | المجلد=" + targetTree
             // Do not remove the verified destination if the source was already removed.
             if (!sourceRemoved) {
                 try {
@@ -690,7 +696,7 @@ object GalleryImageRotation {
         val displayCopy = transferToFolder(
             context, current, Uri.parse(item.optString("hiddenParent")), displayFolder,
             item.optString("name"), preserveSource = true
-        ) ?: return Result(false, "تعذر نسخ الصورة إلى مجلد العرض الذي حددته. تأكد من صلاحية المجلد ومساحته.", items.length())
+        ) ?: return Result(false, "تعذر نسخ الصورة إلى مجلد العرض. السبب: " + lastTransferFailure.ifBlank { "لم يحدد مزود الملفات سبب الفشل" }, items.length())
         item.put("displayUri", displayCopy.toString())
             .put("revealed", true).put("seen", true)
         val selectedKey = key(item)
