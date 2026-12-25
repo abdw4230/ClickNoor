@@ -338,6 +338,11 @@ object GalleryImageRotation {
         val baseName = fileName.ifBlank { "ClickNoor-image.jpg" }
         val source = openImageInput(context, sourceUri) ?: openImageInput(context, scopedSource) ?: return null
         val mime = imageMime(context, sourceUri, baseName)
+        val originalSize = if (sourceUri.scheme == "file") {
+            try { java.io.File(sourceUri.path ?: "").length() } catch (_: Exception) { 0L }
+        } else {
+            try { DocumentFile.fromSingleUri(context, scopedSource)?.length() ?: 0L } catch (_: Exception) { 0L }
+        }
 
         // In-app folder manager destinations use file:// and are written directly.
         if (targetTree.scheme == "file") {
@@ -347,6 +352,7 @@ object GalleryImageRotation {
                 return null
             }
             val destination = java.io.File(directory, uniqueFileName(directory, baseName))
+            var sourceRemoved = false
             return try {
                 var copied = 0L
                 source.use { input ->
@@ -355,34 +361,36 @@ object GalleryImageRotation {
                         output.flush()
                     }
                 }
-                if (copied <= 0L) throw IllegalStateException("الملف المنقول فارغ")
+                if (copied <= 0L || (originalSize > 0L && copied != originalSize) || destination.length() != copied)
+                    throw IllegalStateException("لم يتم التحقق من اكتمال الصورة المنقولة")
                 val deleted = if (sourceUri.scheme == "file") {
                     try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) { false }
-                } else {
-                    try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) } catch (_: Exception) { false }
+                } else deleteDocumentSafely(context, scopedSource)
+                if (!deleted) {
+                    val sourceStillExists = if (sourceUri.scheme == "file") {
+                        try { java.io.File(sourceUri.path ?: "").exists() } catch (_: Exception) { true }
+                    } else try { DocumentFile.fromSingleUri(context, scopedSource)?.exists() == true } catch (_: Exception) { true }
+                    if (sourceStillExists) throw IllegalStateException("تعذر إزالة المصدر؛ تم الاحتفاظ به دون تغيير")
                 }
-                if (!deleted) throw IllegalStateException("تعذر حذف المصدر بعد نسخ الصورة")
-                Uri.fromFile(destination).also { notifyGalleryIndex(context, it) }
+                sourceRemoved = true
+                Uri.fromFile(destination).also { notifyGalleryIndex(context, it, scanVisible = !isHiddenDestination(it)) }
             } catch (_: Exception) {
-                try { destination.delete() } catch (_: Exception) {}
+                if (!sourceRemoved) try { destination.delete() } catch (_: Exception) {}
                 null
             }
         }
 
-        // targetTree can be either a real SAF tree URI or a document URI for a
-        // child folder such as .ClickNoorHidden. fromTreeUri is invalid for the
-        // latter; createDocument must receive that folder's document URI.
+        // targetTree can be a real SAF tree URI or a child-folder document URI.
         val libraryTree = prefs(context).getString(SELECTED_ROOT, null)?.let { Uri.parse(it) }
         val targetParent = scopeInTree(targetTree, treeForParent(context, targetTree) ?: libraryTree)
         val isTree = try { DocumentsContract.isTreeUri(targetTree) } catch (_: Exception) { false }
         var createdUri: Uri? = null
         var createdDoc: DocumentFile? = null
-        var candidate = baseName
         val dot = baseName.lastIndexOf('.')
         val stem = if (dot > 0) baseName.substring(0, dot) else baseName
         val ext = if (dot > 0) baseName.substring(dot) else ""
         for (suffix in 0..99) {
-            candidate = if (suffix == 0) baseName else "${stem}_${suffix}${ext}"
+            val candidate = if (suffix == 0) baseName else "${stem}_${suffix}${ext}"
             if (isTree) {
                 val target = try { DocumentFile.fromTreeUri(context, targetTree) } catch (_: Exception) { null }
                     ?: run { try { source.close() } catch (_: Exception) {}; return null }
@@ -399,6 +407,7 @@ object GalleryImageRotation {
             try { source.close() } catch (_: Exception) {}
             return null
         }
+        var sourceRemoved = false
         return try {
             var copied = 0L
             source.use { input ->
@@ -409,22 +418,32 @@ object GalleryImageRotation {
                     destination.flush()
                 }
             }
-            if (copied <= 0L) throw IllegalStateException("الملف المنقول فارغ")
+            if (copied <= 0L || (originalSize > 0L && copied != originalSize))
+                throw IllegalStateException("لم يتم التحقق من اكتمال الصورة المنقولة")
+            val destinationDoc = try { DocumentFile.fromSingleUri(context, destinationUri) } catch (_: Exception) { null }
+            if (destinationDoc == null || !destinationDoc.exists() || !destinationDoc.isFile ||
+                (destinationDoc.length() > 0L && destinationDoc.length() != copied))
+                throw IllegalStateException("تعذر التحقق من الصورة داخل مجلد العرض")
             val deleted = if (sourceUri.scheme == "file") {
                 try { java.io.File(sourceUri.path ?: "").delete() } catch (_: Exception) { false }
-            } else {
-                val sourceDoc = try { DocumentFile.fromSingleUri(context, scopedSource) } catch (_: Exception) { null }
-                try { DocumentsContract.deleteDocument(context.contentResolver, scopedSource) }
-                catch (_: Exception) { sourceDoc?.delete() == true }
+            } else deleteDocumentSafely(context, scopedSource)
+            if (!deleted) {
+                val sourceStillExists = if (sourceUri.scheme == "file") {
+                    try { java.io.File(sourceUri.path ?: "").exists() } catch (_: Exception) { true }
+                } else try { DocumentFile.fromSingleUri(context, scopedSource)?.exists() == true } catch (_: Exception) { true }
+                if (sourceStillExists) throw IllegalStateException("تعذر إزالة المصدر؛ تم الاحتفاظ به دون تغيير")
             }
-            if (!deleted) throw IllegalStateException("تعذر حذف المصدر بعد نسخ الصورة")
-            try { context.contentResolver.notifyChange(Uri.parse("content://media/external/images/media"), null) } catch (_: Exception) {}
+            sourceRemoved = true
+            notifyGalleryIndex(context, destinationUri, scanVisible = !isHiddenDestination(targetParent))
             destinationUri
         } catch (_: Exception) {
-            try {
-                if (createdDoc != null) createdDoc?.delete()
-                else DocumentsContract.deleteDocument(context.contentResolver, destinationUri)
-            } catch (_: Exception) {}
+            // Do not remove the verified destination if the source was already removed.
+            if (!sourceRemoved) {
+                try {
+                    if (createdDoc != null) createdDoc?.delete()
+                    else deleteDocumentSafely(context, destinationUri)
+                } catch (_: Exception) {}
+            }
             null
         }
     }
