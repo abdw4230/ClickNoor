@@ -30,6 +30,32 @@ object GalleryImageRotation {
     data class HiddenImage(val name: String, val uri: Uri, val revealed: Boolean)
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // Hidden originals live in app-private storage, not in a user-visible
+    // .ClickNoorHidden folder that could be deleted accidentally in a file manager.
+    private fun privateStorage(context: Context, section: String): java.io.File? {
+        val safeSection = section.split('/').filter { it.isNotBlank() && it != "." && it != ".." }
+            .joinToString(java.io.File.separator)
+        val directory = java.io.File(java.io.File(context.filesDir, "clicknoor_gallery_store"), safeSection)
+        if (!directory.exists() && !directory.mkdirs()) return null
+        return directory.takeIf { it.isDirectory }
+    }
+
+    private fun uriExists(context: Context, uri: Uri): Boolean {
+        return if (uri.scheme == "file") {
+            try { java.io.File(uri.path ?: "").isFile } catch (_: Exception) { false }
+        } else {
+            try { DocumentFile.fromSingleUri(context, treeScoped(context, uri))?.exists() == true }
+            catch (_: Exception) { false }
+        }
+    }
+
+    private fun deleteStoredUri(context: Context, uri: Uri): Boolean {
+        return if (uri.scheme == "file") {
+            try { java.io.File(uri.path ?: "").delete() } catch (_: Exception) { false }
+        } else deleteDocumentSafely(context, treeScoped(context, uri))
+    }
+
     private fun read(context: Context): JSONArray = try {
         JSONArray(prefs(context).getString(ITEMS, "[]").orEmpty())
     } catch (_: Exception) { JSONArray() }
@@ -243,7 +269,7 @@ object GalleryImageRotation {
         }
     }
 
-    /** User explicitly selects a folder tree; originals are moved, never copied. */
+    /** Copy to app-private storage, verify, then remove the original via its SAF grant. */
     @Synchronized
     fun hideImages(context: Context, treeUri: Uri, category: String = "all"): Result {
         val root = DocumentFile.fromTreeUri(context, treeUri)
@@ -253,36 +279,84 @@ object GalleryImageRotation {
         val safeCategory = category.takeIf { it in setOf("all", "girls", "boys", "other") } ?: "all"
         val candidates = ArrayList<Pair<DocumentFile, DocumentFile>>()
         collectImages(root, candidates)
-        if (candidates.isEmpty()) return Result(false, "لم يتم العثور على صور داخل المجلد المحدد.")
+        if (candidates.isEmpty()) return Result(false, "لم يتم العثور على صور ظاهرة داخل المجلد المحدد.")
+        val hiddenDirectory = privateStorage(context, "originals")
+            ?: return Result(false, "تعذر إنشاء مساحة آمنة داخل التطبيق لحفظ الصور المخفية.")
         val items = read(context)
         prefs(context).edit().putString(SELECTED_ROOT, treeUri.toString()).commit()
         var moved = 0
         var failed = 0
         for ((parent, file) in candidates) {
-            // Use the actual document URI, not just its filename. If an earlier
-            // run left stale metadata while the source image remained visible,
-            // this visible file must be attempted again rather than skipped.
+            val sourceUri = scopeInTree(file.uri, treeUri)
             val id = parent.uri.toString() + "/" + file.uri.toString()
-            val hidden = ensureHiddenFolder(parent)
-            if (hidden == null) { failed++; continue }
-            val movedUri = move(context, file.uri, parent.uri, hidden.uri)
-            if (movedUri == null) { failed++; continue }
-            val item = JSONObject()
-                .put("id", id)
-                .put("name", file.name.orEmpty())
-                .put("originalParent", parent.uri.toString())
-                .put("hiddenParent", hidden.uri.toString())
-                .put("currentUri", movedUri.toString())
-                .put("revealed", false)
-                .put("seen", false)
-                .put("category", safeCategory)
-            items.put(item)
-            moved++
-            save(context, items)
+            val baseName = file.name?.takeIf { it.isNotBlank() } ?: "ClickNoor-image.jpg"
+            val destination = java.io.File(hiddenDirectory, uniqueFileName(hiddenDirectory, baseName))
+            try {
+                val originalSize = file.length()
+                val input = context.contentResolver.openInputStream(sourceUri)
+                    ?: throw IllegalStateException("تعذر قراءة الصورة الأصلية")
+                var copied = 0L
+                input.use { src ->
+                    destination.outputStream().use { dst ->
+                        copied = src.copyTo(dst)
+                        dst.flush()
+                    }
+                }
+                if (copied <= 0L || destination.length() != copied ||
+                    (originalSize > 0L && copied != originalSize))
+                    throw IllegalStateException("لم يكتمل نسخ الصورة إلى مساحة التطبيق الآمنة")
+
+                // The source is deleted only after the private copy is complete.
+                if (!deleteDocumentSafely(context, sourceUri)) {
+                    val originalStillExists = try {
+                        DocumentFile.fromSingleUri(context, sourceUri)?.exists() == true
+                    } catch (_: Exception) { true }
+                    if (originalStillExists)
+                        throw IllegalStateException("تعذر حذف الأصل من المعرض؛ تم الإبقاء عليه دون تغيير")
+                }
+
+                val item = JSONObject()
+                    .put("id", id)
+                    .put("name", baseName)
+                    .put("originalParent", parent.uri.toString())
+                    .put("hiddenParent", Uri.fromFile(hiddenDirectory).toString())
+                    .put("currentUri", Uri.fromFile(destination).toString())
+                    .put("privateStored", true)
+                    .put("revealed", false)
+                    .put("seen", false)
+                    .put("category", safeCategory)
+                items.put(item)
+                moved++
+                save(context, items)
+            } catch (e: Exception) {
+                // If the original still exists, discard only the private copy.
+                val originalStillExists = try {
+                    DocumentFile.fromSingleUri(context, sourceUri)?.exists() == true
+                } catch (_: Exception) { true }
+                if (originalStillExists) try { destination.delete() } catch (_: Exception) {}
+                else if (destination.isFile) {
+                    // The provider may have removed the source despite returning
+                    // a failure. Preserve the only remaining copy and register it.
+                    val recovered = JSONObject()
+                        .put("id", id).put("name", baseName)
+                        .put("originalParent", parent.uri.toString())
+                        .put("hiddenParent", Uri.fromFile(hiddenDirectory).toString())
+                        .put("currentUri", Uri.fromFile(destination).toString())
+                        .put("privateStored", true).put("revealed", false).put("seen", false)
+                        .put("category", safeCategory)
+                    items.put(recovered)
+                    save(context, items)
+                    moved++
+                    continue
+                }
+                failed++
+            }
         }
         save(context, items)
-        return if (moved > 0) Result(true, "تم إخفاء $moved صورة بنقل الملفات الأصلية دون نسخ." + if (failed > 0) " تعذر نقل $failed صورة." else "", items.length())
-        else Result(false, if (failed > 0) "تعذر نقل الصور. تأكد من صلاحية المجلد المحدد." else "الصور المحددة مسجلة بالفعل.", items.length())
+        return if (moved > 0)
+            Result(true, "تم إخفاء $moved صورة وحفظ النسخ الآمنة داخل التطبيق بعد التحقق منها." +
+                if (failed > 0) " تعذر إخفاء $failed صورة وبقيت أصولها في المعرض." else "", items.length())
+        else Result(false, if (failed > 0) "تعذر إخفاء الصور؛ لم يحذف التطبيق أي صورة لم يتم حفظ نسخة آمنة منها." else "لم يتم العثور على صور جديدة لإخفائها.", items.length())
     }
 
     fun setRotationDisplayFolder(context: Context, uri: Uri) {
