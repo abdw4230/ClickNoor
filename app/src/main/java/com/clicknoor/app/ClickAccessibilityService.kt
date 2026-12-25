@@ -4585,6 +4585,8 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  }
  private fun launchExternalVpnProfile(pkg:String,steps:org.json.JSONArray){
   if(pkg.isBlank()||!aiPlanRunning)return
+  stopAiVpnBackgroundMonitor()
+  aiVpnExternalTunnelVerified=false
   val vpnPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   // Each newly selected VPN profile starts a fresh connection attempt.
   vpnPrefs.edit().putBoolean("vpnExternalConnectPending",false).apply()
@@ -6687,6 +6689,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       val sk=speed.keys();while(sk.hasNext()){val k=sk.next();old.put(k,speed.get(k))}
       val pk=physicalSpeed.keys();while(pk.hasNext()){val k=pk.next();old.put("runtimePhysical"+k.replaceFirstChar{it.uppercase()},physicalSpeed.get(k))}
       allLatest.put(key,old);prefs.edit().putString("externalVpnCountryPreflightResults",allLatest.toString()).apply()
+      refreshExternalVpnCountryRanking(pkg)
       aiVpnBackgroundBadSamples=0
       stopAiVpnBackgroundMonitor()
       statusLabel?.text=if(serverName.isNotBlank())"ضعف مفاجئ في $serverName — إيقاف مؤقت وتجهيز بديل" else "ضعف مفاجئ في $country — تجهيز دولة بديلة"
