@@ -516,15 +516,20 @@ object GalleryImageRotation {
         val ext = if (dot > 0) baseName.substring(dot) else ""
         for (suffix in 0..99) {
             val candidate = if (suffix == 0) baseName else "${stem}_${suffix}${ext}"
-            if (isTree) {
+            // Prefer DocumentsContract against the tree-scoped parent URI.
+            // DocumentFile.createFile is unreliable on some SAF providers for
+            // arbitrary user-selected folders, even when the picker granted write
+            // access. Fall back to DocumentFile only if the provider rejects it.
+            createdUri = try {
+                DocumentsContract.createDocument(context.contentResolver, targetParent, mime, candidate)
+            } catch (_: Exception) { null }
+            if (createdUri == null && isTree) {
                 val target = try { DocumentFile.fromTreeUri(context, targetTree) } catch (_: Exception) { null }
-                    ?: run { try { source.close() } catch (_: Exception) {}; return null }
-                if (try { target.findFile(candidate) != null } catch (_: Exception) { false }) continue
-                createdDoc = try { target.createFile(mime, candidate) } catch (_: Exception) { null }
-                createdUri = createdDoc?.uri
-            } else {
-                createdUri = try { DocumentsContract.createDocument(context.contentResolver, targetParent, mime, candidate) }
-                    catch (_: Exception) { null }
+                if (target != null) {
+                    if (try { target.findFile(candidate) != null } catch (_: Exception) { false }) continue
+                    createdDoc = try { target.createFile(mime, candidate) } catch (_: Exception) { null }
+                    createdUri = createdDoc?.uri
+                }
             }
             if (createdUri != null) break
         }
