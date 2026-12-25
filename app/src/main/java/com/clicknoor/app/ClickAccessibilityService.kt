@@ -4882,10 +4882,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      // this execution array and cannot change the user's saved route.
      expanded.put(cloneStep(template,true))
     }
-    fun addCountry(step:org.json.JSONObject){
-     // Repeated country selections are real choices too: retain their marker
-     // so the matching Open action is verified before the next picker tap.
-     expanded.put(cloneStep(step))
+    fun addCountry(step:org.json.JSONObject,countryOnly:Boolean=false){
+     // Open follows a country only when no enabled servers belong to it.
+     expanded.put(cloneStep(step).put("vpnCountryOnlySelection",countryOnly))
     }
     for(i in 0 until base.length()){
      val step=base.optJSONObject(i)?:continue
@@ -4905,9 +4904,21 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      val isCountry=original.optBoolean("vpnCountrySelectStep",false)
      val isServer=original.optBoolean("vpnServerSelectStep",false)
      if(isCountry){
-      addMenu()
       val nextCountryName=countryName(original)
       val nextCountryKey=normalizeCountry(nextCountryName)
+      var countryHasServers=false
+      var lookAhead=i+1
+      while(lookAhead<base.length()){
+       val candidate=base.optJSONObject(lookAhead)
+       if(candidate==null){lookAhead++;continue}
+       if(candidate.optBoolean("vpnCountrySelectStep",false))break
+       if(candidate.optBoolean("vpnServerSelectStep",false)&&candidate.optBoolean("enabled",true)){
+        countryHasServers=true
+        break
+       }
+       lookAhead++
+      }
+      if(!countryHasServers)addMenu()
       val isRepeatedOnceCountry=
        nextCountryKey.isNotBlank() &&
        (nextCountryKey in onceOnlyCountriesSeen ||
@@ -4919,17 +4930,14 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
        // execution route. Preserve its first tap and drop later duplicates.
        continue
       }
-      // Open the picker immediately before each new country selection.
-      addMenu()
+      // Countries with servers defer the picker and Open actions to servers.
+      addCountry(original,!countryHasServers)
       currentCountryName=nextCountryName
       currentCountryStep=original
       if(nextCountryKey.isNotBlank()&&original.optBoolean("vpnCountryOnceForServers",false))onceOnlyCountriesSeen.add(nextCountryKey)
       serverCountInCountry=0
       hasSelectedCountry=true
      }else if(isServer){
-      // Every server selection starts from the picker, including the first
-      // server after a country has just been connected.
-      addMenu()
       val assignedCountry=original.optString("vpnServerCountryName").trim()
       val wantedKey=normalizeCountry(assignedCountry)
       // Server metadata is only a fallback before any country is selected.
@@ -4937,7 +4945,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       if(currentCountryName.isBlank()&&wantedKey.isNotBlank()){
        val template=countryTemplates[wantedKey]
        if(template!=null){
-        addCountry(template)
+        addCountry(template,false)
         currentCountryName=assignedCountry
         currentCountryStep=template
         serverCountInCountry=0
@@ -4949,9 +4957,11 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
        // additional server; the picker tap above remains a separate action.
        val countryStep=currentCountryStep
        if(countryStep!=null&&!countryStep.optBoolean("vpnCountryOnceForServers",false)){
-        addCountry(countryStep)
+        addCountry(countryStep,false)
        }
       }
+      // One "choose server" tap immediately before every server selection.
+      addMenu()
      }
      expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
      if(isServer&&original.optBoolean("enabled",true))serverCountInCountry++
@@ -4983,9 +4993,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    if(step.optBoolean("vpnServerSelectStep",false)){
     trigger=step.optBoolean("enabled",true)
    }else if(step.optBoolean("vpnCountrySelectStep",false)){
-    // A country is itself a selectable VPN unit. Connect it before opening
-    // the picker for the next server/country, even when servers follow it.
-    trigger=step.optBoolean("enabled",true)
+    // Country Open is reserved for countries with no enabled servers.
+    trigger=step.optBoolean("enabled",true)&&step.optBoolean("vpnCountryOnlySelection",false)
    }
    if(trigger){
     val runtimeTemplate=org.json.JSONObject(template.toString())
