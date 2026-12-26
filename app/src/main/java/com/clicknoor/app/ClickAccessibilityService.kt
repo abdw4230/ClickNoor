@@ -3015,16 +3015,39 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    pauseAiStepForConfirmation(steps,index,"Open","لم يتم تأكيد فصل/اتصال VPN بعد النقرَتين. لم يتم إرسال نقرات أخرى ولم يتم تغيير السيرفر.")
   }
   fun sendAdditionalReconnectTap(attempt:Int){
-   // Kept as a compatibility callback for the existing flow, but this
-   // function now only observes the VPN state. It must never tap Open.
    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return
-   phase="verify"
-   phaseStarted=android.os.SystemClock.elapsedRealtime()
+   if(vpnAdditionalTapsCancelled){
+    retrySameOpen("new_vpn_tunnel_not_detected")
+    return
+   }
    if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
     finishVerified()
-   }else{
-    statusLabel?.text="تم تنفيذ النقرَتين — متابعة مراقبة اتصال VPN دون نقرات إضافية"
-    poll?.let{h.post(it)}
+    return
+   }
+   if(attempt>2){
+    retrySameOpen("new_vpn_tunnel_not_detected_after_two_additional_taps")
+    return
+   }
+   phase="additional_tap"
+   phaseStarted=android.os.SystemClock.elapsedRealtime()
+   tapOpenAgain{sent->
+    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@tapOpenAgain
+    if(!sent){retrySameOpen("additional_reconnect_tap_${attempt}_failed");return@tapOpenAgain}
+    statusLabel?.text="تم تنفيذ النقرة الإضافية ${attempt} — انتظار 3 ثوانٍ للتحقق"
+    phase="additional_settling"
+    phaseStarted=android.os.SystemClock.elapsedRealtime()
+    postVpnFixedDelay(3000L){
+     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postVpnFixedDelay
+     if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
+      phase="verify"
+      phaseStarted=android.os.SystemClock.elapsedRealtime()
+      finishVerified()
+     }else if(attempt<2){
+      sendAdditionalReconnectTap(attempt+1)
+     }else{
+      retrySameOpen("new_vpn_tunnel_not_detected_after_two_additional_taps")
+     }
+    }
    }
   }
   fun startReconnectImmediately(){
@@ -3057,16 +3080,17 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      phase="post_reconnect_settling"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
      statusLabel?.text="تم إرسال نقرة التشغيل الأساسية — انتظار 3 ثوانٍ للتحقق"
-     postVpnFixedDelay(1500L){
+     phase="post_reconnect_settling"
+     postVpnFixedDelay(3000L){
       if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postVpnFixedDelay
       if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
        phase="verify"
        phaseStarted=android.os.SystemClock.elapsedRealtime()
        finishVerified()
-      }else{
-       phase="verify"
-       phaseStarted=android.os.SystemClock.elapsedRealtime()
+      }else if(!vpnAdditionalTapsCancelled){
        sendAdditionalReconnectTap(1)
+      }else{
+       retrySameOpen("new_vpn_tunnel_not_detected")
       }
      }
     }
@@ -3088,7 +3112,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     val connected=isAndroidVpnTransportActive()
     val elapsed=android.os.SystemClock.elapsedRealtime()-phaseStarted
     // Do not let the normal route poll complete Open early during either fixed 3-second window.
-    if(phase=="settling"||phase=="post_reconnect_settling"){
+    if(phase=="settling"||phase=="post_reconnect_settling"||phase=="additional_tap"||phase=="additional_settling"){
      h.postDelayed(this,10L)
      return
     }
