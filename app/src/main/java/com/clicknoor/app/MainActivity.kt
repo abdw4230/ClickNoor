@@ -690,7 +690,11 @@ class MainActivity : Activity() {
                         Toast.makeText(this@MainActivity, "المسار الكامل غير موجود للتطبيق الأول", Toast.LENGTH_LONG).show()
                         return@setOnClickListener
                     }
-                    prefs.edit().putString("externalVpnPreflightQueue", queue.toString()).putInt("externalVpnPreflightIndex", 0)
+                    // Start each full preflight with a fresh physical Wi-Fi/mobile baseline.
+                    // The measured baseline is then attached to every server/country result.
+                    prefs.edit().remove("externalVpnPreflightPhysicalBaseline")
+                        .remove("externalVpnPreflightPhysicalBaselineAt")
+                        .putString("externalVpnPreflightQueue", queue.toString()).putInt("externalVpnPreflightIndex", 0)
                         .putString("externalVpnPreflightResults", "{}").putString("externalVpnTestedProfiles", "{}")
                         .putString("externalVpnCountryPreflightResults", "{}").apply()
                     runVpnRouteTest(firstPkg, firstRoute, 0)
@@ -906,7 +910,19 @@ class MainActivity : Activity() {
             val latency = if (!latencyValue.isNaN() && latencyValue >= 0) String.format(java.util.Locale.US, "%.0f ms", latencyValue) else "غير متاحة"
             val down = if (!downValue.isNaN() && downValue >= 0) String.format(java.util.Locale.US, "%.1f Mbps", downValue) else "غير متاحة"
             val up = if (!upValue.isNaN() && upValue >= 0) String.format(java.util.Locale.US, "%.1f Mbps", upValue) else "غير متاحة"
-            card.addView(note("السرعة: تنزيل $down • رفع $up"))
+            card.addView(note("سرعة VPN: تنزيل $down • رفع $up"))
+            val baseDownValue = item.optDouble("baselineDownloadMbps", Double.NaN)
+            val baseUpValue = item.optDouble("baselineUploadMbps", Double.NaN)
+            val baseDown = if (!baseDownValue.isNaN() && baseDownValue >= 0) String.format(java.util.Locale.US, "%.1f Mbps", baseDownValue) else "غير متاحة"
+            val baseUp = if (!baseUpValue.isNaN() && baseUpValue >= 0) String.format(java.util.Locale.US, "%.1f Mbps", baseUpValue) else "غير متاحة"
+            card.addView(note("سرعة الإنترنت الحقيقي للجهاز بدون VPN: تنزيل $baseDown • رفع $baseUp"))
+            val relative = item.optDouble("vpnVsBaseDownloadPercent", Double.NaN)
+            val comparison = if (!relative.isNaN() && relative >= 0 && !baseDownValue.isNaN() && baseDownValue > 0) {
+                val delta = downValue - baseDownValue
+                val deltaText = (if (delta >= 0) "+" else "") + String.format(java.util.Locale.US, "%.1f Mbps", delta)
+                String.format(java.util.Locale.US, "%.0f%%", relative) + " من سرعة الإنترنت الأصلي (فرق $deltaText)"
+            } else "المقارنة غير متاحة لعدم اكتمال قياس السرعة"
+            card.addView(note("مقارنة السيرفر بالإنترنت الحقيقي: $comparison"))
             card.addView(note("زمن الاستجابة: $latency • ثبات الاتصال: $stabilityValue%"))
             card.addView(note("التصنيف: $grade"))
             if (item.optString("failureReason").isNotBlank()) card.addView(note("سبب المشكلة: " + item.optString("failureReason")))
