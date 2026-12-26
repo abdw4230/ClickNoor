@@ -6157,7 +6157,10 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   h.post(checker)
  }
 private fun currentBoundsCenter(label:String,preferredViewId:String="",preferredX:Float=-1f,preferredY:Float=-1f):Pair<Float,Float>?{
-  if(label.isBlank() && preferredViewId.isBlank())return null
+  // Resolve only the exact semantic label from the CURRENT accessibility tree.
+  // Never accept a partial match, a nearby row, or a matching resource ID alone:
+  // those can redirect a country tap to a server when the list is reordered.
+  if(!isReliableTargetLabel(label))return null
   val roots=ArrayList<AccessibilityNodeInfo>()
   try{
    rootInActiveWindow?.let{roots.add(it)}
@@ -6167,10 +6170,10 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     else candidate?.recycle()
    }
    var best:Pair<Float,Float>?=null
-   var bestScore=-1
    var bestDistance=Float.MAX_VALUE
    var visited=0
    val nodeLimit=if(aiCachedCapacityFactor<0.90f)650 else 1250
+   val normalizedWanted=normalizeTargetLabel(label)
    for(root in roots){
     val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
     queue.add(AccessibilityNodeInfo.obtain(root))
@@ -6179,53 +6182,26 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      if(node.isVisibleToUser && node.isEnabled){
       val textValue=node.text?.toString()?.trim().orEmpty()
       val desc=node.contentDescription?.toString()?.trim().orEmpty()
-      val id=node.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
-      val exact=targetLabelEquals(textValue,label)||targetLabelEquals(desc,label)||targetLabelEquals(id,label)
-      val partial=targetLabelContains(textValue,label)||targetLabelContains(desc,label)||targetLabelContains(id,label)
-      val idIdentityMatch=preferredViewId.isNotBlank() && node.viewIdResourceName==preferredViewId
-      // A matching resource ID cannot override a conflicting exact text reference.
-      val idMatch=idIdentityMatch && (label.isBlank() || exact || partial)
-      val score=when{
-       idMatch&&node.isClickable->150
-       idMatch->135
-       exact&&node.isClickable->120
-       exact->100
-       partial&&node.isClickable->80
-       partial->60
-       else->-1
-      }
-      if(score>=0){
-       val target=if(node.isClickable)AccessibilityNodeInfo.obtain(node) else {
-        var parent=node.parent
-        var depth=0
-        while(parent!=null && !parent.isClickable && depth++<5){
-         val next=parent.parent
-         parent.recycle()
-         parent=next
-        }
-        parent
-       }
+      val exactText=textValue.isNotBlank() && normalizeTargetLabel(textValue)==normalizedWanted
+      val exactDescription=desc.isNotBlank() && normalizeTargetLabel(desc)==normalizedWanted
+      if(exactText || exactDescription){
+       // Use the exact text node's own bounds. Do not promote to a clickable
+       // ancestor: a row/container may cover a different server/country item.
        val bounds=android.graphics.Rect()
-       (target?:node).getBoundsInScreen(bounds)
-       target?.recycle()
+       node.getBoundsInScreen(bounds)
        if(!bounds.isEmpty){
-        val centerX=bounds.exactCenterX()
-        val centerY=bounds.exactCenterY()
-        val distance=if(preferredX>=0f && preferredY>=0f) kotlin.math.hypot((centerX-preferredX).toDouble(),(centerY-preferredY).toDouble()).toFloat() else 0f
-        if(score>bestScore || (score==bestScore && distance<bestDistance)){
-         best=centerX to centerY
-         bestScore=score
-         bestDistance=distance
-        }
+        val cx=bounds.exactCenterX()
+        val cy=bounds.exactCenterY()
+        val distance=if(preferredX>=0f && preferredY>=0f)
+         kotlin.math.hypot((cx-preferredX).toDouble(),(cy-preferredY).toDouble()).toFloat() else 0f
+        if(best==null || distance<bestDistance){best=cx to cy;bestDistance=distance}
        }
       }
      }
      for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
      node.recycle()
-     if(bestScore>=120 && (preferredX<0f || preferredY<0f)){while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){};break}
     }
     while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
-    if(bestScore>=120 && (preferredX<0f || preferredY<0f))break
    }
    return best
   }catch(_:Exception){return null}
