@@ -2989,13 +2989,16 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // Open steps must go through the guarded coordinate dispatcher; routing
    // them through semantic matching loses their recorded tap and can search
    // for an unrelated label (for example, the selected country "Berlin").
-   val labels=targetLabelsForStep(step)
-   val coordinateDispatch=step.optBoolean("coordinateOnly",false) ||
-    !step.optBoolean("monitor",true) || labels.isEmpty()
+   // VPN Open is a toggle and must always be one physical tap per attempt,
+   // regardless of a multi-tap count accidentally saved on the route step.
+   val openStep=org.json.JSONObject(step.toString()).put("tapCount",1)
+   val labels=targetLabelsForStep(openStep)
+   val coordinateDispatch=openStep.optBoolean("coordinateOnly",false) ||
+    !openStep.optBoolean("monitor",true) || labels.isEmpty()
    if(coordinateDispatch){
-    dispatchCoordinateTapSequence(steps,index,step){sent->onComplete(sent)}
+    dispatchCoordinateTapSequence(steps,index,openStep){sent->onComplete(sent)}
    }else{
-    onComplete(performAiTapWithHiddenMenu(step,stepStrategyKey(step,index)))
+    onComplete(performAiTapWithHiddenMenu(openStep,stepStrategyKey(openStep,index)))
    }
   }
   fun retrySameOpen(reason:String){
@@ -3544,6 +3547,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
    val openVpnStep=step.optBoolean("vpnOpenStep",false)
+   if(openVpnStep) step.put("tapCount",1)
    val vpnProfiles=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
    val profilePackage=vpnProfiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
    val openVpnPackage=profilePackage.ifBlank{
@@ -3559,7 +3563,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      // Quick mode waits only for Android's VPN transport state, never internet/IP/speed.
      verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
     }else if(runtimeOpenTemplate!=null){
-     val runtimeOpen=org.json.JSONObject(runtimeOpenTemplate.toString())
+     val runtimeOpen=org.json.JSONObject(runtimeOpenTemplate.toString()).put("tapCount",1)
      val onRuntimeOpenTapped:(Boolean)->Unit={sent->
       if(sent)verifyVpnOpenAfterTap(steps,index,runtimeOpen,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
       else pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ أمر Open الداخلي بعد اختيار الدولة/السيرفر؛ لم يتم إنشاء خطوة جديدة أو الانتقال للسيرفر التالي.")
