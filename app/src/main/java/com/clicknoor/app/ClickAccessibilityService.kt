@@ -1630,7 +1630,7 @@ countdownLabel=TextView(this).apply{text="المتبقي: --:--:--";textSize=8f;
  private fun startFromSavedSettings(){
   val p=getSharedPreferences("clicknoor_runtime",MODE_PRIVATE)
   targetImageUri=null
-delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDuration",60L).coerceIn(40,1000);maxCycles=p.getInt("cycles",0).coerceIn(0,100000);cycles=0;target=p.getString("target","").orEmpty()
+delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDuration",120L).coerceIn(120,1000);maxCycles=p.getInt("cycles",0).coerceIn(0,100000);cycles=0;target=p.getString("target","").orEmpty()
   pts=p.getString("points","500,900").orEmpty().split(";").mapNotNull{v->val a=v.split(",");if(a.size<2)null else{val x=a[0].trim().toFloatOrNull();val y=a[1].trim().toFloatOrNull();if(x==null||y==null)null else x to y}}
   index=0;start()
  }
