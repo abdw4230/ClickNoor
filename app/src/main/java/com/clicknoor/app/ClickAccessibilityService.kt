@@ -3021,24 +3021,75 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }
    },250L)
   }
+  fun sendAdditionalReconnectTap(attempt:Int){
+   if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return
+   // Open is a toggle: never send an extra tap if Android already reports
+   // an active VPN tunnel, even if the callback/poll has not run yet.
+   if(isAndroidVpnTransportActive()){
+    phase="verify"
+    phaseStarted=android.os.SystemClock.elapsedRealtime()
+    finishVerified()
+    return
+   }
+   if(attempt !in 1..2)return
+   phase="additional_reconnect_$attempt"
+   phaseStarted=android.os.SystemClock.elapsedRealtime()
+   statusLabel?.text=if(attempt==1)
+    "لم يتصل VPN خلال 100ms — تنفيذ أول نقرة إضافية الآن"
+    else "لم يتصل VPN بعد المحاولة الإضافية الأولى — تنفيذ النقرة الإضافية الثانية"
+   tapOpenAgain{sent->
+    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@tapOpenAgain
+    if(!sent){
+     statusLabel?.text="تعذر إرسال النقرة الإضافية رقم $attempt — متابعة مراقبة اتصال VPN"
+     phase="verify"
+     phaseStarted=android.os.SystemClock.elapsedRealtime()
+     poll?.let{h.post(it)}
+     return@tapOpenAgain
+    }
+    h.postDelayed({
+     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
+     if(isAndroidVpnTransportActive()){
+      phase="verify"
+      phaseStarted=android.os.SystemClock.elapsedRealtime()
+      finishVerified()
+      return@postDelayed
+     }
+     if(attempt==1){
+      // The first extra tap gets a full one-second response window.
+      h.postDelayed({
+       if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
+       if(isAndroidVpnTransportActive()){
+        phase="verify"
+        phaseStarted=android.os.SystemClock.elapsedRealtime()
+        finishVerified()
+       }else sendAdditionalReconnectTap(2)
+      },1000L)
+     }else{
+      phase="verify"
+      phaseStarted=android.os.SystemClock.elapsedRealtime()
+      statusLabel?.text="تم تنفيذ النقرات الإضافية — متابعة التحقق من اتصال VPN"
+      poll?.let{h.post(it)}
+     }
+    },100L)
+   }
+  }
   fun startReconnectImmediately(){
    if(finished||phase!="disconnect"||reconnectTapInFlight||reconnectTapSent)return
    if(!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return
    // Android's VPN loss event is the primary trigger. This state check also
    // catches a disconnect that happened just before callback registration.
    if(isAndroidVpnTransportActive())return
-   // Give the VPN app and Android a quiet settling interval between the
-   // disconnect tap and the reconnect tap. Re-check the tunnel afterwards:
-   // if it came back by itself, never send a second toggle that would drop it.
+   // Keep the requested 100ms gap between the confirmed disconnect and the
+   // basic reconnect tap; the two extra taps are reserved for a failed start.
    phase="settling"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
-   statusLabel?.text="تم تأكيد فصل VPN — انتظار ثانية واحدة قبل نقرة إعادة التشغيل"
+   statusLabel?.text="تم تأكيد فصل VPN — انتظار 100ms قبل نقرة التشغيل الأساسية"
    h.postDelayed({
     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postDelayed
     if(isAndroidVpnTransportActive()){
      phase="verify"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
-     poll?.let{h.post(it)}
+     finishVerified()
      return@postDelayed
     }
     reconnectTapInFlight=true
@@ -3049,19 +3100,25 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      reconnectTapInFlight=false
      if(!sent){retrySameOpen("reconnect_tap_failed");return@tapOpenAgain}
      reconnectTapSent=true
-     // Let a slow VPN app process the reconnect tap before verification can
-     // time out and consider sending another toggle tap.
      phase="post_reconnect_settling"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
-     statusLabel?.text="تم إرسال ضغطة التشغيل — انتظار 100ms حتى يستجيب التطبيق قبل أي تحقق أو إعادة محاولة"
+     statusLabel?.text="تم إرسال نقرة التشغيل الأساسية — انتظار 100ms للتحقق"
      h.postDelayed({
       if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
-      phase="verify"
-      phaseStarted=android.os.SystemClock.elapsedRealtime()
-      poll?.let{h.post(it)}
+      if(isAndroidVpnTransportActive()){
+       phase="verify"
+       phaseStarted=android.os.SystemClock.elapsedRealtime()
+       finishVerified()
+      }else{
+       // No additional delay: the first extra tap is dispatched immediately
+       // after the basic reconnect's 100ms verification window expires.
+       phase="verify"
+       phaseStarted=android.os.SystemClock.elapsedRealtime()
+       sendAdditionalReconnectTap(1)
+      }
      },100L)
     }
-   },1000L)
+   },100L)
   }
   poll=object:Runnable{
    override fun run(){
