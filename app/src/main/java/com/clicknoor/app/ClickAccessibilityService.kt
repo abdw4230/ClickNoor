@@ -3083,12 +3083,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // Android's VPN loss event is the primary trigger. This state check also
    // catches a disconnect that happened just before callback registration.
    if(isAndroidVpnTransportActive())return
-   // Keep the requested 100ms gap between the confirmed disconnect and the
-   // basic reconnect tap; the two extra taps are reserved for a failed start.
+   // Keep a fixed 1.5-second gap after confirmed disconnect, independent
+   // of route speed or adaptive step timing.
    phase="settling"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
-   statusLabel?.text="تم تأكيد فصل VPN — انتظار 100ms قبل نقرة التشغيل الأساسية"
-   postVpnFixedDelay(100L){
+   statusLabel?.text="تم تأكيد فصل VPN — انتظار 1.5 ثانية قبل نقرة التشغيل الأساسية"
+   postVpnFixedDelay(1500L){
     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postVpnFixedDelay
     if(isAndroidVpnTransportActive()){
      phase="verify"
@@ -3106,8 +3106,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      reconnectTapSent=true
      phase="post_reconnect_settling"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
-     statusLabel?.text="تم إرسال نقرة التشغيل الأساسية — انتظار 100ms للتحقق"
-     postVpnFixedDelay(100L){
+     statusLabel?.text="تم إرسال نقرة التشغيل الأساسية — انتظار 1.5 ثانية للتحقق"
+     postVpnFixedDelay(1500L){
       if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postVpnFixedDelay
       if(isAndroidVpnTransportActive()){
        phase="verify"
@@ -3137,7 +3137,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }
     val connected=isAndroidVpnTransportActive()
     val elapsed=android.os.SystemClock.elapsedRealtime()-phaseStarted
-    // Do not let the normal route poll complete Open early during either fixed 100ms window.
+    // Do not let the normal route poll complete Open early during either fixed 1.5-second window.
     if(phase=="settling"||phase=="post_reconnect_settling"){
      h.postDelayed(this,10L)
      return
