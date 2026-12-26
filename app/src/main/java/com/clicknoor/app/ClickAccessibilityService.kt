@@ -3501,15 +3501,14 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
       if(sent)verifyVpnOpenAfterTap(steps,index,runtimeOpen,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
       else pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ أمر Open الداخلي بعد اختيار الدولة/السيرفر؛ لم يتم إنشاء خطوة جديدة أو الانتقال للسيرفر التالي.")
      }
-     // Diagnostic guard: wait five full seconds after country/server selection
-     // before the first internal Open tap, to detect an early/racing tap.
-     statusLabel?.text="تم اختيار السيرفر — انتظار 5 ثوانٍ قبل نقرة الفصل/فتح VPN"
+     // Keep the same 1.5-second settling delay used by the other VPN steps.
+     statusLabel?.text="تم اختيار السيرفر — انتظار 1.5 ثانية قبل نقرة الفصل/فتح VPN"
      h.postDelayed({
       if(aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested && aiCurrentStepIndex==index){
        if(runtimeOpen.optBoolean("coordinateOnly",false)||!runtimeOpen.optBoolean("monitor",true)||targetLabelsForStep(runtimeOpen).isEmpty())dispatchCoordinateTapSequence(steps,index,runtimeOpen,onRuntimeOpenTapped)
        else onRuntimeOpenTapped(performAiTapWithHiddenMenu(runtimeOpen,stepStrategyKey(runtimeOpen,index)))
       }
-     },5000L)
+     },1500L)
     }else runAiStep(steps,index+1)
    }
    val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
