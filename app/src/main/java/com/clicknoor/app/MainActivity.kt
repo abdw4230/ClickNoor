@@ -3164,9 +3164,8 @@ class MainActivity : Activity() {
             return
         }
         val insertAt = (insertionIndex ?: destination.length()).coerceIn(0, destination.length())
-        val indexMap = selectedIndexes.withIndex().associate { it.value to (insertAt + it.index) }
+        val indexMap = selectedIndexes.withIndex().associate { it.value to it.index }
         val merged = JSONArray()
-        for (i in 0 until insertAt) merged.put(destination.opt(i))
         var identity = System.currentTimeMillis()
         selectedIndexes.forEachIndexed { newIndex, oldIndex ->
             val original = source.optJSONObject(oldIndex)
@@ -3177,18 +3176,31 @@ class MainActivity : Activity() {
             merged.put(cloneRouteStepForNewPath(original, insertAt + newIndex, indexMap, identity++, insertAt))
             identity += 1000L
         }
-        for (i in insertAt until destination.length()) merged.put(destination.opt(i))
-        if (!validateCopiedRoute(merged, merged.length())) {
+        for (i in 0 until destination.length()) {
+            if (i < insertAt) {
+                merged.put(shiftRouteStepIndexes(destination.opt(i), insertAt, selectedIndexes.size))
+            } else {
+                // Existing destination steps move down as a block; update their internal references too.
+                merged.put(shiftRouteStepIndexes(destination.opt(i), insertAt, selectedIndexes.size))
+            }
+        }
+        // The copied block was inserted after the destination prefix.
+        val ordered = JSONArray()
+        val prefixCount = insertAt.coerceAtMost(destination.length())
+        for (i in 0 until prefixCount) ordered.put(shiftRouteStepIndexes(destination.opt(i), insertAt, selectedIndexes.size))
+        for (i in insertAt until insertAt + selectedIndexes.size) ordered.put(merged.opt(i))
+        for (i in insertAt until destination.length()) ordered.put(shiftRouteStepIndexes(destination.opt(i), insertAt, selectedIndexes.size))
+        if (!validateCopiedRoute(ordered, ordered.length())) {
             Toast.makeText(this, "فشل فحص سلامة الخطوات؛ لم يتم تعديل المسار الهدف", Toast.LENGTH_LONG).show()
             return
         }
-        all.put(destinationName, merged)
+        all.put(destinationName, ordered)
         library.edit().putString("paths", all.toString()).apply()
         val active = learning.getString("activeSavedPath", "").orEmpty() == destinationName
         if (active) {
-            learning.edit().putString("steps", merged.toString())
-                .putInt("stepCount", merged.length())
-                .putString("lastAutoSavedRouteSnapshot", merged.toString()).apply()
+            learning.edit().putString("steps", ordered.toString())
+                .putInt("stepCount", ordered.length())
+                .putString("lastAutoSavedRouteSnapshot", ordered.toString()).apply()
             editingSavedPath = destinationName
         }
         Toast.makeText(this, "تمت إضافة ${selectedIndexes.size} خطوة إلى المسار: $destinationName. المسار القديم لم يتغير.", Toast.LENGTH_LONG).show()
@@ -3249,6 +3261,40 @@ class MainActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+    /**
+     * Shifts route-local references when a block is inserted into an existing route.
+     * The destination steps themselves are cloned so the source JSON is never mutated.
+     */
+    private fun shiftRouteStepIndexes(step: Any?, insertionIndex: Int, amount: Int): Any? {
+        val referenceKeys = setOf("_sourceStepIndex", "_additionalStepOwnerIndex", "_conditionalOwnerIndex", "_referenceSourceIndex")
+        fun shift(value: Any?): Any? = when (value) {
+            is JSONObject -> {
+                val result = JSONObject()
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val raw = value.opt(key)
+                    if (referenceKeys.contains(key)) {
+                        val number = (raw as? Number)?.toInt() ?: raw?.toString()?.toIntOrNull()
+                        if (number != null && number >= insertionIndex) {
+                            result.put(key, number + amount)
+                            continue
+                        }
+                    }
+                    result.put(key, shift(raw))
+                }
+                result
+            }
+            is JSONArray -> {
+                val result = JSONArray()
+                for (i in 0 until value.length()) result.put(shift(value.opt(i)))
+                result
+            }
+            else -> value
+        }
+        return shift(step)
     }
 
     /**
