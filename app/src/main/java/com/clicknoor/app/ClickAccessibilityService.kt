@@ -3042,7 +3042,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    phase="additional_reconnect_$attempt"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
    statusLabel?.text=if(attempt==1)
-    "لم يتصل VPN خلال 100ms — تنفيذ أول نقرة إضافية الآن"
+    "لم يتصل VPN خلال 1.5 ثانية — تنفيذ أول نقرة إضافية الآن"
     else "لم يتصل VPN بعد المحاولة الإضافية الأولى — تنفيذ النقرة الإضافية الثانية"
    tapOpenAgain{sent->
     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@tapOpenAgain
@@ -3060,7 +3060,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      return@tapOpenAgain
     }
     if(attempt==1){
-     // Start the one-second response window immediately after extra tap #1.
+     // Start a fixed 1.5-second response window immediately after extra tap #1.
      h.postDelayed({
       if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
       if(isAndroidVpnTransportActive()){
@@ -3068,7 +3068,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        phaseStarted=android.os.SystemClock.elapsedRealtime()
        finishVerified()
       }else sendAdditionalReconnectTap(2)
-     },1000L)
+     },1500L)
     }else{
      phase="verify"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
