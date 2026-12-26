@@ -6376,7 +6376,11 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    val hasRecordedPoint=x>=0f && y>=0f
    val coordinateFallbackUsed=step.optBoolean("_coordinateFallbackAttempted",false)
 
-   if(!coordinateOnly && hasRecordedPoint && !coordinateFallbackUsed){
+   // A step with a saved semantic text reference must never fall back to its
+   // old recorded coordinates. If the text target cannot be tapped, report the
+   // failure and let the caller retry/search; tapping the stale point can hit
+   // an unrelated country/server after list contents or scroll position change.
+   if(!coordinateOnly && labels.isEmpty() && hasRecordedPoint && !coordinateFallbackUsed){
     fallbackStarted=true
     val retryStep=org.json.JSONObject(step.toString())
      .put("coordinateOnly",true)
@@ -6466,22 +6470,10 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
         deferMissingAiTarget(steps,index,step,targetName,targetName)
         return
        }
-       if(x>=0f && y>=0f){
-        statusLabel?.text="تعذر العثور على العنصر باسمه — تنفيذ الإحداثيات المسجلة كحل احتياطي"
-        val fallbackStep=org.json.JSONObject(step.toString())
-         .put("coordinateOnly",true).put("monitor",false)
-        finished=true
-        dispatchCoordinateTapSequence(steps,index,fallbackStep){success->
-         if(success){
-          saveStepStrategy(strategyKey,"coordinates")
-          recordAiAdaptiveResult(true)
-        onComplete(true)
-         }else skipFailedAiStep(steps,index,targetName.ifBlank{"هدف غير معروف"},"فشل التعرف على العنصر وفشل تنفيذ الإحداثيات الاحتياطية")
-        }
-       }else{
-        finished=true
-        skipMissingTargetCycle(steps,index,targetName.ifBlank{"هدف غير معروف"},targetName)
-       }
+       // Semantic reference failed: never tap the recorded point here.
+       // Keep the search/retry flow safe and report a missing target instead.
+       finished=true
+       skipMissingTargetCycle(steps,index,targetName.ifBlank{"هدف غير معروف"},targetName)
        return
       }
       statusLabel?.text="المرجع غير ظاهر بعد — أراقب موضعه وأنتظر أول تطابق قبل اللمس"
