@@ -4534,8 +4534,26 @@ private fun clearDeferredAiTarget(){
   aiDeferredTargetReady=false
  }
 private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
-  val reason="لم يظهر الهدف خلال 7 ثوانٍ بعد البحث والانتظار"
+  val reason="لم يظهر الهدف خلال البحث النصي والتمرير وإعادة فتح الدولة مرة واحدة"
   val missingStep=steps.optJSONObject(stepIndex)
+  // A VPN server that is still absent after the complete two-pass search is a
+  // per-server failure, not a failed route cycle. Record it and continue to the
+  // next server immediately; do not restart the route or reopen the picker.
+  if(missingStep?.optBoolean("vpnServerSelectStep",false)==true){
+   val label=targetName.ifBlank{description}.ifBlank{"سيرفر VPN"}
+   recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,label,reason,missingStep,"vpn_server_missing")
+   recordAiStepVerification("failed","فشل السيرفر «"+label+"» بعد البحث في الاتجاهين وإعادة فتح الدولة مرة واحدة؛ الانتقال للسيرفر التالي دون إعادة اختيار «اختر خادم»")
+   var nextIndex=stepIndex+1
+   // Some generated VPN sequences put the picker step immediately before each
+   // server. Since the list is already open after the failed search, suppress
+   // that one redundant picker tap and try the next server in the same list.
+   if(nextIndex<steps.length() && steps.optJSONObject(nextIndex)?.optBoolean("vpnServerMenuStep",false)==true){
+    nextIndex++
+   }
+   statusLabel?.text="تعذر العثور على السيرفر «"+label+"» — تم تسجيل الفشل والانتقال مباشرة للسيرفر التالي دون نقرة «اختر خادم»"
+   h.post{if(aiPlanRunning && aiCurrentStepIndex==stepIndex)runAiStep(steps,nextIndex)}
+   return
+  }
   if(startMissingTargetFallback(steps,stepIndex,missingStep,description.ifBlank{targetName},reason))return
   skipFailedAiStep(steps,stepIndex,targetName.ifBlank{description},reason)
  }
