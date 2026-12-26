@@ -2955,24 +2955,6 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   var phase=if(wasConnectedBefore)"disconnect" else "verify"
   var networkCallback:ConnectivityManager.NetworkCallback?=null
   var poll:Runnable?=null
-  // Preserve each fixed 3-second VPN settling interval across route pauses.
-  // The delay elapses once; if paused at its end, wait for resume without
-  // dropping the continuation and leaving the verification phase stuck.
-  fun postVpnSettlingDelay(action:()->Unit){
-   postVpnFixedDelay(3000L){
-    val resumeCheck=object:Runnable{
-     override fun run(){
-      if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return
-      if(aiPlanPaused||aiPlanPauseRequested){
-       h.postDelayed(this,250L)
-       return
-      }
-      action()
-     }
-    }
-    resumeCheck.run()
-   }
-  }
   fun unregisterNetworkWatcher(){
    val callback=networkCallback
    networkCallback=null
@@ -3054,7 +3036,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     statusLabel?.text="تم تنفيذ النقرة الإضافية ${attempt} — انتظار 3 ثوانٍ للتحقق"
     phase="additional_settling"
     phaseStarted=android.os.SystemClock.elapsedRealtime()
-    postVpnSettlingDelay{
+    postVpnFixedDelay(3000L){
+     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postVpnFixedDelay
      if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
       phase="verify"
       phaseStarted=android.os.SystemClock.elapsedRealtime()
@@ -3078,7 +3061,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    phase="settling"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
    statusLabel?.text="تم تأكيد فصل VPN — انتظار 3 ثوانٍ قبل نقرة التشغيل الأساسية"
-   postVpnSettlingDelay{
+   postVpnFixedDelay(3000L){
+    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postVpnFixedDelay
     if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
      phase="verify"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
@@ -3097,7 +3081,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      phaseStarted=android.os.SystemClock.elapsedRealtime()
      statusLabel?.text="تم إرسال نقرة التشغيل الأساسية — انتظار 3 ثوانٍ للتحقق"
      phase="post_reconnect_settling"
-     postVpnSettlingDelay{
+     postVpnFixedDelay(3000L){
+      if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postVpnFixedDelay
       if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
        phase="verify"
        phaseStarted=android.os.SystemClock.elapsedRealtime()
