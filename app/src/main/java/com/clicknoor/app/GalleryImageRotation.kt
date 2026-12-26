@@ -1136,42 +1136,43 @@ object GalleryImageRotation {
     @Synchronized
     fun deleteAllHidden(context: Context): Result {
         val items = read(context)
-        val remaining = JSONArray()
-        var deleted = 0
-        var blocked = 0
+        var deletedRecords = 0
+        var inaccessible = 0
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
-            val uris = listOf(
-                item.optString("currentUri"),
-                item.optString("displayUri")
-            ).filter { it.isNotBlank() }.distinct()
-            var itemBlocked = false
+            val uris = listOf(item.optString("currentUri"), item.optString("displayUri"))
+                .filter { it.isNotBlank() }.distinct()
             for (raw in uris) {
                 val uri = try { Uri.parse(raw) } catch (_: Exception) { continue }
-                if (uri.scheme == "file") {
-                    val file = try { java.io.File(uri.path ?: "") } catch (_: Exception) { null }
-                    if (file != null && file.exists() && !deleteStoredUri(context, uri)) itemBlocked = true
-                } else {
-                    // A missing SAF document may also mean lost permission; only
-                    // accept successful deletion, otherwise keep its record.
-                    if (!deleteStoredUri(context, uri)) itemBlocked = true
-                }
+                try {
+                    if (uri.scheme == "file") {
+                        val file = java.io.File(uri.path ?: "")
+                        if (file.exists() && !file.delete()) inaccessible++
+                    } else if (!deleteStoredUri(context, uri)) {
+                        // This is an intentional full reset: clear the stale app
+                        // record even if Android no longer grants access to an old SAF item.
+                        inaccessible++
+                    }
+                } catch (_: Exception) { inaccessible++ }
             }
-            if (itemBlocked) {
-                remaining.put(item)
-                blocked++
-            } else deleted++
+            deletedRecords++
         }
-        save(context, remaining, "")
-        if (remaining.length() == 0) {
-            prefs(context).edit().putBoolean(ENABLED, false).apply()
-            val originals = privateStorage(context, "originals")
-            try { originals?.listFiles()?.forEach { if (it.isFile) it.delete() } } catch (_: Exception) {}
-        }
-        return Result(blocked == 0,
-            "تم حذف $deleted سجل/صورة مخفية نهائيًا." +
-                if (blocked > 0) " تعذر حذف $blocked عناصر بسبب صلاحيات أو ملفات غير متاحة؛ احتفظ التطبيق بسجلاتها حتى لا تضيع بيانات سليمة." else "",
-            remaining.length())
+        // Remove any unindexed leftovers from ClickNoor's private hidden-originals
+        // store. Downloaded Google-library images are in a separate directory.
+        val originals = privateStorage(context, "originals")
+        var privateFilesLeft = 0
+        try {
+            originals?.listFiles()?.forEach { file ->
+                if (file.isFile && !file.delete()) privateFilesLeft++
+            }
+        } catch (_: Exception) { privateFilesLeft++ }
+        save(context, JSONArray(), "")
+        prefs(context).edit().putBoolean(ENABLED, false).apply()
+        val failures = inaccessible + privateFilesLeft
+        return Result(failures == 0,
+            "تم مسح $deletedRecords سجلًا من الصور المخفية وحذف الملفات التي أمكن الوصول إليها." +
+                if (failures > 0) " تعذر حذف $failures ملفًا فعليًا بسبب صلاحيات أندرويد؛ لكن تم تصفير قائمة الصور المخفية والعداد داخل التطبيق." else "",
+            0)
     }
 
     /** Restore every managed image into the exact folder tree selected by the user. */
