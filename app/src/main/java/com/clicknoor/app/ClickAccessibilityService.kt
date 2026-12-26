@@ -3044,9 +3044,17 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      reconnectTapInFlight=false
      if(!sent){retrySameOpen("reconnect_tap_failed");return@tapOpenAgain}
      reconnectTapSent=true
-     phase="verify"
+     // Let a slow VPN app process the reconnect tap before verification can
+     // time out and consider sending another toggle tap.
+     phase="post_reconnect_settling"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
-     poll?.let{h.post(it)}
+     statusLabel?.text="تم إرسال ضغطة التشغيل — انتظار 100ms حتى يستجيب التطبيق قبل أي تحقق أو إعادة محاولة"
+     h.postDelayed({
+      if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
+      phase="verify"
+      phaseStarted=android.os.SystemClock.elapsedRealtime()
+      poll?.let{h.post(it)}
+     },100L)
     }
    },100L)
   }
