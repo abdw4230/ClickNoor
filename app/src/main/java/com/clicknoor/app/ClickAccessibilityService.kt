@@ -3034,7 +3034,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   fun sendAdditionalReconnectTap(attempt:Int){
    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return
-   if(vpnAdditionalTapsCancelled){
+   val additionalReconnectTapsEnabled = getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE)
+    .getBoolean("vpnAdditionalReconnectTapsEnabled", true)
+   if(vpnAdditionalTapsCancelled || !additionalReconnectTapsEnabled){
+    vpnAdditionalTapsCancelled = true
     phase="verify"
     phaseStarted=android.os.SystemClock.elapsedRealtime()
     statusLabel?.text="تم إلغاء النقرتين الإضافيتين — متابعة التحقق من اتصال VPN فقط"
