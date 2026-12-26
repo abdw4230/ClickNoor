@@ -677,7 +677,6 @@ class MainActivity : Activity() {
                 .putInt("externalVpnLastProfileIndex", -1).apply()
             return true
         }
-        var galleryManagerDialog: AlertDialog? = null
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4))
             addView(additionalVpnTapsToggle(), full())
@@ -2723,6 +2722,7 @@ class MainActivity : Activity() {
                 }
             }
         }
+        var galleryManagerDialog: AlertDialog? = null
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(4))
