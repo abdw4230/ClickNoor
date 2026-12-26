@@ -2991,7 +2991,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // for an unrelated label (for example, the selected country "Berlin").
    // VPN Open is a toggle and must always be one physical tap per attempt,
    // regardless of a multi-tap count accidentally saved on the route step.
-   val openStep=org.json.JSONObject(step.toString()).put("tapCount",1)
+   val openStep=org.json.JSONObject(step.toString()).put("tapCount",1).put("_vpnOpenSingleDispatch",true)
    val labels=targetLabelsForStep(openStep)
    val coordinateDispatch=openStep.optBoolean("coordinateOnly",false) ||
     !openStep.optBoolean("monitor",true) || labels.isEmpty()
@@ -3547,7 +3547,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
    val openVpnStep=step.optBoolean("vpnOpenStep",false)
-   if(openVpnStep) step.put("tapCount",1)
+   if(openVpnStep) step.put("tapCount",1).put("_vpnOpenSingleDispatch",true)
    val vpnProfiles=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
    val profilePackage=vpnProfiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
    val openVpnPackage=profilePackage.ifBlank{
@@ -3563,7 +3563,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      // Quick mode waits only for Android's VPN transport state, never internet/IP/speed.
      verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
     }else if(runtimeOpenTemplate!=null){
-     val runtimeOpen=org.json.JSONObject(runtimeOpenTemplate.toString()).put("tapCount",1)
+     val runtimeOpen=org.json.JSONObject(runtimeOpenTemplate.toString()).put("tapCount",1).put("_vpnOpenSingleDispatch",true)
      val onRuntimeOpenTapped:(Boolean)->Unit={sent->
       if(sent)verifyVpnOpenAfterTap(steps,index,runtimeOpen,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
       else pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ أمر Open الداخلي بعد اختيار الدولة/السيرفر؛ لم يتم إنشاء خطوة جديدة أو الانتقال للسيرفر التالي.")
@@ -6362,6 +6362,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    onComplete(false);return
   }
   val count=step.optInt("tapCount",1).coerceIn(1,20)
+  // VPN Open is a toggle: an Android-cancelled gesture may still have reached the app.
+  // Never replay this physical toggle automatically; observe VPN state instead.
+  val singleToggleAttempt=step.optBoolean("_vpnOpenSingleDispatch",false)||step.optBoolean("vpnOpenStep",false)
   val speedFactor=getStepSpeedFactor(step)
   val intervalMs=(aiAdaptiveDelayMs.coerceIn(180L,1600L)/speedFactor).toLong().coerceAtLeast(60L)
   val targetWaitStartedAt=android.os.SystemClock.elapsedRealtime()
@@ -6528,7 +6531,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
        if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
        restoreAiTouchBarrierAfterGesture(restoreBarrier,point=targetX to targetY)
        if(!finished){
-        if(attempts<8){
+        if(singleToggleAttempt){
+         finished=true
+         recordAiAdaptiveResult(false)
+         statusLabel?.text="لم يؤكد Android لمسة Open — لن أعيد نقرة التبديل، سأراقب حالة VPN فقط"
+         onComplete(true)
+        }else if(attempts<8){
          statusLabel?.text="تعذر إرسال اللمسة مؤقتًا — إعادة المحاولة على نفس الخطوة"
          h.postDelayed(tap,retryDelay)
         }else{finished=true;finishFailure()}
@@ -6539,7 +6547,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       aiGestureDispatchInProgress=false
       if(hiddenOverlay)restoreFloatingOverlayAfterTarget()
       restoreAiTouchBarrierAfterGesture(restoreBarrier,point=pointForRestore)
-      if(attempts<8)h.postDelayed(tap,retryDelay)
+      if(singleToggleAttempt){
+       finished=true
+       recordAiAdaptiveResult(false)
+       statusLabel?.text="لم يقبل Android إيماءة Open — ممنوع تكرار نقرة التبديل، متابعة مراقبة VPN"
+       onComplete(true)
+      }else if(attempts<8)h.postDelayed(tap,retryDelay)
       else{finished=true;finishFailure()}
      }
     }catch(_:Exception){
@@ -6548,7 +6561,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       // targetX/targetY are scoped to the try block; restore the full guard
       // safely if preparing or dispatching the Recents gesture throws.
       restoreAiTouchBarrierAfterGesture(restoreBarrier,point=pointForRestore)
-      if(attempts<8)h.postDelayed(tap,900L) else{finished=true;finishFailure()}
+      if(singleToggleAttempt){
+       finished=true
+       recordAiAdaptiveResult(false)
+       statusLabel?.text="تعذر تجهيز لمسة Open — لن أكرر زر التبديل تلقائيًا"
+       onComplete(true)
+      }else if(attempts<8)h.postDelayed(tap,900L) else{finished=true;finishFailure()}
      }
     }
    }
