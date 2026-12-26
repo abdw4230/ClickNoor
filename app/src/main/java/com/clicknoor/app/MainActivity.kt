@@ -3000,7 +3000,10 @@ class MainActivity : Activity() {
         }.show()
     }
 
-    /** Builds an independent route and rebases conditional-branch indexes. */
+    /**
+     * Copies ordinary route steps as independent JSON objects.
+     * This operation deliberately does not inspect, reorder, or modify VPN-manager data.
+     */
     private fun showCopyStepsToNewPathDialog(sourceName: String) {
         val source = readLibrary().optJSONArray(sourceName) ?: JSONArray()
         if (source.length() == 0) {
@@ -3043,7 +3046,7 @@ class MainActivity : Activity() {
         }
         val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("إنشاء مسار جديد مستقل")
-            .setMessage("سيتم إنشاء نسخ جديدة من الخطوات المحددة، مع إعادة ربط الفروع والعلامات داخل المسار الجديد فقط. المسار القديم لن يتغير.")
+            .setMessage("سيتم نسخ بيانات الخطوات وإعداداتها كما هي، مع إنشاء هويات جديدة وإعادة ربط مراجع الخطوات الداخلية. المسار القديم لن يتغير.")
             .setView(nameInput)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("إنشاء", null)
@@ -3062,13 +3065,18 @@ class MainActivity : Activity() {
                 }
                 val indexMap = selectedIndexes.withIndex().associate { it.value to it.index }
                 val copied = JSONArray()
+                var identity = System.currentTimeMillis()
                 selectedIndexes.forEachIndexed { newIndex, oldIndex ->
-                    val original = source.optJSONObject(oldIndex) ?: JSONObject()
-                    copied.put(cloneRouteStepForNewPath(original, newIndex, indexMap))
+                    val original = source.optJSONObject(oldIndex)
+                    if (original == null) {
+                        Toast.makeText(this, "تعذر نسخ الخطوة ${oldIndex + 1} لأنها غير صالحة؛ لم يتم إنشاء المسار", Toast.LENGTH_LONG).show()
+                        return@setOnClickListener
+                    }
+                    copied.put(cloneRouteStepForNewPath(original, newIndex, indexMap, identity++))
+                    identity += 1000L
                 }
-                refreshConditionalOnlyFlags(copied)
-                if (copied.length() != selectedIndexes.size) {
-                    Toast.makeText(this, "تعذر التحقق من اكتمال نسخ الخطوات؛ لم يتم إنشاء المسار", Toast.LENGTH_LONG).show()
+                if (!validateCopiedRoute(copied, selectedIndexes.size)) {
+                    Toast.makeText(this, "فشل فحص سلامة النسخة؛ لم يتم إنشاء المسار", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
                 all.put(newName, copied)
@@ -3080,63 +3088,95 @@ class MainActivity : Activity() {
                     .putInt("repeatCount", 1).putString("lastAutoSavedRouteSnapshot", copied.toString()).apply()
                 editingSavedPath = newName
                 dialog.dismiss()
-                Toast.makeText(this, "تم إنشاء المسار الجديد بنجاح: ${copied.length()} خطوة مستقلة. المسار القديم محفوظ كما هو.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "تم إنشاء المسار الجديد: ${copied.length()} خطوة مستقلة. المسار القديم لم يتغير.", Toast.LENGTH_LONG).show()
                 render()
             }
         }
         dialog.show()
     }
 
+    /**
+     * Deep-clones a recorded route step. Only known playback-temporary fields are
+     * discarded; user-authored settings and all VPN-manager configuration/data are untouched.
+     */
     private fun cloneRouteStepForNewPath(
         original: JSONObject,
         newIndex: Int,
-        indexMap: Map<Int, Int>
+        indexMap: Map<Int, Int>,
+        identity: Long
     ): JSONObject {
         val copy = JSONObject(original.toString())
-        val transientKeys = listOf(
-            "_referenceSourceIndex", "_vpnExecutionCopy", "vpnNavigationExpanded",
-            "vpnNavigationReplayClone", "_vpnOpenGeneratedCheck", "_vpnOpenCheckAfterType",
-            "_vpnOpenCheckAfterName", "_vpnOpenCheckAfterSourceIndex", "_vpnSkippedByPreflight",
-            "_isRuntimeCopy", "_runtimeStepIndex", "_playbackOnly"
-        )
-        transientKeys.forEach { copy.remove(it) }
-
-        // Recovery uses recordedAt as a step identity; never reuse the source identity.
-        copy.put("recordedAt", System.currentTimeMillis() + newIndex)
-        copy.remove("_conditionalOwnerIndex")
-        copy.remove("_additionalStepOwnerIndex")
-        copy.remove("_additionalStepOrder")
-        copy.remove("_sourceStepIndex")
-        copy.remove("_isAdditionalStep")
-        copy.remove("_stepRole")
-        copy.remove("_conditionalBranch")
-        copy.put("conditionalOnly", false).put("fallbackOnly", false)
-
-        for (key in listOf("fallbackSteps", "searchBranchFound", "searchBranchMissing")) {
-            val oldBranch = original.optJSONArray(key) ?: continue
-            val newBranch = JSONArray()
-            for (branchIndex in 0 until oldBranch.length()) {
-                val branchItem = oldBranch.optJSONObject(branchIndex) ?: continue
-                val sourceIndex = branchItem.optInt("_sourceStepIndex", -1)
-                if (sourceIndex >= 0 && !indexMap.containsKey(sourceIndex)) continue
-                val branchCopy = JSONObject(branchItem.toString())
-                transientKeys.forEach { branchCopy.remove(it) }
-                if (sourceIndex >= 0) branchCopy.put("_sourceStepIndex", indexMap[sourceIndex]!!)
-                branchCopy.put("_additionalStepOwnerIndex", newIndex)
-                    .put("_additionalStepOrder", newBranch.length())
-                    .put("_isAdditionalStep", true).put("_stepRole", "additional")
-                branchCopy.remove("_conditionalOwnerIndex")
-                branchCopy.put("recordedAt", System.currentTimeMillis() + newIndex * 1000L + branchIndex + 1L)
-                newBranch.put(branchCopy)
-            }
-            copy.put(key, newBranch)
-            when (key) {
-                "fallbackSteps" -> copy.put("fallbackEnabled", newBranch.length() > 0)
-                "searchBranchFound" -> copy.put("searchBranchFoundEnabled", newBranch.length() > 0)
-                "searchBranchMissing" -> copy.put("searchBranchMissingEnabled", newBranch.length() > 0)
+        val runtimeOnlyKeys = listOf("_isRuntimeCopy", "_runtimeStepIndex", "_playbackOnly")
+        fun rebase(value: Any?): Any? {
+            return when (value) {
+                is JSONObject -> {
+                    val result = JSONObject()
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        if (runtimeOnlyKeys.contains(key)) continue
+                        if (key == "recordedAt") {
+                            result.put(key, identity + newIndex)
+                            continue
+                        }
+                        val raw = value.opt(key)
+                        if (key == "_sourceStepIndex" || key == "_additionalStepOwnerIndex" || key == "_conditionalOwnerIndex" || key == "_referenceSourceIndex") {
+                            val oldIndex = (raw as? Number)?.toInt() ?: raw?.toString()?.toIntOrNull()
+                            if (oldIndex != null) {
+                                val mapped = indexMap[oldIndex]
+                                if (mapped != null) result.put(key, mapped)
+                                // A reference to an unselected source step is dropped, not left pointing into the old route.
+                                continue
+                            }
+                        }
+                        result.put(key, rebase(raw))
+                    }
+                    result
+                }
+                is JSONArray -> {
+                    val result = JSONArray()
+                    for (i in 0 until value.length()) result.put(rebase(value.opt(i)))
+                    result
+                }
+                JSONObject.NULL -> JSONObject.NULL
+                else -> value
             }
         }
-        return copy
+        val cloned = rebase(copy) as? JSONObject ?: JSONObject()
+        cloned.put("recordedAt", identity + newIndex)
+        return cloned
+    }
+
+    /** Basic structural preflight before the new route is committed. */
+    private fun validateCopiedRoute(steps: JSONArray, expectedCount: Int): Boolean {
+        if (steps.length() != expectedCount || steps.length() == 0) return false
+        val identities = HashSet<Long>()
+        fun inspect(value: Any?): Boolean {
+            return when (value) {
+                is JSONObject -> {
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val child = value.opt(key)
+                        if (key == "recordedAt") {
+                            val stamp = (child as? Number)?.toLong() ?: child?.toString()?.toLongOrNull() ?: return false
+                            if (!identities.add(stamp)) return false
+                        }
+                        if (!inspect(child)) return false
+                    }
+                    true
+                }
+                is JSONArray -> {
+                    for (i in 0 until value.length()) if (!inspect(value.opt(i))) return false
+                    true
+                }
+                else -> true
+            }
+        }
+        for (i in 0 until steps.length()) {
+            if (steps.optJSONObject(i) == null || !inspect(steps.opt(i))) return false
+        }
+        return true
     }
 
     private fun editPathPreDelayForAllSteps(name: String) {
