@@ -5157,7 +5157,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       // Menu before every server in modes 3/4. Mode 2 opens it before subsequent
       // servers only when the country itself is not being reselected.
       if(chooseServerPolicy==3 || chooseServerPolicy==4 ||
-       (chooseServerPolicy==2 && serverCountInCountry>0 && !countryReselectedForThisServer))addMenu()
+       (chooseServerPolicy==2 && serverCountInCountry>0 && !countryReselectedForThisServer) ||
+       (chooseServerPolicy==0 && !menuWasAdded))addMenu()
      }
      expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
      if(isServer&&original.optBoolean("enabled",true))serverCountInCountry++
@@ -5198,6 +5199,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    if(trigger){
     val assignOpen=when(openPolicy){
      2 -> !firstOpenAssigned
+     3 -> step.optBoolean("vpnServerSelectStep",false)
      else -> true
     }
     if(assignOpen){
@@ -5205,9 +5207,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      // Keep the original Open tap as a runtime-only template; never add it to
      // the saved route or alter its recorded position.
      runtimeTemplate.put("coordinateOnly",true).put("monitor",false)
-     // 1 and 3 are connection-aware modes: do not toggle an already active tunnel.
-     // 4 performs one initial Open, then only opens again if the tunnel is down.
-     val runtimePolicy=when(openPolicy){1,3->1;4->if(firstOpenAssigned)1 else 0;else->0}
+     // Modes 1 and 4 are connection-aware: never toggle an already active tunnel.
+     // Mode 3 deliberately runs only after server steps, not country-only steps.
+     val runtimePolicy=when(openPolicy){1->1;4->if(firstOpenAssigned)1 else 0;else->0}
      runtimeTemplate.put("vpnOpenPolicy",runtimePolicy)
      step.put("_vpnRuntimeOpenTemplate",runtimeTemplate)
      firstOpenAssigned=true
