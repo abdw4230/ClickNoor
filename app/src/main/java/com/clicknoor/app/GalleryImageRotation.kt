@@ -1003,8 +1003,11 @@ object GalleryImageRotation {
         if (!targetDirectory.exists() || !targetDirectory.isDirectory || !targetDirectory.canWrite()) {
             return Result(false, "مجلد الاستخراج غير صالح أو لا يمكن الكتابة داخله.", read(context).length())
         }
-        val items = read(context)
-        if (items.length() == 0) return Result(false, "لا توجد صور مخفية لاستخراجها.", 0)
+        // Prune confirmed stale SAF records before reporting extraction totals.
+        // This prevents deleted/nonexistent document links from being counted
+        // as real images and then reported as failed extractions.
+        val items = pruneCorruptHiddenItems(context)
+        if (items.length() == 0) return Result(false, "لا توجد صور مخفية فعلية لاستخراجها.", 0)
         val remaining = JSONArray()
         var extracted = 0
         var failed = 0
