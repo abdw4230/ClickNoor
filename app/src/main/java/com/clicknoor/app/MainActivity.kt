@@ -469,6 +469,27 @@ class MainActivity : Activity() {
     // External VPN profiles are stored independently of saved automation routes.
     private fun showExternalVpnManager() {
         val prefs = learning
+        fun policySpinner(prefKey: String, options: List<String>, defaultIndex: Int): Spinner =
+            Spinner(this@MainActivity).apply {
+                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, options)
+                setSelection(prefs.getInt(prefKey, defaultIndex).coerceIn(options.indices))
+            }
+        val chooseServerPolicyOptions = listOf(
+            "مرة واحدة فقط — لا تكرار",
+            "قبل كل دولة فقط",
+            "قبل كل دولة ثم قبل السيرفرات التالية",
+            "قبل كل دولة وقبل كل سيرفر",
+            "قبل كل سيرفر فقط"
+        )
+        val openPolicyOptions = listOf(
+            "بعد كل دولة/سيرفر — فصل ثم إعادة اتصال إذا كان متصلًا",
+            "عند الحاجة فقط — لا تلمس الاتصال إذا كان قائمًا",
+            "مرة واحدة عند أول دخول للتطبيق",
+            "بعد كل دولة/سيرفر عند انقطاع الاتصال فقط",
+            "مرة عند الدخول ثم عند الحاجة فقط"
+        )
+        val chooseServerPolicy = policySpinner("externalVpnChooseServerPolicy", chooseServerPolicyOptions, 2)
+        val openPolicy = policySpinner("externalVpnOpenPolicy", openPolicyOptions, 0)
         fun additionalVpnTapsToggle() = Button(this@MainActivity).apply {
             fun refreshLabel() {
                 val enabled = prefs.getBoolean("vpnAdditionalReconnectTapsEnabled", true)
@@ -535,6 +556,12 @@ class MainActivity : Activity() {
                     topMargin = dp(8)
                     bottomMargin = dp(8)
                 })
+                addView(TextView(this@MainActivity).apply { text = "تكرار خطوة «اختر خادم»"; setTextColor(white); textSize = 15f }, full())
+                addView(chooseServerPolicy, full())
+                addView(note("يتحكم هذا الاختيار في مواضع إعادة استخدام نقرة «اختر خادم» داخل نسخة التنفيذ فقط."))
+                addView(TextView(this@MainActivity).apply { text = "سياسة زر Open"; setTextColor(white); textSize = 15f }, full())
+                addView(openPolicy, full())
+                addView(note("الوضع الذكي يتجنب تبديل اتصال VPN قائم، ويستخدم Open فقط عند الحاجة."))
                 addView(additionalVpnTapsToggle(), full())
                 addView(TextView(this@MainActivity).apply {
                     text = "اختر مدة من 5 إلى 120 ثانية. لن يبدأ قياس السيرفر إلا بعد التأكد من اتصال VPN الحقيقي والإنترنت."
@@ -559,7 +586,9 @@ class MainActivity : Activity() {
                         Toast.makeText(this, "المهلة يجب أن تكون من 5 إلى 120 ثانية", Toast.LENGTH_LONG).show()
                     } else {
                         prefs.edit().putLong("externalVpnServerConnectTimeoutMs", seconds * 1000L).apply()
-                        Toast.makeText(this, "تم حفظ مهلة انتظار VPN: $seconds ثانية", Toast.LENGTH_LONG).show()
+                        prefs.edit().putInt("externalVpnChooseServerPolicy", chooseServerPolicy.selectedItemPosition)
+                            .putInt("externalVpnOpenPolicy", openPolicy.selectedItemPosition).apply()
+                        Toast.makeText(this, "تم حفظ مهلة VPN وسياسات اختر خادم وOpen", Toast.LENGTH_LONG).show()
                     }
                 }
                 .setNegativeButton("إغلاق", null).show()
@@ -666,6 +695,8 @@ class MainActivity : Activity() {
                 }
             }
             prefs.edit().putLong("externalVpnServerConnectTimeoutMs", timeoutSeconds * 1000L)
+                .putInt("externalVpnChooseServerPolicy", chooseServerPolicy.selectedItemPosition)
+                .putInt("externalVpnOpenPolicy", openPolicy.selectedItemPosition)
                 .putString("externalVpnProfiles", selected.toString())
                 .putString("externalVpnCountries", normalizedCountries)
                 .putString("externalVpnTestedCountries", normalizedCountries)
@@ -680,6 +711,18 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4))
             addView(additionalVpnTapsToggle(), full())
+            addView(TextView(this@MainActivity).apply {
+                text = "⚙ تكرار «اختر خادم»"
+                setTextColor(white); textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }, full())
+            addView(chooseServerPolicy, full())
+            addView(note("مرة واحدة: نقرة القائمة الأولى فقط. قبل كل دولة: لا تكررها بين سيرفرات الدولة. قبل كل دولة والسيرفرات: أعد فتح القائمة عند كل انتقال. قبل كل سيرفر: افتح القائمة قبل كل سيرفر دون فتحها قبل اختيار الدولة."))
+            addView(TextView(this@MainActivity).apply {
+                text = "⚙ سياسة زر Open"
+                setTextColor(white); textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }, full())
+            addView(openPolicy, full())
+            addView(note("الوضع الافتراضي يحافظ على الفصل ثم إعادة الاتصال بعد كل دولة/سيرفر. وضع «عند الحاجة فقط» يتخطى Open إذا كان نفق VPN قائمًا بالفعل."))
             addView(Button(this@MainActivity).apply {
                 text = "＋ اختيار التطبيقات وإدارتها"
                 setOnClickListener { showExternalVpnAppPicker() }
