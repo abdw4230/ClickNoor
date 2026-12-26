@@ -2977,17 +2977,18 @@ class MainActivity : Activity() {
     }
 
     private fun showPathActions(name: String) {
-        val options = arrayOf("تحميل المسار الحالي", "تشغيل المسار", "تعديل نقرة داخله", "انتظار قبل كل خطوة ونقرة", "ترقيم الملفات من البداية إلى النهاية", "تحديد عدد مرات التكرار يدويًا", "تصدير إلى ملف", "حذف المسار")
+        val options = arrayOf("تحميل المسار الحالي", "تشغيل المسار", "تعديل نقرة داخله", "نسخ خطوات إلى مسار جديد", "انتظار قبل كل خطوة ونقرة", "ترقيم الملفات من البداية إلى النهاية", "تحديد عدد مرات التكرار يدويًا", "تصدير إلى ملف", "حذف المسار")
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(name).setItems(options) { _, which ->
             when (which) {
                 0 -> loadPath(name)
                 1 -> { loadPath(name, false); runCurrentPath() }
                 2 -> showStepEditor(name)
-                3 -> editPathPreDelayForAllSteps(name)
-                4 -> editPathNumbering(name)
-                5 -> editPathRepeatCount(name)
-                6 -> exportPath(name)
-                7 -> ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setMessage("حذف المسار " + name + "؟")
+                3 -> showCopyStepsToNewPathDialog(name)
+                4 -> editPathPreDelayForAllSteps(name)
+                5 -> editPathNumbering(name)
+                6 -> editPathRepeatCount(name)
+                7 -> exportPath(name)
+                8 -> ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setMessage("حذف المسار " + name + "؟")
                     .setNegativeButton("إلغاء", null).setPositiveButton("حذف") { _, _ ->
                         val all = readLibrary(); all.remove(name)
                         val repeatCounts = readPathRepeatCounts(); repeatCounts.remove(name)
@@ -2997,6 +2998,145 @@ class MainActivity : Activity() {
                     }.show()
             }
         }.show()
+    }
+
+    /** Builds an independent route and rebases conditional-branch indexes. */
+    private fun showCopyStepsToNewPathDialog(sourceName: String) {
+        val source = readLibrary().optJSONArray(sourceName) ?: JSONArray()
+        if (source.length() == 0) {
+            Toast.makeText(this, "المسار القديم لا يحتوي على خطوات", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = Array(source.length()) { index ->
+            val step = source.optJSONObject(index) ?: JSONObject()
+            val label = listOf("targetLabel", "text", "contentDescription", "recognizedImageName")
+                .map { step.optString(it).trim() }.firstOrNull { it.isNotBlank() }
+                ?: step.optString("type", "خطوة")
+            "${index + 1}. $label"
+        }
+        val selected = BooleanArray(source.length()) { true }
+        val picker = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("اختيار الخطوات من: $sourceName")
+            .setMessage("كل الخطوات محددة افتراضيًا. أزل التحديد عن أي خطوة لا تريد نقلها.")
+            .setMultiChoiceItems(labels, selected) { _, which, checked -> selected[which] = checked }
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("التالي", null)
+            .create()
+        picker.setOnShowListener {
+            picker.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val indexes = selected.indices.filter { selected[it] }
+                if (indexes.isEmpty()) {
+                    Toast.makeText(this, "حدد خطوة واحدة على الأقل", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                showNewRouteNameForCopiedSteps(sourceName, source, indexes)
+                picker.dismiss()
+            }
+        }
+        picker.show()
+    }
+
+    private fun showNewRouteNameForCopiedSteps(sourceName: String, source: JSONArray, selectedIndexes: List<Int>) {
+        val nameInput = editField("$sourceName - نسخة جديدة", InputType.TYPE_CLASS_TEXT).apply {
+            hint = "اسم المسار الجديد"
+            selectAll()
+        }
+        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("إنشاء مسار جديد مستقل")
+            .setMessage("سيتم إنشاء نسخ جديدة من الخطوات المحددة، مع إعادة ربط الفروع والعلامات داخل المسار الجديد فقط. المسار القديم لن يتغير.")
+            .setView(nameInput)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("إنشاء", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val newName = nameInput.text.toString().trim()
+                if (newName.isBlank()) {
+                    Toast.makeText(this, "اكتب اسمًا للمسار الجديد", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val all = readLibrary()
+                if (all.has(newName)) {
+                    Toast.makeText(this, "يوجد مسار بهذا الاسم بالفعل؛ اختر اسمًا مختلفًا", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                val indexMap = selectedIndexes.withIndex().associate { it.value to it.index }
+                val copied = JSONArray()
+                selectedIndexes.forEachIndexed { newIndex, oldIndex ->
+                    val original = source.optJSONObject(oldIndex) ?: JSONObject()
+                    copied.put(cloneRouteStepForNewPath(original, newIndex, indexMap))
+                }
+                refreshConditionalOnlyFlags(copied)
+                if (copied.length() != selectedIndexes.size) {
+                    Toast.makeText(this, "تعذر التحقق من اكتمال نسخ الخطوات؛ لم يتم إنشاء المسار", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                all.put(newName, copied)
+                val repeats = readPathRepeatCounts().put(newName, 1)
+                library.edit().putString("paths", all.toString())
+                    .putString("pathRepeatCounts", repeats.toString()).apply()
+                learning.edit().putString("steps", copied.toString())
+                    .putInt("stepCount", copied.length()).putString("activeSavedPath", newName)
+                    .putInt("repeatCount", 1).putString("lastAutoSavedRouteSnapshot", copied.toString()).apply()
+                editingSavedPath = newName
+                dialog.dismiss()
+                Toast.makeText(this, "تم إنشاء المسار الجديد بنجاح: ${copied.length()} خطوة مستقلة. المسار القديم محفوظ كما هو.", Toast.LENGTH_LONG).show()
+                render()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun cloneRouteStepForNewPath(
+        original: JSONObject,
+        newIndex: Int,
+        indexMap: Map<Int, Int>
+    ): JSONObject {
+        val copy = JSONObject(original.toString())
+        val transientKeys = listOf(
+            "_referenceSourceIndex", "_vpnExecutionCopy", "vpnNavigationExpanded",
+            "vpnNavigationReplayClone", "_vpnOpenGeneratedCheck", "_vpnOpenCheckAfterType",
+            "_vpnOpenCheckAfterName", "_vpnOpenCheckAfterSourceIndex", "_vpnSkippedByPreflight",
+            "_isRuntimeCopy", "_runtimeStepIndex", "_playbackOnly"
+        )
+        transientKeys.forEach { copy.remove(it) }
+
+        // Recovery uses recordedAt as a step identity; never reuse the source identity.
+        copy.put("recordedAt", System.currentTimeMillis() + newIndex)
+        copy.remove("_conditionalOwnerIndex")
+        copy.remove("_additionalStepOwnerIndex")
+        copy.remove("_additionalStepOrder")
+        copy.remove("_sourceStepIndex")
+        copy.remove("_isAdditionalStep")
+        copy.remove("_stepRole")
+        copy.remove("_conditionalBranch")
+        copy.put("conditionalOnly", false).put("fallbackOnly", false)
+
+        for (key in listOf("fallbackSteps", "searchBranchFound", "searchBranchMissing")) {
+            val oldBranch = original.optJSONArray(key) ?: continue
+            val newBranch = JSONArray()
+            for (branchIndex in 0 until oldBranch.length()) {
+                val branchItem = oldBranch.optJSONObject(branchIndex) ?: continue
+                val sourceIndex = branchItem.optInt("_sourceStepIndex", -1)
+                if (sourceIndex >= 0 && !indexMap.containsKey(sourceIndex)) continue
+                val branchCopy = JSONObject(branchItem.toString())
+                transientKeys.forEach { branchCopy.remove(it) }
+                if (sourceIndex >= 0) branchCopy.put("_sourceStepIndex", indexMap[sourceIndex]!!)
+                branchCopy.put("_additionalStepOwnerIndex", newIndex)
+                    .put("_additionalStepOrder", newBranch.length())
+                    .put("_isAdditionalStep", true).put("_stepRole", "additional")
+                branchCopy.remove("_conditionalOwnerIndex")
+                branchCopy.put("recordedAt", System.currentTimeMillis() + newIndex * 1000L + branchIndex + 1L)
+                newBranch.put(branchCopy)
+            }
+            copy.put(key, newBranch)
+            when (key) {
+                "fallbackSteps" -> copy.put("fallbackEnabled", newBranch.length() > 0)
+                "searchBranchFound" -> copy.put("searchBranchFoundEnabled", newBranch.length() > 0)
+                "searchBranchMissing" -> copy.put("searchBranchMissingEnabled", newBranch.length() > 0)
+            }
+        }
+        return copy
     }
 
     private fun editPathPreDelayForAllSteps(name: String) {
