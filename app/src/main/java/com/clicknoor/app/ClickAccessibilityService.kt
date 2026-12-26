@@ -2909,10 +2909,29 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  // Verify Open using Android VPN transport state only. Real VPN exit/internet
  // validation belongs to the VPN test wait, which uses the user-configured timeout.
  // If retries are needed, allow exactly two additional attempts.
+ private var aiVpnOpenVerificationSequence=0L
+ private var aiVpnOpenVerificationIndex=-1
+ private var aiVpnOpenVerificationOwner=0L
  private fun verifyVpnOpenAfterTap(
   steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,expectedPackage:String,
-  wasConnectedBefore:Boolean,onVerified:()->Unit,retryAttempt:Int=0
+  wasConnectedBefore:Boolean,onVerified:()->Unit,retryAttempt:Int=0,verificationOwner:Long=0L
  ){
+  val owner=if(verificationOwner!=0L){
+   if(aiVpnOpenVerificationIndex!=index||aiVpnOpenVerificationOwner!=verificationOwner)return
+   verificationOwner
+  }else{
+   if(aiVpnOpenVerificationIndex==index){
+    android.util.Log.w("ClickNoor","Ignored duplicate VPN Open verification for step ${index+1}")
+    return
+   }
+   aiVpnOpenVerificationSequence++
+   aiVpnOpenVerificationIndex=index
+   aiVpnOpenVerificationOwner=aiVpnOpenVerificationSequence
+   aiVpnOpenVerificationOwner
+  }
+  fun releaseVerificationLock(){
+   if(aiVpnOpenVerificationOwner==owner){aiVpnOpenVerificationIndex=-1;aiVpnOpenVerificationOwner=0L}
+  }
   val timeout=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
   // Pause the slower quality monitor while Open intentionally toggles the VPN.
@@ -2945,6 +2964,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    if(finished)return
    finished=true
    unregisterNetworkWatcher()
+   releaseVerificationLock()
    saveResult(true)
    if(aiVpnQuickRouteTestMode)aiVpnQuickVerifiedOpenCount++
    if(aiPlanRunning&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0)aiVpnExternalTunnelVerified=true
@@ -2973,6 +2993,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    finished=true
    unregisterNetworkWatcher()
    if(retryAttempt>=2){
+    releaseVerificationLock()
     saveResult(false,reason+"_after_2_retries")
     statusLabel?.text="تعذر تأكيد حالة VPN بعد محاولتين إضافيتين — تم إيقاف المسار عند نفس خطوة Open دون تغيير السيرفر"
     pauseAiStepForConfirmation(steps,index,"Open","تعذر تأكيد فصل الاتصال وإعادة تشغيله. لم يتم الانتقال إلى السيرفر التالي.")
@@ -2980,13 +3001,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    }
    statusLabel?.text="إعادة محاولة Open على نفس السيرفر ("+(retryAttempt+1)+"/2) — انتظار تغيّر حالة أندرويد فقط، ولن يتم تغيير السيرفر"
    h.postDelayed({
-    if(!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
+    if(!aiPlanRunning||aiCurrentStepIndex!=index){releaseVerificationLock();return@postDelayed}
     val retryWasConnected=isAndroidVpnTransportActive()
-    tapOpenAgain{sent->
+    if(retryWasConnected){
+     // The tunnel may have recovered after a delayed Android state update.
+     // Verify it without tapping Open again: Open is a toggle and would disconnect it.
+     verifyVpnOpenAfterTap(steps,index,step,expectedPackage,false,onVerified,retryAttempt+1,owner)
+    }else tapOpenAgain{sent->
      if(!sent){
+      releaseVerificationLock()
       saveResult(false,reason+"_retry_tap_failed")
       pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ إعادة محاولة Open على نفس السيرفر؛ لم يتم الانتقال للسيرفر التالي.")
-     }else verifyVpnOpenAfterTap(steps,index,step,expectedPackage,retryWasConnected,onVerified,retryAttempt+1)
+     }else verifyVpnOpenAfterTap(steps,index,step,expectedPackage,false,onVerified,retryAttempt+1,owner)
     }
    },250L)
   }
@@ -3001,7 +3027,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // if it came back by itself, never send a second toggle that would drop it.
    phase="settling"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
-   statusLabel?.text="تم تأكيد فصل VPN — انتظار ثانية لاستقرار الحالة قبل إعادة التشغيل"
+   statusLabel?.text="تم تأكيد فصل VPN — انتظار 100ms قبل إعادة التشغيل"
    h.postDelayed({
     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postDelayed
     if(isAndroidVpnTransportActive()){
@@ -3081,7 +3107,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    android.util.Log.w("ClickNoor","Unable to register immediate VPN state callback",e)
   }
   statusLabel?.text=if(wasConnectedBefore)
-   "تم الضغط على Open — مراقبة حالة VPN في أندرويد لإعادة الضغط فور الفصل"
+   "تم الضغط على Open — مراقبة حالة VPN في أندرويد وإعادة التشغيل بعد 100ms من تأكيد الفصل"
    else "تم الضغط على Open — مراقبة اتصال VPN في أندرويد مباشرة"
   poll?.run()
  }
