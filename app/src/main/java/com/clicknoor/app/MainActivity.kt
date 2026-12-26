@@ -3020,7 +3020,7 @@ class MainActivity : Activity() {
     }
 
     private fun showPathActions(name: String) {
-        val options = arrayOf("تحميل المسار الحالي", "تشغيل المسار", "تعديل نقرة داخله", "نسخ خطوات إلى مسار جديد", "انتظار قبل كل خطوة ونقرة", "ترقيم الملفات من البداية إلى النهاية", "تحديد عدد مرات التكرار يدويًا", "تصدير إلى ملف", "حذف المسار")
+        val options = arrayOf("تحميل المسار الحالي", "تشغيل المسار", "تعديل نقرة داخله", "نسخ/نقل خطوات إلى مسار آخر", "انتظار قبل كل خطوة ونقرة", "ترقيم الملفات من البداية إلى النهاية", "تحديد عدد مرات التكرار يدويًا", "تصدير إلى ملف", "حذف المسار")
         ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert)).setTitle(name).setItems(options) { _, which ->
             when (which) {
                 0 -> loadPath(name)
@@ -3075,11 +3075,124 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "حدد خطوة واحدة على الأقل", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                showNewRouteNameForCopiedSteps(sourceName, source, indexes)
+                showDestinationRouteForCopiedSteps(sourceName, source, indexes)
                 picker.dismiss()
             }
         }
         picker.show()
+    }
+
+    private fun showDestinationRouteForCopiedSteps(sourceName: String, source: JSONArray, selectedIndexes: List<Int>) {
+        val all = readLibrary()
+        val destinations = all.keys().asSequence().filter { it != sourceName }.sorted().toList()
+        if (destinations.isEmpty()) {
+            showNewRouteNameForCopiedSteps(sourceName, source, selectedIndexes)
+            return
+        }
+        val choices = destinations + "إنشاء مسار جديد بدلًا من ذلك"
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("اختر المسار الهدف")
+            .setItems(choices.toTypedArray()) { _, which ->
+                if (which == destinations.size) {
+                    showNewRouteNameForCopiedSteps(sourceName, source, selectedIndexes)
+                } else {
+                    showCopiedStepsInsertionChoice(sourceName, source, selectedIndexes, destinations[which])
+                }
+            }.show()
+    }
+
+    private fun showCopiedStepsInsertionChoice(
+        sourceName: String,
+        source: JSONArray,
+        selectedIndexes: List<Int>,
+        destinationName: String
+    ) {
+        val options = arrayOf("إضافة الخطوات في نهاية المسار", "إضافة الخطوات في بداية المسار", "تحديد موضع الإضافة برقم الخطوة")
+        ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+            .setTitle("موضع الخطوات داخل: $destinationName")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> appendCopiedStepsToExistingRoute(sourceName, source, selectedIndexes, destinationName, null)
+                    1 -> appendCopiedStepsToExistingRoute(sourceName, source, selectedIndexes, destinationName, 0)
+                    2 -> {
+                        val destinationSteps = readLibrary().optJSONArray(destinationName) ?: JSONArray()
+                        val position = editField(destinationSteps.length().toString(), InputType.TYPE_CLASS_NUMBER).apply {
+                            hint = "أدخل 0 للبداية أو رقم خطوة موجودة للإضافة بعدها"
+                            gravity = Gravity.CENTER
+                            selectAll()
+                        }
+                        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
+                            .setTitle("تحديد موضع الإضافة")
+                            .setMessage("أدخل 0 للإضافة في البداية، أو رقم خطوة من 1 إلى ${destinationSteps.length()} للإضافة بعدها.")
+                            .setView(position)
+                            .setNegativeButton("إلغاء", null)
+                            .setPositiveButton("إضافة", null)
+                            .create()
+                        dialog.setOnShowListener {
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val after = position.text.toString().toIntOrNull()
+                                if (after == null || after < 0 || after > destinationSteps.length()) {
+                                    Toast.makeText(this, "رقم الموضع غير صحيح", Toast.LENGTH_SHORT).show()
+                                    return@setOnClickListener
+                                }
+                                appendCopiedStepsToExistingRoute(sourceName, source, selectedIndexes, destinationName, after)
+                                dialog.dismiss()
+                            }
+                        }
+                        dialog.show()
+                    }
+                }
+            }.show()
+    }
+
+    /**
+     * Copies selected ordinary-route steps into an existing ordinary route.
+     * The source route remains unchanged; VPN-manager data is never accessed here.
+     * insertionIndex is the number of destination steps that should remain before the copied block.
+     */
+    private fun appendCopiedStepsToExistingRoute(
+        sourceName: String,
+        source: JSONArray,
+        selectedIndexes: List<Int>,
+        destinationName: String,
+        insertionIndex: Int?
+    ) {
+        val all = readLibrary()
+        val destination = all.optJSONArray(destinationName)
+        if (destination == null) {
+            Toast.makeText(this, "المسار الهدف لم يعد موجودًا", Toast.LENGTH_LONG).show()
+            return
+        }
+        val insertAt = (insertionIndex ?: destination.length()).coerceIn(0, destination.length())
+        val indexMap = selectedIndexes.withIndex().associate { it.value to (insertAt + it.index) }
+        val merged = JSONArray()
+        for (i in 0 until insertAt) merged.put(destination.opt(i))
+        var identity = System.currentTimeMillis()
+        selectedIndexes.forEachIndexed { newIndex, oldIndex ->
+            val original = source.optJSONObject(oldIndex)
+            if (original == null) {
+                Toast.makeText(this, "تعذر نسخ الخطوة ${oldIndex + 1}؛ لم يتم تعديل المسار الهدف", Toast.LENGTH_LONG).show()
+                return
+            }
+            merged.put(cloneRouteStepForNewPath(original, insertAt + newIndex, indexMap, identity++, insertAt))
+            identity += 1000L
+        }
+        for (i in insertAt until destination.length()) merged.put(destination.opt(i))
+        if (!validateCopiedRoute(merged, merged.length())) {
+            Toast.makeText(this, "فشل فحص سلامة الخطوات؛ لم يتم تعديل المسار الهدف", Toast.LENGTH_LONG).show()
+            return
+        }
+        all.put(destinationName, merged)
+        library.edit().putString("paths", all.toString()).apply()
+        val active = learning.getString("activeSavedPath", "").orEmpty() == destinationName
+        if (active) {
+            learning.edit().putString("steps", merged.toString())
+                .putInt("stepCount", merged.length())
+                .putString("lastAutoSavedRouteSnapshot", merged.toString()).apply()
+            editingSavedPath = destinationName
+        }
+        Toast.makeText(this, "تمت إضافة ${selectedIndexes.size} خطوة إلى المسار: $destinationName. المسار القديم لم يتغير.", Toast.LENGTH_LONG).show()
+        if (active) render()
     }
 
     private fun showNewRouteNameForCopiedSteps(sourceName: String, source: JSONArray, selectedIndexes: List<Int>) {
@@ -3146,7 +3259,8 @@ class MainActivity : Activity() {
         original: JSONObject,
         newIndex: Int,
         indexMap: Map<Int, Int>,
-        identity: Long
+        identity: Long,
+        targetIndexOffset: Int = 0
     ): JSONObject {
         val copy = JSONObject(original.toString())
         val runtimeOnlyKeys = listOf("_isRuntimeCopy", "_runtimeStepIndex", "_playbackOnly")
@@ -3168,7 +3282,7 @@ class MainActivity : Activity() {
                             val oldIndex = (raw as? Number)?.toInt() ?: raw?.toString()?.toIntOrNull()
                             if (oldIndex != null) {
                                 val mapped = indexMap[oldIndex]
-                                if (mapped != null) result.put(key, mapped)
+                                if (mapped != null) result.put(key, mapped + targetIndexOffset)
                                 // A reference to an unselected source step is dropped, not left pointing into the old route.
                                 continue
                             }
