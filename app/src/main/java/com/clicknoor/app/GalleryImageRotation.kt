@@ -1129,6 +1129,51 @@ object GalleryImageRotation {
             remaining.length())
     }
 
+    /**
+     * Permanently delete all images managed as hidden originals. Unreadable SAF
+     * entries are retained rather than silently orphaning user data.
+     */
+    @Synchronized
+    fun deleteAllHidden(context: Context): Result {
+        val items = read(context)
+        val remaining = JSONArray()
+        var deleted = 0
+        var blocked = 0
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val uris = listOf(
+                item.optString("currentUri"),
+                item.optString("displayUri")
+            ).filter { it.isNotBlank() }.distinct()
+            var itemBlocked = false
+            for (raw in uris) {
+                val uri = try { Uri.parse(raw) } catch (_: Exception) { continue }
+                if (uri.scheme == "file") {
+                    val file = try { java.io.File(uri.path ?: "") } catch (_: Exception) { null }
+                    if (file != null && file.exists() && !deleteStoredUri(context, uri)) itemBlocked = true
+                } else {
+                    // A missing SAF document may also mean lost permission; only
+                    // accept successful deletion, otherwise keep its record.
+                    if (!deleteStoredUri(context, uri)) itemBlocked = true
+                }
+            }
+            if (itemBlocked) {
+                remaining.put(item)
+                blocked++
+            } else deleted++
+        }
+        save(context, remaining, "")
+        if (remaining.length() == 0) {
+            prefs(context).edit().putBoolean(ENABLED, false).apply()
+            val originals = privateStorage(context, "originals")
+            try { originals?.listFiles()?.forEach { if (it.isFile) it.delete() } } catch (_: Exception) {}
+        }
+        return Result(blocked == 0,
+            "تم حذف $deleted سجل/صورة مخفية نهائيًا." +
+                if (blocked > 0) " تعذر حذف $blocked عناصر بسبب صلاحيات أو ملفات غير متاحة؛ احتفظ التطبيق بسجلاتها حتى لا تضيع بيانات سليمة." else "",
+            remaining.length())
+    }
+
     /** Restore every managed image into the exact folder tree selected by the user. */
     @Synchronized
     fun restoreAll(context: Context): Result {
