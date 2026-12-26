@@ -3033,12 +3033,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // Android's VPN loss event is the primary trigger. This state check also
    // catches a disconnect that happened just before callback registration.
    if(isAndroidVpnTransportActive())return
-   // Keep a fixed 1.5-second gap after confirmed disconnect, independent
+   // Keep a fixed 3-second gap after confirmed disconnect, independent
    // of route speed or adaptive step timing.
    phase="settling"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
-   statusLabel?.text="تم تأكيد فصل VPN — انتظار 1.5 ثانية قبل نقرة التشغيل الأساسية"
-   postVpnFixedDelay(1500L){
+   statusLabel?.text="تم تأكيد فصل VPN — انتظار 3 ثوانٍ قبل نقرة التشغيل الأساسية"
+   postVpnFixedDelay(3000L){
     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postVpnFixedDelay
     if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
      phase="verify"
@@ -3056,7 +3056,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      reconnectTapSent=true
      phase="post_reconnect_settling"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
-     statusLabel?.text="تم إرسال نقرة التشغيل الأساسية — انتظار 1.5 ثانية للتحقق"
+     statusLabel?.text="تم إرسال نقرة التشغيل الأساسية — انتظار 3 ثوانٍ للتحقق"
      postVpnFixedDelay(1500L){
       if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postVpnFixedDelay
       if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
@@ -3087,7 +3087,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }
     val connected=isAndroidVpnTransportActive()
     val elapsed=android.os.SystemClock.elapsedRealtime()-phaseStarted
-    // Do not let the normal route poll complete Open early during either fixed 1.5-second window.
+    // Do not let the normal route poll complete Open early during either fixed 3-second window.
     if(phase=="settling"||phase=="post_reconnect_settling"){
      h.postDelayed(this,10L)
      return
@@ -3501,8 +3501,8 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
       if(sent)verifyVpnOpenAfterTap(steps,index,runtimeOpen,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
       else pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ أمر Open الداخلي بعد اختيار الدولة/السيرفر؛ لم يتم إنشاء خطوة جديدة أو الانتقال للسيرفر التالي.")
      }
-     // Keep the same 1.5-second settling delay used by the other VPN steps.
-     statusLabel?.text="تم اختيار السيرفر — انتظار 1.5 ثانية قبل نقرة الفصل/فتح VPN"
+     // Use the same fixed 3-second settling delay throughout the VPN Open sequence.
+     statusLabel?.text="تم اختيار السيرفر — انتظار 3 ثوانٍ قبل نقرة الفصل/فتح VPN"
      h.postDelayed({
       if(aiPlanRunning && !aiPlanPaused && !aiPlanPauseRequested && aiCurrentStepIndex==index){
        if(runtimeOpen.optBoolean("coordinateOnly",false)||!runtimeOpen.optBoolean("monitor",true)||targetLabelsForStep(runtimeOpen).isEmpty())dispatchCoordinateTapSequence(steps,index,runtimeOpen,onRuntimeOpenTapped)
