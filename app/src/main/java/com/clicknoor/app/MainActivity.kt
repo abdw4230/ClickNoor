@@ -484,9 +484,9 @@ class MainActivity : Activity() {
         val openPolicyOptions = listOf(
             "بعد كل دولة/سيرفر — فصل ثم إعادة اتصال إذا كان متصلًا",
             "عند الحاجة فقط — لا تلمس الاتصال إذا كان قائمًا",
-            "مرة واحدة عند أول دخول للتطبيق",
-            "بعد كل دولة/سيرفر عند انقطاع الاتصال فقط",
-            "مرة عند الدخول ثم عند الحاجة فقط"
+            "مرة واحدة عند أول دولة/سيرفر داخل التطبيق",
+            "بعد كل سيرفر فقط — تجاهل الدولة التي بلا سيرفر",
+            "مرة عند أول اختيار ثم عند الحاجة فقط"
         )
         val chooseServerPolicy = policySpinner("externalVpnChooseServerPolicy", chooseServerPolicyOptions, 2)
         val openPolicy = policySpinner("externalVpnOpenPolicy", openPolicyOptions, 0)
