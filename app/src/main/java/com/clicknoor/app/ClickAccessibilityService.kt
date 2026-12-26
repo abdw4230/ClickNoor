@@ -2909,6 +2909,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  // Verify Open using Android VPN transport state only. Real VPN exit/internet
  // validation belongs to the VPN test wait, which uses the user-configured timeout.
  // If retries are needed, allow exactly two additional attempts.
+ private val vpnFixedTimingHandler by lazy {
+  android.os.HandlerThread("ClickNoorVpnFixedTiming").apply{start()}.let{Handler(it.looper)}
+ }
+ private fun postVpnFixedDelay(delayMs:Long, action:()->Unit){
+  // Dedicated timing looper: route speed/adaptive delays never scale these waits.
+  vpnFixedTimingHandler.postDelayed({h.post{action()}},delayMs.coerceAtLeast(0L))
+ }
  private var aiVpnOpenVerificationSequence=0L
  private var aiVpnOpenVerificationIndex=-1
  private var aiVpnOpenVerificationOwner=0L
@@ -3081,13 +3088,13 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    phase="settling"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
    statusLabel?.text="تم تأكيد فصل VPN — انتظار 100ms قبل نقرة التشغيل الأساسية"
-   h.postDelayed({
-    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postDelayed
+   postVpnFixedDelay(100L){
+    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postVpnFixedDelay
     if(isAndroidVpnTransportActive()){
      phase="verify"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
      finishVerified()
-     return@postDelayed
+     return@postVpnFixedDelay
     }
     reconnectTapInFlight=true
     phase="reconnect"
@@ -3100,22 +3107,20 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      phase="post_reconnect_settling"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
      statusLabel?.text="تم إرسال نقرة التشغيل الأساسية — انتظار 100ms للتحقق"
-     h.postDelayed({
-      if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
+     postVpnFixedDelay(100L){
+      if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postVpnFixedDelay
       if(isAndroidVpnTransportActive()){
        phase="verify"
        phaseStarted=android.os.SystemClock.elapsedRealtime()
        finishVerified()
       }else{
-       // No additional delay: the first extra tap is dispatched immediately
-       // after the basic reconnect's 100ms verification window expires.
        phase="verify"
        phaseStarted=android.os.SystemClock.elapsedRealtime()
        sendAdditionalReconnectTap(1)
       }
-     },100L)
+     }
     }
-   },100L)
+   }
   }
   poll=object:Runnable{
    override fun run(){
@@ -3132,6 +3137,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }
     val connected=isAndroidVpnTransportActive()
     val elapsed=android.os.SystemClock.elapsedRealtime()-phaseStarted
+    // Do not let the normal route poll complete Open early during either fixed 100ms window.
+    if(phase=="settling"||phase=="post_reconnect_settling"){
+     h.postDelayed(this,10L)
+     return
+    }
     if(phase=="disconnect"){
      if(!connected){
       disconnectConfirmedPolls++
