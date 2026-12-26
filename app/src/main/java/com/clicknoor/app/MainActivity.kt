@@ -677,6 +677,7 @@ class MainActivity : Activity() {
                 .putInt("externalVpnLastProfileIndex", -1).apply()
             return true
         }
+        var galleryManagerDialog: AlertDialog? = null
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4))
             addView(additionalVpnTapsToggle(), full())
@@ -2754,7 +2755,7 @@ class MainActivity : Activity() {
                         .setMessage("سيحذف هذا الخيار الصور التي أخفاها ClickNoor وسجلاتها نهائيًا، ولن يستعيدها إلى المعرض. الصور التي يتعذر الوصول إليها بسبب صلاحيات النظام ستبقى مسجلة لحمايتها.")
                         .setNegativeButton("إلغاء", null)
                         .setPositiveButton("حذف الكل") { _, _ ->
-                            dialog.dismiss()
+                            galleryManagerDialog?.dismiss()
                             Thread {
                                 val result = GalleryImageRotation.deleteAllHidden(this@MainActivity)
                                 runOnUiThread {
@@ -2778,6 +2779,7 @@ class MainActivity : Activity() {
             .setNegativeButton("استخراج جميع الصور للمعرض", null)
             .setPositiveButton("اختيار مجلد وإخفاء صوره", null)
             .create()
+        galleryManagerDialog = dialog
         (box.getChildAt(box.childCount - 1) as? Button)?.setOnClickListener {
             dialog.dismiss()
             Thread {
