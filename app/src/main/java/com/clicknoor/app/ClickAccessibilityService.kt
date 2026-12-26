@@ -3032,7 +3032,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // if it came back by itself, never send a second toggle that would drop it.
    phase="settling"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
-   statusLabel?.text="تم تأكيد فصل VPN — انتظار 100ms قبل إعادة التشغيل"
+   statusLabel?.text="تم تأكيد فصل VPN — انتظار ثانية واحدة قبل نقرة إعادة التشغيل"
    h.postDelayed({
     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postDelayed
     if(isAndroidVpnTransportActive()){
@@ -3061,7 +3061,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       poll?.let{h.post(it)}
      },100L)
     }
-   },100L)
+   },1000L)
   }
   poll=object:Runnable{
    override fun run(){
