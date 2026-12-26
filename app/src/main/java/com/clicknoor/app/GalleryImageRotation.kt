@@ -582,7 +582,9 @@ object GalleryImageRotation {
                 if (!directory.isDirectory || !directory.canRead()) false
                 else {
                     val hiddenFile = java.io.File(directory, fileName)
-                    !hiddenFile.isFile || !hiddenFile.canRead() || hiddenFile.length() <= 0L
+                    // Existing but unreadable files are retained; only confirmed
+                    // absence from a readable parent is treated as a stale record.
+                    !hiddenFile.exists()
                 }
             } catch (_: Exception) { false }
         }
