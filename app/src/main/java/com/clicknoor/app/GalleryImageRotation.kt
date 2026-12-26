@@ -567,6 +567,44 @@ object GalleryImageRotation {
     }
 
     /**
+     * Return true only when the saved hidden parent can be listed successfully
+     * and the exact filename is absent. A failed/null provider query is unknown,
+     * never proof that the user's image is corrupt or missing.
+     */
+    private fun isMissingFromReadableHiddenParent(context: Context, parent: Uri, fileName: String): Boolean {
+        if (fileName.isBlank() || parent.scheme == "file") return false
+        val tree = treeForParent(context, parent) ?: return false
+        return try {
+            val scopedParent = scopeInTree(parent, tree)
+            val parentId = if (scopedParent.toString().contains("/document/"))
+                DocumentsContract.getDocumentId(scopedParent)
+            else if (DocumentsContract.isTreeUri(scopedParent))
+                DocumentsContract.getTreeDocumentId(scopedParent)
+            else DocumentsContract.getDocumentId(scopedParent)
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+            val cursor = context.contentResolver.query(
+                childrenUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null, null, null
+            ) ?: return false
+            cursor.use {
+                val nameColumn = it.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                if (nameColumn < 0) return false
+                var found = false
+                while (it.moveToNext()) {
+                    if (it.getString(nameColumn).orEmpty() == fileName) {
+                        found = true
+                        break
+                    }
+                }
+                !found
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
      * Validate managed entries before rotation. Missing, empty, or genuinely
      * undecodable stored images are removed from the private library immediately
      * so one stale row cannot randomly break a route repetition. A provider
@@ -601,7 +639,16 @@ object GalleryImageRotation {
                     } else java.io.FileInputStream(file)
                 } else {
                     openImageInput(context, resolved, treeForParent(context, sourceParent)).also {
-                        if (it == null) accessUnavailable = true
+                        if (it == null) {
+                            // Do not keep phantom rows forever when the SAF link is stale:
+                            // prune only if the exact hidden parent is readable and confirms
+                            // that this exact filename is no longer present.
+                            if (isMissingFromReadableHiddenParent(context, sourceParent, item.optString("name"))) {
+                                definitelyInvalid = true
+                            } else {
+                                accessUnavailable = true
+                            }
+                        }
                     }
                 }
                 if (stream != null) {
