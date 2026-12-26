@@ -566,6 +566,90 @@ object GalleryImageRotation {
         } catch (_: Exception) { current }
     }
 
+    /**
+     * Validate managed entries before rotation. Missing, empty, or genuinely
+     * undecodable stored images are removed from the private library immediately
+     * so one stale row cannot randomly break a route repetition. A provider
+     * read/permission failure is treated as temporary and is NOT destructive.
+     */
+    @Synchronized
+    private fun pruneCorruptHiddenItems(context: Context): JSONArray {
+        val items = read(context)
+        val kept = JSONArray()
+        var removed = 0
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val rawUri = item.optString("currentUri")
+            val uri = try { Uri.parse(rawUri) } catch (_: Exception) { null }
+            if (uri == null || rawUri.isBlank()) {
+                removed++
+                continue
+            }
+            val sourceParent = if (item.optBoolean("revealed", false) && item.optString("displayUri").isBlank())
+                getRotationDisplayFolder(context) ?: Uri.parse(item.optString("originalParent"))
+            else Uri.parse(item.optString("hiddenParent"))
+            val resolved = if (uri.scheme == "file") uri
+                else resolveStoredImageUri(context, uri, sourceParent, item.optString("name"))
+            var definitelyInvalid = false
+            var accessUnavailable = false
+            try {
+                val stream = if (resolved.scheme == "file") {
+                    val file = java.io.File(resolved.path ?: "")
+                    if (!file.isFile || !file.canRead() || file.length() <= 0L) {
+                        definitelyInvalid = true
+                        null
+                    } else java.io.FileInputStream(file)
+                } else {
+                    openImageInput(context, resolved, treeForParent(context, sourceParent)).also {
+                        if (it == null) accessUnavailable = true
+                    }
+                }
+                if (stream != null) {
+                    val extension = item.optString("name").substringAfterLast('.', "").lowercase()
+                    val needsBitmapDecode = extension in setOf("jpg","jpeg","png","webp","gif","bmp")
+                    stream.use { input ->
+                        if (needsBitmapDecode) {
+                            val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 16 }
+                            val bitmap = try { android.graphics.BitmapFactory.decodeStream(input, null, options) }
+                                catch (_: Exception) { null }
+                            if (bitmap == null) definitelyInvalid = true else bitmap.recycle()
+                        } else {
+                            // For formats not consistently supported by BitmapFactory
+                            // (HEIC/HEIF/TIFF/DNG), require a readable, non-empty stream.
+                            if (input.read() < 0) definitelyInvalid = true
+                        }
+                    }
+                }
+            } catch (_: SecurityException) {
+                accessUnavailable = true
+            } catch (_: Exception) {
+                // A provider I/O exception can be transient; do not delete user data.
+                accessUnavailable = true
+            }
+            if (definitelyInvalid) {
+                // Remove only the confirmed bad hidden source; never touch the
+                // user's original folder or a separate display copy here.
+                try {
+                    if (resolved.scheme == "file") java.io.File(resolved.path ?: "").delete()
+                    else deleteStoredUri(context, resolved)
+                } catch (_: Exception) {}
+                val display = item.optString("displayUri")
+                if (display.isNotBlank()) {
+                    try { deleteStoredUri(context, Uri.parse(display)) } catch (_: Exception) {}
+                }
+                removed++
+                recordGalleryDiagnostic(context, "تنظيف صورة مخفية تالفة: " + item.optString("name"),
+                    "تم استبعاد سجل صورة مخفية لأن الملف فارغ أو لا يمكن فك ترميزه",
+                    "URI: $resolved")
+            } else {
+                if (resolved != uri && !accessUnavailable) item.put("currentUri", resolved.toString())
+                kept.put(item)
+            }
+        }
+        if (removed > 0) save(context, kept, prefs(context).getString(LAST, "").orEmpty())
+        return if (removed > 0) kept else items
+    }
+
     private fun imageMime(context: Context, uri: Uri, name: String): String {
         val fromProvider = try { context.contentResolver.getType(uri) } catch (_: Exception) { null }
         if (!fromProvider.isNullOrBlank()) return fromProvider
@@ -781,7 +865,7 @@ object GalleryImageRotation {
     @Synchronized
     fun rotateForNextCycle(context: Context): Result {
         if (!prefs(context).getBoolean(ENABLED, false)) return Result(true, "التدوير التلقائي متوقف.")
-        val items = read(context)
+        val items = pruneCorruptHiddenItems(context)
         val category = getRotationCategory(context)
         val eligible = (0 until items.length()).filter { index ->
             val item = items.optJSONObject(index) ?: return@filter false
@@ -1067,7 +1151,7 @@ object GalleryImageRotation {
     }
 
     fun listHiddenImages(context: Context): List<HiddenImage> {
-        val items = read(context)
+        val items = pruneCorruptHiddenItems(context)
         val result = ArrayList<HiddenImage>(items.length())
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
