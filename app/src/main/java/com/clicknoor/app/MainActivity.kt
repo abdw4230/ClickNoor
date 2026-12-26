@@ -469,6 +469,26 @@ class MainActivity : Activity() {
     // External VPN profiles are stored independently of saved automation routes.
     private fun showExternalVpnManager() {
         val prefs = learning
+        fun additionalVpnTapsToggle() = Button(this@MainActivity).apply {
+            fun refreshLabel() {
+                val enabled = prefs.getBoolean("vpnAdditionalReconnectTapsEnabled", true)
+                text = if (enabled) "✓ النقرتان الإضافيتان: مفعّلتان (اضغط للإلغاء)"
+                    else "⛔ النقرتان الإضافيتان: ملغيتان دائمًا (اضغط للتفعيل)"
+            }
+            isAllCaps = false
+            refreshLabel()
+            setOnClickListener {
+                val enabled = !prefs.getBoolean("vpnAdditionalReconnectTapsEnabled", true)
+                prefs.edit().putBoolean("vpnAdditionalReconnectTapsEnabled", enabled).apply()
+                sendBroadcast(Intent(ClickAccessibilityService.VPN_CANCEL_ADDITIONAL_TAPS)
+                    .setPackage(packageName).putExtra("enabled", enabled))
+                refreshLabel()
+                Toast.makeText(this@MainActivity,
+                    if (enabled) "تم تفعيل النقرتين الإضافيتين من جديد."
+                    else "تم إلغاء النقرتين الإضافيتين نهائيًا حتى تعيد تفعيلهما من مدير VPN.",
+                    Toast.LENGTH_LONG).show()
+            }
+        }
         val saved = try { JSONArray(prefs.getString("externalVpnProfiles", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val chosenPackages = try {
@@ -515,6 +535,7 @@ class MainActivity : Activity() {
                     topMargin = dp(8)
                     bottomMargin = dp(8)
                 })
+                addView(additionalVpnTapsToggle(), full())
                 addView(TextView(this@MainActivity).apply {
                     text = "اختر مدة من 5 إلى 120 ثانية. لن يبدأ قياس السيرفر إلا بعد التأكد من اتصال VPN الحقيقي والإنترنت."
                     setTextColor(muted)
@@ -658,6 +679,7 @@ class MainActivity : Activity() {
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4))
+            addView(additionalVpnTapsToggle(), full())
             addView(Button(this@MainActivity).apply {
                 text = "＋ اختيار التطبيقات وإدارتها"
                 setOnClickListener { showExternalVpnAppPicker() }
