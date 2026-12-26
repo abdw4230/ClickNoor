@@ -3955,7 +3955,9 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    }
   }
   statusLabel?.text=if(waitForTarget) "انتظار الهدف المحدد لهذه الخطوة دون مهلة: "+description else "انتظار ظهور الهدف قبل النقر: "+description
-  h.post(poll)
+  // Give the VPN app a short settling window before the very first Open tap
+  // when Open is being used to disconnect an already-active VPN tunnel.
+  if(openVpnStep && openVpnWasConnectedBefore) h.postDelayed(poll,100L) else h.post(poll)
  }
  private fun appendAiLearnedStep(x:Float,y:Float,label:String,tapCount:Int=1,tapIntervalMs:Long=1000L):Int {
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
