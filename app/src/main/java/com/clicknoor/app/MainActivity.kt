@@ -2745,6 +2745,26 @@ class MainActivity : Activity() {
                 isAllCaps = false
                 setOnClickListener { showHiddenGalleryImages() }
             }, LinearLayout.LayoutParams(-1, dp(46)))
+            addView(Button(this@MainActivity).apply {
+                text = "حذف جميع الصور المخفية نهائيًا"
+                isAllCaps = false
+                setOnClickListener {
+                    ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
+                        .setTitle("حذف جميع الصور المخفية")
+                        .setMessage("سيحذف هذا الخيار الصور التي أخفاها ClickNoor وسجلاتها نهائيًا، ولن يستعيدها إلى المعرض. الصور التي يتعذر الوصول إليها بسبب صلاحيات النظام ستبقى مسجلة لحمايتها.")
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("حذف الكل") { _, _ ->
+                            dialog.dismiss()
+                            Thread {
+                                val result = GalleryImageRotation.deleteAllHidden(this@MainActivity)
+                                runOnUiThread {
+                                    Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                                    showGalleryImageManager()
+                                }
+                            }.start()
+                        }.show()
+                }
+            }, LinearLayout.LayoutParams(-1, dp(46)))
             val restoreButton = Button(this@MainActivity).apply {
                 text = "استعادة الصور إلى مجلداتها الأصلية"
                 isAllCaps = false
