@@ -1050,8 +1050,22 @@ object GalleryImageRotation {
             }
             val source = try { DocumentFile.fromSingleUri(context, current) } catch (_: Exception) { null }
             if (source == null || !source.exists()) {
-                remaining.put(item)
-                failed++
+                // A stale SAF row is removable only when its own saved hidden
+                // parent can still be listed and confirms the exact filename
+                // is absent. If access is denied or provider status is unknown,
+                // preserve the record for a later retry.
+                val hiddenParent = try { Uri.parse(item.optString("hiddenParent")) } catch (_: Exception) { Uri.EMPTY }
+                val confirmedMissing = hiddenParent != Uri.EMPTY &&
+                    isMissingFromReadableHiddenParent(context, hiddenParent, item.optString("name"))
+                if (!confirmedMissing) {
+                    remaining.put(item)
+                    failed++
+                } else {
+                    recordGalleryDiagnostic(context,
+                        "استبعاد سجل صورة غير موجودة أثناء الاستخراج: " + item.optString("name"),
+                        "المجلد المخفي قابل للقراءة لكنه لا يحتوي على الملف المسجل",
+                        "URI: $current\\nالمجلد: $hiddenParent")
+                }
                 continue
             }
             val baseName = item.optString("name").ifBlank { source.name ?: "image" }
@@ -1193,7 +1207,8 @@ object GalleryImageRotation {
 
     fun countForRotationCategory(context: Context): Int {
         val category = getRotationCategory(context)
-        val items = read(context)
+        // Use the same verified/pruned source of truth as the gallery list.
+        val items = pruneCorruptHiddenItems(context)
         return (0 until items.length()).count { index ->
             val item = items.optJSONObject(index) ?: return@count false
             category == "all" || item.optString("category", "all") == "all" || item.optString("category", "all") == category
