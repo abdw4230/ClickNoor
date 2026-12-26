@@ -6157,9 +6157,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   h.post(checker)
  }
 private fun currentBoundsCenter(label:String,preferredViewId:String="",preferredX:Float=-1f,preferredY:Float=-1f):Pair<Float,Float>?{
-  // Resolve only the exact semantic label from the CURRENT accessibility tree.
-  // Never accept a partial match, a nearby row, or a matching resource ID alone:
-  // those can redirect a country tap to a server when the list is reordered.
+  // Resolve only an exact live text match. Saved coordinates and resource IDs
+  // must not influence which item is selected after a list has been reordered.
   if(!isReliableTargetLabel(label))return null
   val roots=ArrayList<AccessibilityNodeInfo>()
   try{
@@ -6169,11 +6168,10 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     if(candidate!=null && roots.none{it.windowId==candidate.windowId})roots.add(candidate)
     else candidate?.recycle()
    }
-   var best:Pair<Float,Float>?=null
-   var bestDistance=Float.MAX_VALUE
+   val wanted=normalizeTargetLabel(label)
+   val matches=ArrayList<Pair<Float,Float>>()
    var visited=0
    val nodeLimit=if(aiCachedCapacityFactor<0.90f)650 else 1250
-   val normalizedWanted=normalizeTargetLabel(label)
    for(root in roots){
     val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
     queue.add(AccessibilityNodeInfo.obtain(root))
@@ -6182,19 +6180,17 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      if(node.isVisibleToUser && node.isEnabled){
       val textValue=node.text?.toString()?.trim().orEmpty()
       val desc=node.contentDescription?.toString()?.trim().orEmpty()
-      val exactText=textValue.isNotBlank() && normalizeTargetLabel(textValue)==normalizedWanted
-      val exactDescription=desc.isNotBlank() && normalizeTargetLabel(desc)==normalizedWanted
-      if(exactText || exactDescription){
-       // Use the exact text node's own bounds. Do not promote to a clickable
-       // ancestor: a row/container may cover a different server/country item.
+      val exact=(textValue.isNotBlank() && normalizeTargetLabel(textValue)==wanted) ||
+       (desc.isNotBlank() && normalizeTargetLabel(desc)==wanted)
+      // Prefer leaf text nodes so a large clickable parent row cannot redirect
+      // the tap to an adjacent item. The tap is dispatched at this exact text.
+      if(exact && node.childCount==0){
        val bounds=android.graphics.Rect()
        node.getBoundsInScreen(bounds)
        if(!bounds.isEmpty){
-        val cx=bounds.exactCenterX()
-        val cy=bounds.exactCenterY()
-        val distance=if(preferredX>=0f && preferredY>=0f)
-         kotlin.math.hypot((cx-preferredX).toDouble(),(cy-preferredY).toDouble()).toFloat() else 0f
-        if(best==null || distance<bestDistance){best=cx to cy;bestDistance=distance}
+        val center=bounds.exactCenterX() to bounds.exactCenterY()
+        if(matches.none{ kotlin.math.hypot((it.first-center.first).toDouble(),(it.second-center.second).toDouble())<4.0 })
+         matches.add(center)
        }
       }
      }
@@ -6203,7 +6199,9 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     }
     while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
    }
-   return best
+   // If the exact text appears in more than one distinct visible place, the
+   // reference alone is ambiguous. Fail safely; never use the old position to guess.
+   return if(matches.size==1)matches[0] else null
   }catch(_:Exception){return null}
   finally{roots.forEach{try{it.recycle()}catch(_:Exception){}}}
  }
