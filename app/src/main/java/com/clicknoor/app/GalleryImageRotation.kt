@@ -572,7 +572,20 @@ object GalleryImageRotation {
      * never proof that the user's image is corrupt or missing.
      */
     private fun isMissingFromReadableHiddenParent(context: Context, parent: Uri, fileName: String): Boolean {
-        if (fileName.isBlank() || parent.scheme == "file") return false
+        if (fileName.isBlank()) return false
+        // App-private hidden folders use file:// parents rather than SAF trees.
+        // Confirm absence directly when the directory itself is readable; this
+        // prevents stale metadata rows from being counted as failed extractions.
+        if (parent.scheme == "file") {
+            return try {
+                val directory = java.io.File(parent.path ?: return false)
+                if (!directory.isDirectory || !directory.canRead()) false
+                else {
+                    val hiddenFile = java.io.File(directory, fileName)
+                    !hiddenFile.isFile || !hiddenFile.canRead() || hiddenFile.length() <= 0L
+                }
+            } catch (_: Exception) { false }
+        }
         val tree = treeForParent(context, parent) ?: return false
         return try {
             val scopedParent = scopeInTree(parent, tree)
