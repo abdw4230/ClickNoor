@@ -3046,31 +3046,28 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      poll?.let{h.post(it)}
      return@tapOpenAgain
     }
-    h.postDelayed({
-     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
-     if(isAndroidVpnTransportActive()){
-      phase="verify"
-      phaseStarted=android.os.SystemClock.elapsedRealtime()
-      finishVerified()
-      return@postDelayed
-     }
-     if(attempt==1){
-      // The first extra tap gets a full one-second response window.
-      h.postDelayed({
-       if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
-       if(isAndroidVpnTransportActive()){
-        phase="verify"
-        phaseStarted=android.os.SystemClock.elapsedRealtime()
-        finishVerified()
-       }else sendAdditionalReconnectTap(2)
-      },1000L)
-     }else{
-      phase="verify"
-      phaseStarted=android.os.SystemClock.elapsedRealtime()
-      statusLabel?.text="تم تنفيذ النقرات الإضافية — متابعة التحقق من اتصال VPN"
-      poll?.let{h.post(it)}
-     }
-    },100L)
+    if(isAndroidVpnTransportActive()){
+     phase="verify"
+     phaseStarted=android.os.SystemClock.elapsedRealtime()
+     finishVerified()
+     return@tapOpenAgain
+    }
+    if(attempt==1){
+     // Start the one-second response window immediately after extra tap #1.
+     h.postDelayed({
+      if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
+      if(isAndroidVpnTransportActive()){
+       phase="verify"
+       phaseStarted=android.os.SystemClock.elapsedRealtime()
+       finishVerified()
+      }else sendAdditionalReconnectTap(2)
+     },1000L)
+    }else{
+     phase="verify"
+     phaseStarted=android.os.SystemClock.elapsedRealtime()
+     statusLabel?.text="تم تنفيذ النقرات الإضافية — متابعة التحقق من اتصال VPN"
+     poll?.let{h.post(it)}
+    }
    }
   }
   fun startReconnectImmediately(){
