@@ -3049,7 +3049,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    }
    // Open is a toggle: never send an extra tap if Android already reports
    // an active VPN tunnel, even if the callback/poll has not run yet.
-   if(isAndroidVpnTransportActive()){
+   if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
     phase="verify"
     phaseStarted=android.os.SystemClock.elapsedRealtime()
     finishVerified()
@@ -3070,7 +3070,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      poll?.let{h.post(it)}
      return@tapOpenAgain
     }
-    if(isAndroidVpnTransportActive()){
+    if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
      phase="verify"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
      finishVerified()
@@ -3080,7 +3080,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      // Start a fixed 1.5-second response window immediately after extra tap #1.
      h.postDelayed({
       if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
-      if(isAndroidVpnTransportActive()){
+      if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
        phase="verify"
        phaseStarted=android.os.SystemClock.elapsedRealtime()
        finishVerified()
@@ -3107,7 +3107,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    statusLabel?.text="تم تأكيد فصل VPN — انتظار 1.5 ثانية قبل نقرة التشغيل الأساسية"
    postVpnFixedDelay(1500L){
     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postVpnFixedDelay
-    if(isAndroidVpnTransportActive()){
+    if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
      phase="verify"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
      finishVerified()
@@ -3126,7 +3126,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      statusLabel?.text="تم إرسال نقرة التشغيل الأساسية — انتظار 1.5 ثانية للتحقق"
      postVpnFixedDelay(1500L){
       if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postVpnFixedDelay
-      if(isAndroidVpnTransportActive()){
+      if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
        phase="verify"
        phaseStarted=android.os.SystemClock.elapsedRealtime()
        finishVerified()
