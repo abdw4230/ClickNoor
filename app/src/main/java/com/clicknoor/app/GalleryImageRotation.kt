@@ -485,6 +485,15 @@ object GalleryImageRotation {
             candidates.add(scopeInTree(uri, exactTree))
         }
         if (sourceTree != null) candidates.add(scopeInTree(uri, sourceTree))
+        // Legacy SAF-hidden entries may still be readable through the exact
+        // gallery tree selected when they were hidden, even when their saved
+        // hiddenParent grant is stale or was stored as a child-tree URI.
+        // Match extractAllTo(): try the persisted selected root only after the
+        // URI's own embedded grant and its saved parent grant have failed.
+        val selectedRoot = prefs(context).getString(SELECTED_ROOT, null)?.let {
+            try { Uri.parse(it) } catch (_: Exception) { null }
+        }
+        if (selectedRoot != null) candidates.add(scopeInTree(uri, selectedRoot))
         for (candidate in candidates) {
             val stream = try { context.contentResolver.openInputStream(candidate) } catch (_: Exception) { null }
             if (stream != null) return stream
