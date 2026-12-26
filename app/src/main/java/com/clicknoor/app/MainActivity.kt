@@ -3165,7 +3165,7 @@ class MainActivity : Activity() {
         }
         val insertAt = (insertionIndex ?: destination.length()).coerceIn(0, destination.length())
         val indexMap = selectedIndexes.withIndex().associate { it.value to it.index }
-        val merged = JSONArray()
+        val copiedBlock = JSONArray()
         var identity = System.currentTimeMillis()
         selectedIndexes.forEachIndexed { newIndex, oldIndex ->
             val original = source.optJSONObject(oldIndex)
@@ -3173,22 +3173,14 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "تعذر نسخ الخطوة ${oldIndex + 1}؛ لم يتم تعديل المسار الهدف", Toast.LENGTH_LONG).show()
                 return
             }
-            merged.put(cloneRouteStepForNewPath(original, insertAt + newIndex, indexMap, identity++, insertAt))
+            copiedBlock.put(cloneRouteStepForNewPath(original, insertAt + newIndex, indexMap, identity++, insertAt))
             identity += 1000L
         }
-        for (i in 0 until destination.length()) {
-            if (i < insertAt) {
-                merged.put(shiftRouteStepIndexes(destination.opt(i), insertAt, selectedIndexes.size))
-            } else {
-                // Existing destination steps move down as a block; update their internal references too.
-                merged.put(shiftRouteStepIndexes(destination.opt(i), insertAt, selectedIndexes.size))
-            }
-        }
-        // The copied block was inserted after the destination prefix.
+        // Build the destination in its final order, shifting all existing route-local references.
         val ordered = JSONArray()
         val prefixCount = insertAt.coerceAtMost(destination.length())
         for (i in 0 until prefixCount) ordered.put(shiftRouteStepIndexes(destination.opt(i), insertAt, selectedIndexes.size))
-        for (i in insertAt until insertAt + selectedIndexes.size) ordered.put(merged.opt(i))
+        for (i in 0 until copiedBlock.length()) ordered.put(copiedBlock.opt(i))
         for (i in insertAt until destination.length()) ordered.put(shiftRouteStepIndexes(destination.opt(i), insertAt, selectedIndexes.size))
         if (!validateCopiedRoute(ordered, ordered.length())) {
             Toast.makeText(this, "فشل فحص سلامة الخطوات؛ لم يتم تعديل المسار الهدف", Toast.LENGTH_LONG).show()
