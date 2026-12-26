@@ -3002,17 +3002,22 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    statusLabel?.text="إعادة محاولة Open على نفس السيرفر ("+(retryAttempt+1)+"/2) — انتظار تغيّر حالة أندرويد فقط، ولن يتم تغيير السيرفر"
    h.postDelayed({
     if(!aiPlanRunning||aiCurrentStepIndex!=index){releaseVerificationLock();return@postDelayed}
-    val retryWasConnected=isAndroidVpnTransportActive()
-    if(retryWasConnected){
-     // The tunnel may have recovered after a delayed Android state update.
-     // Verify it without tapping Open again: Open is a toggle and would disconnect it.
+    // Open is a toggle. A missing Android VPN transport at the timeout does
+    // not prove that the app is idle: it may still be processing the first
+    // connect request. Never send another Open tap from this retry path.
+    // If this step began while connected and the old tunnel has not dropped
+    // yet, keep observing the disconnect phase; it will send the reconnect
+    // tap only after Android confirms that the old tunnel is gone.
+    val stillConnected=isAndroidVpnTransportActive()
+    val continueDisconnectPhase=wasConnectedBefore && !reconnectTapSent
+    if(continueDisconnectPhase){
+     verifyVpnOpenAfterTap(steps,index,step,expectedPackage,true,onVerified,retryAttempt+1,owner)
+    }else if(stillConnected){
      verifyVpnOpenAfterTap(steps,index,step,expectedPackage,false,onVerified,retryAttempt+1,owner)
-    }else tapOpenAgain{sent->
-     if(!sent){
-      releaseVerificationLock()
-      saveResult(false,reason+"_retry_tap_failed")
-      pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ إعادة محاولة Open على نفس السيرفر؛ لم يتم الانتقال للسيرفر التالي.")
-     }else verifyVpnOpenAfterTap(steps,index,step,expectedPackage,false,onVerified,retryAttempt+1,owner)
+    }else{
+     // The initial/reconnect tap was already dispatched. Retry observation
+     // only; do not toggle Open a second time while connection is pending.
+     verifyVpnOpenAfterTap(steps,index,step,expectedPackage,false,onVerified,retryAttempt+1,owner)
     }
    },250L)
   }
