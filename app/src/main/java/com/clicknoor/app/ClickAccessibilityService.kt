@@ -3003,95 +3003,28 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   fun retrySameOpen(reason:String){
    if(finished)return
+   // Open is a strict two-tap sequence: one tap to disconnect and one tap
+   // to reconnect. A timeout must never cause another toggle tap or restart
+   // the sequence; stop here and ask for confirmation instead.
    finished=true
    vpnAdditionalTapCancellationAvailable=false
    unregisterNetworkWatcher()
-   if(retryAttempt>=2){
-    releaseVerificationLock()
-    saveResult(false,reason+"_after_2_retries")
-    statusLabel?.text="تعذر تأكيد حالة VPN بعد محاولتين إضافيتين — تم إيقاف المسار عند نفس خطوة Open دون تغيير السيرفر"
-    pauseAiStepForConfirmation(steps,index,"Open","تعذر تأكيد فصل الاتصال وإعادة تشغيله. لم يتم الانتقال إلى السيرفر التالي.")
-    return
-   }
-   statusLabel?.text="إعادة محاولة Open على نفس السيرفر ("+(retryAttempt+1)+"/2) — انتظار تغيّر حالة أندرويد فقط، ولن يتم تغيير السيرفر"
-   h.postDelayed({
-    if(!aiPlanRunning||aiCurrentStepIndex!=index){releaseVerificationLock();return@postDelayed}
-    // Open is a toggle. A missing Android VPN transport at the timeout does
-    // not prove that the app is idle: it may still be processing the first
-    // connect request. Never send another Open tap from this retry path.
-    // If this step began while connected and the old tunnel has not dropped
-    // yet, keep observing the disconnect phase; it will send the reconnect
-    // tap only after Android confirms that the old tunnel is gone.
-    val stillConnected=isAndroidVpnTransportActive()
-    val continueDisconnectPhase=wasConnectedBefore && !reconnectTapSent
-    if(continueDisconnectPhase){
-     verifyVpnOpenAfterTap(steps,index,step,expectedPackage,true,onVerified,retryAttempt+1,owner)
-    }else if(stillConnected){
-     verifyVpnOpenAfterTap(steps,index,step,expectedPackage,false,onVerified,retryAttempt+1,owner)
-    }else{
-     // The initial/reconnect tap was already dispatched. Retry observation
-     // only; do not toggle Open a second time while connection is pending.
-     verifyVpnOpenAfterTap(steps,index,step,expectedPackage,false,onVerified,retryAttempt+1,owner)
-    }
-   },250L)
+   releaseVerificationLock()
+   saveResult(false,reason+"_no_extra_open_taps")
+   statusLabel?.text="لم يتم تأكيد حالة VPN بعد النقرَتين — لم تُرسل أي نقرة إضافية"
+   pauseAiStepForConfirmation(steps,index,"Open","لم يتم تأكيد فصل/اتصال VPN بعد النقرَتين. لم يتم إرسال نقرات أخرى ولم يتم تغيير السيرفر.")
   }
   fun sendAdditionalReconnectTap(attempt:Int){
-   if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return
-   val additionalReconnectTapsEnabled = getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE)
-    .getBoolean("vpnAdditionalReconnectTapsEnabled", true)
-   if(vpnAdditionalTapsCancelled || !additionalReconnectTapsEnabled){
-    vpnAdditionalTapsCancelled = true
-    phase="verify"
-    phaseStarted=android.os.SystemClock.elapsedRealtime()
-    statusLabel?.text="تم إلغاء النقرتين الإضافيتين — متابعة التحقق من اتصال VPN فقط"
-    poll?.let{h.post(it)}
-    return
-   }
-   // Open is a toggle: never send an extra tap if Android already reports
-   // an active VPN tunnel, even if the callback/poll has not run yet.
-   if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
-    phase="verify"
-    phaseStarted=android.os.SystemClock.elapsedRealtime()
-    finishVerified()
-    return
-   }
-   if(attempt !in 1..2)return
-   phase="additional_reconnect_$attempt"
+   // Kept as a compatibility callback for the existing flow, but this
+   // function now only observes the VPN state. It must never tap Open.
+   if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return
+   phase="verify"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
-   statusLabel?.text=if(attempt==1)
-    "لم يتصل VPN خلال 1.5 ثانية — تنفيذ أول نقرة إضافية الآن"
-    else "لم يتصل VPN بعد المحاولة الإضافية الأولى — تنفيذ النقرة الإضافية الثانية"
-   tapOpenAgain{sent->
-    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@tapOpenAgain
-    if(!sent){
-     statusLabel?.text="تعذر إرسال النقرة الإضافية رقم $attempt — متابعة مراقبة اتصال VPN"
-     phase="verify"
-     phaseStarted=android.os.SystemClock.elapsedRealtime()
-     poll?.let{h.post(it)}
-     return@tapOpenAgain
-    }
-    if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
-     phase="verify"
-     phaseStarted=android.os.SystemClock.elapsedRealtime()
-     finishVerified()
-     return@tapOpenAgain
-    }
-    if(attempt==1){
-     // Start a fixed 1.5-second response window immediately after extra tap #1.
-     h.postDelayed({
-      if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postDelayed
-      if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
-       phase="verify"
-       phaseStarted=android.os.SystemClock.elapsedRealtime()
-       finishVerified()
-      }else sendAdditionalReconnectTap(2)
-     },1500L)
-    }else{
-     phase="verify"
-     phaseStarted=android.os.SystemClock.elapsedRealtime()
-     statusLabel?.text="تم تنفيذ النقرات الإضافية — متابعة التحقق من اتصال VPN"
-     poll?.let{h.post(it)}
-    }
+   if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
+    finishVerified()
+   }else{
+    statusLabel?.text="تم تنفيذ النقرَتين — متابعة مراقبة اتصال VPN دون نقرات إضافية"
+    poll?.let{h.post(it)}
    }
   }
   fun startReconnectImmediately(){
