@@ -3107,6 +3107,7 @@ class MainActivity : Activity() {
     ): JSONObject {
         val copy = JSONObject(original.toString())
         val runtimeOnlyKeys = listOf("_isRuntimeCopy", "_runtimeStepIndex", "_playbackOnly")
+        var nextIdentity = identity + newIndex * 100000L
         fun rebase(value: Any?): Any? {
             return when (value) {
                 is JSONObject -> {
@@ -3116,7 +3117,7 @@ class MainActivity : Activity() {
                         val key = keys.next()
                         if (runtimeOnlyKeys.contains(key)) continue
                         if (key == "recordedAt") {
-                            result.put(key, identity + newIndex)
+                            result.put(key, nextIdentity++)
                             continue
                         }
                         val raw = value.opt(key)
@@ -3143,7 +3144,7 @@ class MainActivity : Activity() {
             }
         }
         val cloned = rebase(copy) as? JSONObject ?: JSONObject()
-        cloned.put("recordedAt", identity + newIndex)
+        if (!cloned.has("recordedAt")) cloned.put("recordedAt", nextIdentity++)
         return cloned
     }
 
