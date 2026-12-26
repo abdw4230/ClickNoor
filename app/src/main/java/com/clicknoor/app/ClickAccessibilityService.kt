@@ -3529,15 +3529,16 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      // during that window, retain the pending Open action and dispatch it after
      // resume instead of silently dropping it and leaving the route stuck here.
      statusLabel?.text="تم اختيار السيرفر — انتظار 3 ثوانٍ قبل نقرة الفصل/فتح VPN"
-     lateinit var dispatchRuntimeOpen:Runnable
-     dispatchRuntimeOpen=Runnable {
-      if(!aiPlanRunning || aiCurrentStepIndex!=index)return@Runnable
-      if(aiPlanPaused || aiPlanPauseRequested){
-       h.postDelayed(dispatchRuntimeOpen,250L)
-       return@Runnable
+     val dispatchRuntimeOpen=object:Runnable{
+      override fun run(){
+       if(!aiPlanRunning || aiCurrentStepIndex!=index)return
+       if(aiPlanPaused || aiPlanPauseRequested){
+        h.postDelayed(this,250L)
+        return
+       }
+       if(runtimeOpen.optBoolean("coordinateOnly",false)||!runtimeOpen.optBoolean("monitor",true)||targetLabelsForStep(runtimeOpen).isEmpty())dispatchCoordinateTapSequence(steps,index,runtimeOpen,onRuntimeOpenTapped)
+       else onRuntimeOpenTapped(performAiTapWithHiddenMenu(runtimeOpen,stepStrategyKey(runtimeOpen,index)))
       }
-      if(runtimeOpen.optBoolean("coordinateOnly",false)||!runtimeOpen.optBoolean("monitor",true)||targetLabelsForStep(runtimeOpen).isEmpty())dispatchCoordinateTapSequence(steps,index,runtimeOpen,onRuntimeOpenTapped)
-      else onRuntimeOpenTapped(performAiTapWithHiddenMenu(runtimeOpen,stepStrategyKey(runtimeOpen,index)))
      }
      postVpnFixedDelay(3000L){dispatchRuntimeOpen.run()}
     }else runAiStep(steps,index+1)
