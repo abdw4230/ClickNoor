@@ -4823,7 +4823,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   if(!prefs.getBoolean("clickNoorDnsVpnEnabled",false))return false
   prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).apply()
-  try{startService(Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}
+  try{stopService(Intent(this,ClickNoorDnsVpnService::class.java))}
   catch(e:Exception){android.util.Log.w("ClickNoor","Unable to stop DNS filter before external VPN",e)}
   statusLabel?.text="إيقاف الحجب المدمج وتسليم اتصال VPN إلى التطبيق الخارجي…"
   h.postDelayed({if(aiPlanRunning)onStopped()},700L)
@@ -5692,7 +5692,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      h.postDelayed({
       if(!aiPlanRunning)return@postDelayed
       vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).putBoolean("vpnSwitchAdProtectionActive",false).apply()
-      try{startService(Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}
+      try{stopService(Intent(this,ClickNoorDnsVpnService::class.java))}
       catch(e:Exception){android.util.Log.w("ClickNoor","Unable to stop DNS filter for physical speed test",e)}
       statusLabel?.text="إيقاف الحجب مؤقتًا وقياس سرعة Wi-Fi/بيانات الهاتف الأصلية..."
       h.postDelayed({
@@ -5741,8 +5741,16 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
      if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
      vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
-     statusLabel?.text="الحجب يعمل الآن — فصل أي VPN خارجي قبل قياس السرعة الأصلية"
-     h.postDelayed({if(aiPlanRunning)measureAndRestore()},900L)
+     statusLabel?.text="طلب تشغيل الحجب تلقائيًا — انتظار تأكيد خدمة Android قبل قياس السرعة الأصلية"
+     h.postDelayed({
+      if(!aiPlanRunning)return@postDelayed
+      if(!vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
+       aiPlanPaused=true;aiPausedAtIndex=0
+       statusLabel?.text="لم تبدأ خدمة الحجب من Android؛ راجع إذن VPN في إعدادات Android"
+       return@postDelayed
+      }
+      measureAndRestore()
+     },1200L)
     }catch(e:Exception){
      android.util.Log.e("ClickNoor","Unable to start DNS protection before physical speed test",e)
      aiPlanPaused=true;aiPausedAtIndex=0
@@ -7647,11 +7655,6 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    if(!routeUsesExternalVpn){
     aiPlanPaused=true;aiPausedAtIndex=index
     statusLabel?.text="خطوة الحجب المؤقت تتطلب تشغيل ملف VPN خارجي في هذا المسار"
-    return
-   }
-   if(!runPrefs.getBoolean("clickNoorDnsVpnConsentGranted",false)){
-    aiPlanPaused=true;aiPausedAtIndex=index
-    statusLabel?.text="توقف آمن: فعّل الحجب المدمج وامنح إذن VPN من إعدادات ClickNoor أولاً"
     return
    }
    try{
