@@ -8490,7 +8490,18 @@ notifyMovedRepeatedPathButton(step,index)
     }
     val monitor=numberedStep.optBoolean("monitor",true)
     val tapCount=numberedStep.optInt("tapCount",1).coerceIn(1,20)
-    if(forceRecordedCoordinates || numberedStep.optBoolean("captureNumericId",false) || tapCount>1 || numberedStep.optLong("longPressMs",0L)>0L){
+    // VPN country/server selections are navigation targets, never blind recorded taps.
+    // Always route them through the same live semantic search/scroll matcher, even
+    // when legacy route metadata says coordinateOnly, monitor=false, multi-tap,
+    // or numeric capture. The current country/server label must be found on screen.
+    val vpnSelectionSemantic =
+     (numberedStep.optBoolean("vpnCountrySelectStep",false) ||
+      numberedStep.optBoolean("vpnServerSelectStep",false)) &&
+     targetLabelsForStep(numberedStep).isNotEmpty()
+    if((!vpnSelectionSemantic && forceRecordedCoordinates) ||
+       (!vpnSelectionSemantic && numberedStep.optBoolean("captureNumericId",false)) ||
+       (!vpnSelectionSemantic && tapCount>1) ||
+       (!vpnSelectionSemantic && numberedStep.optLong("longPressMs",0L)>0L)){
      val clipboard=getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
      val previousClip=try{if(clipboard.hasPrimaryClip())clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty() else ""}catch(_:Exception){""}
      statusLabel?.text=if(forceRecordedCoordinates)"تنفيذ هذه الخطوة بالإحداثيات الأصلية المحفوظة — متابعة حالة الصفحة قبل وبعد" else "تنفيذ "+tapCount+" نقرات متتالية"
