@@ -2227,7 +2227,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  private fun tap(x:Float,y:Float){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,tapDuration)).build();dispatchAutomatedGesture(g,x to y)}
  private fun longTap(x:Float,y:Float,durationMs:Long=850L){val path=Path().apply{moveTo(x,y)};val g=GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,durationMs.coerceIn(80L,60000L))).build();dispatchAutomatedGesture(g,x to y)}
  private fun longClickText(t:String):Boolean { val root=rootInActiveWindow?:return false; return try{ val found=root.findAccessibilityNodeInfosByText(t); val node=found?.firstOrNull{it.isVisibleToUser&&it.isEnabled}; val ok=node?.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)==true; found?.forEach{it.recycle()}; ok }finally{root.recycle()} }
- private fun clickText(t:String):Boolean {
+ private fun clickText(t:String,exactOnly:Boolean=false):Boolean {
   if(t.isBlank())return false
   val roots=ArrayList<AccessibilityNodeInfo>()
   return try{
@@ -2252,7 +2252,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       val id=node.viewIdResourceName?.substringAfterLast("/")?.substringAfterLast(":").orEmpty()
       val exact=targetLabelEquals(text,t)||targetLabelEquals(desc,t)||targetLabelEquals(id,t)
       val partial=targetLabelContains(text,t)||targetLabelContains(desc,t)||targetLabelContains(id,t)
-      val score=when{exact&&node.isClickable->100;exact->90;partial&&node.isClickable->75;partial->60;else->-1}
+      val score=when{exact&&node.isClickable->100;exact->90;!exactOnly&&partial&&node.isClickable->75;!exactOnly&&partial->60;else->-1}
       if(score>bestScore){best?.recycle();best=AccessibilityNodeInfo.obtain(node);bestScore=score}
      }
      for(i in 0 until node.childCount){node.getChild(i)?.let{queue.add(it)}}
@@ -3722,6 +3722,19 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
     // directions. The normal target matcher remains the only code allowed to tap.
     if(vpnSelectionStep && semanticLabels.isNotEmpty()){
      val wantedVisible=semanticLabels.any{currentBoundsCenter(it,step.optString("viewIdResourceName").ifBlank{step.optString("viewId")})!=null}
+     // Country-selection steps can expose the exact country label in the
+     // accessibility tree without a unique leaf-node bounds result. In that
+     // case, perform an exact text click now instead of treating the country
+     // as absent and scrolling past it. Never use partial text for this tap.
+     if(!wantedVisible && step.optBoolean("vpnCountrySelectStep",false)){
+      val exactCountryLabel=listOf("targetLabel","text","contentDescription")
+       .map{step.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
+      if(exactCountryLabel.isNotBlank() && clickText(exactCountryLabel,true)){
+       statusLabel?.text="تم العثور على اسم الدولة المطابق — تنفيذ نقرة اختيار الدولة"
+       advanceAfterSuccessfulTap()
+       return
+      }
+     }
      // The quick VPN test is deliberately a single-pass check: tap only an
      // exact visible country/server label. Do not scroll through lists or guess
      // from stale coordinates when the requested item is not currently shown.
