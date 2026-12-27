@@ -2812,12 +2812,22 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return true
  }
  private fun isAndroidVpnTransportActive():Boolean{
-  // Read Android's current default network first. A VPN transport is the
-  // only signal used here; do not inspect the VPN app, labels, or its UI.
   return try{
    val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
    val active=cm.activeNetwork ?: return false
    cm.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true
+  }catch(_:Exception){false}
+ }
+ private fun isValidatedPhysicalDefaultNetwork():Boolean{
+  return try{
+   val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+   val active=cm.activeNetwork ?: return false
+   val caps=cm.getNetworkCapabilities(active) ?: return false
+   !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+    (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+     caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
   }catch(_:Exception){false}
  }
  private fun hasAndroidVpnConnectionForPackage(expectedPackage:String):Boolean{
@@ -5697,7 +5707,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       statusLabel?.text="إيقاف الحجب مؤقتًا وقياس سرعة Wi-Fi/بيانات الهاتف الأصلية..."
       h.postDelayed({
        if(!aiPlanRunning)return@postDelayed
-       if(isAndroidVpnTransportActive()){
+       if(isAndroidVpnTransportActive() ||
+          vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false) ||
+          !isValidatedPhysicalDefaultNetwork()){
         statusLabel?.text="لم يتم تأكيد فصل VPN؛ إعادة تشغيل الحجب وإلغاء قياس السرعة غير الموثوق"
         try{
          val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
@@ -5710,6 +5722,32 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
        Thread{
         val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
         val baseline=measurePhysicalNetworkBaseline(token,fast=false)
+        val baselineTrusted=baseline.optString("speedStatus")=="complete" &&
+         baseline.optDouble("downloadMbps",-1.0)>0.0 &&
+         baseline.optDouble("uploadMbps",-1.0)>0.0 &&
+         baseline.optString("baselineNetworkType") in setOf("wifi","cellular")
+        if(!baselineTrusted){
+         h.post{
+          if(!aiPlanRunning)return@post
+          statusLabel?.text="قياس السرعة الأصلية غير موثوق أو غير مكتمل؛ إلغاء النتيجة وإعادة تشغيل الحجب..."
+          try{
+           val restore=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+           if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(restore) else startService(restore)
+           vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
+           h.postDelayed({
+            if(!aiPlanRunning)return@postDelayed
+            aiPlanPaused=true;aiPausedAtIndex=0
+            statusLabel?.text=if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false))
+             "تم إلغاء قياس السرعة غير الموثوق وإعادة تشغيل الحجب — الفحص متوقف"
+             else "قياس السرعة غير موثوق، وتعذر تأكيد إعادة تشغيل الحجب — الفحص متوقف"
+           },1500L)
+          }catch(e:Exception){
+           aiPlanPaused=true;aiPausedAtIndex=0
+           statusLabel?.text="قياس السرعة غير موثوق وتعذر إعادة تشغيل الحجب — الفحص متوقف"
+          }
+         }
+         return@Thread
+        }
         baseline.put("capturedBeforeVpnServerTests",true).put("capturedAt",System.currentTimeMillis())
         learningPrefs.edit().putString("externalVpnPreflightPhysicalBaseline",baseline.toString())
          .putLong("externalVpnPreflightPhysicalBaselineAt",System.currentTimeMillis()).apply()
