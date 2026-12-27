@@ -5682,8 +5682,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      else runAiStep(steps,aiPlanStartIndex)
     }
    }
-   if(aiVpnProfileTestMode){
-    statusLabel?.text="تشغيل الحجب لفصل أي VPN خارجي، ثم إيقافه مؤقتًا لقياس السرعة الأصلية..."
+   if(aiVpnProfileTestMode || aiVpnQuickRouteTestMode){
+    statusLabel?.text="تشغيل الحجب تلقائيًا قبل فحص VPN الفوري أو الكامل، ثم قياس السرعة الأصلية..."
     val vpnPrefs=learningPrefs
     val vpnTestPackage=vpnPrefs.getString("externalVpnTestPackage","").orEmpty()
     val vpnAdBlockPolicies=try{org.json.JSONObject(vpnPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
