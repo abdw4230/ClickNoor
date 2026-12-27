@@ -5781,7 +5781,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
            }else{
             statusLabel?.text="اكتمل قياس الإنترنت الأصلي — إعادة تشغيل الحجب لهذا التطبيق قبل متابعة التنقل..."
             try{
-             val restore=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+             val restore=Intent().apply{setClass(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java);action=ClickNoorDnsVpnService.ACTION_START}
              if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(restore) else startService(restore)
              vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true)
               .putBoolean("vpnSwitchAdProtectionActive",true).commit()
