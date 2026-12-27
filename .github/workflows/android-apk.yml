@@ -35,6 +35,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Restore ClickNoor launcher icon from the canonical asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 --decode app/src/main/icon-assets/ic_clicknoor.webp.b64 > app/src/main/res/mipmap-nodpi/ic_clicknoor.webp
+          cp app/src/main/res/mipmap-nodpi/ic_clicknoor.webp app/src/main/res/drawable-nodpi/ic_clicknoor_art.webp
+          test -s app/src/main/res/mipmap-nodpi/ic_clicknoor.webp
+          test -s app/src/main/res/drawable-nodpi/ic_clicknoor_art.webp
+          file app/src/main/res/mipmap-nodpi/ic_clicknoor.webp
       - name: Use GitHub Actions run number as administrative build ID
         shell: bash
         run: |
