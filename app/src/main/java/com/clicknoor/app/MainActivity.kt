@@ -620,6 +620,8 @@ class MainActivity : Activity() {
         }
         val checks = LinkedHashMap<String, CheckBox>()
         val spinners = LinkedHashMap<String, Spinner>()
+        val adBlockChecks = LinkedHashMap<String, CheckBox>()
+        val savedAdBlockPolicies = try { JSONObject(prefs.getString("externalVpnAdBlockByPackage", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         val testedLabel = LinkedHashMap<String, TextView>()
         fun save(): Boolean {
             val timeoutSeconds = connectTimeoutSeconds.text.toString().trim().toLongOrNull()
@@ -629,8 +631,10 @@ class MainActivity : Activity() {
                 return false
             }
             val selected = JSONArray(); val assignments = JSONObject()
+            val adBlockPolicies = JSONObject()
             for (app in apps) {
                 val pkg = app.optString("package")
+                adBlockPolicies.put(pkg, adBlockChecks[pkg]?.isChecked ?: savedAdBlockPolicies.optBoolean(pkg, true))
                 if (checks[pkg]?.isChecked == true) {
                     val route = spinners[pkg]?.selectedItem?.toString().orEmpty()
                     if (route.isBlank() || route == pathNames.first()) {
@@ -701,6 +705,7 @@ class MainActivity : Activity() {
                 .putString("externalVpnCountries", normalizedCountries)
                 .putString("externalVpnTestedCountries", normalizedCountries)
                 .putString("externalVpnPathAssignments", assignments.toString())
+                .putString("externalVpnAdBlockByPackage", adBlockPolicies.toString())
                 .putString("externalVpnTestedProfiles", retained.toString())
                 .putString("externalVpnPreflightResults", retainedProfileResults.toString())
                 .putString("externalVpnCountryPreflightResults", retainedCountryResults.toString())
@@ -783,6 +788,14 @@ class MainActivity : Activity() {
                             setTextColor(white); buttonTintList = android.content.res.ColorStateList.valueOf(cyan)
                         }
                         checks[pkg] = check; row.addView(check)
+                        val adBlockCheck = CheckBox(this@MainActivity).apply {
+                            text = "🛡️ تشغيل الحجب تلقائيًا أثناء فحص هذا التطبيق والتنقل داخله"
+                            isChecked = savedAdBlockPolicies.optBoolean(pkg, true)
+                            setTextColor(white)
+                            buttonTintList = android.content.res.ColorStateList.valueOf(cyan)
+                        }
+                        adBlockChecks[pkg] = adBlockCheck
+                        row.addView(adBlockCheck)
                         row.addView(TextView(this@MainActivity).apply { text = "المسار الكامل لهذا التطبيق"; setTextColor(muted) })
                         val spinner = Spinner(this@MainActivity).apply {
                             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, pathNames)
