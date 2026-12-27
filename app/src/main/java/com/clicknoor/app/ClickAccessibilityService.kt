@@ -5955,6 +5955,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       if(!enableAdBlockForThisApp){
        vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",false)
         .putBoolean("vpnSwitchAdProtectionActive",false).commit()
+       try{startService(Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}
+       catch(e:Exception){android.util.Log.w("ClickNoor","Unable to stop DNS blocker after VPN preflight failure",e)}
+       ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_protection","dns_left_off_for_app_policy",reason)
        pausePreflight(reason+" — الحجب متروك متوقفًا حسب اختيارك")
       }else{
        try{
