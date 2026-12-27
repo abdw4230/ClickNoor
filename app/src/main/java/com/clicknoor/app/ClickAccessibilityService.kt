@@ -5721,7 +5721,15 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
            val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
            if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
            vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
-           h.postDelayed({if(aiPlanRunning)beginRouteExecution()},900L)
+           h.postDelayed({
+            if(!aiPlanRunning)return@postDelayed
+            if(!vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
+             aiPlanPaused=true;aiPausedAtIndex=0
+             statusLabel?.text="لم يتأكد تشغيل الحجب بعد قياس السرعة؛ تم إيقاف الفحص بأمان"
+             return@postDelayed
+            }
+            beginRouteExecution()
+           },1200L)
           }catch(e:Exception){
            android.util.Log.e("ClickNoor","Unable to restore DNS protection after physical speed test",e)
            aiPlanPaused=true;aiPausedAtIndex=0
