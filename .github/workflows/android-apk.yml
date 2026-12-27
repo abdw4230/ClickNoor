@@ -43,8 +43,12 @@ jobs:
             echo "Invalid GitHub Actions run number: $ID" >&2
             exit 1
           fi
+          VERSION_SUFFIX="$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')"
+          VERSION_NAME="CN-${ID}-${VERSION_SUFFIX}"
           echo "CLICKNOOR_ADMIN_BUILD_ID=$ID" >> "$GITHUB_ENV"
+          echo "CLICKNOOR_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "Administrative build ID (same as build number): $ID"
+          echo "Unique app version name: $VERSION_NAME"
       - name: Build complete debug and release APKs
         shell: bash
         run: |
@@ -68,8 +72,8 @@ jobs:
           BUILD_REGISTRATION_TOKEN: ${{ secrets.CLICKNOOR_ADMIN_BOOTSTRAP_TOKEN }}
         run: |
           set -euo pipefail
-          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n1)"
-          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          VERSION_CODE="$BUILD_ID"
+          VERSION_NAME="${CLICKNOOR_VERSION_NAME:?missing generated app version name}"
           test -n "$VERSION_CODE"
           test -n "$VERSION_NAME"
           test -n "$BUILD_REGISTRATION_TOKEN"
