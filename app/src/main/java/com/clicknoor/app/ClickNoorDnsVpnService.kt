@@ -65,18 +65,25 @@ class ClickNoorDnsVpnService : VpnService() {
             .addDnsServer(DNS_IP)
             .addRoute(DNS_IP, 32)
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
-        val fd = try { builder.establish() } catch (_: Exception) { null }
+        var establishError = ""
+        val fd = try { builder.establish() } catch (e: Exception) {
+            establishError = e.javaClass.simpleName + ": " + (e.message ?: "")
+            android.util.Log.e("ClickNoorDnsVpn", "VPN tunnel establish failed", e)
+            null
+        }
         if (fd == null) {
             getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
                 .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
-                .putBoolean("vpnSwitchAdProtectionActive", false).apply()
+                .putBoolean("vpnSwitchAdProtectionActive", false)
+                .putString("clickNoorDnsVpnLastError", establishError.ifBlank { "VpnService.Builder.establish returned null" }).commit()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }
         tun = fd
         running.set(true)
-        getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnRunning", true).apply()
+        getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
+            .putBoolean("clickNoorDnsVpnRunning", true).remove("clickNoorDnsVpnLastError").commit()
         worker = thread(name = "ClickNoorDnsTunnel", isDaemon = true) { packetLoop(fd) }
     }
 
