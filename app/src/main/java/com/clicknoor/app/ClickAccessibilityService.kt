@@ -4848,6 +4848,16 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val vpnPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   // Each newly selected VPN profile starts a fresh connection attempt.
   vpnPrefs.edit().putBoolean("vpnExternalConnectPending",false).apply()
+  // The quick test and full preflight have already completed the protection
+  // handoff. Keep the confirmed DNS tunnel active while opening the VPN app;
+  // the shared Open-step handler stops it immediately before external connect.
+  if((aiVpnQuickRouteTestMode||aiVpnProfileTestMode) &&
+     vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false) &&
+     vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
+   statusLabel?.text="الحجب مؤكد ويعمل — فتح تطبيق VPN الخارجي الآن"
+   launchExternalVpnProfileNow(pkg,steps)
+   return
+  }
   if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
   val protectBeforeEntering=vpnPrefs.getBoolean("vpnManagerEnabled",true) &&
    vpnPrefs.getBoolean("vpnFailClosedEnabled",true)
