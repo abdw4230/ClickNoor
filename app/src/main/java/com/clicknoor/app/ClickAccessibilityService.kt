@@ -5699,7 +5699,37 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      else runAiStep(steps,aiPlanStartIndex)
     }
    }
-   if(aiVpnProfileTestMode){
+   if(aiVpnQuickRouteTestMode){
+    // Quick test shares the exact route/navigation/Open execution, but never
+    // runs physical-baseline or per-server throughput measurements. Its one
+    // protection action is to start ad blocking before opening the external VPN app.
+    statusLabel?.text="تشغيل الحجب قبل دخول تطبيق VPN — دون فحص سرعات..."
+    try{
+     val quickProtection=Intent(this,ClickNoorDnsVpnService::class.java)
+      .setAction(ClickNoorDnsVpnService.ACTION_START)
+     if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(quickProtection) else startService(quickProtection)
+     learningPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true)
+      .putBoolean("vpnSwitchAdProtectionActive",true).commit()
+     val quickProtectionDeadline=android.os.SystemClock.elapsedRealtime()+10000L
+     val waitQuickProtection=object:Runnable{
+      override fun run(){
+       if(!aiPlanRunning)return
+       if(learningPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
+        statusLabel?.text="الحجب يعمل — بدء الاختبار السريع بنفس خطوات الفحص الكامل دون قياس سرعات"
+        beginRouteExecution()
+       }else if(android.os.SystemClock.elapsedRealtime()>=quickProtectionDeadline){
+        aiPlanPaused=true;aiPausedAtIndex=0
+        statusLabel?.text="لم يتأكد تشغيل الحجب قبل دخول تطبيق VPN؛ الاختبار متوقف"
+       }else h.postDelayed(this,250L)
+      }
+     }
+     h.post(waitQuickProtection)
+    }catch(e:Exception){
+     android.util.Log.e("ClickNoor","Unable to start ad protection before quick VPN route test",e)
+     aiPlanPaused=true;aiPausedAtIndex=0
+     statusLabel?.text="تعذر تشغيل الحجب قبل دخول تطبيق VPN؛ الاختبار متوقف"
+    }
+   }else if(aiVpnProfileTestMode){
     statusLabel?.text="فحص VPN الكامل: تجهيز اتصال الإنترنت الأصلي والتحقق منه قبل اختبار الدول والسيرفرات..."
     val vpnPrefs=learningPrefs
     val vpnTestPackage=vpnPrefs.getString("externalVpnTestPackage","").orEmpty()
