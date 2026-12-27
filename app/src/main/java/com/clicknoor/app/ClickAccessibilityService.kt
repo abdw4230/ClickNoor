@@ -5707,8 +5707,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     // the external VPN connection is initiated.
     statusLabel?.text="تشغيل الحجب ثم فصله لتصفير أي VPN قديم..."
     val quickPrefs=learningPrefs
-    val quickDeadline=android.os.SystemClock.elapsedRealtime()+15000L
-    var quickProtectionStage=0 // 0=start for disconnect, 1=stop old tunnel, 2=restart for ads
+    var quickDeadline=android.os.SystemClock.elapsedRealtime()+15000L
+    var quickProtectionStage=0
+    var quickStartRequested=false // 0=start for disconnect, 1=stop old tunnel, 2=restart for ads
     val failQuickProtection={reason:String,error:Exception? ->
      if(error!=null)android.util.Log.e("ClickNoor","Quick VPN protection handoff failed: "+reason,error)
      aiPlanPaused=true;aiPausedAtIndex=0
@@ -5721,15 +5722,17 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       val externalOrAnyVpn=isAndroidVpnTransportActive()
       when(quickProtectionStage){
        0->{
-        if(!running){
+        if(!running&&!quickStartRequested){
          try{
+          quickStartRequested=true
           val start=Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
           if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
-          quickPrefs.edit().putBoolean("clicknoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
-         }catch(e:Exception){failQuickProtection("تعذر تشغيل الحجب الأولي لفصل VPN قديم",e);return}
+          quickPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
+         }catch(e:Exception){failQuickProtection("تعذر إرسال طلب تشغيل الحجب الأولي لفصل VPN قديم",e);return}
         }
         if(quickPrefs.getBoolean("clicknoorDnsVpnRunning",false)){
          quickProtectionStage=1
+         quickDeadline=android.os.SystemClock.elapsedRealtime()+15000L
          quickPrefs.edit().putBoolean("clicknoorDnsVpnEnabled",false).putBoolean("vpnSwitchAdProtectionActive",false).commit()
          try{startService(Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}
          catch(e:Exception){failQuickProtection("تعذر فصل الحجب الأولي",e);return}
