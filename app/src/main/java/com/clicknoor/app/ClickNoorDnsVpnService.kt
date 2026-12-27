@@ -52,7 +52,11 @@ class ClickNoorDnsVpnService : VpnService() {
     }
 
     private fun startTunnel() {
-        if (running.get()) return
+        if (running.get()) {
+            getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnRunning", true).apply()
+            return
+        }
+        getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnRunning", false).apply()
         startForeground(NOTIFICATION_ID, notification())
         val builder = Builder()
             .setSession("ClickNoor DNS protection")
@@ -63,12 +67,16 @@ class ClickNoorDnsVpnService : VpnService() {
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
         val fd = try { builder.establish() } catch (_: Exception) { null }
         if (fd == null) {
+            getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
+                .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
+                .putBoolean("vpnSwitchAdProtectionActive", false).apply()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }
         tun = fd
         running.set(true)
+        getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnRunning", true).apply()
         worker = thread(name = "ClickNoorDnsTunnel", isDaemon = true) { packetLoop(fd) }
     }
 
@@ -205,7 +213,9 @@ class ClickNoorDnsVpnService : VpnService() {
 
     private fun stopTunnel() {
         running.set(false)
-        getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnEnabled", false).apply()
+        getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
+            .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
+            .putBoolean("vpnSwitchAdProtectionActive", false).apply()
         try { tun?.close() } catch (_: Exception) {}
         tun = null
         try { worker?.interrupt() } catch (_: Exception) {}
