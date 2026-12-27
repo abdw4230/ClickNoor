@@ -738,7 +738,7 @@ class MainActivity : Activity() {
             addView(connectTimeoutSeconds, full())
             addView(note("الدول المستخرجة تلقائيًا من المسارات المحددة:"))
             addView(countries.apply { isFocusable = false; isFocusableInTouchMode = false; isEnabled = false }, full())
-            addView(note("اختبار المسار الكامل يشغّل المسار المحفوظ لهذا التطبيق مرة واحدة أمامك. يحاول ClickNoor اكتشاف اسم الدولة تلقائيًا من نصوص خطوات اختيار الدولة، ثم يحدد مقطعها داخل نسخة الاختبار دون تغيير المسار المحفوظ. إذا لم يظهر اسم الدولة في بيانات الخطوة، تظل علامات البداية والنهاية اليدوية متاحة كحل احتياطي. بعد كل دولة يقيس الاستجابة والثبات والتنزيل والرفع عبر اتصال VPN نفسه، ثم يرتب الدول الناجحة كترشيحات."))
+            addView(note("اختبار المسار الكامل ينفذ خطوات التطبيق والدول والسيرفرات ويتحقق من اتصال VPN والإنترنت فقط، من غير قياس سرعة. أما الفحص الفوري وفحص جميع التطبيقات فهما الفحص الحقيقي: يقيسان سرعة الإنترنت الأصلي ثم سرعة واستجابة كل سيرفر أو الدولة وحدها عند عدم وجود سيرفر."))
             addView(Button(this@MainActivity).apply {
                 text = "فحص جميع تطبيقات VPN المحددة بالتتابع"
                 setOnClickListener {
@@ -768,7 +768,7 @@ class MainActivity : Activity() {
                         .putString("externalVpnPreflightQueue", queue.toString()).putInt("externalVpnPreflightIndex", 0)
                         .putString("externalVpnPreflightResults", "{}").putString("externalVpnTestedProfiles", "{}")
                         .putString("externalVpnCountryPreflightResults", "{}").apply()
-                    runVpnRouteTest(firstPkg, firstRoute, 0)
+                    runVpnRouteTest(firstPkg, firstRoute, 0, speedInspection = true)
                     Toast.makeText(this@MainActivity, "بدأ الفحص المتتابع. اترك التطبيقات مفتوحة أثناء الاختبار.", Toast.LENGTH_LONG).show()
                 }
             }, full())
@@ -856,10 +856,17 @@ class MainActivity : Activity() {
                             }
                         }, full())
                         row.addView(Button(this@MainActivity).apply {
-                            text = "⚡ الفحص الفوري — كل السيرفرات"
+                            text = "اختبار المسار الكامل — بدون قياس سرعة"
                             setOnClickListener {
                                 if (!check.isChecked || !save()) return@setOnClickListener
                                 runVpnRouteTest(pkg, spinner.selectedItem.toString(), 0)
+                            }
+                        }, full())
+                        row.addView(Button(this@MainActivity).apply {
+                            text = "⚡ الفحص الفوري — كل السيرفرات"
+                            setOnClickListener {
+                                if (!check.isChecked || !save()) return@setOnClickListener
+                                runVpnRouteTest(pkg, spinner.selectedItem.toString(), 0, speedInspection = true)
                             }
                         }, full())
                         row.addView(Button(this@MainActivity).apply {
@@ -1031,7 +1038,7 @@ class MainActivity : Activity() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(cyan)
     }
 
-    private fun runVpnRouteTest(pkg: String, routeName: String, nextApp: Int, quickRoute: Boolean = false) {
+    private fun runVpnRouteTest(pkg: String, routeName: String, nextApp: Int, quickRoute: Boolean = false, speedInspection: Boolean = false) {
         val paths = try { JSONObject(library.getString("paths", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         var chosenPackage = pkg
         var chosenRoute = routeName
@@ -1063,9 +1070,10 @@ class MainActivity : Activity() {
         sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
             .putExtra("steps", route.toString()).putExtra("cycles", 1).putExtra("startIndex", 0)
             .putExtra("vpnProfileTest", !quickRoute).putExtra("vpnQuickRouteTest", quickRoute)
+            .putExtra("vpnSpeedInspection", speedInspection)
             .putExtra("vpnTestPackage", chosenPackage)
             .putExtra("vpnTestCountry", "").putExtra("vpnTestNextApp", nextApp == 1))
-        Toast.makeText(this, if (nextApp == 1) "بدأ اختبار التكرار التالي: $chosenRoute" else "بدأ اختبار المسار الكامل: $chosenRoute", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, when { nextApp == 1 -> "بدأ اختبار التكرار التالي: $chosenRoute"; speedInspection -> "بدأ الفحص الحقيقي وقياس سرعة الإنترنت الأصلي والسيرفرات: $chosenRoute"; quickRoute -> "بدأ الاختبار السريع دون قياس سرعة: $chosenRoute"; else -> "بدأ اختبار المسار الكامل دون قياس سرعة: $chosenRoute" }, Toast.LENGTH_LONG).show()
     }
 
     private fun toggleBuiltInDnsBlocking() {
