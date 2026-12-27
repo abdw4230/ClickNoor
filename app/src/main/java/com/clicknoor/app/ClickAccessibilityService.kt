@@ -7708,7 +7708,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
   val diagnosticStep=steps.optJSONObject(index)
-  ClickNoorDiagnostics.log(this,"route_step","step_entered","index=$index; type=${diagnosticStep?.optString("type").orEmpty()}; target=${diagnosticStep?.optString("targetLabel").orEmpty().ifBlank{diagnosticStep?.optString("text").orEmpty()}}")
+  val diagnosticTarget=when{
+   diagnosticStep?.optBoolean("vpnCountrySelectStep",false)==true -> "country:"+diagnosticStep.optString("vpnCountryName").take(80)
+   diagnosticStep?.optBoolean("vpnServerSelectStep",false)==true -> "server:"+diagnosticStep.optString("vpnServerName").ifBlank{diagnosticStep.optString("targetLabel")}.take(80)
+   else -> if(diagnosticStep?.optString("targetLabel").orEmpty().isNotBlank())"named_target" else "coordinate_or_action"
+  }
+  ClickNoorDiagnostics.log(this,"route_step","step_entered","index=$index; type=${diagnosticStep?.optString("type").orEmpty()}; target=$diagnosticTarget; coordinates=${diagnosticStep?.has("x")==true && diagnosticStep.has("y")}")
   // No background VPN quality scans during route repeats. The full preflight test
   // owns connection/IP/speed checks; normal playback only consumes its saved results.
   // Repeat the entire previous action, not just its tap count. This boundary is
