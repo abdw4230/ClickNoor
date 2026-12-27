@@ -3500,6 +3500,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    val preferredStrategy=preferredStepStrategy(strategyKey)
    val semanticLabels=targetLabelsForStep(step)
    val hasSemanticLabel=semanticLabels.isNotEmpty()
+   val vpnSelectionStep=step.optBoolean("vpnCountrySelectStep",false)||step.optBoolean("vpnServerSelectStep",false)
    // Coordinate-only disables target-name matching, never page-load readiness checks.
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
@@ -3568,7 +3569,10 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    var vpnServerCountryReopenAttempted=false
    var numberedScrollForward=true
    var numberedDirectionReversed=false
-   val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel) &&
+   // Country/server selection is identity-sensitive: never fall back to the
+   // recorded screen coordinates, which may now point at a different server.
+   val coordinateFallback=!vpnSelectionStep &&
+    (step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel) &&
     step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
    val learnedTransition=savedScreenProfileTransition(index)
    val learnedBeforeSignature=learnedTransition?.optString("before").orEmpty()
@@ -3716,9 +3720,15 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
     // VPN country/server items may be outside the visible list. Search by the
     // saved semantic label first; while absent, scroll the current list in both
     // directions. The normal target matcher remains the only code allowed to tap.
-    val vpnSelectionStep=step.optBoolean("vpnCountrySelectStep",false)||step.optBoolean("vpnServerSelectStep",false)
     if(vpnSelectionStep && semanticLabels.isNotEmpty()){
      val wantedVisible=semanticLabels.any{currentBoundsCenter(it,step.optString("viewIdResourceName").ifBlank{step.optString("viewId")})!=null}
+     // The quick VPN test is deliberately a single-pass check: tap only an
+     // exact visible country/server label. Do not scroll through lists or guess
+     // from stale coordinates when the requested item is not currently shown.
+     if(!wantedVisible && aiVpnQuickRouteTestMode){
+      skipMissingTargetCycle(steps,index,description,"الاختبار السريع لم يجد الاسم المطابق الظاهر على الشاشة؛ لم يتم التمرير أو النقر على سيرفر آخر")
+      return
+     }
      val scrollNow=android.os.SystemClock.elapsedRealtime()
      if(!wantedVisible && scrollNow-lastVpnSelectionScrollAt>=110L && vpnSelectionScrollAttempts<80){
       val signature=aiWindowSignature()
