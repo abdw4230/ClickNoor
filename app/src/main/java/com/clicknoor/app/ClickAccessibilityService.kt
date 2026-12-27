@@ -4846,6 +4846,18 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   stopAiVpnBackgroundMonitor()
   aiVpnExternalTunnelVerified=false
   val vpnPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val appBlockPolicies=try{org.json.JSONObject(vpnPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val appBlockEnabled=appBlockPolicies.optBoolean(pkg,true)
+  if(!appBlockEnabled){
+   // Explicit per-app opt-out: ensure the blocker is not active, then open VPN.
+   if(vpnPrefs.getBoolean("clicknoorDnsVpnRunning",false) ||
+      vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
+    if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfileNow(pkg,steps)})return
+   }
+   statusLabel?.text="الحجب متوقف لهذا التطبيق حسب اختيارك — فتح تطبيق VPN دون تشغيل الحجب"
+   launchExternalVpnProfileNow(pkg,steps)
+   return
+  }
   // Each newly selected VPN profile starts a fresh connection attempt.
   vpnPrefs.edit().putBoolean("vpnExternalConnectPending",false).apply()
   // The quick test and full preflight have already completed the protection
@@ -4859,8 +4871,6 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    return
   }
   if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
-  val appBlockPolicies=try{org.json.JSONObject(vpnPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  val appBlockEnabled=appBlockPolicies.optBoolean(pkg,true)
   val protectBeforeEntering=appBlockEnabled &&
    vpnPrefs.getBoolean("vpnManagerEnabled",true) &&
    vpnPrefs.getBoolean("vpnFailClosedEnabled",true)
