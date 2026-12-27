@@ -4850,7 +4850,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val appBlockEnabled=appBlockPolicies.optBoolean(pkg,true)
   if(!appBlockEnabled){
    // Explicit per-app opt-out: ensure the blocker is not active, then open VPN.
-   if(vpnPrefs.getBoolean("clicknoorDnsVpnRunning",false) ||
+   if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false) ||
       vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
     if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfileNow(pkg,steps)})return
    }
@@ -5749,7 +5749,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     val quickProtectionFlow=object:Runnable{
      override fun run(){
       if(!aiPlanRunning)return
-      val running=quickPrefs.getBoolean("clicknoorDnsVpnRunning",false)
+      val running=quickPrefs.getBoolean("clickNoorDnsVpnRunning",false)
       val externalOrAnyVpn=isAndroidVpnTransportActive()
       when(quickProtectionStage){
        0->{
@@ -5763,7 +5763,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
           statusLabel?.text="طلب تشغيل الحجب الأولي — محاولة $quickStartAttempts، انتظار تأكيد خدمة Android..."
          }catch(e:Exception){failQuickProtection("تعذر إرسال طلب تشغيل الحجب الأولي لفصل VPN قديم",e);return}
         }
-        if(quickPrefs.getBoolean("clicknoorDnsVpnRunning",false)){
+        if(quickPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
          quickProtectionStage=1
          quickDeadline=android.os.SystemClock.elapsedRealtime()+15000L
          quickPrefs.edit().putBoolean("clicknoorDnsVpnEnabled",false).putBoolean("vpnSwitchAdProtectionActive",false).commit()
