@@ -4836,11 +4836,6 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   val protectBeforeEntering=vpnPrefs.getBoolean("vpnManagerEnabled",true) &&
    vpnPrefs.getBoolean("vpnFailClosedEnabled",true)
   if(protectBeforeEntering && !vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
-   if(!vpnPrefs.getBoolean("clickNoorDnsVpnConsentGranted",false)){
-    aiPlanPaused=true;aiPausedAtIndex=0
-    statusLabel?.text="توقف آمن: امنح ClickNoor إذن VPN لتشغيل الحجب قبل فتح تطبيق VPN الخارجي"
-    return
-   }
    try{
     val filter=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
     if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(filter) else startService(filter)
@@ -5686,12 +5681,6 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    if(aiVpnProfileTestMode && !aiVpnQuickRouteTestMode){
     statusLabel?.text="تشغيل الحجب لفصل أي VPN خارجي، ثم إيقافه مؤقتًا لقياس السرعة الأصلية..."
     val vpnPrefs=learningPrefs
-    val consent=vpnPrefs.getBoolean("clickNoorDnsVpnConsentGranted",false)
-    if(!consent){
-     aiPlanPaused=true;aiPausedAtIndex=0
-     statusLabel?.text="توقف آمن: امنح ClickNoor إذن VPN مرة واحدة لبدء فحص السرعة الأصلية"
-     return
-    }
     val measureAndRestore={
      h.postDelayed({
       if(!aiPlanRunning)return@postDelayed
@@ -7603,11 +7592,6 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
   }
   if(vpnNavigationStep && vpnProtectionRequired && !vpnSwitchFilterActive && !vpnExternalConnectPending){
-   if(!runPrefs.getBoolean("clickNoorDnsVpnConsentGranted",false)){
-    aiPlanPaused=true;aiPausedAtIndex=index
-    statusLabel?.text="توقف آمن: امنح ClickNoor إذن VPN مرة واحدة لتفعيل الحجب المؤقت أثناء تبديل الدول والسيرفرات"
-    return
-   }
    try{
     val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
     if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
