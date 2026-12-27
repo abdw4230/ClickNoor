@@ -4860,14 +4860,21 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   }
   // Each newly selected VPN profile starts a fresh connection attempt.
   vpnPrefs.edit().putBoolean("vpnExternalConnectPending",false).apply()
-  // The quick test and full preflight have already completed the protection
-  // handoff. Keep the confirmed DNS tunnel active while opening the VPN app;
-  // the shared Open-step handler stops it immediately before external connect.
-  if((aiVpnQuickRouteTestMode||aiVpnProfileTestMode) &&
-     vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false) &&
-     vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
-   statusLabel?.text="الحجب مؤكد ويعمل — فتح تطبيق VPN الخارجي الآن"
-   launchExternalVpnProfileNow(pkg,steps)
+  // Test modes may open the external VPN app only after the preflight has
+  // completed its confirmed start -> stop -> start protection cycle. Never
+  // fall through to the legacy fire-and-forget launcher in these modes.
+  if(aiVpnQuickRouteTestMode||aiVpnProfileTestMode){
+   val protectionConfirmed=vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false) &&
+    vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)
+   if(protectionConfirmed){
+    statusLabel?.text="تم تأكيد دورة الحجب — فتح تطبيق VPN الخارجي الآن"
+    launchExternalVpnProfileNow(pkg,steps)
+   }else{
+    aiPlanPaused=true
+    aiPausedAtIndex=0
+    statusLabel?.text="لم تكتمل دورة تشغيل وفصل وإعادة تشغيل الحجب — لن يُفتح VPN الخارجي"
+    android.util.Log.e("ClickNoor","Blocked external VPN launch in test mode because the DNS protection cycle was not confirmed")
+   }
    return
   }
   if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
