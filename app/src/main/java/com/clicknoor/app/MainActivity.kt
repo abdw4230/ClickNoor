@@ -3053,40 +3053,47 @@ class MainActivity : Activity() {
             Toast.makeText(this, "المسار القديم لا يحتوي على خطوات", Toast.LENGTH_SHORT).show()
             return
         }
-        // Use explicit CheckBox rows instead of AlertDialog's platform multi-choice
-        // list: the themed dialog can render its native checkbox indicator invisibly.
+
         val selected = BooleanArray(source.length()) { true }
-        val list = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setPadding(dp(16), dp(10), dp(16), dp(8))
         }
+        val hint = TextView(this).apply {
+            text = "ضع علامة ✓ على الخطوات التي تريد نقلها. يمكنك إلغاء العلامة عن أي خطوة لا تريدها."
+            setTextColor(white)
+            textSize = 14f
+            setPadding(0, 0, 0, dp(10))
+        }
+        root.addView(hint)
+
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
+        val rows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        fun refreshChecks(value: Boolean) {
+            for (index in selected.indices) {
+                selected[index] = value
+                (rows.getChildAt(index * 2) as? CheckBox)?.isChecked = value
+            }
+        }
         val selectAll = Button(this).apply {
             text = "تحديد الكل"
             setTextColor(white)
-            setOnClickListener {
-                selected.indices.forEach { index ->
-                    selected[index] = true
-                    (list.getChildAt(index) as? CheckBox)?.isChecked = true
-                }
-            }
+            setOnClickListener { refreshChecks(true) }
         }
         val clearAll = Button(this).apply {
             text = "إلغاء تحديد الكل"
             setTextColor(white)
-            setOnClickListener {
-                selected.indices.forEach { index ->
-                    selected[index] = false
-                    (list.getChildAt(index) as? CheckBox)?.isChecked = false
-                }
-            }
+            setOnClickListener { refreshChecks(false) }
         }
         controls.addView(selectAll, LinearLayout.LayoutParams(0, dp(46), 1f))
         controls.addView(clearAll, LinearLayout.LayoutParams(0, dp(46), 1f))
-        list.addView(controls)
+        root.addView(controls)
+
         for (index in 0 until source.length()) {
             val step = source.optJSONObject(index) ?: JSONObject()
             val label = listOf("targetLabel", "text", "contentDescription", "recognizedImageName")
@@ -3097,29 +3104,31 @@ class MainActivity : Activity() {
                 setTextColor(white)
                 textSize = 15f
                 isChecked = true
-                minHeight = dp(52)
+                minHeight = dp(54)
                 setPadding(dp(8), dp(6), dp(8), dp(6))
                 buttonTintList = android.content.res.ColorStateList.valueOf(cyan)
                 setOnCheckedChangeListener { _, checked -> selected[index] = checked }
             }
-            list.addView(check, LinearLayout.LayoutParams(-1, -2))
-            list.addView(View(this).apply { setBackgroundColor(panel2) },
+            rows.addView(check, LinearLayout.LayoutParams(-1, -2))
+            rows.addView(View(this).apply { setBackgroundColor(panel2) },
                 LinearLayout.LayoutParams(-1, dp(1)))
         }
+
         val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(list)
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(rows, ScrollView.LayoutParams(-1, -2))
         }
-        val maxListHeight = (resources.displayMetrics.heightPixels * 0.58f).toInt()
+        val availableHeight = (resources.displayMetrics.heightPixels * 0.48f).toInt().coerceAtLeast(dp(180))
+        root.addView(scroll, LinearLayout.LayoutParams(-1, availableHeight))
+
         val picker = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
             .setTitle("اختيار الخطوات من: $sourceName")
-            .setMessage("كل الخطوات محددة افتراضيًا. أزل علامة الصح من الخطوات التي لا تريد نقلها.")
-            .setView(scroll, dp(4), dp(4), dp(4), dp(4))
+            .setView(root)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("التالي", null)
             .create()
         picker.setOnShowListener {
-            scroll.layoutParams = scroll.layoutParams.apply { height = maxListHeight }
             picker.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val indexes = selected.indices.filter { selected[it] }
                 if (indexes.isEmpty()) {
