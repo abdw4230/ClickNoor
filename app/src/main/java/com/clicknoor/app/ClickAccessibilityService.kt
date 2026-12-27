@@ -5593,7 +5593,12 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    aiRunEditableRouteSnapshot=org.json.JSONArray(originalSteps.toString())
    aiRunEditableRouteName=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty()
    val detectedSource=org.json.JSONArray(originalSteps.toString())
+   // Profile-wide VPN tests must use the same country/server detection pipeline
+   // as normal external-VPN route rotation. Otherwise an unmarked recorded
+   // country tap remains an ordinary tap and never enters vertical country search.
+   autoMarkVpnCountrySegments(detectedSource)
    autoMarkVpnOpenSteps(detectedSource)
+   autoMarkVpnChangeOpenControls(detectedSource)
    val expandedNavigation=expandVpnServerNavigationSteps(detectedSource)
    // Quick test uses the same full navigation and Open steps; it only skips speed measurement.
    val baseSteps=positionVpnOpenChecksAfterSelections(expandedNavigation)
