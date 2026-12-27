@@ -52,6 +52,7 @@ class ClickNoorDnsVpnService : VpnService() {
     }
 
     private fun startTunnel() {
+        ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_start_requested")
         if (running.get()) {
             getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnRunning", true).apply()
             return
@@ -69,6 +70,7 @@ class ClickNoorDnsVpnService : VpnService() {
         val fd = try { builder.establish() } catch (e: Exception) {
             establishError = e.javaClass.simpleName + ": " + (e.message ?: "")
             android.util.Log.e("ClickNoorDnsVpn", "VPN tunnel establish failed", e)
+            ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_start_failed", e.javaClass.simpleName + ": " + (e.message ?: ""))
             null
         }
         if (fd == null) {
@@ -84,6 +86,7 @@ class ClickNoorDnsVpnService : VpnService() {
         running.set(true)
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
             .putBoolean("clickNoorDnsVpnRunning", true).remove("clickNoorDnsVpnLastError").commit()
+        ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_started", "DNS-only route active; upstream fallback enabled")
         worker = thread(name = "ClickNoorDnsTunnel", isDaemon = true) { packetLoop(fd) }
     }
 
@@ -219,6 +222,7 @@ class ClickNoorDnsVpnService : VpnService() {
     }
 
     private fun stopTunnel() {
+        ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_stop_requested")
         running.set(false)
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
             .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
