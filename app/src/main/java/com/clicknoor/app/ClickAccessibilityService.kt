@@ -5642,6 +5642,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   ClickNoorDiagnostics.log(this,"route","run_started","repeatCount=$repeatCount; startIndex=$startIndex; startCycle=$startCycle; rawLength=${raw.length}")
   aiRunGeneratedNames.clear()
   try{
+   ClickNoorDiagnostics.log(this,"vpn_test","mode_selected","profileTest=$aiVpnProfileTestMode; quickTest=$aiVpnQuickRouteTestMode; speedInspection=$aiVpnSpeedInspectionMode")
    val originalSteps=sanitizeVpnRouteForStorage(org.json.JSONArray(raw))
    aiRunEditableRouteSnapshot=org.json.JSONArray(originalSteps.toString())
    aiRunEditableRouteName=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty()
@@ -6001,6 +6002,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
          Thread{
           val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
           val baseline=measurePhysicalNetworkBaseline(token,fast=false)
+          ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_speed","physical_baseline_measured","status=${baseline.optString("speedStatus")}; downloadMbps=${baseline.optDouble("downloadMbps",-1.0)}; uploadMbps=${baseline.optDouble("uploadMbps",-1.0)}")
           val baselineTrusted=baseline.optString("speedStatus")=="complete" &&
            baseline.optDouble("downloadMbps",-1.0)>0.0 &&
            baseline.optDouble("uploadMbps",-1.0)>0.0 &&
@@ -7825,6 +7827,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
        // Measure physical Wi-Fi/mobile speed first for this country.
        val baseline=getSavedExternalVpnPreflightBaseline(token,fast=false)
        val throughput=if(activeVpn!=null)measureVpnThroughput(activeVpn,token) else org.json.JSONObject().put("speedStatus","vpn_network_missing")
+       ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_speed","vpn_country_speed_measured","country=$countryName; downloadMbps=${throughput.optDouble("downloadMbps",-1.0)}; uploadMbps=${throughput.optDouble("uploadMbps",-1.0)}; status=${throughput.optString("speedStatus")}")
        val relativePercent=vpnRelativeSpeedPercent(throughput,baseline)
        h.post{
         val latest=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
