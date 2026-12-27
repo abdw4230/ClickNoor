@@ -2596,7 +2596,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    normalizeTargetLabel(raw).split(Regex("[^\\p{L}\\p{N}]+"))
     .filter{it.length>=3 && isReliableTargetLabel(it)}
   } else emptyList()
-  val vpnMenuAliases=if(isServerStep)
+  // Only use generic server-menu aliases when no concrete server name was saved.
+  // A visible menu label must not satisfy a named server-selection step.
+  val vpnMenuAliases=if(isServerStep && explicitVpnLabel.isBlank())
    listOf("فتح لائحة التنقل","فتح قائمة التنقل","قائمة الخوادم","اختر خادم","Choose server","Open navigation drawer")
   else emptyList()
   return (readable+ids+stableAnchors+vpnMenuAliases).filter{isReliableTargetLabel(it)}.distinct()
