@@ -5783,7 +5783,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
         if(quickPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
          quickProtectionStage=1
          quickDeadline=android.os.SystemClock.elapsedRealtime()+15000L
-         quickPrefs.edit().putBoolean("clicknoorDnsVpnEnabled",false).putBoolean("vpnSwitchAdProtectionActive",false).commit()
+         quickPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).putBoolean("vpnSwitchAdProtectionActive",false).commit()
          try{startService(Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}
          catch(e:Exception){failQuickProtection("تعذر فصل الحجب الأولي",e);return}
          statusLabel?.text="تم تشغيل الحجب — فصله الآن لإزالة أي VPN خارجي سابق..."
@@ -5799,7 +5799,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
          try{
           val start=Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
           if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
-          quickPrefs.edit().putBoolean("clicknoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
+          quickPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
           statusLabel?.text="تم فصل VPN السابق — إعادة تشغيل الحجب لحماية تطبيق VPN من الإعلانات..."
          }catch(e:Exception){failQuickProtection("تعذر إعادة تشغيل الحجب قبل دخول تطبيق VPN",e);return}
         }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){failQuickProtection("لم يتم تأكيد فصل VPN السابق بعد إيقاف الحجب",null);return}
