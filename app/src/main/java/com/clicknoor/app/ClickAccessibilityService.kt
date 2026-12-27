@@ -3504,6 +3504,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
    val openVpnStep=step.optBoolean("vpnOpenStep",false)
+   val vpnSelectionStep=step.optBoolean("vpnCountrySelectStep",false) || step.optBoolean("vpnServerSelectStep",false)
    if(openVpnStep) step.put("tapCount",1).put("_vpnOpenSingleDispatch",true)
    val vpnProfiles=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
    val profilePackage=vpnProfiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
