@@ -2495,6 +2495,106 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    }
   }
  }
+ private fun dispatchExactVpnCountryNodeClick(countryLabel:String):Boolean {
+  if(!isReliableTargetLabel(countryLabel))return false
+  data class CountryNode(val node:AccessibilityNodeInfo,val rootWindowId:Int)
+  val roots=ArrayList<AccessibilityNodeInfo>()
+  val matches=ArrayList<CountryNode>()
+  try{
+   rootInActiveWindow?.let{roots.add(it)}
+   for(window in windows){
+    val candidate=try{window.root}catch(_:Exception){null}
+    if(candidate!=null && roots.none{it.windowId==candidate.windowId})roots.add(candidate)
+    else candidate?.recycle()
+   }
+   val wanted=normalizeTargetLabel(countryLabel)
+   var visited=0
+   for(root in roots){
+    val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
+    queue.add(AccessibilityNodeInfo.obtain(root))
+    while(queue.isNotEmpty() && visited++<1800){
+     val node=queue.removeFirst()
+     val textValue=node.text?.toString()?.trim().orEmpty()
+     val desc=node.contentDescription?.toString()?.trim().orEmpty()
+     val exact=node.isVisibleToUser && node.isEnabled &&
+      ((textValue.isNotBlank() && normalizeTargetLabel(textValue)==wanted) ||
+       (desc.isNotBlank() && normalizeTargetLabel(desc)==wanted))
+     if(exact && node.childCount==0){
+      if(matches.none{it.node.windowId==node.windowId &&
+       run{val a=android.graphics.Rect();val b=android.graphics.Rect();it.node.getBoundsInScreen(a);node.getBoundsInScreen(b);a==b}}){
+       matches.add(CountryNode(AccessibilityNodeInfo.obtain(node),root.windowId))
+      }
+     }
+     for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
+     node.recycle()
+    }
+    while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
+   }
+   if(matches.size!=1){
+    ClickNoorDiagnostics.log(this,"vpn_navigation","country_exact_match_not_unique",
+     "country=$countryLabel; matches=${matches.size}; reason=exact_visible_leaf_required")
+    return false
+   }
+   val exact=matches[0].node
+   val bounds=android.graphics.Rect()
+   exact.getBoundsInScreen(bounds)
+   if(bounds.isEmpty)return false
+   // Prefer ACTION_CLICK on the exact country node. If it is not clickable,
+   // allow only a clickable ancestor whose entire accessible subtree exposes
+   // this country label and no server/neighbor labels.
+   if(exact.isClickable){
+    val sent=exact.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    ClickNoorDiagnostics.log(this,"vpn_navigation",
+     if(sent)"country_exact_node_click_sent" else "country_exact_node_click_rejected",
+     "country=$countryLabel; bounds=${bounds.flattenToString()}; package=${currentForegroundPackageName()}")
+    return sent
+   }
+   var parent=try{exact.parent}catch(_:Exception){null}
+   while(parent!=null){
+    if(parent.isClickable){
+     val labels=ArrayList<String>()
+     val q=java.util.ArrayDeque<AccessibilityNodeInfo>()
+     q.add(AccessibilityNodeInfo.obtain(parent))
+     var count=0
+     while(q.isNotEmpty() && count++<300){
+      val child=q.removeFirst()
+      val t=child.text?.toString()?.trim().orEmpty()
+      val d=child.contentDescription?.toString()?.trim().orEmpty()
+      if(child.isVisibleToUser){
+       if(t.isNotBlank())labels.add(normalizeTargetLabel(t))
+       if(d.isNotBlank() && normalizeTargetLabel(d)!=normalizeTargetLabel(t))labels.add(normalizeTargetLabel(d))
+      }
+      for(i in 0 until child.childCount)child.getChild(i)?.let{q.add(it)}
+      child.recycle()
+     }
+     while(q.isNotEmpty())try{q.removeFirst().recycle()}catch(_:Exception){}
+     if(labels.distinct().size==1 && labels.distinct().first()==wanted){
+      val sent=parent.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+      ClickNoorDiagnostics.log(this,"vpn_navigation",
+       if(sent)"country_exact_row_click_sent" else "country_exact_row_click_rejected",
+       "country=$countryLabel; bounds=${bounds.flattenToString()}; package=${currentForegroundPackageName()}")
+      parent.recycle()
+      return sent
+     }
+    }
+    val next=try{parent.parent}catch(_:Exception){null}
+    parent.recycle()
+    parent=next
+   }
+   // No safe clickable accessibility node exists. Do not tap by coordinates:
+   // a list row may have moved or overlap a neighboring server item.
+   ClickNoorDiagnostics.log(this,"vpn_navigation","country_exact_match_not_clickable",
+    "country=$countryLabel; bounds=${bounds.flattenToString()}; reason=no_safe_exact_row_action")
+   return false
+  }catch(_:Exception){
+   ClickNoorDiagnostics.log(this,"vpn_navigation","country_accessibility_lookup_error",
+    "country=$countryLabel; package=${currentForegroundPackageName()}")
+   return false
+  }finally{
+   matches.forEach{try{it.node.recycle()}catch(_:Exception){}}
+   roots.forEach{try{it.recycle()}catch(_:Exception){}}
+  }
+ }
  private fun dispatchAiResolvedTargetTap(label:String,strategyKey:String=""):Boolean {
   // Resolve the element's CURRENT bounds on every attempt. This is a safe
   // coordinate fallback only after the named element has actually been found.
@@ -2645,8 +2745,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   if(step.optBoolean("vpnCountrySelectStep",false)){
    val country=step.optString("vpnCountryName").trim()
    if(country.isBlank())return null
-   val exactLiveTap=dispatchAiResolvedTargetTap(country,strategyKey)
-   if(exactLiveTap){saveStepStrategy(strategyKey,"live_bounds");return "live_bounds"}
+   // Country selection is stricter than ordinary named taps: never dispatch a
+   // coordinate gesture. Click only the exact accessible country node, or a
+   // clickable row whose complete accessible subtree contains that country
+   // label and no neighboring server labels.
+   val exactCountryClick=dispatchExactVpnCountryNodeClick(country)
+   if(exactCountryClick){saveStepStrategy(strategyKey,"semantic");return "semantic"}
    return null
   }
   val labels=targetLabelsForStep(step)
