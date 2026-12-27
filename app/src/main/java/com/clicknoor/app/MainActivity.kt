@@ -1055,17 +1055,16 @@ class MainActivity : Activity() {
         learning.edit().putString("externalVpnTestPackage", chosenPackage).putString("externalVpnTestPath", chosenRoute)
             .putString("activeReferenceRouteName", chosenRoute)
             .putBoolean("externalVpnTestPending", true).putBoolean("externalVpnTestPassed", false).apply()
-        startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            // Do not schedule the execution broadcast on the Activity decor view:
-            // it is detached as soon as the VPN app opens, so the callback may never run.
-            sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
-                .putExtra("steps", route.toString()).putExtra("cycles", 1).putExtra("startIndex", 0)
-                .putExtra("vpnProfileTest", !quickRoute).putExtra("vpnQuickRouteTest", quickRoute)
-                .putExtra("vpnTestPackage", chosenPackage)
-                .putExtra("vpnTestCountry", "").putExtra("vpnTestNextApp", nextApp == 1))
-            Toast.makeText(this, if (nextApp == 1) "بدأ اختبار التكرار التالي: $chosenRoute" else "بدأ اختبار المسار الكامل: $chosenRoute", Toast.LENGTH_LONG).show()
-        }, 2200L)
+        // Do not launch the external VPN here. The accessibility route engine
+        // must first cycle DNS protection (and measure the physical baseline in
+        // full mode), then it opens the selected VPN app at the recorded Open step.
+        // Launching here bypassed the entire protection preflight.
+        sendBroadcast(Intent(ClickAccessibilityService.AI_EXECUTE).setPackage(packageName)
+            .putExtra("steps", route.toString()).putExtra("cycles", 1).putExtra("startIndex", 0)
+            .putExtra("vpnProfileTest", !quickRoute).putExtra("vpnQuickRouteTest", quickRoute)
+            .putExtra("vpnTestPackage", chosenPackage)
+            .putExtra("vpnTestCountry", "").putExtra("vpnTestNextApp", nextApp == 1))
+        Toast.makeText(this, if (nextApp == 1) "بدأ اختبار التكرار التالي: $chosenRoute" else "بدأ اختبار المسار الكامل: $chosenRoute", Toast.LENGTH_LONG).show()
     }
 
     private fun toggleBuiltInDnsBlocking() {
