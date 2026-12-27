@@ -1060,6 +1060,7 @@ class MainActivity : Activity() {
         if (route == null || route.length() == 0) { Toast.makeText(this, "المسار غير موجود أو فارغ", Toast.LENGTH_LONG).show(); return }
         val launch = packageManager.getLaunchIntentForPackage(chosenPackage)
         if (launch == null) { Toast.makeText(this, "تعذر فتح تطبيق VPN", Toast.LENGTH_LONG).show(); return }
+        ClickNoorDiagnostics.log(this, "vpn_ui", "vpn_route_request", "package=$chosenPackage; route=$chosenRoute; quickTest=$quickRoute; speedInspection=$speedInspection; nextApp=$nextApp")
         learning.edit().putString("externalVpnTestPackage", chosenPackage).putString("externalVpnTestPath", chosenRoute)
             .putString("activeReferenceRouteName", chosenRoute)
             .putBoolean("externalVpnTestPending", true).putBoolean("externalVpnTestPassed", false).apply()
