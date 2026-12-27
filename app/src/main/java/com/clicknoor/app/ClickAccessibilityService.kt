@@ -4859,7 +4859,10 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    return
   }
   if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
-  val protectBeforeEntering=vpnPrefs.getBoolean("vpnManagerEnabled",true) &&
+  val appBlockPolicies=try{org.json.JSONObject(vpnPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val appBlockEnabled=appBlockPolicies.optBoolean(pkg,true)
+  val protectBeforeEntering=appBlockEnabled &&
+   vpnPrefs.getBoolean("vpnManagerEnabled",true) &&
    vpnPrefs.getBoolean("vpnFailClosedEnabled",true)
   if(protectBeforeEntering && !vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
    try{
@@ -5710,6 +5713,13 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     }
    }
    if(aiVpnQuickRouteTestMode){
+    val quickTestPackage=learningPrefs.getString("externalVpnTestPackage","").orEmpty()
+    val quickAdBlockPolicies=try{org.json.JSONObject(learningPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+    val quickAdBlockEnabled=quickAdBlockPolicies.optBoolean(quickTestPackage,true)
+    if(!quickAdBlockEnabled){
+     statusLabel?.text="الحجب متوقف لهذا التطبيق حسب اختيارك — بدء الاختبار دون تشغيل الحجب"
+     beginRouteExecution()
+    }else{
     // Quick test is the same route engine as full VPN inspection, except all
     // speed checks are omitted. Cycle DNS protection once at entry to evict
     // any already-connected external VPN, then restore it for ad-free app
@@ -5773,12 +5783,17 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      }
     }
     h.post(quickProtectionFlow)
+    }
    }else if(aiVpnProfileTestMode){
     statusLabel?.text="فحص VPN الكامل: تجهيز اتصال الإنترنت الأصلي والتحقق منه قبل اختبار الدول والسيرفرات..."
     val vpnPrefs=learningPrefs
     val vpnTestPackage=vpnPrefs.getString("externalVpnTestPackage","").orEmpty()
     val vpnAdBlockPolicies=try{org.json.JSONObject(vpnPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
     val enableAdBlockForThisApp=vpnAdBlockPolicies.optBoolean(vpnTestPackage,true)
+    if(!enableAdBlockForThisApp){
+     statusLabel?.text="الحجب متوقف لهذا التطبيق حسب اختيارك — بدء الفحص دون تشغيل الحجب"
+     beginRouteExecution()
+    }else{
     val pausePreflight={ message:String ->
      aiPlanPaused=true;aiPausedAtIndex=0
      statusLabel?.text=message
@@ -5919,6 +5934,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     }catch(e:Exception){
      android.util.Log.e("ClickNoor","Unable to start DNS protection before physical speed test",e)
      pausePreflight("تعذر تشغيل الحجب مؤقتًا لفصل VPN الخارجي؛ أُلغي قياس السرعة")
+    }
     }
    }else if(!preserveActiveRouteSnapshot && !aiVpnProfileTestMode && !aiVpnQuickRouteTestMode)rotateGalleryImageThen{beginRouteExecution()}
    else beginRouteExecution()
