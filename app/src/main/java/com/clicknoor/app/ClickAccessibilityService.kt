@@ -5709,6 +5709,11 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     val quickPrefs=learningPrefs
     val quickDeadline=android.os.SystemClock.elapsedRealtime()+15000L
     var quickProtectionStage=0 // 0=start for disconnect, 1=stop old tunnel, 2=restart for ads
+    val failQuickProtection={reason:String,error:Exception? ->
+     if(error!=null)android.util.Log.e("ClickNoor","Quick VPN protection handoff failed: "+reason,error)
+     aiPlanPaused=true;aiPausedAtIndex=0
+     statusLabel?.text=reason+" — الاختبار متوقف بأمان"
+    }
     val quickProtectionFlow=object:Runnable{
      override fun run(){
       if(!aiPlanRunning)return
@@ -5754,13 +5759,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       h.postDelayed(this,250L)
      }
     }
-    val failQuickProtection={reason:String,error:Exception? ->
-     if(error!=null)android.util.Log.e("ClickNoor","Quick VPN protection handoff failed: "+reason,error)
-     aiPlanPaused=true;aiPausedAtIndex=0
-     statusLabel?.text=reason+" — الاختبار متوقف بأمان"
-    }
     h.post(quickProtectionFlow)
-   }lse if(aiVpnProfileTestMode){
+   }else if(aiVpnProfileTestMode){
     statusLabel?.text="فحص VPN الكامل: تجهيز اتصال الإنترنت الأصلي والتحقق منه قبل اختبار الدول والسيرفرات..."
     val vpnPrefs=learningPrefs
     val vpnTestPackage=vpnPrefs.getString("externalVpnTestPackage","").orEmpty()
