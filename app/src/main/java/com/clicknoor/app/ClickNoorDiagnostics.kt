@@ -55,9 +55,9 @@ object ClickNoorDiagnostics {
         return try { JSONArray(prefs.getString(KEY_EVENTS, "[]")).length() } catch (_: Exception) { 0 }
     }
 
+    /** Permanently clears the complete event journal. Does not append a "cleared" event. */
     fun clear(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().remove(KEY_EVENTS).commit()
-        log(context, "diagnostics", "journal_cleared")
     }
 }
