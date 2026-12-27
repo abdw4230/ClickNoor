@@ -5703,32 +5703,33 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      statusLabel?.text=message
     }
     val restoreProtectionIfSelected={ reason:String ->
-     if(!aiPlanRunning)return@restoreProtectionIfSelected
-     if(!enableAdBlockForThisApp){
-      vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",false)
-       .putBoolean("vpnSwitchAdProtectionActive",false).commit()
-      pausePreflight(reason+" — الحجب متروك متوقفًا حسب اختيارك")
-     }else{
-      try{
-       val restore=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
-       if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(restore) else startService(restore)
-       vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true)
-        .putBoolean("vpnSwitchAdProtectionActive",true).commit()
-       val deadline=android.os.SystemClock.elapsedRealtime()+10000L
-       val waitRestore=object:Runnable{
-        override fun run(){
-         if(!aiPlanRunning)return
-         if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
-          pausePreflight(reason+" — تم تأكيد إعادة تشغيل الحجب، والفحص متوقف")
-         }else if(android.os.SystemClock.elapsedRealtime()>=deadline){
-          pausePreflight(reason+" — لم يتأكد تشغيل الحجب، والفحص متوقف")
-         }else h.postDelayed(this,250L)
+     if(aiPlanRunning){
+      if(!enableAdBlockForThisApp){
+       vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",false)
+        .putBoolean("vpnSwitchAdProtectionActive",false).commit()
+       pausePreflight(reason+" — الحجب متروك متوقفًا حسب اختيارك")
+      }else{
+       try{
+        val restore=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+        if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(restore) else startService(restore)
+        vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true)
+         .putBoolean("vpnSwitchAdProtectionActive",true).commit()
+        val deadline=android.os.SystemClock.elapsedRealtime()+10000L
+        val waitRestore=object:Runnable{
+         override fun run(){
+          if(!aiPlanRunning)return
+          if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
+           pausePreflight(reason+" — تم تأكيد إعادة تشغيل الحجب، والفحص متوقف")
+          }else if(android.os.SystemClock.elapsedRealtime()>=deadline){
+           pausePreflight(reason+" — لم يتأكد تشغيل الحجب، والفحص متوقف")
+          }else h.postDelayed(this,250L)
+         }
         }
+        h.post(waitRestore)
+       }catch(e:Exception){
+        android.util.Log.e("ClickNoor","Unable to restore selected DNS protection",e)
+        pausePreflight(reason+" — تعذر تشغيل الحجب، والفحص متوقف")
        }
-       h.post(waitRestore)
-      }catch(e:Exception){
-       android.util.Log.e("ClickNoor","Unable to restore selected DNS protection",e)
-       pausePreflight(reason+" — تعذر تشغيل الحجب، والفحص متوقف")
       }
      }
     }
