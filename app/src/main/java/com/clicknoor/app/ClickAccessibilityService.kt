@@ -2572,7 +2572,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return (paths.optJSONArray(name)?.length() ?: 0)>0
  }
  private fun targetLabelsForStep(step:org.json.JSONObject):List<String>{
-  val readable=(if(step.optBoolean("vpnCountrySelectStep",false)) listOf(step.optString("vpnCountryName").trim()) else emptyList()) +
+  val readable=(if(step.optString("vpnCountryName").isNotBlank()) listOf(step.optString("vpnCountryName").trim()) else emptyList()) +
    listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
     .map{step.optString(it).trim()}
   val ids=listOf("viewIdResourceName","viewId")
@@ -3504,8 +3504,10 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    val vpnSelectionStep=step.optBoolean("vpnCountrySelectStep",false) || step.optBoolean("vpnServerSelectStep",false)
    // A named VPN country/server must always be resolved by its saved name,
    // even when an older editor version left coordinateOnly/monitor flags behind.
+   // Any named step must use its live text/reference, regardless of legacy
+   // coordinateOnly/monitor flags. Coordinates are reserved for truly unnamed steps.
    val forceRecordedCoordinates=(step.optBoolean("coordinateOnly",false) || !monitor) &&
-    !(vpnSelectionStep && hasSemanticLabel)
+    !hasSemanticLabel
    val recordedX=step.optDouble("x",-1.0)
    val recordedY=step.optDouble("y",-1.0)
    // Coordinate-only steps still require the recorded page to be recognized and stable.
