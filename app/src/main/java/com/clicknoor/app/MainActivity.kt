@@ -4,11 +4,14 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -65,6 +68,7 @@ class MainActivity : Activity() {
     private fun permissionsReady() = accessibilityEnabled() && Settings.canDrawOverlays(this)
 
     private fun render() {
+        ClickNoorDiagnostics.log(this, "screen", if (permissionsReady()) "home_screen_shown" else "permissions_screen_shown")
         window.statusBarColor = bg
         window.navigationBarColor = bg
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -207,6 +211,12 @@ class MainActivity : Activity() {
         filesRow.addView(action("تصدير مسار", accent) { choosePathToExport() }, weighted())
         paths.addView(filesRow)
         parent.addView(paths, full())
+        parent.addView(space(14))
+        val diagnostics = card()
+        diagnostics.addView(title("مركز التشخيص"))
+        diagnostics.addView(note("يسجل ضغطات أزرار التطبيق ونتائج تنفيذها محليًا، ويحتفظ بآخر ٢٠٠٠ حدث."))
+        diagnostics.addView(action("عرض سجل التشخيص وتصديره", cyan) { showDiagnosticsDialog() }, full())
+        parent.addView(diagnostics, full())
         parent.addView(space(14))
         parent.addView(action("إيقاف التنفيذ", Color.rgb(178, 55, 77)) {
             sendBroadcast(Intent(ClickAccessibilityService.STOP).setPackage(packageName))
@@ -567,7 +577,43 @@ class MainActivity : Activity() {
             setStroke(dp(1), Color.argb(55, 255, 255, 255))
         }
         minHeight = dp(48); stateListAnimator = null
-        setOnClickListener { run() }
+        setOnClickListener {
+            val started = SystemClock.elapsedRealtime()
+            ClickNoorDiagnostics.log(this@MainActivity, "ui", "button_clicked", value)
+            try {
+                run()
+                ClickNoorDiagnostics.log(this@MainActivity, "ui", "button_action_succeeded",
+                    "$value; durationMs=${SystemClock.elapsedRealtime() - started}")
+            } catch (e: Exception) {
+                ClickNoorDiagnostics.log(this@MainActivity, "ui", "button_action_failed",
+                    "$value; ${e.javaClass.simpleName}; durationMs=${SystemClock.elapsedRealtime() - started}")
+                throw e
+            }
+        }
+    }
+
+    private fun showDiagnosticsDialog() {
+        val report = ClickNoorDiagnostics.export(this)
+        val recent = ClickNoorDiagnostics.recent(this, 80)
+        AlertDialog.Builder(this)
+            .setTitle("مركز التشخيص — ${ClickNoorDiagnostics.count(this)} حدث")
+            .setMessage("آخر ٨٠ حدثًا:\\n\\n$recent")
+            .setPositiveButton("نسخ التقرير الكامل") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("ClickNoor diagnostics", report))
+                Toast.makeText(this, "تم نسخ تقرير التشخيص", Toast.LENGTH_LONG).show()
+                ClickNoorDiagnostics.log(this, "diagnostics", "report_copied")
+            }
+            .setNeutralButton("مشاركة التقرير") { _, _ ->
+                ClickNoorDiagnostics.log(this, "diagnostics", "report_share_requested")
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_SUBJECT, "ClickNoor diagnostics")
+                    putExtra(Intent.EXTRA_TEXT, report)
+                }, "إرسال تقرير التشخيص"))
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
     }
 
     private fun space(height: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
