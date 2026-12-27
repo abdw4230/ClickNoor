@@ -3,8 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val clickNoorBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.coerceAtLeast(1) ?: 1
-val clickNoorVersionName = System.getenv("CLICKNOOR_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0-full"
 
 android {
     namespace = "com.clicknoor.app"
@@ -16,8 +14,8 @@ android {
         applicationId = "com.clicknoor.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = clickNoorBuildNumber
-        versionName = clickNoorVersionName
+        versionCode = 11
+        versionName = "11.4"
         val adminBuildId = System.getenv("CLICKNOOR_ADMIN_BUILD_ID") ?: "000000"
         buildConfigField("String", "ADMIN_BUILD_ID", "\"$adminBuildId\"")
     }
