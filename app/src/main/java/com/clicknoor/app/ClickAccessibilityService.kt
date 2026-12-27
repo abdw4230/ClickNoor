@@ -2572,9 +2572,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return (paths.optJSONArray(name)?.length() ?: 0)>0
  }
  private fun targetLabelsForStep(step:org.json.JSONObject):List<String>{
-  val readable=(listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
-   .map{step.optString(it).trim()} +
-   if(step.optBoolean("vpnCountrySelectStep",false)) listOf(step.optString("vpnCountryName").trim()) else emptyList())
+  val readable=(if(step.optBoolean("vpnCountrySelectStep",false)) listOf(step.optString("vpnCountryName").trim()) else emptyList()) +
+   listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+    .map{step.optString(it).trim()}
   val ids=listOf("viewIdResourceName","viewId")
    .map{step.optString(it).trim().substringAfterLast("/").substringAfterLast(":")}
   val dynamicMatch=step.optBoolean("dynamicTargetMatch",false) || step.optBoolean("captureNumericId",false)
@@ -3730,8 +3730,9 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      // case, perform an exact text click now instead of treating the country
      // as absent and scrolling past it. Never use partial text for this tap.
      if(!wantedVisible && step.optBoolean("vpnCountrySelectStep",false)){
-      val exactCountryLabel=listOf("targetLabel","text","contentDescription","vpnCountryName")
-       .map{step.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
+      val exactCountryLabel=step.optString("vpnCountryName").trim().ifBlank{
+       listOf("targetLabel","text","contentDescription").map{step.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
+      }
       if(exactCountryLabel.isNotBlank() && clickText(exactCountryLabel,true)){
        statusLabel?.text="تم العثور على اسم الدولة المطابق — تنفيذ نقرة اختيار الدولة"
        advanceAfterSuccessfulTap()
