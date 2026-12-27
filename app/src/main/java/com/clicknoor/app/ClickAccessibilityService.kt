@@ -3732,6 +3732,39 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
       }
      }
      val scrollNow=android.os.SystemClock.elapsedRealtime()
+     // A VPN app may keep changing its accessibility signature while scrolling,
+     // so the unchanged-signature detector is not sufficient to finish a scan.
+     // Enforce the same two-pass recovery when the bounded gesture count is hit.
+     if(!wantedVisible && step.optBoolean("vpnServerSelectStep",false) && vpnSelectionScrollAttempts>=80){
+      if(!vpnServerCountryReopenAttempted){
+       var countryName=step.optString("vpnServerCountryName").trim()
+       if(countryName.isBlank()){
+        for(countryIndex in index-1 downTo 0){
+         val previous=steps.optJSONObject(countryIndex)?:continue
+         if(previous.optBoolean("vpnCountrySelectStep",false)){
+          countryName=previous.optString("vpnCountryName").trim()
+           .ifBlank{previous.optString("targetLabel").trim()}
+           .ifBlank{previous.optString("text").trim()}
+          if(countryName.isNotBlank())break
+         }
+        }
+       }
+       vpnServerCountryReopenAttempted=true
+       if(countryName.isNotBlank())clickTextAcrossInteractiveWindows(countryName)
+       vpnServerSearchPass=1
+       vpnSelectionScrollReversed=true
+       vpnSelectionScrollAttempts=0
+       unchangedVpnSelectionPolls=0
+       lastVpnSelectionSignature=""
+       lastVpnSelectionScrollAt=scrollNow
+       statusLabel?.text="انتهى حد التمرير في البحث الأول — أعيد فتح الدولة «"+countryName+"» وأبدأ البحث الثاني عن السيرفر"
+       h.postDelayed(this,550L)
+       return
+      }else{
+       skipMissingTargetCycle(steps,index,description,"لم يظهر السيرفر «"+semanticLabels.first()+"» بعد إعادة فتح الدولة وإكمال البحث الثاني")
+       return
+      }
+     }
      if(!wantedVisible && scrollNow-lastVpnSelectionScrollAt>=110L && vpnSelectionScrollAttempts<80){
       val signature=aiWindowSignature()
       if(signature==lastVpnSelectionSignature)unchangedVpnSelectionPolls++ else {unchangedVpnSelectionPolls=0;lastVpnSelectionSignature=signature}
