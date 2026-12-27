@@ -5734,7 +5734,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
          try{startService(Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}
          catch(e:Exception){failQuickProtection("تعذر فصل الحجب الأولي",e);return}
          statusLabel?.text="تم تشغيل الحجب — فصله الآن لإزالة أي VPN خارجي سابق..."
-        }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){failQuickProtection("لم يتأكد تشغيل الحجب الأولي");return}
+        }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){failQuickProtection("لم يتأكد تشغيل الحجب الأولي",null);return}
        }
        1->{
         if(!running&&!externalOrAnyVpn){
@@ -5745,7 +5745,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
           quickPrefs.edit().putBoolean("clicknoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
           statusLabel?.text="تم فصل VPN السابق — إعادة تشغيل الحجب لحماية تطبيق VPN من الإعلانات..."
          }catch(e:Exception){failQuickProtection("تعذر إعادة تشغيل الحجب قبل دخول تطبيق VPN",e);return}
-        }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){failQuickProtection("لم يتم تأكيد فصل VPN السابق بعد إيقاف الحجب");return}
+        }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){failQuickProtection("لم يتم تأكيد فصل VPN السابق بعد إيقاف الحجب",null);return}
        }
        2->{
         if(running){
@@ -5753,7 +5753,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
          statusLabel?.text="الحجب يعمل — بدء الاختبار السريع بنفس خطوات الفحص الكامل دون فحوصات سرعة"
          beginRouteExecution()
          return
-        }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){failQuickProtection("لم يتأكد تشغيل الحجب مجددًا قبل دخول تطبيق VPN");return}
+        }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){failQuickProtection("لم يتأكد تشغيل الحجب مجددًا قبل دخول تطبيق VPN",null);return}
        }
       }
       h.postDelayed(this,250L)
