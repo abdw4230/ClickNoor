@@ -1685,36 +1685,65 @@ class MainActivity : Activity() {
         ClickNoorDiagnostics.log(this, "diagnostics", "report_screen_opened")
         val report = ClickNoorDiagnostics.export(this)
         val recent = ClickNoorDiagnostics.recent(this, 80)
-        AlertDialog.Builder(this)
+        val panel = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val details = android.widget.TextView(this).apply {
+            text = "آخر ٨٠ حدثًا بالترتيب:\\n\\n$recent"
+            textSize = 14f
+            setTextIsSelectable(true)
+            setPadding(0, 0, 0, dp(12))
+        }
+        panel.addView(android.widget.ScrollView(this).apply {
+            addView(details)
+        }, android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(360)
+        ))
+        val dialog = AlertDialog.Builder(this)
             .setTitle("سجل التشخيص الشامل — ${ClickNoorDiagnostics.count(this)} حدث")
-            .setMessage("آخر ٨٠ حدثًا بالترتيب:\\n\\n$recent")
-            .setNegativeButton("نسخ التقرير الكامل") { _, _ ->
-                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor diagnostics", report))
-                ClickNoorDiagnostics.log(this, "diagnostics", "report_copied")
-                Toast.makeText(this, "تم نسخ تقرير التشخيص الكامل", Toast.LENGTH_LONG).show()
+            .setView(panel)
+            .setNegativeButton("إغلاق", null)
+            .create()
+        val actions = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val copyButton = android.widget.Button(this).apply { text = "نسخ التقرير الكامل" }
+        val shareButton = android.widget.Button(this).apply { text = "مشاركة التقرير" }
+        val deleteButton = android.widget.Button(this).apply { text = "🗑 حذف السجل بالكامل" }
+        actions.addView(copyButton)
+        actions.addView(shareButton)
+        actions.addView(deleteButton)
+        panel.addView(actions)
+        copyButton.setOnClickListener {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor diagnostics", ClickNoorDiagnostics.export(this)))
+            Toast.makeText(this, "تم نسخ تقرير التشخيص الكامل", Toast.LENGTH_LONG).show()
+        }
+        shareButton.setOnClickListener {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_SUBJECT, "ClickNoor diagnostics")
+                putExtra(Intent.EXTRA_TEXT, ClickNoorDiagnostics.export(this@MainActivity))
             }
-            .setNeutralButton("مشاركة التقرير") { _, _ ->
-                ClickNoorDiagnostics.log(this, "diagnostics", "report_share_requested")
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/json"
-                    putExtra(Intent.EXTRA_SUBJECT, "ClickNoor diagnostics")
-                    putExtra(Intent.EXTRA_TEXT, report)
+            startActivity(Intent.createChooser(send, "إرسال تقرير التشخيص"))
+        }
+        deleteButton.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("حذف سجل التشخيص بالكامل؟")
+                .setMessage("سيتم حذف جميع الأحداث المحفوظة نهائيًا من هذا الهاتف، ولن يمكن استعادتها. هل تريد المتابعة؟")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حذف نهائي") { _, _ ->
+                    ClickNoorDiagnostics.clear(this)
+                    details.text = "السجل فارغ — تم حذف جميع الأحداث."
+                    Toast.makeText(this, "تم حذف سجل التشخيص بالكامل", Toast.LENGTH_LONG).show()
+                    dialog.setTitle("سجل التشخيص الشامل — 0 حدث")
                 }
-                startActivity(Intent.createChooser(send, "إرسال تقرير التشخيص"))
-            }
-            .setPositiveButton("🗑 حذف السجل بالكامل") { _, _ ->
-                AlertDialog.Builder(this)
-                    .setTitle("حذف سجل التشخيص بالكامل؟")
-                    .setMessage("سيتم حذف جميع الأحداث المحفوظة نهائيًا من هذا الهاتف، ولن يمكن استعادتها. هل تريد المتابعة؟")
-                    .setNegativeButton("إلغاء", null)
-                    .setPositiveButton("حذف نهائي") { _, _ ->
-                        ClickNoorDiagnostics.clear(this)
-                        Toast.makeText(this, "تم حذف سجل التشخيص بالكامل", Toast.LENGTH_LONG).show()
-                    }
-                    .show()
-            }
-            .show()
+                .show()
+        }
+        dialog.show()
     }
 
     private fun showPathIssuesDialog(movedOnly: Boolean = false) {
