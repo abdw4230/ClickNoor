@@ -5806,14 +5806,19 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       val externalOrAnyVpn=isAndroidVpnTransportActive()
       when(quickProtectionStage){
        0->{
-        if(!running && android.os.SystemClock.elapsedRealtime()-quickLastStartAt>=1800L){
+        if(!running && quickStartAttempts==0){
          try{
-          quickLastStartAt=android.os.SystemClock.elapsedRealtime()
-          quickStartAttempts++
+          if(android.net.VpnService.prepare(this@ClickAccessibilityService)!=null){
+           failQuickProtection("إذن VPN الخاص بحجب ClickNoor غير مفعّل من Android؛ افتح التطبيق ووافق على طلب اتصال VPN",null)
+           return
+          }
+          quickStartAttempts=1
+          quickPrefs.edit().remove("clickNoorDnsVpnLastError").putBoolean("clickNoorDnsVpnEnabled",true)
+           .putBoolean("vpnSwitchAdProtectionActive",true).commit()
           val start=Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
           if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
           quickPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
-          statusLabel?.text="طلب تشغيل الحجب الأولي — محاولة $quickStartAttempts، انتظار تأكيد خدمة Android..."
+          statusLabel?.text="تم إرسال طلب تشغيل الحجب مرة واحدة — انتظار تأكيد إنشاء نفق VPN..."
          }catch(e:Exception){failQuickProtection("تعذر إرسال طلب تشغيل الحجب الأولي لفصل VPN قديم",e);return}
         }
         if(quickPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
@@ -5823,10 +5828,16 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
          try{startService(Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}
          catch(e:Exception){failQuickProtection("تعذر فصل الحجب الأولي",e);return}
          statusLabel?.text="تم تشغيل الحجب — فصله الآن لإزالة أي VPN خارجي سابق..."
-        }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){
+        }else{
          val startError=quickPrefs.getString("clickNoorDnsVpnLastError","").orEmpty()
-         failQuickProtection("لم يتأكد تشغيل الحجب الأولي بعد $quickStartAttempts محاولات"+if(startError.isNotBlank())" — "+startError else "",null)
-         return
+         if(startError.isNotBlank()){
+          failQuickProtection("فشل إنشاء نفق الحجب الأولي: $startError",null)
+          return
+         }
+         if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){
+          failQuickProtection("لم يصل تأكيد إنشاء نفق الحجب الأولي خلال 15 ثانية؛ لم تُكرر أوامر التشغيل",null)
+          return
+         }
         }
        }
        1->{
