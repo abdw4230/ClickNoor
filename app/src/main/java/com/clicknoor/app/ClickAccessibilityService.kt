@@ -5700,36 +5700,67 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     }
    }
    if(aiVpnQuickRouteTestMode){
-    // Quick test shares the exact route/navigation/Open execution, but never
-    // runs physical-baseline or per-server throughput measurements. Its one
-    // protection action is to start ad blocking before opening the external VPN app.
-    statusLabel?.text="تشغيل الحجب قبل دخول تطبيق VPN — دون فحص سرعات..."
-    try{
-     val quickProtection=Intent(this,ClickNoorDnsVpnService::class.java)
-      .setAction(ClickNoorDnsVpnService.ACTION_START)
-     if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(quickProtection) else startService(quickProtection)
-     learningPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true)
-      .putBoolean("vpnSwitchAdProtectionActive",true).commit()
-     val quickProtectionDeadline=android.os.SystemClock.elapsedRealtime()+10000L
-     val waitQuickProtection=object:Runnable{
-      override fun run(){
-       if(!aiPlanRunning)return
-       if(learningPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
-        statusLabel?.text="الحجب يعمل — بدء الاختبار السريع بنفس خطوات الفحص الكامل دون قياس سرعات"
-        beginRouteExecution()
-       }else if(android.os.SystemClock.elapsedRealtime()>=quickProtectionDeadline){
-        aiPlanPaused=true;aiPausedAtIndex=0
-        statusLabel?.text="لم يتأكد تشغيل الحجب قبل دخول تطبيق VPN؛ الاختبار متوقف"
-       }else h.postDelayed(this,250L)
+    // Quick test is the same route engine as full VPN inspection, except all
+    // speed checks are omitted. Cycle DNS protection once at entry to evict
+    // any already-connected external VPN, then restore it for ad-free app
+    // navigation. The shared Open-step handoff stops it immediately before
+    // the external VPN connection is initiated.
+    statusLabel?.text="تشغيل الحجب ثم فصله لتصفير أي VPN قديم..."
+    val quickPrefs=learningPrefs
+    val quickDeadline=android.os.SystemClock.elapsedRealtime()+15000L
+    var quickProtectionStage=0 // 0=start for disconnect, 1=stop old tunnel, 2=restart for ads
+    val quickProtectionFlow=object:Runnable{
+     override fun run(){
+      if(!aiPlanRunning)return
+      val running=quickPrefs.getBoolean("clicknoorDnsVpnRunning",false)
+      val externalOrAnyVpn=isAndroidVpnTransportActive()
+      when(quickProtectionStage){
+       0->{
+        if(!running){
+         try{
+          val start=Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+          if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
+          quickPrefs.edit().putBoolean("clicknoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
+         }catch(e:Exception){failQuickProtection("تعذر تشغيل الحجب الأولي لفصل VPN قديم",e);return}
+        }
+        if(quickPrefs.getBoolean("clicknoorDnsVpnRunning",false)){
+         quickProtectionStage=1
+         quickPrefs.edit().putBoolean("clicknoorDnsVpnEnabled",false).putBoolean("vpnSwitchAdProtectionActive",false).commit()
+         try{startService(Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}
+         catch(e:Exception){failQuickProtection("تعذر فصل الحجب الأولي",e);return}
+         statusLabel?.text="تم تشغيل الحجب — فصله الآن لإزالة أي VPN خارجي سابق..."
+        }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){failQuickProtection("لم يتأكد تشغيل الحجب الأولي");return}
+       }
+       1->{
+        if(!running&&!externalOrAnyVpn){
+         quickProtectionStage=2
+         try{
+          val start=Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+          if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
+          quickPrefs.edit().putBoolean("clicknoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
+          statusLabel?.text="تم فصل VPN السابق — إعادة تشغيل الحجب لحماية تطبيق VPN من الإعلانات..."
+         }catch(e:Exception){failQuickProtection("تعذر إعادة تشغيل الحجب قبل دخول تطبيق VPN",e);return}
+        }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){failQuickProtection("لم يتم تأكيد فصل VPN السابق بعد إيقاف الحجب");return}
+       }
+       2->{
+        if(running){
+         quickPrefs.edit().putBoolean("vpnExternalConnectPending",false).commit()
+         statusLabel?.text="الحجب يعمل — بدء الاختبار السريع بنفس خطوات الفحص الكامل دون فحوصات سرعة"
+         beginRouteExecution()
+         return
+        }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){failQuickProtection("لم يتأكد تشغيل الحجب مجددًا قبل دخول تطبيق VPN");return}
+       }
       }
+      h.postDelayed(this,250L)
      }
-     h.post(waitQuickProtection)
-    }catch(e:Exception){
-     android.util.Log.e("ClickNoor","Unable to start ad protection before quick VPN route test",e)
-     aiPlanPaused=true;aiPausedAtIndex=0
-     statusLabel?.text="تعذر تشغيل الحجب قبل دخول تطبيق VPN؛ الاختبار متوقف"
     }
-   }else if(aiVpnProfileTestMode){
+    val failQuickProtection={reason:String,error:Exception? ->
+     if(error!=null)android.util.Log.e("ClickNoor","Quick VPN protection handoff failed: "+reason,error)
+     aiPlanPaused=true;aiPausedAtIndex=0
+     statusLabel?.text=reason+" — الاختبار متوقف بأمان"
+    }
+    h.post(quickProtectionFlow)
+   }lse if(aiVpnProfileTestMode){
     statusLabel?.text="فحص VPN الكامل: تجهيز اتصال الإنترنت الأصلي والتحقق منه قبل اختبار الدول والسيرفرات..."
     val vpnPrefs=learningPrefs
     val vpnTestPackage=vpnPrefs.getString("externalVpnTestPackage","").orEmpty()
