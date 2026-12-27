@@ -43,12 +43,9 @@ jobs:
             echo "Invalid GitHub Actions run number: $ID" >&2
             exit 1
           fi
-          VERSION_SUFFIX="$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')"
-          VERSION_NAME="CN-${ID}-${VERSION_SUFFIX}"
           echo "CLICKNOOR_ADMIN_BUILD_ID=$ID" >> "$GITHUB_ENV"
-          echo "CLICKNOOR_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "Administrative build ID (same as build number): $ID"
-          echo "Unique app version name: $VERSION_NAME"
+          echo "Android app version: 11.4 (version code 11)"
       - name: Build complete debug and release APKs
         shell: bash
         run: |
@@ -73,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION_CODE="$BUILD_ID"
-          VERSION_NAME="${CLICKNOOR_VERSION_NAME:?missing generated app version name}"
+          VERSION_NAME="11.4"
           test -n "$VERSION_CODE"
           test -n "$VERSION_NAME"
           test -n "$BUILD_REGISTRATION_TOKEN"
