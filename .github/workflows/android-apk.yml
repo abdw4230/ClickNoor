@@ -97,4 +97,5 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Administrative build ID matches GITHUB_RUN_NUMBER; Android versionCode/versionName stay 11 / 11.4.
+# App identity: ClickNoorAi; versionName=11.4; versionCode=11.
+# Administrative build ID is independent and matches GITHUB_RUN_NUMBER.
