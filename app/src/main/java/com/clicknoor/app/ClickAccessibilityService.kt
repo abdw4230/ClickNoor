@@ -2291,9 +2291,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      val textValue=node.text?.toString().orEmpty()
      val description=node.contentDescription?.toString().orEmpty()
      val matches=node.isVisibleToUser && node.isEnabled &&
-      (textValue.contains(t,true) || description.contains(t,true) ||
-       (textValue.isNotBlank() && t.contains(textValue,true)) ||
-       (description.isNotBlank() && t.contains(description,true)))
+      (targetLabelEquals(textValue,t) || targetLabelEquals(description,t))
      if(matches){
       var target:AccessibilityNodeInfo?=AccessibilityNodeInfo.obtain(node)
       while(target!=null && !target.isClickable){
@@ -2572,19 +2570,33 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return (paths.optJSONArray(name)?.length() ?: 0)>0
  }
  private fun targetLabelsForStep(step:org.json.JSONObject):List<String>{
-  val readable=(if(step.optString("vpnCountryName").isNotBlank()) listOf(step.optString("vpnCountryName").trim()) else emptyList()) +
-   listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
-    .map{step.optString(it).trim()}
-  val ids=listOf("viewIdResourceName","viewId")
+  val isCountryStep=step.optBoolean("vpnCountrySelectStep",false)
+  val isServerStep=step.optBoolean("vpnServerSelectStep",false)
+  // VPN navigation is strict: stale generic text captured from an earlier screen
+  // must never outrank the explicitly configured country/server name.
+  val explicitVpnLabel=when{
+   isCountryStep->step.optString("vpnCountryName").trim()
+   isServerStep->step.optString("vpnServerName").trim()
+   else->""
+  }
+  val readable=if(isCountryStep || isServerStep){
+   listOf(explicitVpnLabel.ifBlank{
+    listOf("targetLabel","text","contentDescription")
+     .map{step.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
+   })
+  }else{
+   (if(step.optString("vpnCountryName").isNotBlank()) listOf(step.optString("vpnCountryName").trim()) else emptyList()) +
+    listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+     .map{step.optString(it).trim()}
+  }
+  val ids=if(isCountryStep || isServerStep) emptyList() else listOf("viewIdResourceName","viewId")
    .map{step.optString(it).trim().substringAfterLast("/").substringAfterLast(":")}
   val dynamicMatch=step.optBoolean("dynamicTargetMatch",false) || step.optBoolean("captureNumericId",false)
-  // For marked variable identifiers, match stable words rather than the full changing value.
-  // This supports numeric IDs, server/country names, filenames, account labels and other text.
-  val stableAnchors=if(dynamicMatch) readable.flatMap{raw->
+  val stableAnchors=if(dynamicMatch && !isCountryStep && !isServerStep) readable.flatMap{raw->
    normalizeTargetLabel(raw).split(Regex("[^\\p{L}\\p{N}]+"))
     .filter{it.length>=3 && isReliableTargetLabel(it)}
   } else emptyList()
-  val vpnMenuAliases=if(step.optBoolean("vpnServerSelectStep",false))
+  val vpnMenuAliases=if(isServerStep)
    listOf("فتح لائحة التنقل","فتح قائمة التنقل","قائمة الخوادم","اختر خادم","Choose server","Open navigation drawer")
   else emptyList()
   return (readable+ids+stableAnchors+vpnMenuAliases).filter{isReliableTargetLabel(it)}.distinct()
