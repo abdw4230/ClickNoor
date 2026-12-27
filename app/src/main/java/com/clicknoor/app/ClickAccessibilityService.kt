@@ -5772,7 +5772,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     val quickTestPackage=learningPrefs.getString("externalVpnTestPackage","").orEmpty()
     val quickAdBlockPolicies=try{org.json.JSONObject(learningPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
     val quickAdBlockEnabled=quickAdBlockPolicies.optBoolean(quickTestPackage,true)
-    if(!quickAdBlockEnabled){
+    // Always perform the initial blocker cycle; this preference only affects VPN-app navigation.
+     if(!quickAdBlockEnabled && !aiVpnQuickRouteTestMode){
      // Respect per-app opt-out: if DNS protection was left running from a
      // previous app/session, stop only ClickNoor's own VPN before launching
      // this external VPN app. Do not wait for Android's global VPN state,
@@ -5883,8 +5884,13 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
        2->{
         if(running){
          quickPrefs.edit().putBoolean("vpnExternalConnectPending",false).commit()
-         statusLabel?.text="الحجب يعمل — بدء الاختبار السريع بنفس خطوات الفحص الكامل دون فحوصات سرعة"
-         beginRouteExecution()
+         if(quickAdBlockEnabled){
+          statusLabel?.text="الحجب يعمل — بدء الاختبار السريع دون قياس سرعة"
+          beginRouteExecution()
+         }else{
+          statusLabel?.text="اكتملت دورة تشغيل/فصل/تشغيل الحجب — إيقافه حسب إعداد هذا التطبيق قبل التنقل"
+          if(!stopDnsFilterBeforeExternalVpn{if(aiPlanRunning)beginRouteExecution()})beginRouteExecution()
+         }
          return
         }else if(android.os.SystemClock.elapsedRealtime()>=quickDeadline){failQuickProtection("لم يتأكد تشغيل الحجب مجددًا قبل دخول تطبيق VPN",null);return}
        }
