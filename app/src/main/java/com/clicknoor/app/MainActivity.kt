@@ -1688,7 +1688,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("سجل التشخيص الشامل — ${ClickNoorDiagnostics.count(this)} حدث")
             .setMessage("آخر ٨٠ حدثًا بالترتيب:\\n\\n$recent")
-            .setPositiveButton("نسخ التقرير الكامل") { _, _ ->
+            .setNegativeButton("نسخ التقرير الكامل") { _, _ ->
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor diagnostics", report))
                 ClickNoorDiagnostics.log(this, "diagnostics", "report_copied")
@@ -1703,7 +1703,7 @@ class MainActivity : Activity() {
                 }
                 startActivity(Intent.createChooser(send, "إرسال تقرير التشخيص"))
             }
-            .setNegativeButton("حذف السجل بالكامل") { _, _ ->
+            .setPositiveButton("🗑 حذف السجل بالكامل") { _, _ ->
                 AlertDialog.Builder(this)
                     .setTitle("حذف سجل التشخيص بالكامل؟")
                     .setMessage("سيتم حذف جميع الأحداث المحفوظة نهائيًا من هذا الهاتف، ولن يمكن استعادتها. هل تريد المتابعة؟")
