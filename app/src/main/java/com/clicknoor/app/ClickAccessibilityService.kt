@@ -4846,11 +4846,13 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  }
 
  private fun stopDnsFilterBeforeExternalVpn(onStopped:()->Unit):Boolean{
+  ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_requested","external VPN handoff")
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   if(!prefs.getBoolean("clickNoorDnsVpnEnabled",false))return false
   prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).apply()
   try{stopService(Intent(this,ClickNoorDnsVpnService::class.java))}
   catch(e:Exception){android.util.Log.w("ClickNoor","Unable to stop DNS filter before external VPN",e)}
+  ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_sent","external VPN handoff")
   statusLabel?.text="إيقاف الحجب المدمج وتسليم اتصال VPN إلى التطبيق الخارجي…"
   h.postDelayed({if(aiPlanRunning)onStopped()},700L)
   return true
@@ -5554,6 +5556,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   if(aiVpnTestPackage.isNotBlank())refreshExternalVpnCountryRanking(aiVpnTestPackage)
   val passed=isExternalVpnConnected() && hasValidatedInternet()
+  ClickNoorDiagnostics.log(this,"vpn_test","route_test_finished","passed=$passed; vpnConnected=${isExternalVpnConnected()}; internetValidated=${hasValidatedInternet()}; speedMeasurement=none")
   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   if(aiVpnTestPackage.isNotBlank())tested.put(aiVpnTestPackage,passed)
   val results=try{org.json.JSONObject(prefs.getString("externalVpnPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
@@ -5633,6 +5636,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
  }
 
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1,preserveActiveRouteSnapshot:Boolean=false){
+  ClickNoorDiagnostics.log(this,"route","run_started","repeatCount=$repeatCount; startIndex=$startIndex; startCycle=$startCycle; rawLength=${raw.length}")
   aiRunGeneratedNames.clear()
   try{
    val originalSteps=sanitizeVpnRouteForStorage(org.json.JSONArray(raw))
@@ -7683,6 +7687,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
 
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  val diagnosticStep=steps.optJSONObject(index)
+  ClickNoorDiagnostics.log(this,"route_step","step_entered","index=$index; type=${diagnosticStep?.optString("type").orEmpty()}; target=${diagnosticStep?.optString("targetLabel").orEmpty().ifBlank{diagnosticStep?.optString("text").orEmpty()}}")
   // No background VPN quality scans during route repeats. The full preflight test
   // owns connection/IP/speed checks; normal playback only consumes its saved results.
   // Repeat the entire previous action, not just its tap count. This boundary is
@@ -7921,6 +7927,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   val vpnSwitchFilterActive=runPrefs.getBoolean("vpnSwitchAdProtectionActive",false)
   val vpnExternalConnectPending=runPrefs.getBoolean("vpnExternalConnectPending",false)
   if(vpnSwitchFilterActive && isVpnConnectionTriggerStep(steps,index) && !vpnExternalConnectPending){
+   ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_before_open","stepIndex=$index")
    // Stop the built-in VPN immediately before the country/server/Open tap that
    // starts the external connection. The latch prevents DNS from restarting
    // when this exact same route step is resumed after the stop delay.
