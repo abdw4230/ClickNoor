@@ -2520,8 +2520,16 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       ((textValue.isNotBlank() && normalizeTargetLabel(textValue)==wanted) ||
        (desc.isNotBlank() && normalizeTargetLabel(desc)==wanted))
      if(exact && node.childCount==0){
-      if(matches.none{it.node.windowId==node.windowId &&
-       run{val a=android.graphics.Rect();val b=android.graphics.Rect();it.node.getBoundsInScreen(a);node.getBoundsInScreen(b);a==b}}){
+      // The same visible node may be exposed by rootInActiveWindow and
+      // multiple accessibility windows. Deduplicate by its on-screen bounds
+      // across all roots, not by windowId (window wrappers can differ).
+      if(matches.none{
+       run{
+        val a=android.graphics.Rect();val b=android.graphics.Rect()
+        it.node.getBoundsInScreen(a);node.getBoundsInScreen(b)
+        a==b && it.node.packageName?.toString()==node.packageName?.toString()
+       }
+      }){
        matches.add(CountryNode(AccessibilityNodeInfo.obtain(node),root.windowId))
       }
      }
@@ -2531,8 +2539,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
    }
    if(matches.size!=1){
+    val candidateSummary=matches.take(8).joinToString(" || "){candidate->
+     val b=android.graphics.Rect();candidate.node.getBoundsInScreen(b)
+     "bounds=${b.flattenToString()},class=${candidate.node.className},clickable=${candidate.node.isClickable},package=${candidate.node.packageName},viewId=${candidate.node.viewIdResourceName}"
+    }
     ClickNoorDiagnostics.log(this,"vpn_navigation","country_exact_match_not_unique",
-     "country=$countryLabel; matches=${matches.size}; reason=exact_visible_leaf_required")
+     "country=$countryLabel; matches=${matches.size}; candidates=$candidateSummary; reason=exact_visible_leaf_required")
     return false
    }
    val exact=matches[0].node
