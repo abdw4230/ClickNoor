@@ -4711,6 +4711,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
      .putString("externalVpnPreflightResults",results.toString())
      .putBoolean("externalVpnTestPending",false).putBoolean("externalVpnTestPassed",false).apply()
     aiVpnProfileTestMode=false
+    aiVpnSpeedInspectionMode=false
     aiVpnTestPackage=""
     aiVpnTestCountry=""
     android.widget.Toast.makeText(this,"فشل اختبار خطوات VPN؛ لن يُستخدم هذا التطبيق في التدوير",android.widget.Toast.LENGTH_LONG).show()
@@ -5574,6 +5575,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    else "انتهى المسار لكن اتصال VPN أو الإنترنت غير ظاهر؛ لن يُستخدم التطبيق في التدوير.",
    android.widget.Toast.LENGTH_LONG).show()
   aiVpnProfileTestMode=false
+  aiVpnSpeedInspectionMode=false
   aiVpnTestPackage=""
   aiVpnTestCountry=""
   scheduleNextExternalVpnPreflight()
@@ -5625,7 +5627,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      sendBroadcast(Intent(AI_EXECUTE).setPackage(packageName)
       .putExtra("steps",route.toString()).putExtra("cycles",1).putExtra("startIndex",0)
       .putExtra("vpnProfileTest",true).putExtra("vpnTestPackage",pkg)
-      .putExtra("vpnTestCountry","").putExtra("vpnTestNextApp",true))
+      .putExtra("vpnTestCountry","").putExtra("vpnTestNextApp",true).putExtra("vpnSpeedInspection",true))
     },2200L)
    }catch(_:Exception){
     val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
