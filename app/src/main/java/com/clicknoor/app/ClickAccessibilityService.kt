@@ -3568,7 +3568,10 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    var vpnServerCountryReopenAttempted=false
    var numberedScrollForward=true
    var numberedDirectionReversed=false
-   val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel) &&
+   // Named steps are always resolved by their saved text/image reference.
+   // Recorded coordinates are reserved for steps that have no name/reference,
+   // or are explicitly marked coordinate-only by the user.
+   val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !hasSemanticLabel) &&
     step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
    val learnedTransition=savedScreenProfileTransition(index)
    val learnedBeforeSignature=learnedTransition?.optString("before").orEmpty()
