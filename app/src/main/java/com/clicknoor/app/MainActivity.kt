@@ -1703,7 +1703,17 @@ class MainActivity : Activity() {
                 }
                 startActivity(Intent.createChooser(send, "إرسال تقرير التشخيص"))
             }
-            .setNegativeButton("إغلاق", null)
+            .setNegativeButton("حذف السجل بالكامل") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("حذف سجل التشخيص بالكامل؟")
+                    .setMessage("سيتم حذف جميع الأحداث المحفوظة نهائيًا من هذا الهاتف، ولن يمكن استعادتها. هل تريد المتابعة؟")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("حذف نهائي") { _, _ ->
+                        ClickNoorDiagnostics.clear(this)
+                        Toast.makeText(this, "تم حذف سجل التشخيص بالكامل", Toast.LENGTH_LONG).show()
+                    }
+                    .show()
+            }
             .show()
     }
 
