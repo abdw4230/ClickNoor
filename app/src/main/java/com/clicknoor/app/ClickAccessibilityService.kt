@@ -2640,6 +2640,15 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   prefs.edit().putString("stepExecutionStrategies",map.toString()).apply()
  }
  private fun performAiTapWithStrategy(step:org.json.JSONObject,strategyKey:String=""):String?{
+  // A VPN country must never use generic text-click scoring (which can climb
+  // to a broad clickable parent) or a remembered coordinate strategy.
+  if(step.optBoolean("vpnCountrySelectStep",false)){
+   val country=step.optString("vpnCountryName").trim()
+   if(country.isBlank())return null
+   val exactLiveTap=dispatchAiResolvedTargetTap(country,strategyKey)
+   if(exactLiveTap){saveStepStrategy(strategyKey,"live_bounds");return "live_bounds"}
+   return null
+  }
   val labels=targetLabelsForStep(step)
   val preferred=preferredStepStrategy(strategyKey)
   val ordered=if(preferred=="live_bounds") listOf("live_bounds","semantic")
@@ -3576,6 +3585,45 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      }
      postVpnFixedDelay(3000L){dispatchRuntimeOpen.run()}
      }
+    }else if(step.optBoolean("vpnCountrySelectStep",false)){
+     // Do not advance to the server step until its exact name is visible in the
+     // newly opened list. This prevents a country tap that returned to VPN home
+     // from being mistaken for a successful navigation.
+     val nextServer=steps.optJSONObject(index+1)
+     val expectedServer=nextServer?.takeIf{it.optBoolean("vpnServerSelectStep",false)}
+      ?.optString("vpnServerName").orEmpty().trim()
+     if(expectedServer.isBlank()){
+      ClickNoorDiagnostics.log(this,"vpn_navigation","country_selected_no_server_target","index=$index; country="+step.optString("vpnCountryName"))
+      runAiStep(steps,index+1)
+     }else{
+      ClickNoorDiagnostics.log(this,"vpn_navigation","country_click_dispatched","index=$index; country="+step.optString("vpnCountryName")+"; expectedServer=$expectedServer")
+      statusLabel?.text="تم اختيار الدولة — التحقق من ظهور قائمة سيرفرات الدولة قبل أي نقرة أخرى"
+      var confirmAttempts=0
+      val confirmServerList=object:Runnable{
+       override fun run(){
+        if(!aiPlanRunning || aiCurrentStepIndex!=index)return
+        val serverVisible=currentBoundsCenter(expectedServer,
+         nextServer.optString("viewIdResourceName").ifBlank{nextServer.optString("viewId")})!=null
+        if(serverVisible){
+         ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","server_list_confirmed","index=$index; country="+step.optString("vpnCountryName")+"; server=$expectedServer; attempts=$confirmAttempts")
+         statusLabel?.text="قائمة سيرفرات الدولة ظهرت — البحث عن السيرفر بالاسم المطابق"
+         runAiStep(steps,index+1)
+         return
+        }
+        confirmAttempts++
+        if(confirmAttempts<36){
+         if(confirmAttempts%8==0){
+          val direction=if(confirmAttempts%16==0)"down" else "up"
+          runScrollGestures(direction,1,760,0.22f,500L){if(aiPlanRunning && aiCurrentStepIndex==index)h.post(this)}
+         }else h.postDelayed(this,180L)
+        }else{
+         ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","server_list_not_confirmed","index=$index; country="+step.optString("vpnCountryName")+"; expectedServer=$expectedServer; attempts=$confirmAttempts; reason=exact_server_label_not_visible")
+         skipMissingTargetCycle(steps,index,description,"تم إرسال نقرة الدولة لكن لم تظهر قائمة سيرفراتها أو اسم السيرفر «"+expectedServer+"»؛ أوقفت الاختيار لمنع نقرة عشوائية")
+        }
+       }
+      }
+      h.postDelayed(confirmServerList,350L)
+     }
     }else runAiStep(steps,index+1)
    }
    val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
@@ -3751,20 +3799,9 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
     // directions. The normal target matcher remains the only code allowed to tap.
     if(vpnSelectionStep && semanticLabels.isNotEmpty()){
      val wantedVisible=semanticLabels.any{currentBoundsCenter(it,step.optString("viewIdResourceName").ifBlank{step.optString("viewId")})!=null}
-     // Country-selection steps can expose the exact country label in the
-     // accessibility tree without a unique leaf-node bounds result. In that
-     // case, perform an exact text click now instead of treating the country
-     // as absent and scrolling past it. Never use partial text for this tap.
-     if(!wantedVisible && step.optBoolean("vpnCountrySelectStep",false)){
-      val exactCountryLabel=step.optString("vpnCountryName").trim().ifBlank{
-       listOf("targetLabel","text","contentDescription").map{step.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
-      }
-      if(exactCountryLabel.isNotBlank() && clickText(exactCountryLabel,true)){
-       statusLabel?.text="تم العثور على اسم الدولة المطابق — تنفيذ نقرة اختيار الدولة"
-       advanceAfterSuccessfulTap()
-       return
-      }
-     }
+     // Country steps are intentionally stricter than ordinary named taps:
+     // only a unique exact leaf-node match may be tapped. If it is not present,
+     // keep searching vertically; never promote a clickable ancestor or old point.
      val scrollNow=android.os.SystemClock.elapsedRealtime()
      // A VPN app may keep changing its accessibility signature while scrolling,
      // so the unchanged-signature detector is not sufficient to finish a scan.
@@ -3784,7 +3821,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
         }
        }
        vpnServerCountryReopenAttempted=true
-       if(countryName.isNotBlank())clickTextAcrossInteractiveWindows(countryName)
+       if(countryName.isNotBlank())dispatchAiResolvedTargetTap(countryName)
        vpnServerSearchPass=1
        vpnSelectionScrollReversed=true
        vpnSelectionScrollAttempts=0
@@ -3826,7 +3863,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
          }
         }
         vpnServerCountryReopenAttempted=true
-        if(countryName.isNotBlank() && clickTextAcrossInteractiveWindows(countryName)){
+        if(countryName.isNotBlank() && dispatchAiResolvedTargetTap(countryName)){
          vpnServerSearchPass=1
          vpnSelectionScrollReversed=true
          vpnSelectionScrollAttempts=0
