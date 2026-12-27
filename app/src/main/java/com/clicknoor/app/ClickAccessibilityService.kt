@@ -5748,10 +5748,10 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      // previous app/session, stop only ClickNoor's own VPN before launching
      // this external VPN app. Do not wait for Android's global VPN state,
      // because the external VPN may legitimately be connected.
-     quickPrefs.edit()
+     learningPrefs.edit()
       .putBoolean("clickNoorDnsVpnEnabled",false)
       .putBoolean("vpnSwitchAdProtectionActive",false).commit()
-     val optOutPrefs=quickPrefs
+     val optOutPrefs=learningPrefs
      val continueWithoutBlocker={
       if(aiPlanRunning){
        statusLabel?.text="الحجب غير مفعل لهذا التطبيق — متابعة المسار مباشرة"
