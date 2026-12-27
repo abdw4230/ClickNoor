@@ -2572,8 +2572,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return (paths.optJSONArray(name)?.length() ?: 0)>0
  }
  private fun targetLabelsForStep(step:org.json.JSONObject):List<String>{
-  val readable=listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
-   .map{step.optString(it).trim()}
+  val readable=(listOf("targetLabel","text","contentDescription","recognizedImageName","imageLabel","visualLabel")
+   .map{step.optString(it).trim()} +
+   if(step.optBoolean("vpnCountrySelectStep",false)) listOf(step.optString("vpnCountryName").trim()) else emptyList())
   val ids=listOf("viewIdResourceName","viewId")
    .map{step.optString(it).trim().substringAfterLast("/").substringAfterLast(":")}
   val dynamicMatch=step.optBoolean("dynamicTargetMatch",false) || step.optBoolean("captureNumericId",false)
@@ -3487,9 +3488,14 @@ private var pendingPlaybackEvent: String? = null
  }
 private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.JSONObject,description:String){
    val monitor=step.optBoolean("monitor",true)
-   // Coordinate-only steps must replay immediately at the recorded point.
-   // Do not wait for semantic labels, target visibility, or page text first.
-   val forceRecordedCoordinates=step.optBoolean("coordinateOnly",false) || !monitor
+   val semanticLabels=targetLabelsForStep(step)
+   val hasSemanticLabel=semanticLabels.isNotEmpty()
+   val openVpnStep=step.optBoolean("vpnOpenStep",false)
+   val vpnSelectionStep=step.optBoolean("vpnCountrySelectStep",false) || step.optBoolean("vpnServerSelectStep",false)
+   // A named VPN country/server must always be resolved by its saved name,
+   // even when an older editor version left coordinateOnly/monitor flags behind.
+   val forceRecordedCoordinates=(step.optBoolean("coordinateOnly",false) || !monitor) &&
+    !(vpnSelectionStep && hasSemanticLabel)
    val recordedX=step.optDouble("x",-1.0)
    val recordedY=step.optDouble("y",-1.0)
    // Coordinate-only steps still require the recorded page to be recognized and stable.
@@ -3498,13 +3504,9 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    val waitForTarget=step.optBoolean("waitForTarget",false)
    val strategyKey=stepStrategyKey(step,index)
    val preferredStrategy=preferredStepStrategy(strategyKey)
-   val semanticLabels=targetLabelsForStep(step)
-   val hasSemanticLabel=semanticLabels.isNotEmpty()
    // Coordinate-only disables target-name matching, never page-load readiness checks.
    val started=android.os.SystemClock.elapsedRealtime()
    val beforeTap=aiWindowSignature()
-   val openVpnStep=step.optBoolean("vpnOpenStep",false)
-   val vpnSelectionStep=step.optBoolean("vpnCountrySelectStep",false) || step.optBoolean("vpnServerSelectStep",false)
    if(openVpnStep) step.put("tapCount",1).put("_vpnOpenSingleDispatch",true)
    val vpnProfiles=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
    val profilePackage=vpnProfiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
@@ -3552,7 +3554,8 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    }
    val numberedFileSearch=step.optBoolean("numberedFileByCycle",false)
    // Keep semantic retries short when a captured label (often an app name) cannot be resolved; the original recorded point remains the fallback.
-   val coordinatePageGate=(step.optBoolean("coordinateOnly",false) || !monitor || !hasSemanticLabel || preferredStrategy=="coordinates") &&
+   val coordinatePageGate=(forceRecordedCoordinates || !hasSemanticLabel ||
+    (preferredStrategy=="coordinates" && !(vpnSelectionStep && hasSemanticLabel))) &&
     step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
    // Never time out into a blind coordinate tap: wait until the saved page profile
    // matches, or until the current page has loaded and remained stable.
@@ -3727,7 +3730,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      // case, perform an exact text click now instead of treating the country
      // as absent and scrolling past it. Never use partial text for this tap.
      if(!wantedVisible && step.optBoolean("vpnCountrySelectStep",false)){
-      val exactCountryLabel=listOf("targetLabel","text","contentDescription")
+      val exactCountryLabel=listOf("targetLabel","text","contentDescription","vpnCountryName")
        .map{step.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
       if(exactCountryLabel.isNotBlank() && clickText(exactCountryLabel,true)){
        statusLabel?.text="تم العثور على اسم الدولة المطابق — تنفيذ نقرة اختيار الدولة"
