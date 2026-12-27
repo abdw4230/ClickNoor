@@ -3117,7 +3117,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply {
             isFillViewport = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            addView(rows, ScrollView.LayoutParams(-1, -2))
+            addView(rows, android.view.ViewGroup.LayoutParams(-1, -2))
         }
         val availableHeight = (resources.displayMetrics.heightPixels * 0.48f).toInt().coerceAtLeast(dp(180))
         root.addView(scroll, LinearLayout.LayoutParams(-1, availableHeight))
