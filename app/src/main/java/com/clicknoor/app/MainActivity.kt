@@ -302,6 +302,7 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        ClickNoorDiagnostics.log(this, "screen", if (permissionsReady()) "home_screen_shown" else "permissions_screen_shown")
         window.statusBarColor = bg
         window.navigationBarColor = bg
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -1133,6 +1134,7 @@ class MainActivity : Activity() {
             Triple("▧" to "الخلفيات", Color.rgb(91, 82, 175), { showHomeBackgroundDialog() }),
             Triple("⚠ $issuesCount" to "رسائل الأخطاء", Color.rgb(135, 48, 68), { showPathIssuesDialog() }),
             Triple("ⓘ" to "مركز تشخيص الأخطاء", Color.rgb(150, 76, 48), { showPathIssuesDialog() }),
+            Triple("▤" to "سجل التشخيص الشامل", Color.rgb(25, 125, 150), { showDiagnosticsDialog() }),
             Triple("✓" to "التكرارات الناجحة", Color.rgb(25, 135, 105), { showSuccessfulCyclesDialog() }),
             Triple("↗ $movedIssuesCount" to "أخطاء الزر المنقول", Color.rgb(24, 125, 132), { showPathIssuesDialog(movedOnly = true) }),
             Triple("🔔" to "إشعارات التشغيل", Color.rgb(91, 72, 170), { showRunNotificationsDialog() }),
@@ -1668,6 +1670,32 @@ class MainActivity : Activity() {
                 }
                 dialog.show()
             }
+    }
+
+    private fun showDiagnosticsDialog() {
+        ClickNoorDiagnostics.log(this, "diagnostics", "report_screen_opened")
+        val report = ClickNoorDiagnostics.export(this)
+        val recent = ClickNoorDiagnostics.recent(this, 80)
+        AlertDialog.Builder(this)
+            .setTitle("سجل التشخيص الشامل — ${ClickNoorDiagnostics.count(this)} حدث")
+            .setMessage("آخر ٨٠ حدثًا بالترتيب:\\n\\n$recent")
+            .setPositiveButton("نسخ التقرير الكامل") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor diagnostics", report))
+                ClickNoorDiagnostics.log(this, "diagnostics", "report_copied")
+                Toast.makeText(this, "تم نسخ تقرير التشخيص الكامل", Toast.LENGTH_LONG).show()
+            }
+            .setNeutralButton("مشاركة التقرير") { _, _ ->
+                ClickNoorDiagnostics.log(this, "diagnostics", "report_share_requested")
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_SUBJECT, "ClickNoor diagnostics")
+                    putExtra(Intent.EXTRA_TEXT, report)
+                }
+                startActivity(Intent.createChooser(send, "إرسال تقرير التشخيص"))
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
     }
 
     private fun showPathIssuesDialog(movedOnly: Boolean = false) {
@@ -6057,7 +6085,19 @@ class MainActivity : Activity() {
             override fun onViewDetachedFromWindow(v: View) { animator.cancel() }
         })
         minHeight = dp(48); stateListAnimator = null
-        setOnClickListener { run() }
+        setOnClickListener {
+            val started = android.os.SystemClock.elapsedRealtime()
+            ClickNoorDiagnostics.log(this@MainActivity, "ui", "button_clicked", value)
+            try {
+                run()
+                ClickNoorDiagnostics.log(this@MainActivity, "ui", "button_action_succeeded",
+                    "$value; durationMs=${android.os.SystemClock.elapsedRealtime() - started}")
+            } catch (e: Exception) {
+                ClickNoorDiagnostics.log(this@MainActivity, "ui", "button_action_failed",
+                    "$value; ${e.javaClass.simpleName}; durationMs=${android.os.SystemClock.elapsedRealtime() - started}")
+                throw e
+            }
+        }
     }
 
     private fun space(height: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
