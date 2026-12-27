@@ -3571,7 +3571,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    // Named steps are always resolved by their saved text/image reference.
    // Recorded coordinates are reserved for steps that have no name/reference,
    // or are explicitly marked coordinate-only by the user.
-   val coordinateFallback=(step.optBoolean("coordinateOnly",false) || !hasSemanticLabel) &&
+   val coordinateFallback=!hasSemanticLabel &&
     step.optDouble("x",-1.0)>=0.0 && step.optDouble("y",-1.0)>=0.0
    val learnedTransition=savedScreenProfileTransition(index)
    val learnedBeforeSignature=learnedTransition?.optString("before").orEmpty()
@@ -6365,10 +6365,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   // Respect the saved coordinate-only flag even when a label was captured.
    // Otherwise replay silently switches to a text-node center and can press the wrong
    // control (or fail) instead of replaying the recorded long-press location.
-   val coordinateOnly=step.optBoolean("coordinateOnly",false)
+   val allLabels=targetLabelsForStep(step)
+  // A saved name/reference always wins over a stale coordinate-only flag.
+  // Coordinates are used only when the step genuinely has no target name.
+  val coordinateOnly=step.optBoolean("coordinateOnly",false) && allLabels.isEmpty()
   val strategyKey=stepStrategyKey(step,index)
   val preferredStrategy=preferredStepStrategy(strategyKey)
-  val allLabels=targetLabelsForStep(step)
   val labels=if(coordinateOnly) emptyList() else allLabels
   val allowStrategyLearning=step.optBoolean("monitor",true) && !coordinateOnly
   if(x<0f || y<0f || x>=currentWidth.toFloat() || y>=currentHeight.toFloat()){
