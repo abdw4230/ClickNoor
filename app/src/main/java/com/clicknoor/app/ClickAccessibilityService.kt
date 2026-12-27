@@ -5906,7 +5906,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     val vpnTestPackage=vpnPrefs.getString("externalVpnTestPackage","").orEmpty()
     val vpnAdBlockPolicies=try{org.json.JSONObject(vpnPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
     val enableAdBlockForThisApp=vpnAdBlockPolicies.optBoolean(vpnTestPackage,true)
-    if(!enableAdBlockForThisApp){
+    if(!enableAdBlockForThisApp && !aiVpnProfileTestMode){
      // Respect per-app opt-out: if DNS protection was left running from a
      // previous app/session, stop only ClickNoor's own VPN before launching
      // this external VPN app. Do not wait for Android's global VPN state,
@@ -5981,7 +5981,36 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       }
      }
     }
-    val measureAndRestore={
+    val restartBlockerAndRunRoute={
+     try{
+      val restore=Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+      if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(restore) else startService(restore)
+      vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
+      statusLabel?.text="إعادة تشغيل الحجب بعد دورة التهيئة/قياس الإنترنت الأصلي..."
+      val restoreDeadline=android.os.SystemClock.elapsedRealtime()+10000L
+      val waitRestore=object:Runnable{
+       override fun run(){
+        if(!aiPlanRunning)return
+        if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
+         if(enableAdBlockForThisApp){
+          statusLabel?.text="تم تأكيد تشغيل الحجب — بدء خطوات تطبيق VPN"
+          beginRouteExecution()
+         }else{
+          statusLabel?.text="تمت إعادة تشغيل الحجب — إيقافه الآن حسب إعداد هذا التطبيق قبل التنقل"
+          if(!stopDnsFilterBeforeExternalVpn{if(aiPlanRunning)beginRouteExecution()})beginRouteExecution()
+         }
+        }else if(android.os.SystemClock.elapsedRealtime()>=restoreDeadline){
+         pausePreflight("لم يتأكد تشغيل الحجب بعد دورة التهيئة؛ الفحص متوقف")
+        }else h.postDelayed(this,250L)
+       }
+      }
+      h.post(waitRestore)
+     }catch(e:Exception){
+      android.util.Log.e("ClickNoor","Unable to restore DNS blocker after preflight",e)
+      pausePreflight("تعذر إعادة تشغيل الحجب بعد دورة التهيئة؛ الفحص متوقف")
+     }
+    }
+val measureAndRestore={
      h.postDelayed({
       if(!aiPlanRunning)return@postDelayed
       // Stop through the service command so stopTunnel() closes the TUN
@@ -6004,6 +6033,12 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
         val vpnStillActive=isAndroidVpnTransportActive()
         val physicalReady=isValidatedPhysicalDefaultNetwork()
         if(!filterStillRunning&&!vpnStillActive&&physicalReady){
+         if(!aiVpnSpeedInspectionMode){
+          ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_test","physical_speed_skipped","full route test: connection validation only")
+          statusLabel?.text="تم تأكيد فصل VPN وظهور الإنترنت الأصلي — الاختبار لا يقيس السرعة؛ إعادة تشغيل الحجب..."
+          restartBlockerAndRunRoute()
+          return
+         }
          statusLabel?.text="تم تأكيد فصل VPN وظهور الإنترنت الأصلي — قياس السرعة الآن..."
          Thread{
           val token=getSharedPreferences("clicknoor_account",MODE_PRIVATE).getString("token","").orEmpty()
@@ -6022,36 +6057,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
            baseline.put("capturedBeforeVpnServerTests",true).put("capturedAt",System.currentTimeMillis())
            vpnPrefs.edit().putString("externalVpnPreflightPhysicalBaseline",baseline.toString())
             .putLong("externalVpnPreflightPhysicalBaselineAt",System.currentTimeMillis()).apply()
-           if(!enableAdBlockForThisApp){
-            vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",false)
-             .putBoolean("vpnSwitchAdProtectionActive",false).commit()
-            statusLabel?.text="تم قياس الإنترنت الأصلي بنجاح — الحجب لن يعمل أثناء فحص هذا التطبيق حسب اختيارك"
-            h.postDelayed({if(aiPlanRunning)beginRouteExecution()},250L)
-           }else{
-            statusLabel?.text="اكتمل قياس الإنترنت الأصلي — إعادة تشغيل الحجب لهذا التطبيق قبل متابعة التنقل..."
-            try{
-             val restore=Intent().apply{setClass(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java);action=ClickNoorDnsVpnService.ACTION_START}
-             if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(restore) else startService(restore)
-             vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true)
-              .putBoolean("vpnSwitchAdProtectionActive",true).commit()
-             val restoreDeadline=android.os.SystemClock.elapsedRealtime()+10000L
-             val waitRestore=object:Runnable{
-              override fun run(){
-               if(!aiPlanRunning)return
-               if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
-                statusLabel?.text="تم تأكيد تشغيل الحجب — بدء فحص تطبيق VPN"
-                beginRouteExecution()
-               }else if(android.os.SystemClock.elapsedRealtime()>=restoreDeadline){
-                pausePreflight("لم يتأكد تشغيل الحجب بعد قياس السرعة؛ الفحص متوقف")
-               }else h.postDelayed(this,250L)
-              }
-             }
-             h.post(waitRestore)
-            }catch(e:Exception){
-             android.util.Log.e("ClickNoor","Unable to restore DNS protection after physical speed test",e)
-             pausePreflight("تعذر إعادة تشغيل الحجب بعد قياس السرعة؛ الفحص متوقف")
-            }
-           }
+           restartBlockerAndRunRoute()
           }
          }.start()
          return
