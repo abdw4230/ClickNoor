@@ -5744,8 +5744,44 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     val quickAdBlockPolicies=try{org.json.JSONObject(learningPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
     val quickAdBlockEnabled=quickAdBlockPolicies.optBoolean(quickTestPackage,true)
     if(!quickAdBlockEnabled){
-     statusLabel?.text="الحجب متوقف لهذا التطبيق حسب اختيارك — بدء الاختبار دون تشغيل الحجب"
-     beginRouteExecution()
+     // Respect per-app opt-out: if DNS protection was left running from a
+     // previous app/session, stop only ClickNoor's own VPN before launching
+     // this external VPN app. Do not wait for Android's global VPN state,
+     // because the external VPN may legitimately be connected.
+     quickPrefs.edit()
+      .putBoolean("clickNoorDnsVpnEnabled",false)
+      .putBoolean("vpnSwitchAdProtectionActive",false).commit()
+     val optOutPrefs=quickPrefs
+     val continueWithoutBlocker={
+      if(aiPlanRunning){
+       statusLabel?.text="الحجب غير مفعل لهذا التطبيق — متابعة المسار مباشرة"
+       beginRouteExecution()
+      }
+     }
+     if(optOutPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
+      try{
+       val stop=Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java)
+        .setAction(ClickNoorDnsVpnService.ACTION_STOP)
+       if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(stop) else startService(stop)
+       val stopDeadline=android.os.SystemClock.elapsedRealtime()+5000L
+       val waitStop=object:Runnable{
+        override fun run(){
+         if(!aiPlanRunning)return
+         if(!optOutPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
+          continueWithoutBlocker()
+         }else if(android.os.SystemClock.elapsedRealtime()>=stopDeadline){
+          aiPlanPaused=true;aiPausedAtIndex=0
+          statusLabel?.text="تعذر إيقاف حجب ClickNoor السابق — لم يتم فتح تطبيق VPN"
+         }else h.postDelayed(this,100L)
+        }
+       }
+       h.post(waitStop)
+      }catch(e:Exception){
+       android.util.Log.e("ClickNoor","Unable to stop DNS protection for opted-out VPN app",e)
+       aiPlanPaused=true;aiPausedAtIndex=0
+       statusLabel?.text="تعذر إيقاف الحجب السابق — لم يتم فتح تطبيق VPN"
+      }
+     }else continueWithoutBlocker()
     }else{
     // Quick test is the same route engine as full VPN inspection, except all
     // speed checks are omitted. Cycle DNS protection once at entry to evict
@@ -5825,8 +5861,44 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     val vpnAdBlockPolicies=try{org.json.JSONObject(vpnPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
     val enableAdBlockForThisApp=vpnAdBlockPolicies.optBoolean(vpnTestPackage,true)
     if(!enableAdBlockForThisApp){
-     statusLabel?.text="الحجب متوقف لهذا التطبيق حسب اختيارك — بدء الفحص دون تشغيل الحجب"
-     beginRouteExecution()
+     // Respect per-app opt-out: if DNS protection was left running from a
+     // previous app/session, stop only ClickNoor's own VPN before launching
+     // this external VPN app. Do not wait for Android's global VPN state,
+     // because the external VPN may legitimately be connected.
+     vpnPrefs.edit()
+      .putBoolean("clickNoorDnsVpnEnabled",false)
+      .putBoolean("vpnSwitchAdProtectionActive",false).commit()
+     val optOutPrefs=vpnPrefs
+     val continueWithoutBlocker={
+      if(aiPlanRunning){
+       statusLabel?.text="الحجب غير مفعل لهذا التطبيق — متابعة المسار مباشرة"
+       beginRouteExecution()
+      }
+     }
+     if(optOutPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
+      try{
+       val stop=Intent(this@ClickAccessibilityService,ClickNoorDnsVpnService::class.java)
+        .setAction(ClickNoorDnsVpnService.ACTION_STOP)
+       if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(stop) else startService(stop)
+       val stopDeadline=android.os.SystemClock.elapsedRealtime()+5000L
+       val waitStop=object:Runnable{
+        override fun run(){
+         if(!aiPlanRunning)return
+         if(!optOutPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
+          continueWithoutBlocker()
+         }else if(android.os.SystemClock.elapsedRealtime()>=stopDeadline){
+          aiPlanPaused=true;aiPausedAtIndex=0
+          statusLabel?.text="تعذر إيقاف حجب ClickNoor السابق — لم يتم فتح تطبيق VPN"
+         }else h.postDelayed(this,100L)
+        }
+       }
+       h.post(waitStop)
+      }catch(e:Exception){
+       android.util.Log.e("ClickNoor","Unable to stop DNS protection for opted-out VPN app",e)
+       aiPlanPaused=true;aiPausedAtIndex=0
+       statusLabel?.text="تعذر إيقاف الحجب السابق — لم يتم فتح تطبيق VPN"
+      }
+     }else continueWithoutBlocker()
     }else{
     val pausePreflight={ message:String ->
      aiPlanPaused=true;aiPausedAtIndex=0
