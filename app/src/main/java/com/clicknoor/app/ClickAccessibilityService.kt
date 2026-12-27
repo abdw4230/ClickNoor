@@ -3590,9 +3590,9 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      // newly opened list. This prevents a country tap that returned to VPN home
      // from being mistaken for a successful navigation.
      val nextServer=steps.optJSONObject(index+1)
-     val expectedServer=nextServer?.takeIf{it.optBoolean("vpnServerSelectStep",false)}
-      ?.optString("vpnServerName").orEmpty().trim()
-     if(expectedServer.isBlank()){
+     val serverStep=nextServer?.takeIf{it.optBoolean("vpnServerSelectStep",false)}
+     val expectedServer=serverStep?.optString("vpnServerName").orEmpty().trim()
+     if(serverStep==null || expectedServer.isBlank()){
       ClickNoorDiagnostics.log(this,"vpn_navigation","country_selected_no_server_target","index=$index; country="+step.optString("vpnCountryName"))
       runAiStep(steps,index+1)
      }else{
@@ -3603,7 +3603,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
        override fun run(){
         if(!aiPlanRunning || aiCurrentStepIndex!=index)return
         val serverVisible=currentBoundsCenter(expectedServer,
-         nextServer.optString("viewIdResourceName").ifBlank{nextServer.optString("viewId")})!=null
+         serverStep.optString("viewIdResourceName").ifBlank{serverStep.optString("viewId")})!=null
         if(serverVisible){
          ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","server_list_confirmed","index=$index; country="+step.optString("vpnCountryName")+"; server=$expectedServer; attempts=$confirmAttempts")
          statusLabel?.text="قائمة سيرفرات الدولة ظهرت — البحث عن السيرفر بالاسم المطابق"
