@@ -5718,8 +5718,25 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    statusLabel?.text=if(aiVpnQuickRouteTestMode)"اختبار مسار VPN السريع: تنفيذ كل خطوات المسار والتحقق من ترتيبها دون فحص إنترنت أو IP أو سرعة" else if(selectedVpn!=null)"بدء المسار بعد تجهيز VPN: "+selectedVpn!!.second else "بدء تشغيل المسار"
    val beginRouteExecution={
     if(aiPlanRunning){
-     if(selectedVpn!=null){aiPlanStartIndex=0;aiCurrentStepIndex=0;launchExternalVpnProfile(selectedVpn!!.second,steps)}
-     else runAiStep(steps,aiPlanStartIndex)
+     if(selectedVpn!=null){
+      aiPlanStartIndex=0;aiCurrentStepIndex=0
+      launchExternalVpnProfile(selectedVpn!!.second,steps)
+     }else if(aiVpnQuickRouteTestMode||aiVpnProfileTestMode){
+      // Test-mode routes intentionally bypass normal repeat-based VPN rotation,
+      // but they must still launch the selected external VPN app after the
+      // protection preflight. Otherwise the saved route starts against the
+      // ClickNoor screen and never enters the VPN app.
+      val testPackage=aiVpnTestPackage.ifBlank{
+       learningPrefs.getString("externalVpnTestPackage","").orEmpty()
+      }
+      if(testPackage.isNotBlank()){
+       aiPlanStartIndex=0;aiCurrentStepIndex=0
+       launchExternalVpnProfile(testPackage,steps)
+      }else{
+       aiPlanPaused=true;aiPausedAtIndex=0
+       statusLabel?.text="تعذر فتح تطبيق VPN: لم يتم تحديد التطبيق المطلوب للاختبار"
+      }
+     }else runAiStep(steps,aiPlanStartIndex)
     }
    }
    if(aiVpnQuickRouteTestMode){
