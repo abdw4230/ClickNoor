@@ -5714,9 +5714,19 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
         try{
          val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
          if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
-         vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).apply()
-        }catch(e:Exception){android.util.Log.e("ClickNoor","Unable to restore DNS protection after failed physical handoff",e)}
-        aiPlanPaused=true;aiPausedAtIndex=0
+         vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true).putBoolean("vpnSwitchAdProtectionActive",true).commit()
+         h.postDelayed({
+          if(!aiPlanRunning)return@postDelayed
+          aiPlanPaused=true;aiPausedAtIndex=0
+          statusLabel?.text=if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false))
+           "لم يتم تأكيد فصل VPN الأصلي؛ تم إلغاء القياس وإعادة تشغيل الحجب بنجاح — الفحص متوقف"
+           else "لم يتم تأكيد فصل VPN الأصلي، وتعذر تأكيد إعادة تشغيل الحجب — الفحص متوقف"
+         },1500L)
+        }catch(e:Exception){
+         android.util.Log.e("ClickNoor","Unable to restore DNS protection after failed physical handoff",e)
+         aiPlanPaused=true;aiPausedAtIndex=0
+         statusLabel?.text="لم يتم تأكيد فصل VPN وتعذر تشغيل الحجب مرة أخرى — الفحص متوقف"
+        }
         return@postDelayed
        }
        Thread{
