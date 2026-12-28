@@ -1683,7 +1683,7 @@ class MainActivity : Activity() {
 
     private fun showDiagnosticsDialog() {
         ClickNoorDiagnostics.log(this, "diagnostics", "report_screen_opened")
-        val report = ClickNoorDiagnostics.export(this)
+        val diagnosis = ClickNoorDiagnostics.diagnose(this)
         val recent = ClickNoorDiagnostics.recent(this, 80)
         val panel = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -1691,7 +1691,7 @@ class MainActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         val details = android.widget.TextView(this).apply {
-            text = "آخر ٨٠ حدثًا بالترتيب:\\n\\n$recent"
+            text = "نتيجة الفحص الآلي:\\n${diagnosis.toString(2)}\\n\\nآخر ٨٠ حدثًا بالترتيب:\\n\\n$recent"
             textSize = 14f
             setTextIsSelectable(true)
             setPadding(0, 0, 0, dp(12))
