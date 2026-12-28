@@ -17,6 +17,7 @@ import android.net.NetworkCapabilities
 import android.os.CancellationSignal
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -281,8 +282,23 @@ class ClickNoorDnsVpnService : VpnService() {
                 }
             }
         }
+        // Last-resort DNS-over-HTTPS fallback. Some carriers and public Wi-Fi
+        // networks block UDP/TCP port 53 and DNS-over-TLS (853), while HTTPS/443
+        // remains available. The socket is protected so it bypasses this DNS TUN.
+        queryDnsOverHttps("1.1.1.1", "cloudflare-dns.com", query)?.let {
+            if (validDnsResponse(query, it)) {
+                ClickNoorDiagnostics.log(this, "dns_filter", "upstream_doh_recovered", "Cloudflare DoH over protected HTTPS")
+                return it
+            }
+        }
+        queryDnsOverHttps("8.8.8.8", "dns.google", query)?.let {
+            if (validDnsResponse(query, it)) {
+                ClickNoorDiagnostics.log(this, "dns_filter", "upstream_doh_recovered", "Google DoH over protected HTTPS")
+                return it
+            }
+        }
         ClickNoorDiagnostics.log(this, "dns_filter", "upstream_dns_unavailable",
-            "All configured network, UDP, TCP and DNS-over-TLS resolvers failed")
+            "Network resolver, UDP, TCP, DNS-over-TLS and DNS-over-HTTPS fallbacks failed")
         return null
     }
 
@@ -353,6 +369,77 @@ class ClickNoorDnsVpnService : VpnService() {
             val responseLength = input.readUnsignedShort()
             if (responseLength < 12 || responseLength > 4096) return null
             ByteArray(responseLength).also { input.readFully(it) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { tlsSocket?.close() } catch (_: Exception) {}
+            try { rawSocket?.close() } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * DNS-over-HTTPS fallback on TCP/443 for networks that block classic DNS
+     * and DoT. A protected raw socket bypasses this VPN's DNS-only TUN route.
+     */
+    private fun queryDnsOverHttps(server: String, tlsName: String, query: ByteArray): ByteArray? {
+        var rawSocket: Socket? = null
+        var tlsSocket: SSLSocket? = null
+        return try {
+            rawSocket = Socket()
+            if (!protect(rawSocket)) return null
+            rawSocket.connect(InetSocketAddress(server, 443), 2500)
+            rawSocket.soTimeout = 3500
+            tlsSocket = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+                .createSocket(rawSocket, tlsName, 443, true) as SSLSocket
+            tlsSocket.soTimeout = 3500
+            val parameters = tlsSocket.sslParameters
+            parameters.endpointIdentificationAlgorithm = "HTTPS"
+            parameters.serverNames = listOf(SNIHostName(tlsName))
+            tlsSocket.sslParameters = parameters
+            tlsSocket.startHandshake()
+
+            val requestHeaders = (
+                "POST /dns-query HTTP/1.1\r\n" +
+                "Host: $tlsName\r\n" +
+                "Content-Type: application/dns-message\r\n" +
+                "Accept: application/dns-message\r\n" +
+                "Content-Length: ${query.size}\r\n" +
+                "Connection: close\r\n\r\n"
+            ).toByteArray(Charsets.US_ASCII)
+            val output = tlsSocket.getOutputStream()
+            output.write(requestHeaders)
+            output.write(query)
+            output.flush()
+
+            val response = tlsSocket.getInputStream().readBytes()
+            val headerEnd = response.indices.firstOrNull { i ->
+                i + 3 < response.size && response[i] == 13.toByte() &&
+                    response[i+1] == 10.toByte() && response[i+2] == 13.toByte() &&
+                    response[i+3] == 10.toByte()
+            } ?: return null
+            val headers = String(response, 0, headerEnd, Charsets.ISO_8859_1)
+            if (!headers.startsWith("HTTP/1.1 200") && !headers.startsWith("HTTP/1.0 200")) return null
+            val bodyStart = headerEnd + 4
+            var body = response.copyOfRange(bodyStart, response.size)
+            if (headers.contains("transfer-encoding: chunked", ignoreCase = true)) {
+                val decoded = ByteArrayOutputStream()
+                var p = 0
+                while (p < body.size) {
+                    var lineEnd = p
+                    while (lineEnd + 1 < body.size &&
+                        !(body[lineEnd] == 13.toByte() && body[lineEnd+1] == 10.toByte())) lineEnd++
+                    if (lineEnd + 1 >= body.size) return null
+                    val chunkSizeText = String(body, p, lineEnd-p, Charsets.US_ASCII).substringBefore(';')
+                    val chunkSize = chunkSizeText.toIntOrNull(16) ?: return null
+                    p = lineEnd + 2
+                    if (chunkSize == 0) break
+                    if (chunkSize < 0 || p + chunkSize + 2 > body.size) return null
+                    decoded.write(body, p, chunkSize)
+                    p += chunkSize + 2
+                }
+                body = decoded.toByteArray()
+            }
+            if (body.size < 12 || body.size > 4096) null else body
         } catch (_: Exception) {
             null
         } finally {
