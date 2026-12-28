@@ -253,13 +253,13 @@ class ClickNoorDnsVpnService : VpnService() {
             ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_stop_requested",
                 "reason=$reason; wasActive=$wasActive")
         }
-        ClickNoorNetworkDiagnostics.stopMonitoring(this, reason)
         running.set(false)
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
             .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
             .putBoolean("vpnSwitchAdProtectionActive", false).apply()
         try { tun?.close() } catch (_: Exception) {}
         tun = null
+        ClickNoorNetworkDiagnostics.stopMonitoring(this, reason)
         try { worker?.interrupt() } catch (_: Exception) {}
         worker = null
         stopForeground(STOP_FOREGROUND_REMOVE)
