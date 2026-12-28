@@ -27,7 +27,7 @@ object ClickNoorNetworkDiagnostics {
             val internetCapability = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
             val validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
             val start = System.currentTimeMillis()
-            val reachable = probe("https://1.1.1.1/cdn-cgi/trace", 5000)
+            val reachable = probe("https://www.cloudflare.com/cdn-cgi/trace", 5000)
             val latencyMs = if (reachable) System.currentTimeMillis() - start else -1L
             val download = transfer("https://speed.cloudflare.com/__down?bytes=262144", null)
             val upload = transfer("https://speed.cloudflare.com/__up", ByteArray(65536))
