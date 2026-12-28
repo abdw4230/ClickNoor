@@ -311,6 +311,7 @@ object GalleryImageRotation {
     /** Copy to app-private storage, verify, then remove the original via its SAF grant. */
     @Synchronized
     fun hideImages(context: Context, treeUri: Uri, category: String = "all"): Result {
+        ClickNoorDiagnostics.log(context, "gallery", "hide_started", "operation=hide")
         // Keep the exact SAF tree grant for later reads of hidden child documents.
         // Without a persisted grant, the image can be hidden successfully in the
         // current process but become unreadable after Android recreates the app.
@@ -926,6 +927,7 @@ object GalleryImageRotation {
     /** Called once after each completed route repetition (success or failure). */
     @Synchronized
     fun rotateForNextCycle(context: Context): Result {
+        ClickNoorDiagnostics.log(context, "gallery", "rotate_started", "operation=rotate")
         if (!prefs(context).getBoolean(ENABLED, false)) return Result(true, "التدوير التلقائي متوقف.")
         val items = pruneCorruptHiddenItems(context)
         val category = getRotationCategory(context)
@@ -1015,6 +1017,7 @@ object GalleryImageRotation {
     /** Copy every managed image into a user-selected phone folder, then remove its hidden/original source. */
     @Synchronized
     fun extractAllTo(context: Context, targetDirectory: java.io.File): Result {
+        ClickNoorDiagnostics.log(context, "gallery", "extract_started", "operation=extract")
         if (!targetDirectory.exists() || !targetDirectory.isDirectory || !targetDirectory.canWrite()) {
             return Result(false, "مجلد الاستخراج غير صالح أو لا يمكن الكتابة داخله.", read(context).length())
         }
@@ -1135,6 +1138,7 @@ object GalleryImageRotation {
      */
     @Synchronized
     fun deleteAllHidden(context: Context): Result {
+        ClickNoorDiagnostics.log(context, "gallery", "delete_started", "operation=delete")
         val items = read(context)
         var deletedRecords = 0
         var inaccessible = 0
@@ -1178,6 +1182,7 @@ object GalleryImageRotation {
     /** Restore every managed image into the exact folder tree selected by the user. */
     @Synchronized
     fun restoreAll(context: Context): Result {
+        ClickNoorDiagnostics.log(context, "gallery", "restore_started", "operation=restore")
         val items = read(context)
         // Each image remembers its own original SAF tree in its stored URI.
         // Do not validate or rebind every old image against the latest selected root.
