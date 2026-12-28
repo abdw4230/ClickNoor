@@ -167,8 +167,15 @@ class ClickNoorDnsVpnService : VpnService() {
         val dnsQuery = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
         val host = readQuestionName(raw, dnsOffset, dnsLength)
         if (host == null) {
-            ClickNoorDiagnostics.log(this, "dns_filter", "dns_query_parse_failed", "Malformed or unsupported DNS question")
-            return buildIpv4UdpReply(raw, ipHeader, srcPort, dnsErrorResponse(dnsQuery, 1))
+            // Fail open for DNS wire formats we do not parse: forward the original
+            // query unchanged so EDNS, compressed questions and future record types
+            // do not break ordinary browsing. Filtering is applied only when the
+            // queried hostname was parsed safely.
+            ClickNoorDiagnostics.log(this, "dns_filter", "dns_query_parse_bypass", "Unparsed DNS question forwarded without filtering")
+            val passthrough = forwardDns(dnsQuery)
+            val safeAnswer = passthrough?.takeIf { validDnsResponse(dnsQuery, it) }
+                ?: dnsErrorResponse(dnsQuery, 2)
+            return buildIpv4UdpReply(raw, ipHeader, srcPort, safeAnswer)
         }
         val dnsResponse = if (isBlocked(host)) {
             ClickNoorDiagnostics.log(this, "dns_filter", "ad_domain_blocked", host)
@@ -289,7 +296,14 @@ class ClickNoorDnsVpnService : VpnService() {
         // This avoids sending DNS packets into a carrier-filtered or VPN-routed path.
         for (network in physicalNetworks()) {
             val answer = queryDnsOnNetwork(network, query)
-            if (answer != null && validDnsResponse(query, answer)) return answer
+            if (answer != null && validDnsResponse(query, answer)) {
+                // Do not hand a truncated UDP answer back to Android: it may retry
+                // over TCP to the synthetic DNS address, and this tunnel is UDP-only.
+                // Continue through the upstream TCP/DoH paths to obtain a full answer.
+                val truncated = answer.size >= 4 && (answer[2].toInt() and 0x02) != 0
+                if (!truncated) return answer
+                ClickNoorDiagnostics.log(this, "dns_filter", "dns_network_answer_truncated", "Retrying upstream over TCP/HTTPS")
+            }
         }
         // Compatibility fallback for older Android versions or unavailable network resolver.
         for (server in upstreamDnsServers()) {
