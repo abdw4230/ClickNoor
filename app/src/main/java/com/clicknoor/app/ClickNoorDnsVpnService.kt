@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.system.OsConstants
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import android.net.ConnectivityManager
@@ -30,6 +31,8 @@ import javax.net.ssl.SSLSocketFactory
 import java.nio.ByteBuffer
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -106,6 +109,9 @@ class ClickNoorDnsVpnService : VpnService() {
             .setMtu(1500)
             .addAddress(DNS_IP, 32)
             .addDnsServer(DNS_IP)
+            // This is a DNS-only IPv4 tunnel. Explicitly leave IPv6 app traffic
+            // on Android's normal network so IPv6-only services cannot be black-holed.
+            .allowFamily(OsConstants.AF_INET6)
             .addRoute(DNS_IP, 32)
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
         var establishError = ""
@@ -132,23 +138,46 @@ class ClickNoorDnsVpnService : VpnService() {
         running.set(true)
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
             .putBoolean("clickNoorDnsVpnRunning", true).remove("clickNoorDnsVpnLastError").commit()
-        ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_started", "DNS-only route active; upstream fallback enabled")
+        ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_started", "DNS-only IPv4 route active; IPv6 app traffic remains on the normal network; concurrent upstream fallback enabled")
         worker = thread(name = "ClickNoorDnsTunnel", isDaemon = true) { packetLoop(fd) }
     }
 
     private fun packetLoop(fd: ParcelFileDescriptor) {
         val input = FileInputStream(fd.fileDescriptor)
         val output = FileOutputStream(fd.fileDescriptor)
+        // A single slow upstream lookup must never stall every app's DNS requests.
+        // Keep a small bounded pool: parallel lookups stay responsive without
+        // allowing an unbounded queue to consume memory during network outages.
+        val dnsWorkers = ThreadPoolExecutor(
+            4, 4, 0L, TimeUnit.MILLISECONDS,
+            ArrayBlockingQueue<Runnable>(256),
+            { task -> Thread(task, "ClickNoorDnsQuery").apply { isDaemon = true } },
+            ThreadPoolExecutor.CallerRunsPolicy()
+        )
         val packet = ByteArray(32767)
-        while (running.get()) {
-            try {
-                val count = input.read(packet)
-                if (count <= 0) continue
-                val reply = handleDnsPacket(packet, count) ?: continue
-                synchronized(output) { output.write(reply); output.flush() }
-            } catch (_: Exception) {
-                if (running.get()) continue else break
+        try {
+            while (running.get()) {
+                try {
+                    val count = input.read(packet)
+                    if (count <= 0) continue
+                    val request = packet.copyOf(count)
+                    dnsWorkers.execute {
+                        try {
+                            val reply = handleDnsPacket(request, request.size) ?: return@execute
+                            if (running.get()) {
+                                synchronized(output) { output.write(reply); output.flush() }
+                            }
+                        } catch (e: Exception) {
+                            ClickNoorDiagnostics.log(this, "dns_filter", "dns_packet_processing_failed",
+                                e.javaClass.simpleName + ": " + (e.message ?: ""))
+                        }
+                    }
+                } catch (_: Exception) {
+                    if (running.get()) continue else break
+                }
             }
+        } finally {
+            dnsWorkers.shutdownNow()
         }
     }
 
