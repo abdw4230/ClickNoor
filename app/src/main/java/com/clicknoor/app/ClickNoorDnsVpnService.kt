@@ -95,6 +95,7 @@ class ClickNoorDnsVpnService : VpnService() {
 
     private fun startTunnel() {
         ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_start_requested")
+        ClickNoorNetworkMonitor.start(this, "before_protection")
         if (running.get()) {
             getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnRunning", true).apply()
             return
@@ -150,6 +151,7 @@ class ClickNoorDnsVpnService : VpnService() {
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
             .putBoolean("clickNoorDnsVpnRunning", true).remove("clickNoorDnsVpnLastError").commit()
         ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_started", "DNS-only IPv4 route active; IPv6 app traffic remains on the normal network; concurrent upstream fallback enabled")
+        ClickNoorNetworkMonitor.start(this, "after_protection")
         worker = thread(name = "ClickNoorDnsTunnel", isDaemon = true) { packetLoop(fd) }
     }
 
@@ -632,6 +634,7 @@ class ClickNoorDnsVpnService : VpnService() {
                 "reason=$reason; wasActive=$wasActive")
         }
         running.set(false)
+        ClickNoorNetworkMonitor.stop(this)
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
             .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
             .putBoolean("vpnSwitchAdProtectionActive", false).apply()
