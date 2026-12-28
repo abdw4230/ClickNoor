@@ -50,6 +50,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ClickNoorDiagnostics.installCrashCapture(this)
+        getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).edit().clear().apply()
         ClickNoorDiagnostics.log(this, "app", "activity_created")
         render()
     }
