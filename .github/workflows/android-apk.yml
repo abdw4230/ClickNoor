@@ -1,4 +1,4 @@
-name: Build ClickNoor APK
+name: Build ClickNoor Release APK
 
 on:
   workflow_dispatch:
@@ -23,12 +23,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+      - name: Build release APK
+        run: gradle --no-daemon assembleRelease
+      - name: Upload single Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: ClickNoor-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ClickNoor-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
