@@ -5623,6 +5623,41 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   // discovery of later country steps that were added without the editor marker.
   // Merge the explicit selections with country-name detection below, preserving
   // source order. Server-marked steps are excluded from inferred country matches.
+  // Dynamic country discovery: newly added countries need not exist in the
+  // built-in country-name list. The server's saved parent-country field is
+  // authoritative: match it to the nearest preceding recorded country tap,
+  // then mark that tap as a country selector before building country groups.
+  fun countryKey(value:String)=value.trim().lowercase(java.util.Locale.ROOT)
+   .replace(Regex("[\\p{Punct}\\s\\u200e\\u200f\\u061c]+"),"")
+  val knownSelectionIndexes=explicitSelections.map{it.first}.toMutableSet()
+  for(serverIndex in 0 until steps.length()){
+   val serverStep=steps.optJSONObject(serverIndex)?:continue
+   if(!serverStep.optBoolean("vpnServerSelectStep",false))continue
+   val parentName=serverStep.optString("vpnServerCountryName").trim()
+   if(parentName.isBlank())continue
+   val wanted=countryKey(parentName)
+   if(wanted.isBlank())continue
+   val matched=(serverIndex-1 downTo 0).firstOrNull{candidateIndex->
+    if(candidateIndex in knownSelectionIndexes)return@firstOrNull false
+    val candidate=steps.optJSONObject(candidateIndex)?:return@firstOrNull false
+    if(candidate.optBoolean("vpnServerSelectStep",false)||
+       candidate.optBoolean("vpnServerMenuStep",false)||
+       candidate.optBoolean("vpnOpenStep",false)||
+       candidate.optBoolean("vpnNavigationReplayClone",false))return@firstOrNull false
+    val label=listOf("vpnCountryName","targetLabel","text","contentDescription","label",
+      "recognizedImageName","imageLabel","visualLabel","name")
+     .map{candidate.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
+    countryKey(label)==wanted
+   }
+   if(matched!=null){
+    val countryStep=steps.optJSONObject(matched)?:continue
+    countryStep.put("vpnCountrySelectStep",true).put("vpnCountryName",parentName)
+    if(!countryStep.has("enabled"))countryStep.put("enabled",true)
+    steps.put(matched,countryStep)
+    knownSelectionIndexes.add(matched)
+    explicitSelections.add(matched to parentName)
+   }
+  }
   if(steps.length()<3 && explicitSelections.isEmpty())return 0
   val names="Afghanistan|Albania|Algeria|Andorra|Angola|Antigua and Barbuda|Argentina|Armenia|Australia|Austria|Azerbaijan|Bahamas|Bahrain|Bangladesh|Barbados|Belarus|Belgium|Belize|Benin|Bhutan|Bolivia|Bosnia and Herzegovina|Botswana|Brazil|Brunei|Bulgaria|Burkina Faso|Burundi|Cabo Verde|Cambodia|Cameroon|Canada|Central African Republic|Chad|Chile|China|Colombia|Comoros|Congo|Costa Rica|Côte d'Ivoire|Croatia|Cuba|Cyprus|Czechia|Democratic Republic of the Congo|Denmark|Djibouti|Dominica|Dominican Republic|Ecuador|Egypt|El Salvador|Equatorial Guinea|Eritrea|Estonia|Eswatini|Ethiopia|Fiji|Finland|France|Gabon|Gambia|Georgia|Germany|Ghana|Greece|Grenada|Guatemala|Guinea|Guinea-Bissau|Guyana|Haiti|Honduras|Hungary|Iceland|India|Indonesia|Iran|Iraq|Ireland|Israel|Italy|Jamaica|Japan|Jordan|Kazakhstan|Kenya|Kiribati|Kuwait|Kyrgyzstan|Laos|Latvia|Lebanon|Lesotho|Liberia|Libya|Liechtenstein|Lithuania|Luxembourg|Madagascar|Malawi|Malaysia|Maldives|Mali|Malta|Marshall Islands|Mauritania|Mauritius|Mexico|Micronesia|Moldova|Monaco|Mongolia|Montenegro|Morocco|Mozambique|Myanmar|Namibia|Nauru|Nepal|Netherlands|New Zealand|Nicaragua|Niger|Nigeria|North Korea|North Macedonia|Norway|Oman|Pakistan|Palau|Palestine|Panama|Papua New Guinea|Paraguay|Peru|Philippines|Poland|Portugal|Qatar|Romania|Russia|Rwanda|Saint Kitts and Nevis|Saint Lucia|Saint Vincent and the Grenadines|Samoa|San Marino|Sao Tome and Principe|Saudi Arabia|Senegal|Serbia|Seychelles|Sierra Leone|Singapore|Slovakia|Slovenia|Solomon Islands|Somalia|South Africa|South Korea|South Sudan|Spain|Sri Lanka|Sudan|Suriname|Sweden|Switzerland|Syria|Taiwan|Tajikistan|Tanzania|Thailand|Timor-Leste|Togo|Tonga|Trinidad and Tobago|Tunisia|Turkey|Turkmenistan|Tuvalu|Uganda|Ukraine|United Arab Emirates|United Kingdom|United States|Uruguay|Uzbekistan|Vanuatu|Vatican City|Venezuela|Vietnam|Yemen|Zambia|Zimbabwe".split("|")
   val arabic=listOf("الولايات المتحدة","المملكة المتحدة","الإمارات","السعودية","مصر","ألمانيا","فرنسا","هولندا","تركيا","كندا","أستراليا","اليابان","سنغافورة","الهند","البرازيل","إسبانيا","إيطاليا","السويد","النرويج","سويسرا","كوريا الجنوبية","هونغ كونغ","تايوان","إندونيسيا","ماليزيا","تايلاند","فيتنام","باكستان","جنوب أفريقيا","المكسيك","أيرلندا","البرتغال","اليونان","فنلندا","الدنمارك","النمسا","التشيك","نيوزيلندا","قطر","الكويت","البحرين")
