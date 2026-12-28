@@ -3769,6 +3769,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    var vpnSelectionScrollAttempts=0
    var vpnServerSearchPass=0
    var vpnServerCountryReopenAttempted=false
+   var vpnCountryFastClickSent=false
    var numberedScrollForward=true
    var numberedDirectionReversed=false
    // Named steps are always resolved by their saved text/image reference.
@@ -3923,6 +3924,45 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
     // saved semantic label first; while absent, scroll the current list in both
     // directions. The normal target matcher remains the only code allowed to tap.
     if(vpnSelectionStep && semanticLabels.isNotEmpty()){
+     // A country may already be visible at the moment its step begins.
+     // Resolve and click it immediately BEFORE any scrolling/search cycle.
+     if(step.optBoolean("vpnCountrySelectStep",false) && !vpnCountryFastClickSent){
+      val country=step.optString("vpnCountryName").trim()
+      if(country.isNotBlank() && dispatchExactVpnCountryNodeClick(country)){
+       vpnCountryFastClickSent=true
+       ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","country_fast_visible_click",
+        "index=$index; country=$country; reason=exact_visible_row_before_scroll")
+       val nextServer=steps.optJSONObject(index+1)?.takeIf{it.optBoolean("vpnServerSelectStep",false)}
+       val expectedServer=nextServer?.optString("vpnServerName").orEmpty().trim()
+       if(nextServer==null || expectedServer.isBlank()){
+        runAiStep(steps,index+1)
+        return
+       }
+       var fastConfirmAttempts=0
+       val confirmFastCountry=object:Runnable{
+        override fun run(){
+         if(!aiPlanRunning || aiCurrentStepIndex!=index)return
+         if(currentBoundsCenter(expectedServer,
+            nextServer.optString("viewIdResourceName").ifBlank{nextServer.optString("viewId")})!=null){
+          ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","server_list_confirmed",
+           "index=$index; country=$country; server=$expectedServer; attempts=$fastConfirmAttempts; path=fast_visible_country")
+          runAiStep(steps,index+1)
+          return
+         }
+         fastConfirmAttempts++
+         if(fastConfirmAttempts<36)h.postDelayed(this,100L)
+         else{
+          ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","server_list_not_confirmed",
+           "index=$index; country=$country; expectedServer=$expectedServer; attempts=$fastConfirmAttempts; path=fast_visible_country")
+          skipMissingTargetCycle(steps,index,description,
+           "تم النقر على الدولة الظاهرة مباشرة لكن لم تظهر قائمة السيرفر أو السيرفر المطلوب «$expectedServer»")
+         }
+        }
+       }
+       h.postDelayed(confirmFastCountry,120L)
+       return
+      }
+     }
      val wantedVisible=semanticLabels.any{currentBoundsCenter(it,step.optString("viewIdResourceName").ifBlank{step.optString("viewId")})!=null}
      // Country steps are intentionally stricter than ordinary named taps:
      // only a unique exact leaf-node match may be tapped. If it is not present,
