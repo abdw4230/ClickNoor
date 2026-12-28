@@ -128,7 +128,7 @@ class MainActivity : Activity() {
             textSize = 15f
             setTextColor(white)
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = shape(this@MainActivity.panel, 14)
+            background = shape(panel, 14)
         }
         panel.addView(summary, full())
         panel.addView(space(10))
