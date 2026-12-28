@@ -81,8 +81,17 @@ class MainActivity : Activity() {
         return false
     }
 
+    private var diagnosticGatePassed = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Always show the read-only diagnostic center before login, permissions,
+        // announcements, or any app feature is started.
+        showDiagnosticEntry()
+    }
+
+    private fun continueIntoApp() {
+        diagnosticGatePassed = true
         if (!requireLogin()) return
         upgradeSavedRoutesForSemanticPlayback()
         render()
@@ -92,6 +101,60 @@ class MainActivity : Activity() {
             learning.edit().putBoolean("features_intro_seen", true).apply()
             window.decorView.post { showFeaturesDialog(firstLaunch = true) }
         }
+    }
+
+    private fun showDiagnosticEntry() {
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val report = ClickNoorDiagnostics.export(this)
+        val diagnosis = try { JSONObject(report).optJSONObject("diagnosis") ?: JSONObject() } catch (_: Exception) { JSONObject() }
+        val issues = diagnosis.optJSONArray("issues") ?: JSONArray()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(24), dp(20), dp(24))
+            background = backgroundDrawable("main")
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        panel.addView(title("مركز تشخيص ClickNoor"), full())
+        panel.addView(note("هذه أول شاشة عند فتح التطبيق. الفحص هنا للقراءة فقط: لا يشغّل المسارات أو الحجب أو VPN ولا يغيّر أي إعداد."), full())
+        panel.addView(space(12))
+        val summary = TextView(this).apply {
+            text = "حالة التقييم: ${diagnosis.optString("assessment", "insufficient_evidence")}\n" +
+                "الأحداث المحفوظة: ${diagnosis.optInt("eventCount", 0)}\n" +
+                "الملاحظات المرصودة: ${issues.length()}\n" +
+                "معرّف البناء: ${diagnosis.optString("adminBuildId", "غير متاح")}"
+            textSize = 15f
+            setTextColor(white)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = shape(panel, 14)
+        }
+        panel.addView(summary, full())
+        panel.addView(space(10))
+        val copy = action("نسخ التقرير الكامل", accent) {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor diagnostics", ClickNoorDiagnostics.export(this)))
+            Toast.makeText(this, "تم نسخ تقرير التشخيص الكامل. أرسله كما هو.", Toast.LENGTH_LONG).show()
+        }
+        panel.addView(copy, full())
+        panel.addView(space(8))
+        panel.addView(action("مشاركة التقرير", cyan) {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_SUBJECT, "ClickNoor diagnostics")
+                putExtra(Intent.EXTRA_TEXT, ClickNoorDiagnostics.export(this@MainActivity))
+            }
+            startActivity(Intent.createChooser(send, "إرسال تقرير التشخيص"))
+        }, full())
+        panel.addView(space(8))
+        panel.addView(action("الدخول إلى التطبيق", Color.rgb(35, 135, 100)) {
+            continueIntoApp()
+        }, full())
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(panel, android.view.ViewGroup.LayoutParams(-1, -2))
+        })
     }
 
 
@@ -165,6 +228,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (!diagnosticGatePassed) return
         if (!requireLogin()) return
         if (pendingGalleryExtractionFolderPicker && hasAllFilesAccess()) {
             pendingGalleryExtractionFolderPicker = false
