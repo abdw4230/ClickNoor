@@ -210,6 +210,22 @@ object ClickNoorDiagnostics {
             .put("applicationIdentityNote", "DNS-only VPN packet processing does not currently attribute each DNS query to an Android app UID; no app-specific blocking claim is made.")
             .put("visualAdRemovalVerified", false)
             .put("visualAdRemovalNote", "DNS blocking evidence does not prove that an ad disappeared from the app UI."))
+        val networkHistory = try {
+            JSONArray(app.getSharedPreferences("clicknoor_network_monitor", Context.MODE_PRIVATE)
+                .getString("samples", "[]"))
+        } catch (_: Exception) { JSONArray() }
+        val latestByPhase = JSONObject()
+        for (i in 0 until networkHistory.length()) {
+            val sample = networkHistory.optJSONObject(i) ?: continue
+            latestByPhase.put(sample.optString("phase"), sample)
+        }
+        result.put("networkMonitoring", JSONObject()
+            .put("sampleCount", networkHistory.length())
+            .put("latestByPhase", latestByPhase)
+            .put("history", networkHistory)
+            .put("downloadSpeedMeasured", networkHistory.length() > 0)
+            .put("uploadSpeedMeasured", false)
+            .put("note", "HTTPS reachability probes and a bounded download sample run before and after protection; periodic probes run during protection. This is not a per-app or every-site guarantee."))
         result.put("dnsMetrics", metrics)
         result.put("eventCount", events.length())
             .put("eventCountsByArea", counts)
