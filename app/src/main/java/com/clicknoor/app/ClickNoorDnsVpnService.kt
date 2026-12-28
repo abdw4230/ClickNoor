@@ -259,8 +259,10 @@ class ClickNoorDnsVpnService : VpnService() {
                 network, query, 0, executor, cancellation,
                 object : DnsResolver.Callback<ByteArray> {
                     override fun onAnswer(answer: ByteArray, rcode: Int) {
-                        if (rcode == 0) result.complete(answer)
-                        else result.completeExceptionally(IllegalStateException("DNS response code=$rcode"))
+                        // NXDOMAIN and other valid DNS response codes are still DNS
+                        // answers; preserve them for the requesting app instead of
+                        // treating them as transport failures and retrying elsewhere.
+                        result.complete(answer)
                     }
                     override fun onError(error: DnsResolver.DnsException) {
                         result.completeExceptionally(error)
