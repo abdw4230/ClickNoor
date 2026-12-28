@@ -30,12 +30,19 @@ class ClickNoorDnsVpnService : VpnService() {
         const val CHANNEL_ID = "clicknoor_dns_filter"
         const val NOTIFICATION_ID = 62021
         private const val DNS_IP = "10.111.0.1"
-        private const val UPSTREAM_DNS = "1.1.1.1"
+        // Use several independent public resolvers so a single blocked or
+        // unreachable DNS endpoint cannot make ordinary apps/sites appear offline.
+        private val UPSTREAM_DNS = listOf("1.1.1.1", "8.8.8.8", "1.0.0.1", "8.8.4.4", "9.9.9.9")
+        // Keep the list scoped to advertising/tracking hostnames. Do not block
+        // broad platform/service domains (for example unity3d.com or applovin.com),
+        // because apps may use those domains for login, content, updates or APIs.
         private val BLOCKED = setOf(
             "doubleclick.net", "googleadservices.com", "googlesyndication.com",
             "adservice.google.com", "adnxs.com", "adsystem.com", "adform.net",
             "taboola.com", "outbrain.com", "app-measurement.com",
-            "unity3d.com", "applovin.com", "ironsrc.com", "ironsource.com"
+            "pagead2.googlesyndication.com", "securepubads.g.doubleclick.net",
+            "ads.pubmatic.com", "adserver.com", "ads.yahoo.com",
+            "applovin.com", "ironsrc.com", "ironsource.com"
         )
     }
 
@@ -170,20 +177,20 @@ class ClickNoorDnsVpnService : VpnService() {
     }
 
     private fun forwardDns(query: ByteArray): ByteArray? {
-        for (server in listOf(UPSTREAM_DNS, "8.8.8.8")) {
+        for (server in UPSTREAM_DNS) {
             var socket: DatagramSocket? = null
             try {
                 socket = DatagramSocket()
                 if (!protect(socket)) continue
-                socket.soTimeout = 2200
+                socket.soTimeout = 1400
                 val target = InetAddress.getByName(server)
                 socket.send(DatagramPacket(query, query.size, target, 53))
                 val buffer = ByteArray(4096)
                 val response = DatagramPacket(buffer, buffer.size)
                 socket.receive(response)
-                return buffer.copyOf(response.length)
+                if (response.length >= 12) return buffer.copyOf(response.length)
             } catch (_: SocketTimeoutException) {
-                // Try the secondary public resolver before dropping the request.
+                // Try another independent resolver; do not fail over after only one timeout.
             } catch (_: Exception) {
                 // A resolver or network failure is isolated to this DNS request.
             } finally {
