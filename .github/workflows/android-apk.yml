@@ -35,6 +35,28 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Restore the exact approved ClickNoor WebP icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          ICON="app/src/main/icon-assets/clicknoor_icon_image.webp"
+          EXPECTED_SIZE="1328478"
+          EXPECTED_SHA256="55712d43e65f5bfb9fff4b587ea3af647b2b83a7442ba986d4a32e7d6c0a511b"
+          if [ ! -f "$ICON" ]; then
+            echo "::error::Missing approved original icon: $ICON. Refusing to build with a substitute icon."
+            exit 1
+          fi
+          ACTUAL_SIZE="$(wc -c < "$ICON" | tr -d ' ')"
+          ACTUAL_SHA256="$(sha256sum "$ICON" | cut -d ' ' -f 1)"
+          test "$ACTUAL_SIZE" = "$EXPECTED_SIZE" || { echo "::error::Original icon size mismatch: $ACTUAL_SIZE"; exit 1; }
+          test "$ACTUAL_SHA256" = "$EXPECTED_SHA256" || { echo "::error::Original icon SHA-256 mismatch: $ACTUAL_SHA256"; exit 1; }
+          mkdir -p app/src/main/res/mipmap-nodpi app/src/main/res/drawable-nodpi app/src/main/assets
+          cp "$ICON" app/src/main/res/mipmap-nodpi/ic_clicknoor.webp
+          cp "$ICON" app/src/main/res/drawable-nodpi/ic_clicknoor_art.webp
+          cp "$ICON" app/src/main/assets/clicknoor_icon_image.webp
+          cmp "$ICON" app/src/main/res/mipmap-nodpi/ic_clicknoor.webp
+          cmp "$ICON" app/src/main/res/drawable-nodpi/ic_clicknoor_art.webp
+          cmp "$ICON" app/src/main/assets/clicknoor_icon_image.webp
       - name: Use GitHub Actions run number as administrative build ID
         shell: bash
         run: |
@@ -54,6 +76,14 @@ jobs:
             if gradle --no-daemon assembleDebug assembleRelease; then
               test -s app/build/outputs/apk/debug/app-debug.apk
               test -s app/build/outputs/apk/release/app-release.apk
+              for APK in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
+                echo "Verifying original lossless WebP asset in $APK"
+                APK_SHA256="$(unzip -p "$APK" assets/clicknoor_icon_image.webp | sha256sum | cut -d ' ' -f 1)"
+                test "$APK_SHA256" = "55712d43e65f5bfb9fff4b587ea3af647b2b83a7442ba986d4a32e7d6c0a511b" || {
+                  echo "::error::Original WebP asset missing or modified in $APK ($APK_SHA256)"
+                  exit 1
+                }
+              done
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi
