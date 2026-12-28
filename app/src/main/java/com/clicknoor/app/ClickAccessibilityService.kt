@@ -3703,6 +3703,17 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
     if(openVpnStep){
      // Quick mode waits only for Android's VPN transport state, never internet/IP/speed.
      verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
+    }else if(runtimeOpenTemplate!=null && aiVpnQuickRouteTestMode){
+     // Quick test is a navigation sweep, not a connection attempt. Opening or
+     // connecting after the first selected server hands Android's single VPN
+     // slot to the external app (which revokes ClickNoor's DNS tunnel) and
+     // prevents the route from reaching the remaining saved servers.
+     // Keep walking the generated menu -> country/server sequence for every
+     // enabled server, regardless of country name or server count.
+     ClickNoorDiagnostics.log(this,"vpn_navigation","quick_test_skip_connect",
+      "index=$index; reason=navigation_only; nextStep=${index+1}; remainingRouteSteps=${(steps.length()-index-1).coerceAtLeast(0)}")
+     statusLabel?.text="تم اختيار السيرفر — الاختبار السريع يتابع بقية السيرفرات دون بدء اتصال VPN"
+     runAiStep(steps,index+1)
     }else if(runtimeOpenTemplate!=null){
      val openPolicy=runtimeOpenTemplate.optInt("vpnOpenPolicy",0)
      if(openPolicy==1 && isAndroidVpnTransportActive()){
