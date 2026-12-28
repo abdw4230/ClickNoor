@@ -76,8 +76,19 @@ class ClickNoorDnsVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { stopTunnel("action_stop", logWhenInactive = true); stopSelf(); return START_NOT_STICKY }
-            ACTION_START, null -> startTunnel()
+            ACTION_STOP -> {
+                ClickNoorDiagnostics.log(this, "dns_filter", "stop_command_received", "startId=$startId")
+                stopTunnel("action_stop", logWhenInactive = true)
+                // Do not let an older STOP command terminate a newer START request.
+                // stopSelf() is unconditional and can kill a tunnel restarted while
+                // the STOP command was being processed; stopSelfResult is startId-safe.
+                stopSelfResult(startId)
+                return START_NOT_STICKY
+            }
+            ACTION_START, null -> {
+                ClickNoorDiagnostics.log(this, "dns_filter", "start_command_received", "startId=$startId")
+                startTunnel()
+            }
         }
         return START_STICKY
     }
