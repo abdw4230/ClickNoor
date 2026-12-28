@@ -53,8 +53,10 @@ class ClickNoorDnsVpnService : VpnService() {
 
     private fun startTunnel() {
         ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_start_requested")
+        val diagnosticStartedAt = ClickNoorDiagnostics.operationStarted(this, "dns_filter", "startTunnel")
         if (running.get()) {
             getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnRunning", true).apply()
+            ClickNoorDiagnostics.operationFinished(this, "dns_filter", "startTunnel", diagnosticStartedAt, true, "already_active")
             return
         }
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnRunning", false).apply()
@@ -63,6 +65,7 @@ class ClickNoorDnsVpnService : VpnService() {
         if (VpnService.prepare(this) != null) {
             val reason = "reason=consent_required; ClickNoor needs Android VPN permission again"
             ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_start_failed", reason)
+            ClickNoorDiagnostics.operationFinished(this, "dns_filter", "startTunnel", diagnosticStartedAt, false, "vpn_consent_required")
             getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
                 .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
                 .putBoolean("vpnSwitchAdProtectionActive", false)
@@ -92,6 +95,7 @@ class ClickNoorDnsVpnService : VpnService() {
                 "reason=establish_returned_null; VPN permission may have been revoked during handoff"
             }
             ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_start_failed", failure)
+            ClickNoorDiagnostics.operationFinished(this, "dns_filter", "startTunnel", diagnosticStartedAt, false, "establish_failed")
             getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
                 .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
                 .putBoolean("vpnSwitchAdProtectionActive", false)
@@ -105,6 +109,7 @@ class ClickNoorDnsVpnService : VpnService() {
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
             .putBoolean("clickNoorDnsVpnRunning", true).remove("clickNoorDnsVpnLastError").commit()
         ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_started", "DNS-only route active; upstream fallback enabled")
+        ClickNoorDiagnostics.operationFinished(this, "dns_filter", "startTunnel", diagnosticStartedAt, true, "tunnel_established")
         worker = thread(name = "ClickNoorDnsTunnel", isDaemon = true) { packetLoop(fd) }
     }
 
