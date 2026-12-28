@@ -1,18 +1,22 @@
 package com.clicknoor.app
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Local, bounded diagnostic journal. Never pass passwords, message bodies, or user-entered text.
- * The journal survives process death and device restarts through SharedPreferences.
+ * Comprehensive local diagnostic journal. Bounded and privacy-conscious:
+ * never records passwords, message bodies, or arbitrary user-entered text.
  */
 object ClickNoorDiagnostics {
     private const val PREFS = "clicknoor_diagnostics"
     private const val KEY_EVENTS = "events"
     private const val MAX_EVENTS = 2000
     private const val MAX_DETAIL = 240
+    @Volatile private var crashHandlerInstalled = false
 
     @Synchronized
     fun log(context: Context, area: String, action: String, detail: String = "") {
@@ -34,33 +38,96 @@ object ClickNoorDiagnostics {
         }
     }
 
-    fun export(context: Context): String {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val events = try { JSONArray(prefs.getString(KEY_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
-        return JSONObject()
-            .put("format", "clicknoor-diagnostics-v1")
-            .put("exportedAt", System.currentTimeMillis())
-            .put("eventCount", events.length())
-            .put("events", events)
-            .toString(2)
+    fun recordError(context: Context, area: String, error: Throwable) {
+        val frames = error.stackTrace.take(4).joinToString(" <- ") {
+            "${it.className.substringAfterLast('.') }.${it.methodName}:${it.lineNumber}"
+        }
+        log(context, "error:${area.take(30)}", error.javaClass.simpleName, frames)
+    }
+
+    @Synchronized
+    fun installCrashCapture(context: Context) {
+        if (crashHandlerInstalled) return
+        try {
+            val app = context.applicationContext
+            val previous = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                try {
+                    log(app, "fatal", "uncaught_exception",
+                        "thread=${thread.name}; type=${error.javaClass.simpleName}; " +
+                            error.stackTrace.take(8).joinToString(" <- ") {
+                                "${it.className.substringAfterLast('.') }.${it.methodName}:${it.lineNumber}"
+                            })
+                } catch (_: Exception) { }
+                previous?.uncaughtException(thread, error)
+            }
+            crashHandlerInstalled = true
+            log(app, "diagnostics", "crash_capture_installed")
+        } catch (_: Exception) { }
+    }
+
+    fun count(context: Context): Int = events(context).length()
+
+    fun errorCount(context: Context): Int {
+        val all = events(context)
+        var count = 0
+        for (i in 0 until all.length()) {
+            val e = all.optJSONObject(i) ?: continue
+            if (e.optString("area").startsWith("error") || e.optString("area") == "fatal" || e.optString("action").contains("fail", true) || e.optString("action").contains("exception", true)) count++
+        }
+        return count
     }
 
     fun recent(context: Context, count: Int = 100): String {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val events = try { JSONArray(prefs.getString(KEY_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
-        val start = (events.length() - count.coerceIn(1, MAX_EVENTS)).coerceAtLeast(0)
+        val all = events(context)
+        val start = (all.length() - count.coerceIn(1, MAX_EVENTS)).coerceAtLeast(0)
         val out = JSONArray()
-        for (i in start until events.length()) out.put(events.get(i))
+        for (i in start until all.length()) out.put(all.get(i))
         return out.toString(2)
     }
 
-    fun count(context: Context): Int {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return try { JSONArray(prefs.getString(KEY_EVENTS, "[]")).length() } catch (_: Exception) { 0 }
+    fun export(context: Context): String {
+        val appInfo = try {
+            @Suppress("DEPRECATION")
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            JSONObject().put("versionName", info.versionName ?: "unknown")
+                .put("versionCode", info.versionCode.toLong())
+        } catch (_: Exception) { JSONObject() }
+
+        val network = try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val active = cm.activeNetwork
+            val caps = active?.let { cm.getNetworkCapabilities(it) }
+            JSONObject()
+                .put("connected", caps != null)
+                .put("internet", caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
+                .put("validated", caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+                .put("wifi", caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
+                .put("cellular", caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true)
+        } catch (_: Exception) { JSONObject().put("available", false) }
+
+        return JSONObject()
+            .put("format", "clicknoor-diagnostics-v2")
+            .put("exportedAt", System.currentTimeMillis())
+            .put("device", JSONObject().put("manufacturer", Build.MANUFACTURER)
+                .put("model", Build.MODEL).put("androidRelease", Build.VERSION.RELEASE)
+                .put("sdk", Build.VERSION.SDK_INT))
+            .put("app", appInfo)
+            .put("network", network)
+            .put("eventCount", count(context))
+            .put("errorCount", errorCount(context))
+            .put("events", events(context))
+            .toString(2)
     }
 
     fun clear(context: Context) {
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_EVENTS).commit()
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().remove(KEY_EVENTS).commit()
         log(context, "diagnostics", "journal_cleared")
+    }
+
+    private fun events(context: Context): JSONArray {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return try { JSONArray(prefs.getString(KEY_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
     }
 }

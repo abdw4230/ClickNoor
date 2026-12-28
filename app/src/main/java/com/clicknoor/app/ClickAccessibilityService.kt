@@ -44,7 +44,7 @@ class ClickAccessibilityService: AccessibilityService() {
   finishCycle()
  } }
  private fun finishCycle(){cycles++;waitingForImage=false;if(maxCycles>0&&cycles>=maxCycles){stop()}else if(active){h.removeCallbacks(task);h.postDelayed(task,delay)}}
- override fun onServiceConnected(){ super.onServiceConnected(); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
+ override fun onServiceConnected(){ super.onServiceConnected(); ClickNoorDiagnostics.log(this, "accessibility", "service_connected"); aiLearningMode=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("learning_active",false); val f=IntentFilter().apply{addAction(START);addAction(STOP);addAction(REC_START);addAction(REC_STOP);addAction(REC_PLAY);addAction(SHOW_CONTROLS);addAction(ScreenCaptureService.ACTION_IMAGE_MATCH);addAction(REC_IMAGE_SAVED);addAction(AI_GET_CONTEXT);addAction(AI_EXECUTE);addAction(AI_SELECT_TAP);addAction(AI_LEARNING_START)}; if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(receiver,f) }
  private fun start(){ active=true; h.removeCallbacks(task); showControlPanel(); updateStatus(); h.post(task) }
  private fun stop(){ stopRelayCapture(); active=false; aiPlanRunning=false; waitingForImage=false; h.removeCallbacks(task); h.removeCallbacks(playbackTask); try{stopService(Intent(this,ScreenCaptureService::class.java))}catch(_:Exception){}; updateStatus() }
  private fun showControlPanel(){
@@ -1393,7 +1393,8 @@ class ClickAccessibilityService: AccessibilityService() {
     val trimmed=org.json.JSONArray()
     for(i in (issues.length()-100).coerceAtLeast(0) until issues.length()) trimmed.put(issues.getJSONObject(i))
     prefs.edit().putString("issues",trimmed.toString()).apply()
-   }catch(_:Exception){}
+    ClickNoorDiagnostics.log(this,"route","cycle_failed","cycle=$cycle; step=${stepIndex+1}; reason=${reason.take(120)}")
+   }catch(e:Exception){ ClickNoorDiagnostics.recordError(this,"route_issue_store",e) }
   }
   private fun isSystemSettingsForeground():Boolean {
   val root=rootInActiveWindow ?: return false
@@ -1551,5 +1552,5 @@ class ClickAccessibilityService: AccessibilityService() {
    if(p.size>=7 && (p[0]=="CLICK" || p[0]=="LONG_CLICK") && p[6]==eventId) p.toMutableList().also{it[5]=path}.joinToString("|") else if(p.size>=6 && p[0]=="TOUCH" && p[3]==eventId) p.toMutableList().also{it[4]=path}.joinToString("|") else line
   }.toList()
   prefs.edit().putString("events",lines.filter{it.isNotBlank()}.joinToString("\n",postfix="\n")).apply()
- }; override fun onInterrupt(){stop()}; override fun onDestroy(){flushPendingScroll();stopAiTapSelection();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(_:Exception){};super.onDestroy()}
+ }; override fun onInterrupt(){ClickNoorDiagnostics.log(this,"accessibility","service_interrupted");stop()}; override fun onDestroy(){ClickNoorDiagnostics.log(this,"accessibility","service_destroyed");flushPendingScroll();stopAiTapSelection();stop();hideControlPanel();try{unregisterReceiver(receiver)}catch(e:Exception){ClickNoorDiagnostics.recordError(this,"receiver_unregister",e)};super.onDestroy()}
 }
