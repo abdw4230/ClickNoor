@@ -1676,6 +1676,7 @@ class MainActivity : Activity() {
     private fun showDiagnosticsDialog() {
         ClickNoorDiagnostics.log(this, "diagnostics", "report_screen_opened")
         val report = ClickNoorDiagnostics.export(this)
+        val analysis = ClickNoorDiagnostics.analysis(this)
         val recent = ClickNoorDiagnostics.recent(this, 80)
         val panel = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -1683,7 +1684,7 @@ class MainActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         val details = android.widget.TextView(this).apply {
-            text = "آخر ٨٠ حدثًا بالترتيب:\\n\\n$recent"
+            text = "تحليل الأعطال التلقائي والحالة الوظيفية:\\n\\n$analysis\\n\\nآخر ٨٠ حدثًا بالترتيب:\\n\\n$recent"
             textSize = 14f
             setTextIsSelectable(true)
             setPadding(0, 0, 0, dp(12))
@@ -5876,12 +5877,17 @@ class MainActivity : Activity() {
         minHeight = dp(48); stateListAnimator = null
         setOnClickListener {
             val started = android.os.SystemClock.elapsedRealtime()
+            val diagnosticStarted = ClickNoorDiagnostics.operationStarted(this@MainActivity, "home_ui", value)
             ClickNoorDiagnostics.log(this@MainActivity, "ui", "button_clicked", value)
             try {
                 run()
+                ClickNoorDiagnostics.operationFinished(this@MainActivity, "home_ui", value, diagnosticStarted, true,
+                    "durationMs=${android.os.SystemClock.elapsedRealtime() - started}")
                 ClickNoorDiagnostics.log(this@MainActivity, "ui", "button_action_succeeded",
                     "$value; durationMs=${android.os.SystemClock.elapsedRealtime() - started}")
             } catch (e: Exception) {
+                ClickNoorDiagnostics.operationFinished(this@MainActivity, "home_ui", value, diagnosticStarted, false,
+                    e.javaClass.simpleName + ": " + e.message.orEmpty())
                 ClickNoorDiagnostics.log(this@MainActivity, "ui", "button_action_failed",
                     "$value; ${e.javaClass.simpleName}; durationMs=${android.os.SystemClock.elapsedRealtime() - started}")
                 throw e
