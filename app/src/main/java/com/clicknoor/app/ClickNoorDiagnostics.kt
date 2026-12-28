@@ -15,6 +15,7 @@ object ClickNoorDiagnostics {
     private const val PREFS = "clicknoor_diagnostics"
     private const val KEY_EVENTS = "events"
     private const val KEY_LAST_SNAPSHOT = "last_runtime_snapshot"
+    private const val KEY_SNAPSHOT_HISTORY = "runtime_snapshot_history"
     private const val MAX_EVENTS = 2000
     private const val MAX_DETAIL = 240
     private val observedStores = ConcurrentHashMap.newKeySet<String>()
@@ -43,9 +44,12 @@ object ClickNoorDiagnostics {
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, error ->
                 try {
-                    val stack = error.stackTrace.take(12).joinToString(" <- ") { it.toString() }
+                    val stack = error.stackTrace.take(8).joinToString(" <- ") {
+                        it.className.substringAfterLast('.') + "." + it.methodName
+                    }
+                    val messageHash = sha256(error.message.orEmpty())
                     log(context, "crash", "uncaught_exception",
-                        "thread=${thread.name}; type=${error.javaClass.name}; message=${error.message.orEmpty()}; stack=$stack")
+                        "thread=${thread.name.take(32)}; type=${error.javaClass.name}; messageHash=$messageHash; stack=$stack")
                 } catch (_: Exception) { }
                 try { previous?.uncaughtException(thread, error) } catch (_: Exception) { }
             }
@@ -69,6 +73,15 @@ object ClickNoorDiagnostics {
                     "store=$store; key=$key; before=$before; after=$after")
             } catch (_: Exception) { }
         }
+    }
+
+    private fun sanitizeDetail(value: String): String {
+        var safe = value
+        safe = safe.replace(Regex("(?i)https?://\\S+"), "<url-redacted>")
+        safe = safe.replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "<email-redacted>")
+        safe = safe.replace(Regex("(?i)(token|password|secret|authorization|cookie)=?[^; ,]+"), "$1=<redacted>")
+        safe = safe.replace(Regex("\\b\\d{7,}\\b"), "<long-number>")
+        return safe.replace(Regex("[\\r\\n\\t]"), " ").take(MAX_DETAIL)
     }
 
     private fun isSafeKey(key: String): Boolean {
@@ -112,10 +125,19 @@ object ClickNoorDiagnostics {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             val active = cm?.activeNetwork
             val caps = if (active != null) cm?.getNetworkCapabilities(active) else null
+            val schema = JSONArray()
+            trackedStores.sorted().forEach { store ->
+                val keys = context.getSharedPreferences(store, Context.MODE_PRIVATE).all.keys
+                    .filter { isSafeKey(it) }.sorted()
+                schema.put(JSONObject().put("store", store).put("keys", JSONArray(keys)))
+            }
+            val schemaFingerprint = sha256(schema.toString())
             val snapshot = JSONObject()
                 .put("versionCode", versionCode).put("versionName", info.versionName.orEmpty())
-                .put("sdk", Build.VERSION.SDK_INT).put("device", Build.MANUFACTURER + "/" + Build.MODEL)
+                .put("package", context.packageName).put("sdk", Build.VERSION.SDK_INT)
+                .put("device", Build.MANUFACTURER + "/" + Build.MODEL)
                 .put("adminBuildId", BuildConfig.ADMIN_BUILD_ID)
+                .put("schemaFingerprint", schemaFingerprint)
                 .put("overlayPermission", if (Build.VERSION.SDK_INT >= 23) android.provider.Settings.canDrawOverlays(context) else true)
                 .put("accessibilityEnabled", isAccessibilityEnabled(context))
                 .put("networkAvailable", active != null)
@@ -125,8 +147,13 @@ object ClickNoorDiagnostics {
                 .put("meteredNetwork", cm?.isActiveNetworkMetered == true)
             val diag = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val oldRaw = diag.getString(KEY_LAST_SNAPSHOT, null)
-            if (!oldRaw.isNullOrBlank()) {
-                val old = try { JSONObject(oldRaw) } catch (_: Exception) { JSONObject() }
+            val old = if (!oldRaw.isNullOrBlank()) try { JSONObject(oldRaw) } catch (_: Exception) { JSONObject() } else null
+            if (old == null) {
+                log(context, "build_compare", "baseline_created", "أُنشئت بصمة أول تشغيل؛ لا توجد نسخة سابقة للمقارنة.")
+            } else {
+                val identityChanged = old.optLong("versionCode", -1L) != versionCode ||
+                    old.optString("adminBuildId") != BuildConfig.ADMIN_BUILD_ID ||
+                    old.optString("schemaFingerprint") != schemaFingerprint
                 val keys = old.keys().asSequence().toSet() + snapshot.keys().asSequence().toSet()
                 keys.sorted().forEach { key ->
                     val before = old.opt(key)?.toString() ?: "<غير مسجل>"
@@ -134,10 +161,22 @@ object ClickNoorDiagnostics {
                     if (before != after) log(context, "build_compare", "runtime_snapshot_changed",
                         "field=$key; before=$before; after=$after")
                 }
-            } else log(context, "build_compare", "baseline_created", "أُنشئت أول بصمة تشغيل؛ لا توجد بصمة سابقة للمقارنة.")
+                if (identityChanged) {
+                    diag.edit().putString("previous_build_snapshot", old.toString()).commit()
+                    log(context, "build_compare", "build_transition_detected",
+                        "oldBuild=${old.optString("adminBuildId")}; newBuild=${BuildConfig.ADMIN_BUILD_ID}; oldVersion=${old.optLong("versionCode")}; newVersion=$versionCode; schemaChanged=${old.optString("schemaFingerprint") != schemaFingerprint}")
+                }
+            }
+            if (old == null || old.toString() != snapshot.toString()) {
+                val history = try { JSONArray(diag.getString(KEY_SNAPSHOT_HISTORY, "[]")) } catch (_: Exception) { JSONArray() }
+                val next = JSONArray()
+                for (i in (history.length() - 19).coerceAtLeast(0) until history.length()) next.put(history.get(i))
+                next.put(JSONObject(snapshot.toString()).put("capturedAt", System.currentTimeMillis()).put("component", component.take(48)))
+                diag.edit().putString(KEY_SNAPSHOT_HISTORY, next.toString()).commit()
+            }
             diag.edit().putString(KEY_LAST_SNAPSHOT, snapshot.toString()).commit()
             log(context, "build_compare", "runtime_snapshot_captured",
-                "versionCode=$versionCode; versionName=${info.versionName.orEmpty()}; sdk=${Build.VERSION.SDK_INT}; vpn=${caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true}")
+                "buildId=${BuildConfig.ADMIN_BUILD_ID}; versionCode=$versionCode; schema=$schemaFingerprint; sdk=${Build.VERSION.SDK_INT}")
         } catch (e: Exception) {
             log(context, "diagnostics", "snapshot_failed", e.javaClass.simpleName + ": " + e.message.orEmpty())
         }
@@ -153,7 +192,7 @@ object ClickNoorDiagnostics {
             for (i in start until old.length()) next.put(old.get(i))
             next.put(JSONObject().put("time", System.currentTimeMillis())
                 .put("area", area.take(40)).put("action", action.take(80))
-                .put("detail", detail.replace(Regex("[\\r\\n\\t]"), " ").take(MAX_DETAIL)))
+                .put("detail", sanitizeDetail(detail)))
             prefs.edit().putString(KEY_EVENTS, next.toString()).commit()
         } catch (_: Exception) { }
     }
