@@ -74,7 +74,7 @@ object ClickNoorDiagnostics {
     private fun isSafeKey(key: String): Boolean {
         val k = key.lowercase()
         return listOf("token", "password", "secret", "auth", "cookie", "messagebody",
-            "steps", "paths", "route", "history", "chat", "proof", "payment").none { it in k }
+            "steps", "paths", "history", "chat", "proof", "payment", "messagebody").none { it in k }
     }
 
     private fun compactValue(value: Any?): String {
@@ -103,7 +103,7 @@ object ClickNoorDiagnostics {
             val snapshot = JSONObject()
                 .put("versionCode", versionCode).put("versionName", info.versionName.orEmpty())
                 .put("sdk", Build.VERSION.SDK_INT).put("device", Build.MANUFACTURER + "/" + Build.MODEL)
-                .put("component", component)
+                .put("adminBuildId", BuildConfig.ADMIN_BUILD_ID)
                 .put("overlayPermission", if (Build.VERSION.SDK_INT >= 23) android.provider.Settings.canDrawOverlays(context) else true)
                 .put("networkInternet", caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
                 .put("networkValidated", caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
