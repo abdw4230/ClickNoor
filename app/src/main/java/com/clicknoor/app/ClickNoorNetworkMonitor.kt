@@ -26,7 +26,7 @@ object ClickNoorNetworkMonitor {
             executor = service
             service.scheduleWithFixedDelay({
                 try { sample(app, "during_protection") } catch (_: Exception) { }
-            }, 30, 30, TimeUnit.SECONDS)
+            }, 60, 60, TimeUnit.SECONDS)
         }
     }
 
@@ -75,12 +75,37 @@ object ClickNoorNetworkMonitor {
             } finally { conn?.disconnect() }
         }
         val latency = if (success > 0) latencyTotal / success else -1L
+        var downloadMbps = -1.0
+        if (phase == "before_protection" || phase == "after_protection") {
+            var speedConn: HttpURLConnection? = null
+            try {
+                val speedUrl = URL("https://speed.cloudflare.com/__down?bytes=262144")
+                speedConn = (network?.openConnection(speedUrl) as? HttpURLConnection)
+                    ?: (speedUrl.openConnection() as HttpURLConnection)
+                speedConn.connectTimeout = 5000
+                speedConn.readTimeout = 8000
+                val speedStart = SystemClock.elapsedRealtime()
+                val bytes = speedConn.inputStream.use { input ->
+                    val buffer = ByteArray(8192); var total = 0
+                    while (total < 262144) {
+                        val n = input.read(buffer, 0, minOf(buffer.size, 262144 - total))
+                        if (n < 0) break
+                        total += n
+                    }
+                    total
+                }
+                val elapsed = (SystemClock.elapsedRealtime() - speedStart).coerceAtLeast(1)
+                if (bytes > 0) downloadMbps = bytes * 8.0 / elapsed / 1000.0
+            } catch (_: Exception) {
+                downloadMbps = -1.0
+            } finally { speedConn?.disconnect() }
+        }
         val record = org.json.JSONObject()
             .put("time", System.currentTimeMillis()).put("phase", phase).put("transport", transport)
             .put("androidValidated", caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
             .put("internetCapability", caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
             .put("httpsProbeSuccesses", success).put("httpsProbeCount", probes.size)
-            .put("averageHttpsLatencyMs", latency).put("probes", details)
+            .put("averageHttpsLatencyMs", latency).put("downloadMbps", downloadMbps).put("downloadTestBytes", if (downloadMbps >= 0) 262144 else 0).put("probes", details)
         val prefs = context.getSharedPreferences("clicknoor_network_monitor", Context.MODE_PRIVATE)
         val history = try { org.json.JSONArray(prefs.getString("samples", "[]")) }
             catch (_: Exception) { org.json.JSONArray() }
