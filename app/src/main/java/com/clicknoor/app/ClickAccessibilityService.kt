@@ -2548,6 +2548,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // Compatibility fallback for other VPN apps or versions without that ID.
    // Stop as soon as the exact visible title is found; only collect additional
    // matches when the app exposes duplicate visible exact labels.
+   var visited=0
    if(matches.isEmpty()){
     val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
     queue.add(AccessibilityNodeInfo.obtain(root))
