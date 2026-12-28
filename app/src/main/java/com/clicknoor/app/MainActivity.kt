@@ -49,6 +49,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ClickNoorDiagnostics.installCrashCapture(this)
+        ClickNoorDiagnostics.log(this, "app", "activity_created")
         render()
     }
 
@@ -213,9 +215,10 @@ class MainActivity : Activity() {
         parent.addView(paths, full())
         parent.addView(space(14))
         val diagnostics = card()
-        diagnostics.addView(title("مركز التشخيص"))
-        diagnostics.addView(note("يسجل ضغطات أزرار التطبيق ونتائج تنفيذها محليًا، ويحتفظ بآخر ٢٠٠٠ حدث."))
-        diagnostics.addView(action("عرض سجل التشخيص وتصديره", cyan) { showDiagnosticsDialog() }, full())
+        diagnostics.addView(title("التشخيص الشامل"))
+        diagnostics.addView(note("مراقبة أحداث التطبيق والأخطاء غير المتوقعة وحالة الجهاز والاتصال، مع تقرير محلي قابل للتصدير."))
+        diagnostics.addView(note("الأحداث المسجلة: ${ClickNoorDiagnostics.count(this)}    •    الأخطاء: ${ClickNoorDiagnostics.errorCount(this)}"))
+        diagnostics.addView(action("فتح لوحة التشخيص الشامل", cyan) { showComprehensiveDiagnosticsDialog() }, full())
         parent.addView(diagnostics, full())
         parent.addView(space(14))
         parent.addView(action("إيقاف التنفيذ", Color.rgb(178, 55, 77)) {
@@ -592,27 +595,41 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showDiagnosticsDialog() {
+    private fun showComprehensiveDiagnosticsDialog() {
         val report = ClickNoorDiagnostics.export(this)
-        val recent = ClickNoorDiagnostics.recent(this, 80)
+        val recent = ClickNoorDiagnostics.recent(this, 100)
+        val summary = "التشخيص الشامل — الإصدار الثاني\\n" +
+            "إجمالي الأحداث: ${ClickNoorDiagnostics.count(this)}\\n" +
+            "الأخطاء المسجلة: ${ClickNoorDiagnostics.errorCount(this)}\\n\\n" +
+            "آخر ١٠٠ حدث:\\n\\n" + recent
         AlertDialog.Builder(this)
-            .setTitle("مركز التشخيص — ${ClickNoorDiagnostics.count(this)} حدث")
-            .setMessage("آخر ٨٠ حدثًا:\\n\\n$recent")
+            .setTitle("لوحة التشخيص الشامل")
+            .setMessage(summary)
             .setPositiveButton("نسخ التقرير الكامل") { _, _ ->
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("ClickNoor diagnostics", report))
-                Toast.makeText(this, "تم نسخ تقرير التشخيص", Toast.LENGTH_LONG).show()
-                ClickNoorDiagnostics.log(this, "diagnostics", "report_copied")
+                clipboard.setPrimaryClip(ClipData.newPlainText("ClickNoor comprehensive diagnostics", ClickNoorDiagnostics.export(this)))
+                Toast.makeText(this, "تم نسخ تقرير التشخيص الشامل", Toast.LENGTH_LONG).show()
+                ClickNoorDiagnostics.log(this, "diagnostics", "comprehensive_report_copied")
             }
             .setNeutralButton("مشاركة التقرير") { _, _ ->
-                ClickNoorDiagnostics.log(this, "diagnostics", "report_share_requested")
+                val currentReport = ClickNoorDiagnostics.export(this)
+                ClickNoorDiagnostics.log(this, "diagnostics", "comprehensive_report_share_requested")
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                     type = "application/json"
-                    putExtra(Intent.EXTRA_SUBJECT, "ClickNoor diagnostics")
-                    putExtra(Intent.EXTRA_TEXT, report)
-                }, "إرسال تقرير التشخيص"))
+                    putExtra(Intent.EXTRA_SUBJECT, "ClickNoor comprehensive diagnostics")
+                    putExtra(Intent.EXTRA_TEXT, currentReport)
+                }, "مشاركة تقرير التشخيص الشامل"))
             }
-            .setNegativeButton("إغلاق", null)
+            .setNegativeButton("مسح السجل") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setMessage("مسح جميع الأحداث والأخطاء المحلية؟")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("مسح") { _, _ ->
+                        ClickNoorDiagnostics.clear(this)
+                        Toast.makeText(this, "تم مسح السجل المحلي", Toast.LENGTH_SHORT).show()
+                        render()
+                    }.show()
+            }
             .show()
     }
 
