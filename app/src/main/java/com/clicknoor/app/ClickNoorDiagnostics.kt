@@ -260,8 +260,12 @@ object ClickNoorDiagnostics {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val health = try { JSONObject(prefs.getString(KEY_HEALTH, "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         val incidents = try { JSONArray(prefs.getString("incidents", "[]")) } catch (_: Exception) { JSONArray() }
-        return JSONObject().put("format", "clicknoor-diagnostic-analysis-v1").put("health", health)
-            .put("incidents", incidents)
+        val currentSnapshot = try { JSONObject(prefs.getString(KEY_LAST_SNAPSHOT, "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val previousSnapshot = try { JSONObject(prefs.getString("previous_build_snapshot", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val snapshotHistory = try { JSONArray(prefs.getString(KEY_SNAPSHOT_HISTORY, "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        return JSONObject().put("format", "clicknoor-diagnostic-analysis-v2").put("health", health)
+            .put("incidents", incidents).put("currentSnapshot", currentSnapshot)
+            .put("previousBuildSnapshot", previousSnapshot).put("snapshotHistory", snapshotHistory)
             .put("note", "الارتباط الزمني لا يثبت السببية. لا تُحذف التغييرات السليمة تلقائيًا؛ يلزم إعادة اختبار الوظيفة المتأثرة.").toString(2)
     }
     fun export(context: Context): String {
