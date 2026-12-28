@@ -1119,12 +1119,6 @@ class MainActivity : Activity() {
     private fun buildHomePage(parent: LinearLayout) {
         buildHeader(parent)
         parent.addView(title("لوحة التحكم"), LinearLayout.LayoutParams(-1, dp(28)))
-        val issueRows = try {
-            val saved = JSONArray(getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).getString("issues", "[]").orEmpty())
-            (0 until saved.length()).mapNotNull { i -> try { saved.getJSONObject(i) } catch (_: Exception) { null } }
-        } catch (_: Exception) { emptyList<JSONObject>() }
-        val issuesCount = issueRows.size
-        val movedIssuesCount = issueRows.count { it.optString("status") == "moved" }
         val screenWidthDp = resources.configuration.screenWidthDp
         val screenHeightDp = resources.configuration.screenHeightDp
         val stabilityEnabled = learning.getBoolean("monitorUiStability", true)
@@ -1142,11 +1136,8 @@ class MainActivity : Activity() {
             Triple("✎" to "تعديل النقرات", panel2, { showStepEditor(null) }),
             Triple("＋" to (learning.getString("activeSavedPath", "").orEmpty().takeIf { it.isNotBlank() }?.let { "حفظ: $it" } ?: "حفظ المسار الحالي"), accent, { saveCurrentPathDialog() }),
             Triple("▧" to "الخلفيات", Color.rgb(91, 82, 175), { showHomeBackgroundDialog() }),
-            Triple("⚠ $issuesCount" to "رسائل الأخطاء", Color.rgb(135, 48, 68), { showPathIssuesDialog() }),
-            Triple("ⓘ" to "مركز تشخيص الأخطاء", Color.rgb(150, 76, 48), { showPathIssuesDialog() }),
             Triple("▤" to "سجل التشخيص الشامل", Color.rgb(25, 125, 150), { showDiagnosticsDialog() }),
             Triple("✓" to "التكرارات الناجحة", Color.rgb(25, 135, 105), { showSuccessfulCyclesDialog() }),
-            Triple("↗ $movedIssuesCount" to "أخطاء الزر المنقول", Color.rgb(24, 125, 132), { showPathIssuesDialog(movedOnly = true) }),
             Triple("🔔" to "إشعارات التشغيل", Color.rgb(91, 72, 170), { showRunNotificationsDialog() }),
             Triple("⚡" to "السرعة والتكرار", Color.rgb(40, 117, 160), { showPlaybackSettingsDialog() }),
             Triple("🌐" to "مدير VPN الخارجي", Color.rgb(72, 91, 166), { showExternalVpnManager() }),
@@ -1338,7 +1329,7 @@ class MainActivity : Activity() {
                 "استورد وصدّر ملف المسار من متصفح الملفات داخل التطبيق، مع بيانات المسار والبيانات المساندة المتاحة.",
                 "«حفظ هذه» لمراجعة سجل التعلّم والتغييرات الاختيارية؛ مراجع الخطوات الأساسية تُحفظ تلقائيًا ولا تنتظر اعتمادًا.",
                 "خصص خلفية الصفحة الرئيسية والبطاقات والنوافذ والقائمة العائمة بصورة أو لون مستقل.",
-                "استخدم مساعد ClickNoor الذكي ورسائل الأخطاء وسجل التكرارات لمتابعة المسار وتحسينه."
+                "استخدم مساعد ClickNoor الذكي وسجل التشخيص الشامل والتكرارات الناجحة لمتابعة المسار وتحسينه."
             ),
             "٩ ـ التوافق والإعداد الأولي" to listOf(
                 "يعمل دون الحاجة إلى Root، مع الالتزام بقيود Android وصلاحياته.",
@@ -1365,7 +1356,7 @@ class MainActivity : Activity() {
             content.addView(section, full())
             content.addView(space(9))
         }
-        content.addView(note("أزرار القائمة الرئيسية: «مميزات التطبيق» يفتح هذا الدليل، «طريقة الاستخدام» يشرح خطوات العمل، «حفظ هذه» يراجع سجل التعلم، «مساعد ClickNoor الذكي» يفتح المساعد، «الحساب والاشتراك» لإدارة الحساب، «إدارة المسارات» لفتح/حفظ/استيراد/تصدير المسارات، «تشغيل المسار الحالي» للتنفيذ، «تعديل النقرات» لتحرير الخطوات، «حفظ المسار الحالي» لحفظ الاسم والبيانات، «الخلفيات» لتخصيص المظهر، «رسائل الأخطاء» و«أخطاء الزر المنقول» لمراجعة الأعطال، «التكرارات الناجحة» لمراجعة النتائج، «إشعارات التشغيل» لسجل التنفيذ، «السرعة والتكرار» لضبط الأداء، «مدير VPN الخارجي» لإعداد تطبيقات VPN، وأزرار أذونات Android والاستقرار وفحص الأغطية والحماية وDNS وإدارة VPN لتشغيل هذه الوظائف أو إيقافها، و«إعدادات إضافية» للإعدادات المتقدمة، و«إيقاف التنفيذ» لإيقاف المسار."));
+        content.addView(note("أزرار القائمة الرئيسية: «مميزات التطبيق» يفتح هذا الدليل، «طريقة الاستخدام» يشرح خطوات العمل، «حفظ هذه» يراجع سجل التعلم، «مساعد ClickNoor الذكي» يفتح المساعد، «الحساب والاشتراك» لإدارة الحساب، «إدارة المسارات» لفتح/حفظ/استيراد/تصدير المسارات، «تشغيل المسار الحالي» للتنفيذ، «تعديل النقرات» لتحرير الخطوات، «حفظ المسار الحالي» لحفظ الاسم والبيانات، «الخلفيات» لتخصيص المظهر، «سجل التشخيص الشامل» لمراجعة الأحداث والأعطال، «التكرارات الناجحة» لمراجعة النتائج، «إشعارات التشغيل» لسجل التنفيذ، «السرعة والتكرار» لضبط الأداء، «مدير VPN الخارجي» لإعداد تطبيقات VPN، وأزرار أذونات Android والاستقرار وفحص الأغطية والحماية وDNS وإدارة VPN لتشغيل هذه الوظائف أو إيقافها، و«إعدادات إضافية» للإعدادات المتقدمة، و«إيقاف التنفيذ» لإيقاف المسار."));
         content.addView(note("القائمة العائمة: زر الفقاعة يفتح القائمة أو يعيد إظهارها بعد إخفائها/تصغيرها. اضغط مطولًا على أي زر داخل القائمة لعرض اسمه لمدة قصيرة؛ كما يظهر الاسم عند الإتاحة في وصف الزر. زر إخفاء/تصغير القائمة يخفي اللوحة مؤقتًا ويُبقي فقاعة الفتح. أزرار القائمة تشمل تسجيل الخطوة التالية، تشغيل المسار أو آخر خطوة أو من رقم محدد، الإيقاف المؤقت والاستئناف والإيقاف، إضافة/استبدال/إدراج خطوة، النقر المتعدد والضغط المطول والسحب والتمرير، لصق الكلمات المحفوظة والنص العشوائي وأسماء الأولاد والبنات، الرجوع والرئيسية والتطبيقات الأخيرة والإشعارات ووضع الطيران وفتح التطبيقات، واختيار مسار محفوظ وإعداد التكرار والسرعة."));
         content.addView(note("ملاحظة: الميزات التي تتعامل مع تطبيقات خارجية تعتمد على واجهة التطبيق المستهدف وإصدار Android. لا يمكن ضمان العثور على كل عنصر أو إغلاق كل إعلان في جميع التطبيقات."))
         val scroll = ScrollView(this).apply {
@@ -1745,257 +1736,6 @@ class MainActivity : Activity() {
                 .show()
         }
         dialog.show()
-    }
-
-    private fun showPathIssuesDialog(movedOnly: Boolean = false) {
-        val prefs = getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE)
-        val issues = try { JSONArray(prefs.getString("issues", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
-        val allRows = (0 until issues.length()).mapNotNull { index ->
-            try { issues.getJSONObject(index) } catch (_: Exception) { null }
-        }
-        val rows = if (movedOnly) allRows.filter { it.optString("status") == "moved" } else allRows
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-        }
-        if (!movedOnly) {
-            val categoryOf: (JSONObject) -> String = { issue ->
-                val raw = (issue.optString("stepType") + " " + issue.optString("target") + " " +
-                    issue.optString("pathName") + " " + issue.optString("description")).lowercase(java.util.Locale.ROOT)
-                when {
-                    raw.contains("gallery") || raw.contains("صورة") || raw.contains("معرض") -> "الصور والمعرض"
-                    raw.contains("vpn") || raw.contains("open") || raw.contains("خادم") || raw.contains("سيرفر") -> "VPN والاتصال"
-                    raw.contains("permission") || raw.contains("صلاح") -> "الصلاحيات"
-                    raw.contains("import") || raw.contains("export") || raw.contains("استيراد") || raw.contains("تصدير") -> "الاستيراد والتصدير"
-                    else -> "المسارات والتنفيذ"
-                }
-            }
-            val categoryCounts = allRows.filter { it.optString("status") == "failed" || it.optString("status") == "second_attempt_failed" }
-                .groupingBy(categoryOf).eachCount()
-            val categorySummary = if (categoryCounts.isEmpty()) "لا توجد إخفاقات مصنفة بعد" else
-                categoryCounts.entries.sortedByDescending { it.value }.joinToString("   •   ") { "${it.key}: ${it.value}" }
-            content.addView(TextView(this).apply {
-                text = "تصنيف المشاكل\\n$categorySummary"
-                textSize = 12f
-                setTextColor(Color.rgb(170, 205, 230))
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                background = shape(Color.rgb(28, 40, 66), 12)
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
-            content.addView(TextView(this).apply {
-                text = "نسخ تقرير التشخيص الكامل"
-                textSize = 14f
-                gravity = Gravity.CENTER
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-                setPadding(dp(12), dp(13), dp(12), dp(13))
-                background = shape(Color.rgb(42, 104, 145), 12)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    val report = buildString {
-                        append("ClickNoor AI — تقرير التشخيص الكامل\\n")
-                        append("وقت إنشاء التقرير: ").append(java.text.SimpleDateFormat("yyyy/MM/dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())).append("\\n")
-                        append("إجمالي السجلات: ").append(allRows.size).append("\\n")
-                        append("تصنيف الإخفاقات: ").append(categorySummary).append("\\n\\n")
-                        allRows.forEachIndexed { i, row ->
-                            append("========== المشكلة ").append(i + 1).append(" ==========\\n")
-                            append(row.toString()).append("\\n\\n")
-                        }
-                    }
-                    val clip = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clip.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor Diagnostic Report", report))
-                    Toast.makeText(this@MainActivity, "تم نسخ تقرير التشخيص الكامل", Toast.LENGTH_LONG).show()
-                }
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-            val finalFailures = allRows.filter { it.optString("status") == "failed" || it.optString("status") == "second_attempt_failed" }
-                .filter { it.optInt("cycle") > 0 }
-                .distinctBy { it.optString("pathName") + ":" + it.optInt("cycle") }
-                .sortedWith(compareBy<JSONObject> { it.optString("pathName") }.thenBy { it.optInt("cycle") })
-            val failedRouteNumbers = finalFailures.map { item ->
-                val path = item.optString("pathName", "مسار غير محدد").ifBlank { "مسار غير محدد" }
-                "$path — التكرار ${item.optInt("cycle")}"
-            }
-            val totalCycles = allRows.map { it.optInt("totalCycles") }.maxOrNull()
-                ?: learning.getInt("interruptedRunCycles", 0)
-            content.addView(TextView(this).apply {
-                text = "التكرارات الفاشلة: ${finalFailures.size} من أصل ${totalCycles.coerceAtLeast(finalFailures.size)}"
-                textSize = 14f
-                setTextColor(Color.rgb(255, 170, 150))
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setPadding(0, dp(8), 0, dp(8))
-            })
-            val numbersText = "التكرارات الفاشلة للمسارات:\n" + if (failedRouteNumbers.isEmpty()) "لا يوجد" else failedRouteNumbers.joinToString("\n")
-            content.addView(TextView(this).apply {
-                text = "نسخ أرقام التكرارات الفاشلة كلها"
-                textSize = 13f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                setPadding(dp(12), dp(11), dp(12), dp(11))
-                background = shape(Color.rgb(42, 104, 145), 12)
-                isClickable = true
-                setOnClickListener {
-                    val clip = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clip.setPrimaryClip(android.content.ClipData.newPlainText("التكرارات الفاشلة للمسارات", numbersText + "\nالعدد: ${finalFailures.size} من أصل ${totalCycles.coerceAtLeast(finalFailures.size)}"))
-                    Toast.makeText(this@MainActivity, "تم نسخ ${finalFailures.size} تكرار فاشل مع اسم المسار", Toast.LENGTH_SHORT).show()
-                }
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-        }
-        content.addView(TextView(this).apply {
-            text = if (movedOnly) "سجل أخطاء الزر المنقول" else "سجل متابعة المسارات"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER_VERTICAL
-        })
-        content.addView(TextView(this).apply {
-            text = if (movedOnly) "هذا القسم يعرض رسائل اكتشاف الزر المنقول فقط، من الأقدم إلى الأحدث. أحدث رسالة تظهر في الأسفل." else "يتم الاحتفاظ بآخر 1000 رسالة، مرتبة من الأقدم إلى الأحدث. أحدث رسالة تظهر في الأسفل."
-            textSize = 12f
-            setTextColor(Color.rgb(170, 184, 210))
-            setPadding(0, dp(5), 0, dp(12))
-        })
-        if (rows.isEmpty()) {
-            content.addView(TextView(this).apply {
-                text = if (movedOnly) "لا توجد رسائل للزر المنقول حتى الآن." else "لا توجد رسائل أخطاء مسجلة حتى الآن. عند تعثر أي تكرار ستظهر رسالته هنا."
-                textSize = 14f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                setPadding(dp(18), dp(28), dp(18), dp(28))
-                background = shape(Color.rgb(28, 40, 66), 14)
-            })
-        } else {
-            rows.forEachIndexed { index, issue ->
-                val state = when (issue.optString("status")) {
-                    "needs_confirmation" -> "تحتاج تأكيد"
-                    "moved" -> "زر منقول"
-                    "cycle_succeeded" -> "اكتمل التكرار بنجاح"
-                    "retrying" -> "إعادة المحاولة"
-                    "fallback_succeeded" -> "نجحت خطوة بديلة"
-                    "fallback_failed" -> "فشلت خطوة بديلة"
-                    "second_attempt_failed" -> "فشل للمرة الثانية"
-                    else -> "فشل"
-                }
-                val time = try {
-                    java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm:ss", java.util.Locale.getDefault())
-                        .format(java.util.Date(issue.optLong("time")))
-                } catch (_: Exception) { "وقت غير معروف" }
-                val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(13), dp(10), dp(13), dp(10))
-                    background = shape(Color.rgb(25, 38, 63), 14)
-                    isClickable = true
-                    isFocusable = true
-                }
-                card.addView(TextView(this).apply {
-                    text = "${index + 1}. $state   •   التكرار ${issue.optInt("cycle")}   •   الخطوة ${issue.optInt("step")}"
-                    textSize = 13f
-                    setTextColor(when (issue.optString("status")) {
-                        "moved", "cycle_succeeded", "fallback_succeeded" -> Color.rgb(90, 205, 160)
-                        "needs_confirmation", "retrying" -> Color.rgb(255, 190, 90)
-                        else -> Color.rgb(255, 125, 135)
-                    })
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
-                })
-                card.addView(TextView(this).apply {
-                    text = issue.optString("reason", "خطأ غير محدد")
-                    textSize = 14f
-                    setTextColor(Color.WHITE)
-                    setPadding(0, dp(6), 0, dp(5))
-                    maxLines = 4
-                })
-                card.addView(TextView(this).apply {
-                    text = time + "   •   اضغط لعرض التفاصيل"
-                    textSize = 11f
-                    setTextColor(Color.rgb(155, 174, 205))
-                })
-                card.setOnClickListener {
-                    val statusText = when(issue.optString("status","failed")) {
-                        "needs_confirmation" -> "تحتاج تأكيدك"
-                        "failed" -> "فشل مؤكد"
-                        "second_attempt_failed" -> "فشلت المحاولة الثانية وتم تجاوز هذا التكرار"
-                        "cycle_succeeded" -> "اكتمل هذا التكرار بنجاح"
-                        "retrying" -> "فشلت المحاولة الأولى وأعيد التكرار من أوله"
-                        "moved" -> "تم اكتشاف زر منقول — سيتم النقر على موضعه الحالي"
-                        else -> issue.optString("status")
-                    }
-                    val detailContent = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(18), dp(10), dp(18), dp(8))
-                    }
-                    detailContent.addView(TextView(this@MainActivity).apply {
-                        text = "الحالة: $statusText\n" +
-                            "المسار: ${issue.optString("pathName","غير محدد")}\n" +
-                            "التكرار رقم: ${issue.optInt("cycle")}\n" +
-                            "الخطوة رقم: ${issue.optInt("step")}\n" +
-                            "نوع الخطوة: ${issue.optString("stepType","غير معروف")}\n" +
-                            "الهدف: ${issue.optString("target","غير محدد")}\n" +
-                            "وصف الخطوة: ${issue.optString("description", "غير متاح")}\n" +
-                            "سبب المشكلة: ${issue.optString("reason", "غير محدد")}\n" +
-                            "التطبيق الظاهر: ${issue.optString("packageName","غير معروف")}\n" +
-                            "آخر حدث: ${issue.optString("lastUiEvent","لا يوجد")} — ${issue.optString("lastUiEventText","")}\n" +
-                            "وقت التسجيل: $time\n\n" +
-                            "تقرير التشخيص بدون صور:\n" +
-                            issue.optString("diagnosticReport", issue.optString("screenSnapshot","غير متاح")).take(6500)
-                        textSize = 13f
-                        setTextColor(Color.WHITE)
-                    })
-                    detailContent.addView(TextView(this@MainActivity).apply {
-                        text = "لم يتم التقاط أو حفظ أي صورة. التقرير مبني على عناصر الواجهة وأحداث أندرويد فقط."
-                        textSize = 12f
-                        setTextColor(Color.rgb(120, 220, 180))
-                        setPadding(0, dp(10), 0, dp(4))
-                    })
-                    val detailScroll = ScrollView(this@MainActivity).apply { addView(detailContent) }
-                    val detailDialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this@MainActivity, android.R.style.Theme_Material_Dialog_Alert))
-                        .setTitle("تفاصيل المشكلة")
-                        .setView(detailScroll)
-                        .setNeutralButton("نسخ التقرير") { _, _ ->
-                            val fullReport = "ClickNoor AI — تقرير مشكلة\\n" + issue.toString()
-                            val clip = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            clip.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor Issue", fullReport))
-                            Toast.makeText(this@MainActivity, "تم نسخ تفاصيل المشكلة", Toast.LENGTH_SHORT).show()
-                        }
-                        .setPositiveButton("رجوع") { _, _ -> showPathIssuesDialog(movedOnly) }
-                        .create()
-                    detailDialog.setOnShowListener {
-                        detailDialog.window?.setLayout(
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        detailScroll.isFillViewport = true
-                    }
-                    detailDialog.show()
-                }
-                content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
-                    bottomMargin = dp(9)
-                })
-            }
-        }
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(content)
-        }
-        val dialog = ThemedAppAlertBuilder(android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Dialog_Alert))
-            .setTitle(if (movedOnly) "أخطاء الزر المنقول (${rows.size})" else "رسائل فشل المسارات (${rows.size}/1000)")
-            .setView(scroll)
-            .setPositiveButton("إغلاق", null)
-            .setNeutralButton(if (movedOnly) "مسح أخطاء الزر المنقول" else "مسح السجل") { _, _ ->
-                if (movedOnly) {
-                    val remaining = JSONArray()
-                    for (i in 0 until issues.length()) {
-                        val item = try { issues.getJSONObject(i) } catch (_: Exception) { null }
-                        if (item != null && item.optString("status") != "moved") remaining.put(item)
-                    }
-                    prefs.edit().putString("issues", remaining.toString()).apply()
-                } else {
-                    prefs.edit().putString("issues", "[]").apply()
-                }
-                Toast.makeText(this, if (movedOnly) "تم مسح سجل أخطاء الزر المنقول فقط" else "تم مسح سجل الأخطاء", Toast.LENGTH_SHORT).show()
-                render()
-            }
-            .create()
-        dialog.show()
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun showSuccessfulCyclesDialog() {
