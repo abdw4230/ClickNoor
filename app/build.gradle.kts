@@ -13,8 +13,8 @@ android {
         applicationId = "com.clicknoor.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0-full"
+        versionCode = 11
+        versionName = "11.4"
         val adminBuildId = System.getenv("CLICKNOOR_ADMIN_BUILD_ID") ?: "000000"
         buildConfigField("String", "ADMIN_BUILD_ID", "\"$adminBuildId\"")
     }
@@ -41,7 +41,7 @@ android {
 }
 
 dependencies {
-    // Retain OpenCV native runtime bundled in the full-size ClickNoor APK.
+    // Retain OpenCV native runtime bundled in the full ClickNoor APK.
     implementation("org.opencv:opencv:4.10.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
