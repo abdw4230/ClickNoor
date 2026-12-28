@@ -81,20 +81,16 @@ class MainActivity : Activity() {
         return false
     }
 
-    private var diagnosticGatePassed = false
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ClickNoorDiagnostics.installCrashCapture(this)
         ClickNoorDiagnostics.log(this, "app", "activity_created")
         getSharedPreferences("clicknoor_ai_issues", MODE_PRIVATE).edit().clear().apply()
-        // Always show the read-only comprehensive diagnostics before login, permissions,
-        // announcements, or any app feature is started.
-        showDiagnosticEntry()
+        // Start normally; comprehensive diagnostics remain available from the in-app menu.
+        continueIntoApp()
     }
 
     private fun continueIntoApp() {
-        diagnosticGatePassed = true
         if (!requireLogin()) return
         upgradeSavedRoutesForSemanticPlayback()
         render()
@@ -231,7 +227,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (!diagnosticGatePassed) return
         if (!requireLogin()) return
         if (pendingGalleryExtractionFolderPicker && hasAllFilesAccess()) {
             pendingGalleryExtractionFolderPicker = false
