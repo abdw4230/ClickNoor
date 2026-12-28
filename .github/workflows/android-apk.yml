@@ -6,7 +6,7 @@ name: Build ClickNoor APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "master", "feature/visual-long-press-replay", "rebuild-from-1904", "icon-fix-from-1957" ]
+    branches: [ "main", "master", "feature/visual-long-press-replay", "rebuild-from-1904", "icon-fix-from-1957", "diagnostics-auto-analysis-1989" ]
   pull_request:
     branches: [ "feature/visual-long-press-replay" ]
 
