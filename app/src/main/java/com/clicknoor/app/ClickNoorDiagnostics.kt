@@ -6,8 +6,6 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.PrintWriter
-import java.io.StringWriter
 
 /**
  * Comprehensive local diagnostic journal. Bounded and privacy-conscious:
@@ -75,7 +73,7 @@ object ClickNoorDiagnostics {
         var count = 0
         for (i in 0 until all.length()) {
             val e = all.optJSONObject(i) ?: continue
-            if (e.optString("area").startsWith("error") || e.optString("area") == "fatal") count++
+            if (e.optString("area").startsWith("error") || e.optString("area") == "fatal" || e.optString("action").contains("fail", true) || e.optString("action").contains("exception", true)) count++
         }
         return count
     }
@@ -90,11 +88,10 @@ object ClickNoorDiagnostics {
 
     fun export(context: Context): String {
         val appInfo = try {
-            val info = if (Build.VERSION.SDK_INT >= 33)
-                context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
-            else @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0)
+            @Suppress("DEPRECATION")
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
             JSONObject().put("versionName", info.versionName ?: "unknown")
-                .put("versionCode", if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong())
+                .put("versionCode", info.versionCode.toLong())
         } catch (_: Exception) { JSONObject() }
 
         val network = try {
