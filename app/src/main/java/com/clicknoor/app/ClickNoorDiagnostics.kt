@@ -53,9 +53,9 @@ object ClickNoorDiagnostics {
         try {
             val info = if (Build.VERSION.SDK_INT >= 33)
                 app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
-            else @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0)
+            else app.packageManager.getPackageInfo(app.packageName, 0)
             result.put("appVersionName", info.versionName ?: "")
-            result.put("appVersionCode", if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode)
+            result.put("appVersionCode", if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode)
             result.put("adminBuildId", BuildConfig.ADMIN_BUILD_ID)
         } catch (e: Exception) {
             result.put("packageInfoError", e.javaClass.simpleName)
@@ -176,6 +176,6 @@ object ClickNoorDiagnostics {
     /** Permanently clears the complete event journal. Does not append a "cleared" event. */
     fun clear(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_EVENTS).commit()
+            .edit().remove(KEY_EVENTS).remove(KEY_METRICS).commit()
     }
 }
