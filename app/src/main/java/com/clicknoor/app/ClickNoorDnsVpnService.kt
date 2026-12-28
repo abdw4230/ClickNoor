@@ -194,8 +194,11 @@ class ClickNoorDnsVpnService : VpnService() {
         val dnsLength = udpLength - 8
         if (dnsLength < 17) return null
         val dnsQuery = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
+        ClickNoorDiagnostics.metric(this, "dns_queries_seen")
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         val host = readQuestionName(raw, dnsOffset, dnsLength)
         if (host == null) {
+            ClickNoorDiagnostics.metric(this, "dns_parse_bypass")
             // Fail open for DNS wire formats we do not parse: forward the original
             // query unchanged so EDNS, compressed questions and future record types
             // do not break ordinary browsing. Filtering is applied only when the
@@ -203,18 +206,33 @@ class ClickNoorDnsVpnService : VpnService() {
             ClickNoorDiagnostics.log(this, "dns_filter", "dns_query_parse_bypass", "Unparsed DNS question forwarded without filtering")
             val passthrough = forwardDns(dnsQuery)
             val safeAnswer = passthrough?.takeIf { validDnsResponse(dnsQuery, it) }
-                ?: dnsErrorResponse(dnsQuery, 2)
+                ?: dnsErrorResponse(dnsQuery, 2).also { ClickNoorDiagnostics.metric(this, "dns_upstream_errors") }
+            if (validDnsResponse(dnsQuery, safeAnswer)) ClickNoorDiagnostics.metric(this, "dns_forwarded")
+            ClickNoorDiagnostics.metric(this, "dns_resolution_count")
+            ClickNoorDiagnostics.metric(this, "dns_resolution_total_ms",
+                android.os.SystemClock.elapsedRealtime() - startedAt)
             return buildIpv4UdpReply(raw, ipHeader, srcPort, safeAnswer)
         }
         val dnsResponse = if (isBlocked(host)) {
+            ClickNoorDiagnostics.metric(this, "dns_blocked")
             ClickNoorDiagnostics.log(this, "dns_filter", "ad_domain_blocked", host)
             blockedResponse(dnsQuery)
         } else {
-            forwardDns(dnsQuery) ?: run {
+            val upstream = forwardDns(dnsQuery)
+            if (upstream == null) {
+                ClickNoorDiagnostics.metric(this, "dns_upstream_errors")
                 ClickNoorDiagnostics.log(this, "dns_filter", "dns_upstream_failed_servfail", host)
                 dnsErrorResponse(dnsQuery, 2)
+            } else {
+                ClickNoorDiagnostics.metric(this, "dns_forwarded")
+                upstream
             }
         }
+        val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+        ClickNoorDiagnostics.metric(this, "dns_resolution_count")
+        ClickNoorDiagnostics.metric(this, "dns_resolution_total_ms", elapsed)
+        if (elapsed >= 1500L) ClickNoorDiagnostics.log(this, "dns_filter", "dns_slow_response",
+            "host=$host; elapsedMs=$elapsed")
         return buildIpv4UdpReply(raw, ipHeader, srcPort, dnsResponse)
     }
 
@@ -339,7 +357,10 @@ class ClickNoorDnsVpnService : VpnService() {
                 // over TCP to the synthetic DNS address, and this tunnel is UDP-only.
                 // Continue through the upstream TCP/DoH paths to obtain a full answer.
                 val truncated = answer.size >= 4 && (answer[2].toInt() and 0x02) != 0
-                if (!truncated) return answer
+                if (!truncated) {
+                    ClickNoorDiagnostics.metric(this, "dns_upstream_android_network")
+                    return answer
+                }
                 ClickNoorDiagnostics.log(this, "dns_filter", "dns_network_answer_truncated", "Retrying upstream over TCP/HTTPS")
             }
         }
@@ -348,12 +369,14 @@ class ClickNoorDnsVpnService : VpnService() {
         // makes ordinary browsing appear offline even though HTTPS is available.
         queryDnsOverHttps("1.1.1.1", "cloudflare-dns.com", query)?.let {
             if (validDnsResponse(query, it)) {
+                ClickNoorDiagnostics.metric(this, "dns_upstream_doh_cloudflare")
                 ClickNoorDiagnostics.log(this, "dns_filter", "upstream_doh_recovered", "Cloudflare DoH over protected HTTPS")
                 return it
             }
         }
         queryDnsOverHttps("8.8.8.8", "dns.google", query)?.let {
             if (validDnsResponse(query, it)) {
+                ClickNoorDiagnostics.metric(this, "dns_upstream_doh_google")
                 ClickNoorDiagnostics.log(this, "dns_filter", "upstream_doh_recovered", "Google DoH over protected HTTPS")
                 return it
             }
@@ -363,8 +386,16 @@ class ClickNoorDnsVpnService : VpnService() {
             val udpResponse = queryDnsUdp(server, query)
             if (udpResponse != null && validDnsResponse(query, udpResponse)) {
                 // A truncated UDP answer must be retried over TCP per DNS standards.
-                if ((udpResponse[2].toInt() and 0x02) == 0) return udpResponse
-                queryDnsTcp(server, query)?.let { if (validDnsResponse(query, it)) return it }
+                if ((udpResponse[2].toInt() and 0x02) == 0) {
+                    ClickNoorDiagnostics.metric(this, "dns_upstream_udp")
+                    return udpResponse
+                }
+                queryDnsTcp(server, query)?.let {
+                if (validDnsResponse(query, it)) {
+                    ClickNoorDiagnostics.metric(this, "dns_upstream_tcp")
+                    return it
+                }
+            }
             }
             // Some mobile networks filter UDP/53. Try TCP/53 before moving on.
             queryDnsTcp(server, query)?.let { if (validDnsResponse(query, it)) return it }
@@ -373,7 +404,10 @@ class ClickNoorDnsVpnService : VpnService() {
             val tlsName = DNS_OVER_TLS_NAMES[server]
             if (tlsName != null) {
                 queryDnsOverTls(server, tlsName, query)?.let {
-                    if (validDnsResponse(query, it)) return it
+                    if (validDnsResponse(query, it)) {
+                        ClickNoorDiagnostics.metric(this, "dns_upstream_dot")
+                        return it
+                    }
                 }
             }
         }
