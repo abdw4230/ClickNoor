@@ -57,6 +57,7 @@ object ClickNoorDiagnostics {
             result.put("appVersionName", info.versionName ?: "")
             result.put("appVersionCode", if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode)
             result.put("adminBuildId", BuildConfig.ADMIN_BUILD_ID)
+            .put("sourceCommitSha", BuildConfig.SOURCE_COMMIT_SHA)
         } catch (e: Exception) {
             result.put("packageInfoError", e.javaClass.simpleName)
         }
