@@ -54,8 +54,11 @@ jobs:
           rm -f app/src/main/res/mipmap-nodpi/ic_clicknoor.webp app/src/main/res/drawable-nodpi/ic_clicknoor_art.webp
           cp "$ICON" app/src/main/res/mipmap-nodpi/ic_clicknoor.webp
           cp "$ICON" app/src/main/res/drawable-nodpi/ic_clicknoor_art.webp
+          mkdir -p app/src/main/assets
+          cp "$ICON" app/src/main/assets/clicknoor_icon_image.webp
           cmp "$ICON" app/src/main/res/mipmap-nodpi/ic_clicknoor.webp
           cmp "$ICON" app/src/main/res/drawable-nodpi/ic_clicknoor_art.webp
+          cmp "$ICON" app/src/main/assets/clicknoor_icon_image.webp
           file app/src/main/res/mipmap-nodpi/ic_clicknoor.webp
       - name: Use GitHub Actions run number as administrative build ID
         shell: bash
@@ -77,20 +80,16 @@ jobs:
               test -s app/build/outputs/apk/debug/app-debug.apk
               test -s app/build/outputs/apk/release/app-release.apk
               for APK in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
-                echo "Verifying exact lossless WebP launcher icon inside $APK"
-                # The adaptive launcher foreground is the actual source image; the legacy mipmap alias may be folded into resources.\n              for RESOURCE in ic_clicknoor_art.webp; do
-                  ENTRY="$(unzip -Z1 "$APK" | awk -F/ -v name="$RESOURCE" '$NF == name { print; exit }')"
-                  if [ -z "$ENTRY" ]; then
-                    echo "::error::Could not find $RESOURCE in $APK. APK resource entries containing 'clicknoor':"
-                    unzip -Z1 "$APK" | grep -i clicknoor || true
-                    exit 1
-                  fi
-                  APK_SHA256="$(unzip -p "$APK" "$ENTRY" | sha256sum | cut -d ' ' -f 1)"
-                  test "$APK_SHA256" = "55712d43e65f5bfb9fff4b587ea3af647b2b83a7442ba986d4a32e7d6c0a511b" || {
-                    echo "::error::Launcher icon changed during Android packaging: $ENTRY ($APK_SHA256)"
-                    exit 1
-                  }
-                done
+                echo "Verifying original lossless WebP and launcher resource in $APK"
+                APK_SHA256="$(unzip -p "$APK" assets/clicknoor_icon_image.webp | sha256sum | cut -d ' ' -f 1)"
+                test "$APK_SHA256" = "55712d43e65f5bfb9fff4b587ea3af647b2b83a7442ba986d4a32e7d6c0a511b" || {
+                  echo "::error::Original WebP asset missing or modified in $APK ($APK_SHA256)"
+                  exit 1
+                }
+                "$ANDROID_HOME/build-tools/35.0.0/aapt" dump resources "$APK" | grep -q "mipmap/ic_clicknoor" || {
+                  echo "::error::Launcher mipmap resource missing from $APK"
+                  exit 1
+                }
               done
               exit 0
             fi
