@@ -14,6 +14,7 @@ import org.json.JSONObject
 object ClickNoorDiagnostics {
     private const val PREFS = "clicknoor_diagnostics"
     private const val KEY_EVENTS = "events"
+    private const val KEY_METRICS = "metrics"
     private const val MAX_EVENTS = 2000
     private const val MAX_DETAIL = 240
 
@@ -114,10 +115,22 @@ object ClickNoorDiagnostics {
                 .put("action", action)
                 .put("detail", event.optString("detail")))
         }
+        val metrics = try {
+            JSONObject(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_METRICS, "{}"))
+        } catch (_: Exception) { JSONObject() }
+        result.put("dnsMetrics", metrics)
         result.put("eventCount", events.length())
             .put("eventCountsByArea", counts)
             .put("lastEventByArea", lastByArea)
         if (events.length() == 0) issues.put("التشخيص: لا توجد أحداث محفوظة")
+        if (metrics.optLong("dns_queries_seen", 0L) > 0L &&
+            metrics.optLong("dns_forwarded", 0L) + metrics.optLong("dns_blocked", 0L) +
+            metrics.optLong("dns_upstream_errors", 0L) < metrics.optLong("dns_queries_seen", 0L)) {
+            issues.put("الحجب: توجد طلبات DNS لم تسجل لها نتيجة نهائية")
+        }
+        if (metrics.optLong("dns_upstream_errors", 0L) > 0L) {
+            issues.put("الحجب: فشلت بعض طلبات DNS إلى الخوادم الخارجية؛ راجع سجلات upstream_dns_unavailable")
+        }
         result.put("issues", issues)
         result.put("assessment", if (issues.length() == 0) "no_invariant_violation_observed" else "issues_detected")
         result.put("limits", JSONArray()
@@ -125,6 +138,16 @@ object ClickNoorDiagnostics {
             .put("لن تتم مقارنة التغييرات بإصدار سليم إلا عند توفر بصمة مرجعية موثقة.")
             .put("التقرير لا يغيّر أي إعداد ولا يشغّل أو يوقف أي خدمة."))
         return result
+    }
+
+    @Synchronized
+    fun metric(context: Context, name: String, delta: Long = 1L) {
+        try {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val metrics = try { JSONObject(prefs.getString(KEY_METRICS, "{}")) } catch (_: Exception) { JSONObject() }
+            metrics.put(name.take(80), metrics.optLong(name.take(80), 0L) + delta)
+            prefs.edit().putString(KEY_METRICS, metrics.toString()).apply()
+        } catch (_: Exception) { }
     }
 
     fun export(context: Context): String {
