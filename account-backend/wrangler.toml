@@ -1,0 +1,25 @@
+name = "clicknoor-accounts"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+account_id = "afbcd85f3bf17869c0203121b9fa9015"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "clicknoor-accounts"
+database_id = "e35870fc-7a74-47fd-b652-1d8957611c5f"
+migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "PAYMENT_PROOFS"
+id = "80de19e48003488db12984d44fb179c1"
+
+[vars]
+APP_ORIGIN = "*"
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+invocation_logs = true
