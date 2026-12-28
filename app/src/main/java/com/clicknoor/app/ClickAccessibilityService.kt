@@ -3703,26 +3703,14 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
     if(openVpnStep){
      // Quick mode waits only for Android's VPN transport state, never internet/IP/speed.
      verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
-    }else if(runtimeOpenTemplate!=null && aiVpnQuickRouteTestMode &&
-      (index+1 until steps.length()).any{laterIndex->
-       val later=steps.optJSONObject(laterIndex)
-       later!=null && later.optBoolean("enabled",true) &&
-        (later.optBoolean("vpnServerSelectStep",false) ||
-         (later.optBoolean("vpnCountrySelectStep",false) && later.optBoolean("vpnCountryOnlySelection",false)))
-      }){
-     // During a quick sweep, defer connecting until the final enabled
-     // country/server selection. Connecting earlier revokes the DNS tunnel
-     // and prevents the remaining saved servers from being visited.
-     ClickNoorDiagnostics.log(this,"vpn_navigation","quick_test_defer_open",
-      "index=$index; reason=more_enabled_selections_remain; nextStep=${index+1}")
-     statusLabel?.text="تم اختيار السيرفر — استكمال بقية السيرفرات قبل تنفيذ Open مرة واحدة"
-     runAiStep(steps,index+1)
     }else if(runtimeOpenTemplate!=null){
-     val openPolicy=runtimeOpenTemplate.optInt("vpnOpenPolicy",0)
-     if(openPolicy==1 && isAndroidVpnTransportActive()){
-      statusLabel?.text="اتصال VPN قائم بالفعل — تم تخطي نقرة Open حسب الوضع الذكي"
-      runAiStep(steps,index+1)
-     }else{
+     // Use the exact saved Open toggle after EVERY selected server/country,
+     // including quick tests: if VPN is active, tap Open to disconnect, wait
+     // for Android to confirm VPN-off, tap Open again, then wait for VPN-on.
+     // If already off, tap once and wait for VPN-on. Never skip Open merely
+     // because Android currently reports an active VPN transport.
+     ClickNoorDiagnostics.log(this,"vpn_navigation","runtime_open_cycle_started",
+      "index=$index; quickTest=$aiVpnQuickRouteTestMode; vpnActiveBefore=$openVpnWasConnectedBefore")
      val runtimeOpen=org.json.JSONObject(runtimeOpenTemplate.toString()).put("tapCount",1).put("_vpnOpenSingleDispatch",true)
      val onRuntimeOpenTapped:(Boolean)->Unit={sent->
       if(sent)verifyVpnOpenAfterTap(steps,index,runtimeOpen,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
