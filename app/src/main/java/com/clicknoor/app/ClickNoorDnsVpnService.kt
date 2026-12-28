@@ -11,7 +11,10 @@ import android.os.ParcelFileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import android.net.ConnectivityManager
+import android.net.DnsResolver
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.CancellationSignal
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.DatagramPacket
@@ -24,6 +27,9 @@ import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import java.nio.ByteBuffer
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -191,27 +197,59 @@ class ClickNoorDnsVpnService : VpnService() {
     }
 
     /**
-     * Prefer the current physical network's resolvers, then independent public
-     * resolvers. The VPN's own synthetic resolver is deliberately excluded.
+     * Select physical networks beneath this VPN. A resolver address read from
+     * LinkProperties is not enough by itself: a raw socket can still follow the
+     * wrong default route while a VPN is active. DnsResolver.query(network,...)
+     * sends the raw DNS message through the selected Android Network instead.
      */
-    private fun upstreamDnsServers(): List<String> {
-        val networkResolvers = try {
+    private fun physicalNetworks(): List<Network> {
+        return try {
             val manager = getSystemService(ConnectivityManager::class.java)
-            manager.allNetworks.asSequence()
-                .filter { network ->
-                    val caps = manager.getNetworkCapabilities(network)
-                    caps != null && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                }
-                .flatMap { network ->
-                    manager.getLinkProperties(network)?.dnsServers.orEmpty().asSequence()
-                }
-                .mapNotNull { it.hostAddress?.substringBefore('%') }
-                .filter { it.isNotBlank() && it != DNS_IP }
-                .toList()
+            val underlying = try { getUnderlyingNetworks()?.toList().orEmpty() }
+                catch (_: Exception) { emptyList() }
+            val physical = manager.allNetworks.filter { network ->
+                val caps = manager.getNetworkCapabilities(network)
+                caps != null &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            }
+            (underlying + physical).distinct()
         } catch (_: Exception) {
             emptyList()
         }
-        return (networkResolvers + UPSTREAM_DNS).distinct()
+    }
+
+    private fun upstreamDnsServers(): List<String> = UPSTREAM_DNS
+
+    /**
+     * Android's network-bound resolver honors the selected network's DNS and
+     * Private DNS configuration. This is the primary path on Android 10+.
+     */
+    private fun queryDnsOnNetwork(network: Network, query: ByteArray): ByteArray? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val result = CompletableFuture<ByteArray>()
+        val cancellation = CancellationSignal()
+        val executor = Executors.newSingleThreadExecutor()
+        return try {
+            DnsResolver.getInstance().query(
+                network, query, 0, executor, cancellation,
+                object : DnsResolver.Callback<ByteArray> {
+                    override fun onAnswer(answer: ByteArray, rcode: Int) {
+                        if (rcode == 0) result.complete(answer)
+                        else result.completeExceptionally(IllegalStateException("DNS response code=$rcode"))
+                    }
+                    override fun onError(error: DnsResolver.DnsException) {
+                        result.completeExceptionally(error)
+                    }
+                }
+            )
+            result.get(3500, TimeUnit.MILLISECONDS)
+        } catch (_: Exception) {
+            cancellation.cancel()
+            null
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     private fun validDnsResponse(query: ByteArray, response: ByteArray): Boolean {
@@ -221,6 +259,13 @@ class ClickNoorDnsVpnService : VpnService() {
     }
 
     private fun forwardDns(query: ByteArray): ByteArray? {
+        // First use Android's resolver bound to the actual mobile/Wi-Fi network.
+        // This avoids sending DNS packets into a carrier-filtered or VPN-routed path.
+        for (network in physicalNetworks()) {
+            val answer = queryDnsOnNetwork(network, query)
+            if (answer != null && validDnsResponse(query, answer)) return answer
+        }
+        // Compatibility fallback for older Android versions or unavailable network resolver.
         for (server in upstreamDnsServers()) {
             val udpResponse = queryDnsUdp(server, query)
             if (udpResponse != null && validDnsResponse(query, udpResponse)) {
@@ -286,30 +331,36 @@ class ClickNoorDnsVpnService : VpnService() {
     }
 
     private fun queryDnsOverTls(server: String, tlsName: String, query: ByteArray): ByteArray? {
-        var socket: SSLSocket? = null
+        var rawSocket: Socket? = null
+        var tlsSocket: SSLSocket? = null
         return try {
-            socket = (SSLSocketFactory.getDefault() as SSLSocketFactory)
-                .createSocket() as SSLSocket
-            if (!protect(socket)) return null
-            socket.connect(InetSocketAddress(server, 853), 2200)
-            socket.soTimeout = 2200
-            val parameters = socket.sslParameters
+            rawSocket = Socket()
+            if (!protect(rawSocket)) return null
+            rawSocket.connect(InetSocketAddress(server, 853), 2200)
+            rawSocket.soTimeout = 2200
+            // Wrap with the DNS provider hostname so SNI and certificate hostname
+            // verification use the same identity (not the resolver's numeric IP).
+            tlsSocket = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+                .createSocket(rawSocket, tlsName, 853, true) as SSLSocket
+            tlsSocket.soTimeout = 2200
+            val parameters = tlsSocket.sslParameters
             parameters.endpointIdentificationAlgorithm = "HTTPS"
             parameters.serverNames = listOf(SNIHostName(tlsName))
-            socket.sslParameters = parameters
-            socket.startHandshake()
-            val output = DataOutputStream(socket.getOutputStream())
+            tlsSocket.sslParameters = parameters
+            tlsSocket.startHandshake()
+            val output = DataOutputStream(tlsSocket.getOutputStream())
             output.writeShort(query.size)
             output.write(query)
             output.flush()
-            val input = DataInputStream(socket.getInputStream())
+            val input = DataInputStream(tlsSocket.getInputStream())
             val responseLength = input.readUnsignedShort()
             if (responseLength < 12 || responseLength > 4096) return null
             ByteArray(responseLength).also { input.readFully(it) }
         } catch (_: Exception) {
             null
         } finally {
-            try { socket?.close() } catch (_: Exception) {}
+            try { tlsSocket?.close() } catch (_: Exception) {}
+            try { rawSocket?.close() } catch (_: Exception) {}
         }
     }
 
