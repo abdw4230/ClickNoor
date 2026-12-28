@@ -35,7 +35,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Restore the exact approved ClickNoor PNG icon
+      - name: Restore the exact approved ClickNoor WebP icon
         shell: bash
         run: |
           set -euo pipefail
@@ -77,9 +77,9 @@ jobs:
               test -s app/build/outputs/apk/debug/app-debug.apk
               test -s app/build/outputs/apk/release/app-release.apk
               for APK in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
-                echo "Verifying exact original launcher PNG inside $APK"
+                echo "Verifying exact lossless WebP launcher icon inside $APK"
                 for RESOURCE in ic_clicknoor.webp ic_clicknoor_art.webp; do
-                  ENTRY="$(unzip -Z1 "$APK" | grep -E "res/(mipmap|drawable)-nodpi[^/]*/$RESOURCE$" | head -n 1)"
+                  ENTRY="$(unzip -Z1 "$APK" | grep -E "res/[^/]*/$RESOURCE$" | head -n 1)"
                   test -n "$ENTRY" || { echo "::error::Missing $RESOURCE in $APK"; exit 1; }
                   APK_SHA256="$(unzip -p "$APK" "$ENTRY" | sha256sum | cut -d ' ' -f 1)"
                   test "$APK_SHA256" = "55712d43e65f5bfb9fff4b587ea3af647b2b83a7442ba986d4a32e7d6c0a511b" || {
