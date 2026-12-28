@@ -5116,13 +5116,15 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    override fun run(){
     if(!aiPlanRunning)return
     val stillRunning=prefs.getBoolean("clickNoorDnsVpnRunning",false)
-    val anyVpnActive=try{isAndroidVpnTransportActive()}catch(_:Exception){false}
-    if(!stillRunning&&!anyVpnActive){
-     ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_protection","dns_stop_confirmed","TUN released before external VPN launch")
+    // Only wait for ClickNoor's own DNS tunnel to stop. Android's global VPN
+    // transport may remain active because the selected external VPN is already
+    // connected; waiting for all VPN transports would block a valid handoff.
+    if(!stillRunning){
+     ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_protection","dns_stop_confirmed","ClickNoor DNS TUN released; external VPN state left untouched")
      onStopped()
     }else if(android.os.SystemClock.elapsedRealtime()>=deadline){
      ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_protection","dns_stop_timeout",
-      "running=$stillRunning; androidVpnTransport=$anyVpnActive; external VPN launch withheld")
+      "clickNoorDnsRunning=$stillRunning; external VPN state intentionally ignored; external VPN launch withheld")
      aiPlanPaused=true
      aiPausedAtIndex=aiCurrentStepIndex.coerceAtLeast(0)
      persistAiResumeCheckpoint(aiPausedAtIndex,"تعذر تأكيد تحرير نفق DNS قبل VPN الخارجي")
@@ -5152,21 +5154,13 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
   }
   // Each newly selected VPN profile starts a fresh connection attempt.
   vpnPrefs.edit().putBoolean("vpnExternalConnectPending",false).apply()
-  // Test modes may open the external VPN app only after the preflight has
-  // completed its confirmed start -> stop -> start protection cycle. Never
-  // fall through to the legacy fire-and-forget launcher in these modes.
+  // VPN tests must exercise the external VPN independently. ClickNoor's
+  // DNS-only VpnService cannot remain owner of Android's single VPN slot while
+  // the external app connects. Release only our own tunnel, then launch the
+  // selected VPN; never gate external VPN tests on the ad-blocker cycle.
   if(aiVpnQuickRouteTestMode||aiVpnProfileTestMode){
-   val protectionConfirmed=vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false) &&
-    vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)
-   if(protectionConfirmed){
-    statusLabel?.text="تم تأكيد دورة الحجب — فتح تطبيق VPN الخارجي الآن"
-    launchExternalVpnProfileNow(pkg,steps)
-   }else{
-    aiPlanPaused=true
-    aiPausedAtIndex=0
-    statusLabel?.text="لم تكتمل دورة تشغيل وفصل وإعادة تشغيل الحجب — لن يُفتح VPN الخارجي"
-    android.util.Log.e("ClickNoor","Blocked external VPN launch in test mode because the DNS protection cycle was not confirmed")
-   }
+   if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfileNow(pkg,steps)})return
+   launchExternalVpnProfileNow(pkg,steps)
    return
   }
   if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
@@ -5574,8 +5568,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    route.optJSONObject(i)?.optBoolean("vpnOpenStep",false)==true
   }?:return route
   val template=org.json.JSONObject(route.optJSONObject(openTemplateIndex)!!.toString())
-  val openPolicy=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-   .getInt("externalVpnOpenPolicy",0).coerceIn(0,4)
+  // The saved Open action is required after every enabled server or
+  // country-only selection. Do not let legacy frequency policies suppress it.
   val hasSelection=(0 until route.length()).any{i->
    val step=route.optJSONObject(i)?:return@any false
    step.optBoolean("vpnServerSelectStep",false)||step.optBoolean("vpnCountrySelectStep",false)
@@ -5597,20 +5591,15 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     trigger=step.optBoolean("enabled",true)&&step.optBoolean("vpnCountryOnlySelection",false)
    }
    if(trigger){
-    val assignOpen=when(openPolicy){
-     2 -> !firstOpenAssigned
-     3 -> step.optBoolean("vpnServerSelectStep",false)
-     else -> true
-    }
+    val assignOpen=true
     if(assignOpen){
      val runtimeTemplate=org.json.JSONObject(template.toString())
      // Keep the original Open tap as a runtime-only template; never add it to
      // the saved route or alter its recorded position.
      runtimeTemplate.put("coordinateOnly",true).put("monitor",false)
-     // Modes 1 and 4 are connection-aware: never toggle an already active tunnel.
-     // Mode 3 deliberately runs only after server steps, not country-only steps.
-     val runtimePolicy=when(openPolicy){1->1;4->if(firstOpenAssigned)1 else 0;else->0}
-     runtimeTemplate.put("vpnOpenPolicy",runtimePolicy)
+     // Always perform the saved toggle cycle, even when Android reports
+     // an active VPN transport; verify disconnect, wait 3 seconds, reconnect.
+     runtimeTemplate.put("vpnOpenPolicy",0)
      step.put("_vpnRuntimeOpenTemplate",runtimeTemplate)
      firstOpenAssigned=true
     }
