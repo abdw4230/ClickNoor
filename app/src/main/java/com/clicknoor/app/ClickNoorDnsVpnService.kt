@@ -239,12 +239,19 @@ class ClickNoorDnsVpnService : VpnService() {
     private fun physicalNetworks(): List<Network> {
         return try {
             val manager = getSystemService(ConnectivityManager::class.java)
-            manager.allNetworks.filter { network ->
-                val caps = manager.getNetworkCapabilities(network)
-                caps != null &&
-                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                    !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-            }
+            // Prefer a validated physical network and avoid probing every
+            // concurrently-connected network: a dead secondary network can add
+            // several seconds to each DNS lookup and make browsers time out.
+            manager.allNetworks.mapNotNull { network ->
+                val caps = manager.getNetworkCapabilities(network) ?: return@mapNotNull null
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
+                Triple(network, caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+            }.sortedWith(compareByDescending<Triple<Network, Boolean, Boolean>> { it.second }
+                .thenByDescending { it.third })
+                .take(1)
+                .map { it.first }
         } catch (_: Exception) {
             emptyList()
         }
@@ -276,7 +283,9 @@ class ClickNoorDnsVpnService : VpnService() {
                     }
                 }
             )
-            result.get(3500, TimeUnit.MILLISECONDS)
+            // Keep the primary resolver attempt bounded so a stale physical
+            // network cannot hold the TUN reader past the browser's DNS deadline.
+            result.get(1400, TimeUnit.MILLISECONDS)
         } catch (_: Exception) {
             cancellation.cancel()
             null
@@ -305,6 +314,21 @@ class ClickNoorDnsVpnService : VpnService() {
                 ClickNoorDiagnostics.log(this, "dns_filter", "dns_network_answer_truncated", "Retrying upstream over TCP/HTTPS")
             }
         }
+        // Try HTTPS before classic DNS. Some carriers and Wi-Fi networks block
+        // UDP/53, TCP/53 and DoT; waiting through every port-53 timeout first
+        // makes ordinary browsing appear offline even though HTTPS is available.
+        queryDnsOverHttps("1.1.1.1", "cloudflare-dns.com", query)?.let {
+            if (validDnsResponse(query, it)) {
+                ClickNoorDiagnostics.log(this, "dns_filter", "upstream_doh_recovered", "Cloudflare DoH over protected HTTPS")
+                return it
+            }
+        }
+        queryDnsOverHttps("8.8.8.8", "dns.google", query)?.let {
+            if (validDnsResponse(query, it)) {
+                ClickNoorDiagnostics.log(this, "dns_filter", "upstream_doh_recovered", "Google DoH over protected HTTPS")
+                return it
+            }
+        }
         // Compatibility fallback for older Android versions or unavailable network resolver.
         for (server in upstreamDnsServers()) {
             val udpResponse = queryDnsUdp(server, query)
@@ -324,21 +348,7 @@ class ClickNoorDnsVpnService : VpnService() {
                 }
             }
         }
-        // Last-resort DNS-over-HTTPS fallback. Some carriers and public Wi-Fi
-        // networks block UDP/TCP port 53 and DNS-over-TLS (853), while HTTPS/443
-        // remains available. The socket is protected so it bypasses this DNS TUN.
-        queryDnsOverHttps("1.1.1.1", "cloudflare-dns.com", query)?.let {
-            if (validDnsResponse(query, it)) {
-                ClickNoorDiagnostics.log(this, "dns_filter", "upstream_doh_recovered", "Cloudflare DoH over protected HTTPS")
-                return it
-            }
-        }
-        queryDnsOverHttps("8.8.8.8", "dns.google", query)?.let {
-            if (validDnsResponse(query, it)) {
-                ClickNoorDiagnostics.log(this, "dns_filter", "upstream_doh_recovered", "Google DoH over protected HTTPS")
-                return it
-            }
-        }
+        // HTTPS was attempted before the slower legacy DNS transports above.
         ClickNoorDiagnostics.log(this, "dns_filter", "upstream_dns_unavailable",
             "Network resolver, UDP, TCP, DNS-over-TLS and DNS-over-HTTPS fallbacks failed")
         return null
