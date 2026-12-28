@@ -1,6 +1,7 @@
 package com.clicknoor.app
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -19,12 +20,14 @@ object ClickNoorDiagnostics {
     private const val MAX_EVENTS = 2000
     private const val MAX_DETAIL = 240
     private val observedStores = ConcurrentHashMap.newKeySet<String>()
+    // Android keeps preference listeners weakly; retain them or change monitoring silently stops.
+    private val preferenceListeners = ConcurrentHashMap<String, SharedPreferences.OnSharedPreferenceChangeListener>()
     private val lastValues = ConcurrentHashMap<String, String>()
     @Volatile private var crashHandlerInstalled = false
     private val trackedStores = listOf(
         "clicknoor_ai_learning", "clicknoor_ai_library", "clicknoor_recording",
         "clicknoor_runtime", "clicknoor_account", "clicknoor_run_history",
-        "clicknoor_ai_issues", "clicknoor_build_notices", "clicknoor_chat"
+        "clicknoor_ai_issues", "clicknoor_build_notices", "clicknoor_chat", "clicknoor_ai"
     )
 
     /** Call at the earliest app entry point and when the accessibility service connects. */
@@ -63,8 +66,8 @@ object ClickNoorDiagnostics {
         prefs.all.forEach { (key, value) ->
             if (isSafeKey(key)) lastValues["$store:$key"] = compactValue(value)
         }
-        prefs.registerOnSharedPreferenceChangeListener { changed, key ->
-            if (key.isNullOrBlank() || !isSafeKey(key)) return@registerOnSharedPreferenceChangeListener
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
+            if (key.isNullOrBlank() || !isSafeKey(key)) return@OnSharedPreferenceChangeListener
             try {
                 val id = "$store:$key"
                 val after = compactValue(changed.all[key])
@@ -73,6 +76,8 @@ object ClickNoorDiagnostics {
                     "store=$store; key=$key; before=$before; after=$after")
             } catch (_: Exception) { }
         }
+        preferenceListeners[store] = listener
+        prefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
     private fun sanitizeDetail(value: String): String {
@@ -178,7 +183,7 @@ object ClickNoorDiagnostics {
             log(context, "build_compare", "runtime_snapshot_captured",
                 "buildId=${BuildConfig.ADMIN_BUILD_ID}; versionCode=$versionCode; schema=$schemaFingerprint; sdk=${Build.VERSION.SDK_INT}")
         } catch (e: Exception) {
-            log(context, "diagnostics", "snapshot_failed", e.javaClass.simpleName + ": " + e.message.orEmpty())
+            log(context, "diagnostics", "snapshot_failed", e.javaClass.simpleName + "; messageHash=" + sha256(e.message.orEmpty()))
         }
     }
 
@@ -244,7 +249,7 @@ object ClickNoorDiagnostics {
                 repeated >= 3 -> "فشل متكرر: لا يوجد تغيير مسجل يفسره بعد"
                 else -> "دليل غير كافٍ: يلزم مزيد من القياسات"
             }
-            val incident = JSONObject().put("time", now).put("failure", failureAction).put("detail", detail.take(200))
+            val incident = JSONObject().put("time", now).put("failure", failureAction).put("detail", sanitizeDetail(detail))
                 .put("recentFailureEvents", repeated).put("candidateChanges", candidates)
                 .put("assessment", assessment).put("causalityProven", false)
             val old = try { JSONArray(prefs.getString("incidents", "[]")) } catch (_: Exception) { JSONArray() }
