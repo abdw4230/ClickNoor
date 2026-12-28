@@ -79,7 +79,7 @@ object ClickNoorDiagnostics {
         var safe = value
         safe = safe.replace(Regex("(?i)https?://\\S+"), "<url-redacted>")
         safe = safe.replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "<email-redacted>")
-        safe = safe.replace(Regex("(?i)(token|password|secret|authorization|cookie)=?[^; ,]+"), "$1=<redacted>")
+        safe = safe.replace(Regex("(?i)(token|password|secret|authorization|cookie)=?[^; ,]+"), "\\$1=<redacted>")
         safe = safe.replace(Regex("\\b\\d{7,}\\b"), "<long-number>")
         return safe.replace(Regex("[\\r\\n\\t]"), " ").take(MAX_DETAIL)
     }
