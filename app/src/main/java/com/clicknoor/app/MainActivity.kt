@@ -2444,6 +2444,7 @@ class MainActivity : Activity() {
             .putString("activeSavedPath", name).putInt("repeatCount", repeats.optInt(name, previousRepeat))
             .putString("lastAutoSavedRouteSnapshot", steps.toString()).apply()
         editingSavedPath = name
+        ClickNoorDiagnostics.log(this, "route_library", "route_save_succeeded", "stepCount=${steps.length()}; renamed=${previousName.isNotBlank() && previousName != name}")
         Toast.makeText(this, "تم حفظ المسار باسم: $name", Toast.LENGTH_LONG).show()
         render()
         exportPath(name)
@@ -5355,10 +5356,16 @@ class MainActivity : Activity() {
     private fun writeExportFile(target: File) {
         val diagnosticStarted = ClickNoorDiagnostics.operationStarted(this, "route_export", "writeExportFile")
         try {
-            target.writeText(exportJson ?: return, Charsets.UTF_8)
+            val payload = exportJson ?: run {
+                ClickNoorDiagnostics.operationFinished(this, "route_export", "writeExportFile", diagnosticStarted, false, "empty_payload")
+                return
+            }
+            target.writeText(payload, Charsets.UTF_8)
             exportJson = null
+            ClickNoorDiagnostics.operationFinished(this, "route_export", "writeExportFile", diagnosticStarted, true, "bytes=${payload.length}")
             Toast.makeText(this, "تم تصدير المسار إلى: " + target.absolutePath, Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
+            ClickNoorDiagnostics.operationFinished(this, "route_export", "writeExportFile", diagnosticStarted, false, e.javaClass.simpleName)
             Toast.makeText(this, "فشل التصدير: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
         }
     }
@@ -5711,6 +5718,7 @@ class MainActivity : Activity() {
         learning.edit().putString("steps", upgradedImport.toString())
             .putInt("stepCount", upgradedImport.length()).putString("activeSavedPath", name)
             .putInt("repeatCount", repeatCounts.optInt(name, 1)).apply()
+        ClickNoorDiagnostics.log(this, "route_import", "import_succeeded", "stepCount=${upgradedImport.length()}; metadata=${parsed?.has("learningMetadata") == true}")
         Toast.makeText(this, "تم استيراد المسار بكل معلوماته وبيانات التعلّم المرتبطة به: " + name + " (" + steps.length() + " خطوة)", Toast.LENGTH_LONG).show()
         render()
     }
