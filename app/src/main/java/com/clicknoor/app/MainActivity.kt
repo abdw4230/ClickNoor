@@ -1040,6 +1040,7 @@ class MainActivity : Activity() {
     }
 
     private fun runVpnRouteTest(pkg: String, routeName: String, nextApp: Int, quickRoute: Boolean = false, speedInspection: Boolean = false) {
+        ClickNoorDiagnostics.log(this, "vpn_test", "external_vpn_test_requested", "quick=$quickRoute; speedOnly=$speedInspection; appSelected=${pkg.isNotBlank()}; nextApp=$nextApp")
         val paths = try { JSONObject(library.getString("paths", "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
         var chosenPackage = pkg
         var chosenRoute = routeName
@@ -2415,6 +2416,7 @@ class MainActivity : Activity() {
     }
 
     private fun persistCurrentPath(name: String, previousName: String, steps: JSONArray) {
+        ClickNoorDiagnostics.log(this, "route_library", "route_save_started", "stepCount=${steps.length()}; rename=${previousName.isNotBlank() && previousName != name}")
         val all = readLibrary()
         val repeats = readPathRepeatCounts()
         val previousRepeat = if (previousName.isNotBlank()) repeats.optInt(previousName, learning.getInt("repeatCount", 1)) else learning.getInt("repeatCount", 1)
@@ -5214,6 +5216,7 @@ class MainActivity : Activity() {
     }
 
     private fun exportPath(name: String) {
+        ClickNoorDiagnostics.log(this, "route_export", "export_started", "routePresent=${readLibrary().has(name)}")
         val paths = readLibrary()
         val steps = paths.optJSONArray(name) ?: JSONArray()
         if (steps.length() == 0) {
@@ -5350,6 +5353,7 @@ class MainActivity : Activity() {
     }
 
     private fun writeExportFile(target: File) {
+        val diagnosticStarted = ClickNoorDiagnostics.operationStarted(this, "route_export", "writeExportFile")
         try {
             target.writeText(exportJson ?: return, Charsets.UTF_8)
             exportJson = null
@@ -5598,6 +5602,7 @@ class MainActivity : Activity() {
     }
 
     private fun importPathContent(raw: String, resolvedName: String? = null, replaceExisting: Boolean = false) {
+        ClickNoorDiagnostics.log(this, "route_import", "import_started", "payloadLength=${raw.length}; replaceExisting=$replaceExisting")
         val rootValue = org.json.JSONTokener(raw).nextValue()
         val parsed = rootValue as? JSONObject
         val steps = if (rootValue is JSONArray) rootValue else parsed?.optJSONArray("steps") ?: JSONArray()
