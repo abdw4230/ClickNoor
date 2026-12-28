@@ -3749,7 +3749,6 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
       }
      }
      postVpnFixedDelay(3000L){dispatchRuntimeOpen.run()}
-     }
     }else if(step.optBoolean("vpnCountrySelectStep",false)){
      // Do not advance to the server step until its exact name is visible in the
      // newly opened list. This prevents a country tap that returned to VPN home
