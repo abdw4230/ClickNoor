@@ -79,8 +79,12 @@ jobs:
               for APK in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
                 echo "Verifying exact lossless WebP launcher icon inside $APK"
                 for RESOURCE in ic_clicknoor.webp ic_clicknoor_art.webp; do
-                  ENTRY="$(unzip -Z1 "$APK" | grep -E "res/[^/]*/$RESOURCE$" | head -n 1)"
-                  test -n "$ENTRY" || { echo "::error::Missing $RESOURCE in $APK"; exit 1; }
+                  ENTRY="$(unzip -Z1 "$APK" | awk -F/ -v name="$RESOURCE" '$NF == name { print; exit }')"
+                  if [ -z "$ENTRY" ]; then
+                    echo "::error::Could not find $RESOURCE in $APK. APK resource entries containing 'clicknoor':"
+                    unzip -Z1 "$APK" | grep -i clicknoor || true
+                    exit 1
+                  fi
                   APK_SHA256="$(unzip -p "$APK" "$ENTRY" | sha256sum | cut -d ' ' -f 1)"
                   test "$APK_SHA256" = "55712d43e65f5bfb9fff4b587ea3af647b2b83a7442ba986d4a32e7d6c0a511b" || {
                     echo "::error::Launcher icon changed during Android packaging: $ENTRY ($APK_SHA256)"
