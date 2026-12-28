@@ -3156,6 +3156,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    unregisterNetworkWatcher()
    releaseVerificationLock()
    saveResult(true)
+   ClickNoorDiagnostics.log(this,"vpn_navigation","runtime_open_connected_confirmed",
+    "index=$index; package=$expectedPackage; wasConnectedBefore=$wasConnectedBefore; reconnectTapSent=$reconnectTapSent")
    if(aiVpnQuickRouteTestMode)aiVpnQuickVerifiedOpenCount++
    if(aiPlanRunning&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0)aiVpnExternalTunnelVerified=true
    // No post-Open internet/IP/speed checks during route execution.
@@ -3176,9 +3178,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val coordinateDispatch=openStep.optBoolean("coordinateOnly",false) ||
     !openStep.optBoolean("monitor",true) || labels.isEmpty()
    if(coordinateDispatch){
-    dispatchCoordinateTapSequence(steps,index,openStep){sent->onComplete(sent)}
+    dispatchCoordinateTapSequence(steps,index,openStep){sent->
+     if(sent)ClickNoorDiagnostics.log(this,"vpn_navigation",
+      if(phase=="disconnect")"runtime_open_disconnect_tap_sent" else "runtime_open_reconnect_tap_sent",
+      "index=$index; package=$expectedPackage; phase=$phase; coordinate=true")
+     onComplete(sent)
+    }
    }else{
-    onComplete(performAiTapWithHiddenMenu(openStep,stepStrategyKey(openStep,index)))
+    val sent=performAiTapWithHiddenMenu(openStep,stepStrategyKey(openStep,index))
+    if(sent)ClickNoorDiagnostics.log(this,"vpn_navigation",
+     if(phase=="disconnect")"runtime_open_disconnect_tap_sent" else "runtime_open_reconnect_tap_sent",
+     "index=$index; package=$expectedPackage; phase=$phase; coordinate=false")
+    onComplete(sent)
    }
   }
   fun retrySameOpen(reason:String){
@@ -3191,6 +3202,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    unregisterNetworkWatcher()
    releaseVerificationLock()
    saveResult(false,reason+"_no_extra_open_taps")
+   ClickNoorDiagnostics.log(this,"vpn_navigation","runtime_open_failed",
+    "index=$index; package=$expectedPackage; phase=$phase; reason=$reason; wasConnectedBefore=$wasConnectedBefore")
    statusLabel?.text="لم يتم تأكيد حالة VPN بعد النقرَتين — لم تُرسل أي نقرة إضافية"
    pauseAiStepForConfirmation(steps,index,"Open","لم يتم تأكيد فصل/اتصال VPN بعد النقرَتين. لم يتم إرسال نقرات أخرى ولم يتم تغيير السيرفر.")
   }
@@ -3240,6 +3253,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // of route speed or adaptive step timing.
    phase="settling"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
+   ClickNoorDiagnostics.log(this,"vpn_navigation","runtime_open_disconnected_confirmed",
+    "index=$index; package=$expectedPackage")
    statusLabel?.text="تم تأكيد فصل VPN — انتظار 3 ثوانٍ قبل نقرة التشغيل الأساسية"
    postVpnFixedDelay(3000L){
     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postVpnFixedDelay
@@ -3257,6 +3272,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      reconnectTapInFlight=false
      if(!sent){retrySameOpen("reconnect_tap_failed");return@tapOpenAgain}
      reconnectTapSent=true
+     ClickNoorDiagnostics.log(this,"vpn_navigation","runtime_open_reconnect_tap_sent",
+      "index=$index; package=$expectedPackage; phase=$phase")
      phase="post_reconnect_settling"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
      statusLabel?.text="تم إرسال نقرة التشغيل الأساسية — انتظار 3 ثوانٍ للتحقق"
