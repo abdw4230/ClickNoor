@@ -79,18 +79,30 @@ object ClickNoorDiagnostics {
 
     private fun compactValue(value: Any?): String {
         if (value == null) return "<null>"
-        val raw = when (value) {
-            is Set<*> -> value.filterNotNull().joinToString(",")
-            else -> value.toString()
+        // Only expose primitive switch/counter values. Strings may contain identifiers,
+        // URLs, route labels, or other user-authored/private data.
+        return when (value) {
+            is Boolean -> value.toString()
+            is Int, is Long, is Float, is Double -> value.toString().take(32)
+            is Set<*> -> "<set:${value.size}:sha256=${sha256(value.joinToString("|"))}>"
+            else -> {
+                val raw = value.toString()
+                "<value:${raw.length}:sha256=${sha256(raw)}>"
+            }
         }
-        if (raw.length > 160) return "<large:${raw.length}:sha256=${sha256(raw)}>"
-        return raw.replace(Regex("[\\r\\n\\t]"), " ").take(160)
     }
 
     private fun sha256(value: String): String = try {
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
             .take(8).joinToString("") { "%02x".format(it) }
     } catch (_: Exception) { "unavailable" }
+
+    private fun isAccessibilityEnabled(context: Context): Boolean = try {
+        val enabled = android.provider.Settings.Secure.getString(
+            context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        enabled.split(':').any { it.contains(context.packageName, ignoreCase = true) }
+    } catch (_: Exception) { false }
 
     /** Compare build/device/permission/network state with the previous launch. */
     private fun captureRuntimeSnapshot(context: Context, component: String) {
@@ -105,9 +117,12 @@ object ClickNoorDiagnostics {
                 .put("sdk", Build.VERSION.SDK_INT).put("device", Build.MANUFACTURER + "/" + Build.MODEL)
                 .put("adminBuildId", BuildConfig.ADMIN_BUILD_ID)
                 .put("overlayPermission", if (Build.VERSION.SDK_INT >= 23) android.provider.Settings.canDrawOverlays(context) else true)
+                .put("accessibilityEnabled", isAccessibilityEnabled(context))
+                .put("networkAvailable", active != null)
                 .put("networkInternet", caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
                 .put("networkValidated", caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
                 .put("vpnTransport", caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
+                .put("meteredNetwork", cm?.isActiveNetworkMetered == true)
             val diag = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val oldRaw = diag.getString(KEY_LAST_SNAPSHOT, null)
             if (!oldRaw.isNullOrBlank()) {
