@@ -83,6 +83,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ClickNoorDiagnostics.initialize(this, "MainActivity.onCreate")
         if (!requireLogin()) return
         upgradeSavedRoutesForSemanticPlayback()
         render()
