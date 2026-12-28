@@ -596,7 +596,6 @@ class MainActivity : Activity() {
     }
 
     private fun showComprehensiveDiagnosticsDialog() {
-        val report = ClickNoorDiagnostics.export(this)
         val recent = ClickNoorDiagnostics.recent(this, 100)
         val summary = "التشخيص الشامل — الإصدار الثاني\\n" +
             "إجمالي الأحداث: ${ClickNoorDiagnostics.count(this)}\\n" +
