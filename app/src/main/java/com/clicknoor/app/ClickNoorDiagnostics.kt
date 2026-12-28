@@ -143,6 +143,73 @@ object ClickNoorDiagnostics {
         } catch (_: Exception) { }
     }
 
+    private const val KEY_HEALTH = "feature_health"
+
+    fun operationStarted(context: Context, feature: String, operation: String): Long {
+        val id = System.currentTimeMillis()
+        log(context, "operation", "operation_started", "feature=" + feature.take(48) + "; operation=" + operation.take(64) + "; id=" + id)
+        return id
+    }
+
+    fun operationFinished(context: Context, feature: String, operation: String, startedAt: Long, success: Boolean, detail: String = "") {
+        val duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = "health_" + feature.lowercase().replace(Regex("[^a-z0-9_]+"), "_").take(40)
+        val all = try { JSONObject(prefs.getString(KEY_HEALTH, "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val state = all.optJSONObject(key) ?: JSONObject()
+        state.put("lastAt", System.currentTimeMillis()).put("lastStatus", if (success) "success" else "failure")
+            .put("lastDurationMs", duration).put("successes", state.optInt("successes") + if (success) 1 else 0)
+            .put("failures", state.optInt("failures") + if (success) 0 else 1)
+        all.put(key, state)
+        prefs.edit().putString(KEY_HEALTH, all.toString()).commit()
+        log(context, "operation", if (success) "operation_succeeded" else "operation_failed",
+            "feature=" + feature + "; operation=" + operation + "; durationMs=" + duration + "; detail=" + detail.take(120))
+        if (!success) analyzeAndRecord(context, "operation_failed", "feature=" + feature + "; operation=" + operation + "; " + detail)
+    }
+
+    private fun analyzeAndRecord(context: Context, failureAction: String, detail: String) {
+        try {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val events = try { JSONArray(prefs.getString(KEY_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
+            val now = System.currentTimeMillis()
+            val candidates = JSONArray()
+            var repeated = 0
+            for (i in 0 until events.length()) {
+                val e = events.optJSONObject(i) ?: continue
+                if (now - e.optLong("time", now) !in 0..1800000L) continue
+                val action = e.optString("action")
+                if (action == failureAction || action.contains("failed", true) || action.contains("exception", true)) repeated++
+                if (e.optString("area") == "change" || action == "runtime_snapshot_changed") {
+                    candidates.put(JSONObject().put("time", e.optLong("time")).put("area", e.optString("area"))
+                        .put("action", action).put("detail", e.optString("detail")))
+                }
+            }
+            val assessment = when {
+                candidates.length() > 0 && repeated >= 3 -> "مرشح قوي: تغيير قريب مع تكرار الفشل"
+                candidates.length() > 0 -> "ارتباط زمني محتمل: يحتاج اختبارًا تأكيديًا"
+                repeated >= 3 -> "فشل متكرر: لا يوجد تغيير مسجل يفسره بعد"
+                else -> "دليل غير كافٍ: يلزم مزيد من القياسات"
+            }
+            val incident = JSONObject().put("time", now).put("failure", failureAction).put("detail", detail.take(200))
+                .put("recentFailureEvents", repeated).put("candidateChanges", candidates)
+                .put("assessment", assessment).put("causalityProven", false)
+            val old = try { JSONArray(prefs.getString("incidents", "[]")) } catch (_: Exception) { JSONArray() }
+            val out = JSONArray()
+            for (i in (old.length() - 49).coerceAtLeast(0) until old.length()) out.put(old.get(i))
+            out.put(incident)
+            prefs.edit().putString("incidents", out.toString()).commit()
+            log(context, "analysis", "incident_assessed", "assessment=" + assessment + "; candidates=" + candidates.length() + "; repeated=" + repeated)
+        } catch (_: Exception) { }
+    }
+
+    fun analysis(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val health = try { JSONObject(prefs.getString(KEY_HEALTH, "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val incidents = try { JSONArray(prefs.getString("incidents", "[]")) } catch (_: Exception) { JSONArray() }
+        return JSONObject().put("format", "clicknoor-diagnostic-analysis-v1").put("health", health)
+            .put("incidents", incidents)
+            .put("note", "الارتباط الزمني لا يثبت السببية. لا تُحذف التغييرات السليمة تلقائيًا؛ يلزم إعادة اختبار الوظيفة المتأثرة.").toString(2)
+    }
     fun export(context: Context): String {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val events = try { JSONArray(prefs.getString(KEY_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
