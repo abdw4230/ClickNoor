@@ -398,7 +398,12 @@ class ClickNoorDnsVpnService : VpnService() {
             }
             }
             // Some mobile networks filter UDP/53. Try TCP/53 before moving on.
-            queryDnsTcp(server, query)?.let { if (validDnsResponse(query, it)) return it }
+            queryDnsTcp(server, query)?.let {
+                if (validDnsResponse(query, it)) {
+                    ClickNoorDiagnostics.metric(this, "dns_upstream_tcp")
+                    return it
+                }
+            }
             // If plaintext DNS is unavailable, use authenticated DNS-over-TLS
             // for the public resolvers that have a known TLS identity.
             val tlsName = DNS_OVER_TLS_NAMES[server]
