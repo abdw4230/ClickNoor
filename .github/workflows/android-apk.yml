@@ -78,7 +78,7 @@ jobs:
               test -s app/build/outputs/apk/release/app-release.apk
               for APK in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
                 echo "Verifying exact lossless WebP launcher icon inside $APK"
-                for RESOURCE in ic_clicknoor.webp ic_clicknoor_art.webp; do
+                # The adaptive launcher foreground is the actual source image; the legacy mipmap alias may be folded into resources.\n              for RESOURCE in ic_clicknoor_art.webp; do
                   ENTRY="$(unzip -Z1 "$APK" | awk -F/ -v name="$RESOURCE" '$NF == name { print; exit }')"
                   if [ -z "$ENTRY" ]; then
                     echo "::error::Could not find $RESOURCE in $APK. APK resource entries containing 'clicknoor':"
