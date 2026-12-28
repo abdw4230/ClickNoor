@@ -14,9 +14,8 @@ android {
         applicationId = "com.clicknoor.app"
         minSdk = 24
         targetSdk = 35
-        val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 12
-        versionCode = buildNumber
-        versionName = "12.0.$buildNumber"
+        versionCode = 11
+        versionName = "11.4"
         val adminBuildId = System.getenv("CLICKNOOR_ADMIN_BUILD_ID") ?: "000000"
         val sourceCommitSha = System.getenv("GITHUB_SHA") ?: "local"
         buildConfigField("String", "ADMIN_BUILD_ID", "\"$adminBuildId\"")

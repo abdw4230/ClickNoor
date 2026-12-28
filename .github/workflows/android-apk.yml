@@ -70,7 +70,7 @@ jobs:
           fi
           echo "CLICKNOOR_ADMIN_BUILD_ID=$ID" >> "$GITHUB_ENV"
           echo "Administrative build ID (same as build number): $ID"
-          echo "Android app version: 12.0.$ID (version code $ID)"
+          echo "Android app version: 11.4 (version code 11); administrative build ID: $ID"
       - name: Build single complete Release APK
         shell: bash
         run: |
@@ -111,8 +111,8 @@ jobs:
         run: |
           set -euo pipefail
           # Keep Android package identity separate from the CI/admin build number.
-          VERSION_CODE="$BUILD_ID"
-          VERSION_NAME="12.0.$BUILD_ID"
+          VERSION_CODE="11"
+          VERSION_NAME="11.4"
           test -n "$VERSION_CODE"
           test -n "$VERSION_NAME"
           test -n "$BUILD_REGISTRATION_TOKEN"
