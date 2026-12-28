@@ -5896,7 +5896,12 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   },1500L)
  }
 
+ private var diagnosticRouteStartedAt = 0L
+ private var diagnosticRouteFeature = "route_playback"
+
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1,preserveActiveRouteSnapshot:Boolean=false){
+  diagnosticRouteFeature = if(aiVpnProfileTestMode || aiVpnQuickRouteTestMode || aiVpnSpeedInspectionMode) "vpn_test" else "route_playback"
+  diagnosticRouteStartedAt = ClickNoorDiagnostics.operationStarted(this, diagnosticRouteFeature, "executeAiPlan")
   ClickNoorDiagnostics.log(this,"route","run_started","repeatCount=$repeatCount; startIndex=$startIndex; startCycle=$startCycle; rawLength=${raw.length}")
   aiRunGeneratedNames.clear()
   try{
@@ -6661,6 +6666,10 @@ val measureAndRestore={
   }catch(_:Exception){}
  }
  private fun finishAiRunTracking(status:String="completed"){
+  if(diagnosticRouteStartedAt>0L){
+   ClickNoorDiagnostics.operationFinished(this,diagnosticRouteFeature,"executeAiPlan",diagnosticRouteStartedAt,status=="completed","runStatus=$status")
+   diagnosticRouteStartedAt=0L
+  }
   clearAiRouteScreenshot()
   restoreFloatingMenuAfterRun()
   val prefs=getSharedPreferences("clicknoor_run_history",MODE_PRIVATE)
@@ -9961,6 +9970,9 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     val activePackage=try{root?.packageName?.toString().orEmpty()}finally{root?.recycle()}
     val snapshot=aiWindowSignature()
     val issueId=java.util.UUID.randomUUID().toString()
+    if(status.contains("failed",true) || status.contains("error",true) || status=="cycle_failed"){
+     ClickNoorDiagnostics.log(this,"route_failure","route_step_failed","cycle=$cycle; step=${stepIndex+1}; status=$status; reason=${reason.take(140)}")
+    }
     val target=step?.optString("targetLabel").orEmpty().ifBlank{step?.optString("text").orEmpty()}
     val type=step?.optString("type").orEmpty()
     val x=step?.optString("x").orEmpty()
