@@ -10,10 +10,19 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.SocketTimeoutException
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -33,6 +42,11 @@ class ClickNoorDnsVpnService : VpnService() {
         // Use several independent public resolvers so a single blocked or
         // unreachable DNS endpoint cannot make ordinary apps/sites appear offline.
         private val UPSTREAM_DNS = listOf("1.1.1.1", "8.8.8.8", "1.0.0.1", "8.8.4.4", "9.9.9.9")
+        private val DNS_OVER_TLS_NAMES = mapOf(
+            "1.1.1.1" to "cloudflare-dns.com", "1.0.0.1" to "cloudflare-dns.com",
+            "8.8.8.8" to "dns.google", "8.8.4.4" to "dns.google",
+            "9.9.9.9" to "dns.quad9.net"
+        )
         // Keep the list scoped to advertising/tracking hostnames. Do not block
         // broad platform/service domains (for example unity3d.com or applovin.com),
         // because apps may use those domains for login, content, updates or APIs.
@@ -176,28 +190,127 @@ class ClickNoorDnsVpnService : VpnService() {
         return response
     }
 
+    /**
+     * Prefer the current physical network's resolvers, then independent public
+     * resolvers. The VPN's own synthetic resolver is deliberately excluded.
+     */
+    private fun upstreamDnsServers(): List<String> {
+        val networkResolvers = try {
+            val manager = getSystemService(ConnectivityManager::class.java)
+            manager.allNetworks.asSequence()
+                .filter { network ->
+                    val caps = manager.getNetworkCapabilities(network)
+                    caps != null && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                }
+                .flatMap { network ->
+                    manager.getLinkProperties(network)?.dnsServers.orEmpty().asSequence()
+                }
+                .mapNotNull { it.hostAddress?.substringBefore('%') }
+                .filter { it.isNotBlank() && it != DNS_IP }
+                .toList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return (networkResolvers + UPSTREAM_DNS).distinct()
+    }
+
+    private fun validDnsResponse(query: ByteArray, response: ByteArray): Boolean {
+        if (response.size < 12 || query.size < 2) return false
+        if (response[0] != query[0] || response[1] != query[1]) return false
+        return (response[2].toInt() and 0x80) != 0
+    }
+
     private fun forwardDns(query: ByteArray): ByteArray? {
-        for (server in UPSTREAM_DNS) {
-            var socket: DatagramSocket? = null
-            try {
-                socket = DatagramSocket()
-                if (!protect(socket)) continue
-                socket.soTimeout = 1400
-                val target = InetAddress.getByName(server)
-                socket.send(DatagramPacket(query, query.size, target, 53))
-                val buffer = ByteArray(4096)
-                val response = DatagramPacket(buffer, buffer.size)
-                socket.receive(response)
-                if (response.length >= 12) return buffer.copyOf(response.length)
-            } catch (_: SocketTimeoutException) {
-                // Try another independent resolver; do not fail over after only one timeout.
-            } catch (_: Exception) {
-                // A resolver or network failure is isolated to this DNS request.
-            } finally {
-                try { socket?.close() } catch (_: Exception) {}
+        for (server in upstreamDnsServers()) {
+            val udpResponse = queryDnsUdp(server, query)
+            if (udpResponse != null && validDnsResponse(query, udpResponse)) {
+                // A truncated UDP answer must be retried over TCP per DNS standards.
+                if ((udpResponse[2].toInt() and 0x02) == 0) return udpResponse
+                queryDnsTcp(server, query)?.let { if (validDnsResponse(query, it)) return it }
+            }
+            // Some mobile networks filter UDP/53. Try TCP/53 before moving on.
+            queryDnsTcp(server, query)?.let { if (validDnsResponse(query, it)) return it }
+            // If plaintext DNS is unavailable, use authenticated DNS-over-TLS
+            // for the public resolvers that have a known TLS identity.
+            val tlsName = DNS_OVER_TLS_NAMES[server]
+            if (tlsName != null) {
+                queryDnsOverTls(server, tlsName, query)?.let {
+                    if (validDnsResponse(query, it)) return it
+                }
             }
         }
+        ClickNoorDiagnostics.log(this, "dns_filter", "upstream_dns_unavailable",
+            "All configured network, UDP, TCP and DNS-over-TLS resolvers failed")
         return null
+    }
+
+    private fun queryDnsUdp(server: String, query: ByteArray): ByteArray? {
+        var socket: DatagramSocket? = null
+        return try {
+            socket = DatagramSocket()
+            if (!protect(socket)) return null
+            socket.soTimeout = 1100
+            val target = InetAddress.getByName(server)
+            socket.send(DatagramPacket(query, query.size, target, 53))
+            val buffer = ByteArray(4096)
+            val response = DatagramPacket(buffer, buffer.size)
+            socket.receive(response)
+            buffer.copyOf(response.length)
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { socket?.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun queryDnsTcp(server: String, query: ByteArray): ByteArray? {
+        var socket: Socket? = null
+        return try {
+            socket = Socket()
+            if (!protect(socket)) return null
+            socket.connect(InetSocketAddress(server, 53), 1600)
+            socket.soTimeout = 1600
+            val output = DataOutputStream(socket.getOutputStream())
+            output.writeShort(query.size)
+            output.write(query)
+            output.flush()
+            val input = DataInputStream(socket.getInputStream())
+            val responseLength = input.readUnsignedShort()
+            if (responseLength < 12 || responseLength > 4096) return null
+            ByteArray(responseLength).also { input.readFully(it) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { socket?.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun queryDnsOverTls(server: String, tlsName: String, query: ByteArray): ByteArray? {
+        var socket: SSLSocket? = null
+        return try {
+            socket = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+                .createSocket() as SSLSocket
+            if (!protect(socket)) return null
+            socket.connect(InetSocketAddress(server, 853), 2200)
+            socket.soTimeout = 2200
+            val parameters = socket.sslParameters
+            parameters.endpointIdentificationAlgorithm = "HTTPS"
+            parameters.serverNames = listOf(SNIHostName(tlsName))
+            socket.sslParameters = parameters
+            socket.startHandshake()
+            val output = DataOutputStream(socket.getOutputStream())
+            output.writeShort(query.size)
+            output.write(query)
+            output.flush()
+            val input = DataInputStream(socket.getInputStream())
+            val responseLength = input.readUnsignedShort()
+            if (responseLength < 12 || responseLength > 4096) return null
+            ByteArray(responseLength).also { input.readFully(it) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { socket?.close() } catch (_: Exception) {}
+        }
     }
 
     private fun buildIpv4UdpReply(request: ByteArray, ipHeader: Int, sourcePort: Int, dns: ByteArray): ByteArray {
