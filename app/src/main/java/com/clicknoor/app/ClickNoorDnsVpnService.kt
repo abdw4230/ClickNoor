@@ -164,9 +164,21 @@ class ClickNoorDnsVpnService : VpnService() {
         val dnsOffset = ipHeader + 8
         val dnsLength = udpLength - 8
         if (dnsLength < 17) return null
-        val host = readQuestionName(raw, dnsOffset, dnsLength) ?: return null
         val dnsQuery = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
-        val dnsResponse = if (isBlocked(host)) blockedResponse(dnsQuery) else forwardDns(dnsQuery) ?: return null
+        val host = readQuestionName(raw, dnsOffset, dnsLength)
+        if (host == null) {
+            ClickNoorDiagnostics.log(this, "dns_filter", "dns_query_parse_failed", "Malformed or unsupported DNS question")
+            return buildIpv4UdpReply(raw, ipHeader, srcPort, dnsErrorResponse(dnsQuery, 1))
+        }
+        val dnsResponse = if (isBlocked(host)) {
+            ClickNoorDiagnostics.log(this, "dns_filter", "ad_domain_blocked", host)
+            blockedResponse(dnsQuery)
+        } else {
+            forwardDns(dnsQuery) ?: run {
+                ClickNoorDiagnostics.log(this, "dns_filter", "dns_upstream_failed_servfail", host)
+                dnsErrorResponse(dnsQuery, 2)
+            }
+        }
         return buildIpv4UdpReply(raw, ipHeader, srcPort, dnsResponse)
     }
 
@@ -187,6 +199,20 @@ class ClickNoorDnsVpnService : VpnService() {
             p += n
         }
         return null
+    }
+
+    // Return a standards-compliant DNS error instead of silently dropping a
+    // request. Silent drops make browsers report DNS_PROBE_FINISHED_BAD_CONFIG
+    // and hide the actual upstream failure from diagnostics.
+    private fun dnsErrorResponse(query: ByteArray, rcode: Int): ByteArray {
+        val response = query.copyOf()
+        if (response.size < 12) return ByteArray(12)
+        val flags = u16(response, 2)
+        put16(response, 2, (flags or 0x8000 or 0x0080) and 0xfff0 or (rcode and 0x0f))
+        put16(response, 6, 0)
+        put16(response, 8, 0)
+        put16(response, 10, 0)
+        return response
     }
 
     private fun blockedResponse(query: ByteArray): ByteArray {
