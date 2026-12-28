@@ -76,6 +76,8 @@ class ClickNoorDnsVpnService : VpnService() {
             return
         }
         ClickNoorDiagnostics.log(this, "dns_filter", "vpn_consent_verified")
+        // Capture ordinary phone connectivity before establishing the DNS VPN.
+        ClickNoorNetworkDiagnostics.snapshot(this, "before_tunnel_start")
         val builder = Builder()
             .setSession("ClickNoor DNS protection")
             .setMtu(1500)
@@ -110,6 +112,7 @@ class ClickNoorDnsVpnService : VpnService() {
             .putBoolean("clickNoorDnsVpnRunning", true).remove("clickNoorDnsVpnLastError").commit()
         ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_started", "DNS-only route active; upstream fallback enabled")
         ClickNoorDiagnostics.operationFinished(this, "dns_filter", "startTunnel", diagnosticStartedAt, true, "tunnel_established")
+        ClickNoorNetworkDiagnostics.startMonitoring(this)
         worker = thread(name = "ClickNoorDnsTunnel", isDaemon = true) { packetLoop(fd) }
     }
 
@@ -250,6 +253,7 @@ class ClickNoorDnsVpnService : VpnService() {
             ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_stop_requested",
                 "reason=$reason; wasActive=$wasActive")
         }
+        ClickNoorNetworkDiagnostics.stopMonitoring(this, reason)
         running.set(false)
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
             .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
