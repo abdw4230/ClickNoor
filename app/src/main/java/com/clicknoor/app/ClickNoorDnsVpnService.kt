@@ -205,15 +205,12 @@ class ClickNoorDnsVpnService : VpnService() {
     private fun physicalNetworks(): List<Network> {
         return try {
             val manager = getSystemService(ConnectivityManager::class.java)
-            val underlying = try { getUnderlyingNetworks()?.toList().orEmpty() }
-                catch (_: Exception) { emptyList() }
-            val physical = manager.allNetworks.filter { network ->
+            manager.allNetworks.filter { network ->
                 val caps = manager.getNetworkCapabilities(network)
                 caps != null &&
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
             }
-            (underlying + physical).distinct()
         } catch (_: Exception) {
             emptyList()
         }
@@ -231,7 +228,7 @@ class ClickNoorDnsVpnService : VpnService() {
         val cancellation = CancellationSignal()
         val executor = Executors.newSingleThreadExecutor()
         return try {
-            DnsResolver.getInstance().query(
+            DnsResolver.getInstance().rawQuery(
                 network, query, 0, executor, cancellation,
                 object : DnsResolver.Callback<ByteArray> {
                     override fun onAnswer(answer: ByteArray, rcode: Int) {
