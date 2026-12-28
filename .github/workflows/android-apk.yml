@@ -39,9 +39,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ICON="app/src/main/icon-assets/clicknoor_icon_image.png"
-          EXPECTED_SIZE="1773725"
-          EXPECTED_SHA256="08cb76930643f00eb33a80a3cfb13ab3c76ad0e6811dd07fb39ea9b4feee2402"
+          ICON="app/src/main/icon-assets/clicknoor_icon_image.webp"
+          EXPECTED_SIZE="1328478"
+          EXPECTED_SHA256="55712d43e65f5bfb9fff4b587ea3af647b2b83a7442ba986d4a32e7d6c0a511b"
           if [ ! -f "$ICON" ]; then
             echo "::error::Missing approved original icon: $ICON. Refusing to build with a substitute icon."
             exit 1
@@ -52,11 +52,11 @@ jobs:
           test "$ACTUAL_SHA256" = "$EXPECTED_SHA256" || { echo "::error::Original icon SHA-256 mismatch: $ACTUAL_SHA256"; exit 1; }
           mkdir -p app/src/main/res/mipmap-nodpi app/src/main/res/drawable-nodpi
           rm -f app/src/main/res/mipmap-nodpi/ic_clicknoor.webp app/src/main/res/drawable-nodpi/ic_clicknoor_art.webp
-          cp "$ICON" app/src/main/res/mipmap-nodpi/ic_clicknoor.png
-          cp "$ICON" app/src/main/res/drawable-nodpi/ic_clicknoor_art.png
-          cmp "$ICON" app/src/main/res/mipmap-nodpi/ic_clicknoor.png
-          cmp "$ICON" app/src/main/res/drawable-nodpi/ic_clicknoor_art.png
-          file app/src/main/res/mipmap-nodpi/ic_clicknoor.png
+          cp "$ICON" app/src/main/res/mipmap-nodpi/ic_clicknoor.webp
+          cp "$ICON" app/src/main/res/drawable-nodpi/ic_clicknoor_art.webp
+          cmp "$ICON" app/src/main/res/mipmap-nodpi/ic_clicknoor.webp
+          cmp "$ICON" app/src/main/res/drawable-nodpi/ic_clicknoor_art.webp
+          file app/src/main/res/mipmap-nodpi/ic_clicknoor.webp
       - name: Use GitHub Actions run number as administrative build ID
         shell: bash
         run: |
@@ -78,11 +78,11 @@ jobs:
               test -s app/build/outputs/apk/release/app-release.apk
               for APK in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk; do
                 echo "Verifying exact original launcher PNG inside $APK"
-                for RESOURCE in ic_clicknoor.png ic_clicknoor_art.png; do
+                for RESOURCE in ic_clicknoor.webp ic_clicknoor_art.webp; do
                   ENTRY="$(unzip -Z1 "$APK" | grep -E "res/(mipmap|drawable)-nodpi[^/]*/$RESOURCE$" | head -n 1)"
                   test -n "$ENTRY" || { echo "::error::Missing $RESOURCE in $APK"; exit 1; }
                   APK_SHA256="$(unzip -p "$APK" "$ENTRY" | sha256sum | cut -d ' ' -f 1)"
-                  test "$APK_SHA256" = "08cb76930643f00eb33a80a3cfb13ab3c76ad0e6811dd07fb39ea9b4feee2402" || {
+                  test "$APK_SHA256" = "55712d43e65f5bfb9fff4b587ea3af647b2b83a7442ba986d4a32e7d6c0a511b" || {
                     echo "::error::Launcher icon changed during Android packaging: $ENTRY ($APK_SHA256)"
                     exit 1
                   }
