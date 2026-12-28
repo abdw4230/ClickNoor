@@ -5,12 +5,17 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.concurrent.thread\nimport java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
+import java.util.concurrent.atomic.AtomicLong
 
 /** Privacy-preserving aggregate connectivity probes; no browsing URLs or app contents are stored. */
 object ClickNoorNetworkDiagnostics {
     @Volatile private var monitor: Thread? = null
-    @Volatile private var active = false\n    private val blockedDnsMatches = AtomicLong(0)\n    private val forwardedDnsQueries = AtomicLong(0)\n\n    fun recordDnsDecision(blocked: Boolean) { if (blocked) blockedDnsMatches.incrementAndGet() else forwardedDnsQueries.incrementAndGet() }
+    @Volatile private var active = false
+    private val blockedDnsMatches = AtomicLong(0)
+    private val forwardedDnsQueries = AtomicLong(0)
+
+    fun recordDnsDecision(blocked: Boolean) { if (blocked) blockedDnsMatches.incrementAndGet() else forwardedDnsQueries.incrementAndGet() }
 
     fun snapshot(context: Context, phase: String) {
         thread(name = "ClickNoorNetProbe-" + phase, isDaemon = true) {
@@ -37,7 +42,8 @@ object ClickNoorNetworkDiagnostics {
                 "; validated=" + validated + "; probe=" + reachable + "; latencyMs=" + latencyMs +
                 "; downloadMbps=" + String.format(java.util.Locale.US, "%.3f", downMbps) +
                 "; uploadMbps=" + String.format(java.util.Locale.US, "%.3f", upMbps)
-            ClickNoorDiagnostics.log(context, "network", "connectivity_measurement", detail)\n            ClickNoorDiagnostics.log(context, "ad_filter", "dns_filter_activity", "phase=" + phase + "; blockedDomainMatches=" + blockedDnsMatches.get() + "; forwardedDnsQueries=" + forwardedDnsQueries.get() + "; appAttribution=unavailable_for_dns_only_vpn")
+            ClickNoorDiagnostics.log(context, "network", "connectivity_measurement", detail)
+            ClickNoorDiagnostics.log(context, "ad_filter", "dns_filter_activity", "phase=" + phase + "; blockedDomainMatches=" + blockedDnsMatches.get() + "; forwardedDnsQueries=" + forwardedDnsQueries.get() + "; appAttribution=unavailable_for_dns_only_vpn")
         }
     }
 
