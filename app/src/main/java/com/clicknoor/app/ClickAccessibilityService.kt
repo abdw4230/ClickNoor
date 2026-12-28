@@ -9667,13 +9667,18 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
    .ifBlank{step?.optString("text").orEmpty()}
    .ifBlank{"الخطوة "+(aiCurrentStepIndex+1)}
   val history=try{org.json.JSONArray(prefs.getString("stepVerificationHistory","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  val verificationTime=System.currentTimeMillis()
+  val cycleNumber=aiPlanCyclesDone+1
   history.put(org.json.JSONObject()
    .put("stepIndex",aiCurrentStepIndex)
    .put("label",label)
    .put("state",state)
    .put("reason",reason.take(240))
-   .put("time",System.currentTimeMillis())
-   .put("cycle",aiPlanCyclesDone+1))
+   .put("time",verificationTime)
+   .put("cycle",cycleNumber))
+  // Correlate verification state without recording route text or coordinates.
+  ClickNoorDiagnostics.log(this,"route_step","step_verification",
+   "cycle=$cycleNumber; step=${aiCurrentStepIndex+1}; state=${state.take(32)}; reasonHash=${reason.hashCode()}")
   while(history.length()>100)history.remove(0)
   prefs.edit()
    .putString("stepVerificationHistory",history.toString())
@@ -9971,7 +9976,9 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
     val snapshot=aiWindowSignature()
     val issueId=java.util.UUID.randomUUID().toString()
     if(status.contains("failed",true) || status.contains("error",true) || status=="cycle_failed"){
-     ClickNoorDiagnostics.log(this,"route_failure","route_step_failed","cycle=$cycle; step=${stepIndex+1}; status=$status; reason=${reason.take(140)}")
+     ClickNoorDiagnostics.log(this,"route_failure","route_step_failed","cycle=$cycle; step=${stepIndex+1}; status=$status; reasonHash=${reason.hashCode()}")
+    } else if(status=="cycle_succeeded") {
+     ClickNoorDiagnostics.log(this,"route","route_cycle_succeeded","cycle=$cycle; step=${stepIndex+1}")
     }
     val target=step?.optString("targetLabel").orEmpty().ifBlank{step?.optString("text").orEmpty()}
     val type=step?.optString("type").orEmpty()
