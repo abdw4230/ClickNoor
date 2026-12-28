@@ -90,11 +90,11 @@ jobs:
                 echo "::error::Launcher mipmap resource missing from $APK"
                 exit 1
               }
-              "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-label:'ClickNoor'" || {
-                echo "::error::APK application label is not ClickNoor"
+              "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-label:'ClickNoorAi'" || {
+                echo "::error::APK application label is not ClickNoorAi"
                 exit 1
               }
-              echo "Verified exactly one Release APK with the original icon and ClickNoor label."
+              echo "Verified exactly one Release APK with the original icon and ClickNoorAi label."
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi

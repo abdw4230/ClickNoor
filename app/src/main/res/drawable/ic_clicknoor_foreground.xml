@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Use the approved original WebP artwork directly; no legacy vector or extra inset. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/ic_clicknoor_art"
-    android:inset="13.999998%" />
+    android:inset="0%" />
