@@ -45,7 +45,7 @@ class ClickNoorDnsVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { stopTunnel(); stopSelf(); return START_NOT_STICKY }
+            ACTION_STOP -> { stopTunnel("action_stop", logWhenInactive = true); stopSelf(); return START_NOT_STICKY }
             ACTION_START, null -> startTunnel()
         }
         return START_STICKY
@@ -59,6 +59,20 @@ class ClickNoorDnsVpnService : VpnService() {
         }
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnRunning", false).apply()
         startForeground(NOTIFICATION_ID, notification())
+        // Another VPN app can revoke ClickNoor's preparation. Detect this before establish().
+        if (VpnService.prepare(this) != null) {
+            val reason = "reason=consent_required; ClickNoor needs Android VPN permission again"
+            ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_start_failed", reason)
+            getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
+                .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
+                .putBoolean("vpnSwitchAdProtectionActive", false)
+                .putString("clickNoorDnsVpnLastError", "VPN consent required; reopen ClickNoor DNS protection and approve Android VPN prompt")
+                .commit()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        ClickNoorDiagnostics.log(this, "dns_filter", "vpn_consent_verified")
         val builder = Builder()
             .setSession("ClickNoor DNS protection")
             .setMtu(1500)
@@ -74,10 +88,14 @@ class ClickNoorDnsVpnService : VpnService() {
             null
         }
         if (fd == null) {
+            val failure = establishError.ifBlank {
+                "reason=establish_returned_null; VPN permission may have been revoked during handoff"
+            }
+            ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_start_failed", failure)
             getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
                 .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
                 .putBoolean("vpnSwitchAdProtectionActive", false)
-                .putString("clickNoorDnsVpnLastError", establishError.ifBlank { "VpnService.Builder.establish returned null" }).commit()
+                .putString("clickNoorDnsVpnLastError", failure).commit()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
@@ -216,13 +234,17 @@ class ClickNoorDnsVpnService : VpnService() {
 
     override fun onRevoke() {
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit().putBoolean("clickNoorDnsVpnEnabled", false).apply()
-        stopTunnel()
+        stopTunnel("android_revoke", logWhenInactive = true)
         stopSelf()
         super.onRevoke()
     }
 
-    private fun stopTunnel() {
-        ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_stop_requested")
+    private fun stopTunnel(reason: String, logWhenInactive: Boolean = false) {
+        val wasActive = running.get() || tun != null
+        if (wasActive || logWhenInactive) {
+            ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_stop_requested",
+                "reason=$reason; wasActive=$wasActive")
+        }
         running.set(false)
         getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).edit()
             .putBoolean("clickNoorDnsVpnRunning", false).putBoolean("clickNoorDnsVpnEnabled", false)
@@ -232,7 +254,10 @@ class ClickNoorDnsVpnService : VpnService() {
         try { worker?.interrupt() } catch (_: Exception) {}
         worker = null
         stopForeground(STOP_FOREGROUND_REMOVE)
+        if (wasActive) {
+            ClickNoorDiagnostics.log(this, "dns_filter", "tunnel_stopped", "reason=$reason")
+        }
     }
 
-    override fun onDestroy() { stopTunnel(); super.onDestroy() }
+    override fun onDestroy() { stopTunnel("service_destroyed"); super.onDestroy() }
 }

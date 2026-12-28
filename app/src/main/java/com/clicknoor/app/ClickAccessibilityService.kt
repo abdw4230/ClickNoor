@@ -6298,6 +6298,15 @@ val measureAndRestore={
       h.post(waitForPhysical)
      },300L)
     }
+    // Match the permission guard already used by the quick test. A different VPN
+    // app can revoke ClickNoor's grant, making Builder.establish() return null.
+    if(android.net.VpnService.prepare(this@ClickAccessibilityService)!=null){
+     ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_test","dns_vpn_consent_required",
+      "full inspection: Android VPN consent is not currently granted to ClickNoor")
+     pausePreflight("إذن VPN الخاص بحجب ClickNoor يحتاج إعادة تفعيل. افتح الحجب المدمج ووافق على طلب Android، ثم أعد الفحص الفوري.")
+     return
+    }
+    ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_test","dns_vpn_consent_verified","full inspection")
     try{
      val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
      if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
@@ -6310,9 +6319,15 @@ val measureAndRestore={
        if(!aiPlanRunning)return
        if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
         measureAndRestore()
-       }else if(android.os.SystemClock.elapsedRealtime()>=startDeadline){
-        pausePreflight("لم تبدأ خدمة الحجب من Android؛ أُلغي فحص السرعة")
-       }else h.postDelayed(this,250L)
+       }else{
+        val startError=vpnPrefs.getString("clickNoorDnsVpnLastError","").orEmpty()
+        if(startError.isNotBlank()){
+         ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_test","dns_preflight_start_failed","error=$startError")
+         pausePreflight("فشل إنشاء نفق الحجب: $startError — أُلغي فحص السرعة دون بدء اختبار السيرفرات")
+        }else if(android.os.SystemClock.elapsedRealtime()>=startDeadline){
+         pausePreflight("لم تبدأ خدمة الحجب من Android خلال المهلة؛ أُلغي فحص السرعة")
+        }else h.postDelayed(this,250L)
+       }
       }
      }
      h.post(waitProtection)
