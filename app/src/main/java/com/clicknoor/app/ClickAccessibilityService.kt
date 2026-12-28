@@ -3703,16 +3703,19 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
     if(openVpnStep){
      // Quick mode waits only for Android's VPN transport state, never internet/IP/speed.
      verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
-    }else if(runtimeOpenTemplate!=null && aiVpnQuickRouteTestMode){
-     // Quick test is a navigation sweep, not a connection attempt. Opening or
-     // connecting after the first selected server hands Android's single VPN
-     // slot to the external app (which revokes ClickNoor's DNS tunnel) and
-     // prevents the route from reaching the remaining saved servers.
-     // Keep walking the generated menu -> country/server sequence for every
-     // enabled server, regardless of country name or server count.
-     ClickNoorDiagnostics.log(this,"vpn_navigation","quick_test_skip_connect",
-      "index=$index; reason=navigation_only; nextStep=${index+1}; remainingRouteSteps=${(steps.length()-index-1).coerceAtLeast(0)}")
-     statusLabel?.text="تم اختيار السيرفر — الاختبار السريع يتابع بقية السيرفرات دون بدء اتصال VPN"
+    }else if(runtimeOpenTemplate!=null && aiVpnQuickRouteTestMode &&
+      (index+1 until steps.length()).any{laterIndex->
+       val later=steps.optJSONObject(laterIndex)
+       later!=null && later.optBoolean("enabled",true) &&
+        (later.optBoolean("vpnServerSelectStep",false) ||
+         (later.optBoolean("vpnCountrySelectStep",false) && later.optBoolean("vpnCountryOnlySelection",false)))
+      }){
+     // During a quick sweep, defer connecting until the final enabled
+     // country/server selection. Connecting earlier revokes the DNS tunnel
+     // and prevents the remaining saved servers from being visited.
+     ClickNoorDiagnostics.log(this,"vpn_navigation","quick_test_defer_open",
+      "index=$index; reason=more_enabled_selections_remain; nextStep=${index+1}")
+     statusLabel?.text="تم اختيار السيرفر — استكمال بقية السيرفرات قبل تنفيذ Open مرة واحدة"
      runAiStep(steps,index+1)
     }else if(runtimeOpenTemplate!=null){
      val openPolicy=runtimeOpenTemplate.optInt("vpnOpenPolicy",0)
