@@ -1385,16 +1385,8 @@ class ClickAccessibilityService: AccessibilityService() {
    }catch(_:Exception){false}
   }
   private fun recordAiCycleIssue(cycle:Int,stepIndex:Int,stepText:String,reason:String){
-   try{
-    val prefs=getSharedPreferences("clicknoor_ai_issues",MODE_PRIVATE)
-    val issues=try{org.json.JSONArray(prefs.getString("issues","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-    issues.put(org.json.JSONObject().put("cycle",cycle).put("step",stepIndex+1)
-     .put("description",stepText.take(180)).put("reason",reason).put("time",System.currentTimeMillis()))
-    val trimmed=org.json.JSONArray()
-    for(i in (issues.length()-100).coerceAtLeast(0) until issues.length()) trimmed.put(issues.getJSONObject(i))
-    prefs.edit().putString("issues",trimmed.toString()).apply()
-    ClickNoorDiagnostics.log(this,"route","cycle_failed","cycle=$cycle; step=${stepIndex+1}; reason=${reason.take(120)}")
-   }catch(e:Exception){ ClickNoorDiagnostics.recordError(this,"route_issue_store",e) }
+   // Route failures now go only to the comprehensive diagnostics journal.
+   ClickNoorDiagnostics.log(this,"route","cycle_failed","cycle=$cycle; step=${stepIndex+1}; reason=${reason.take(120)}")
   }
   private fun isSystemSettingsForeground():Boolean {
   val root=rootInActiveWindow ?: return false
