@@ -173,6 +173,43 @@ object ClickNoorDiagnostics {
         val metrics = try {
             JSONObject(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_METRICS, "{}"))
         } catch (_: Exception) { JSONObject() }
+        // Ad-block evidence is based on observed DNS queries and actual blocked
+        // responses, never on the enabled/running preference flags alone.
+        val dnsSeen = metrics.optLong("dns_queries_seen", 0L)
+        val dnsBlocked = metrics.optLong("dns_blocked", 0L)
+        val dnsForwarded = metrics.optLong("dns_forwarded", 0L)
+        val dnsErrors = metrics.optLong("dns_upstream_errors", 0L)
+        val adEvents = JSONArray()
+        val blockedHosts = org.json.JSONObject()
+        for (i in 0 until events.length()) {
+            val event = events.optJSONObject(i) ?: continue
+            if (event.optString("area") == "dns_filter" &&
+                event.optString("action") == "ad_domain_blocked") {
+                val host = event.optString("detail", "unknown")
+                blockedHosts.put(host, blockedHosts.optInt(host, 0) + 1)
+                adEvents.put(event)
+            }
+        }
+        val adEvidence = when {
+            dnsBlocked > 0L -> "blocking_observed"
+            dnsSeen > 0L -> "dns_seen_no_ad_domain_blocked"
+            running -> "active_but_no_dns_traffic_observed"
+            else -> "not_running_or_no_runtime_evidence"
+        }
+        result.put("adBlockEvidence", JSONObject()
+            .put("state", adEvidence)
+            .put("serviceEnabledPreference", enabled)
+            .put("serviceRunningPreference", running)
+            .put("dnsQueriesObserved", dnsSeen)
+            .put("adDomainRequestsBlocked", dnsBlocked)
+            .put("ordinaryDnsRequestsForwarded", dnsForwarded)
+            .put("upstreamDnsFailures", dnsErrors)
+            .put("blockedHostCounts", blockedHosts)
+            .put("runtimeBlockingProven", dnsBlocked > 0L)
+            .put("applicationIdentityAvailable", false)
+            .put("applicationIdentityNote", "DNS-only VPN packet processing does not currently attribute each DNS query to an Android app UID; no app-specific blocking claim is made.")
+            .put("visualAdRemovalVerified", false)
+            .put("visualAdRemovalNote", "DNS blocking evidence does not prove that an ad disappeared from the app UI."))
         result.put("dnsMetrics", metrics)
         result.put("eventCount", events.length())
             .put("eventCountsByArea", counts)
