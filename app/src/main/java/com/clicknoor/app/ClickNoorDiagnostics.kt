@@ -49,7 +49,7 @@ object ClickNoorDiagnostics {
             .put("deviceManufacturer", Build.MANUFACTURER)
             .put("deviceModel", Build.MODEL)
             .put("packageName", app.packageName)
-            .put("diagnosticSchema", 2)
+            .put("diagnosticSchema", 3)
         try {
             val info = if (Build.VERSION.SDK_INT >= 33)
                 app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
@@ -69,10 +69,12 @@ object ClickNoorDiagnostics {
             .put("enabledPreference", enabled)
             .put("runningPreference", running)
             .put("lastError", lastError ?: JSONObject.NULL)
-            .put("stateConsistent", enabled == running && lastError.isNullOrBlank()))
+            .put("stateConsistent", enabled == running)
+            .put("lastErrorIsHistoricalUntilCorrelated", !lastError.isNullOrBlank())
+            .put("runtimeVerified", false))
         val issues = JSONArray()
         if (enabled != running) issues.put("الحجب: حالة التشغيل لا تطابق مفتاح التفعيل")
-        if (running && !lastError.isNullOrBlank()) issues.put("الحجب: توجد رسالة خطأ رغم أن حالة التشغيل مسجلة كفعالة")
+        if (!lastError.isNullOrBlank()) issues.put("الحجب: توجد رسالة خطأ محفوظة؛ لا يمكن الجزم أنها حالية دون حدث فشل حديث")
 
         try {
             val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -106,15 +108,45 @@ object ClickNoorDiagnostics {
         } catch (_: Exception) { JSONArray() }
         val counts = JSONObject()
         val lastByArea = JSONObject()
+        val findings = JSONArray()
+        val errorPatterns = listOf("exception", "failed", "failure", "error", "timeout",
+            "unavailable", "crash", "denied", "رفض", "فشل", "خطأ", "تعذر", "انتهت المهلة")
+        val failureCounts = JSONObject()
+        val firstFailureByArea = JSONObject()
+        val lastFailureByArea = JSONObject()
         for (i in 0 until events.length()) {
             val event = events.optJSONObject(i) ?: continue
             val area = event.optString("area", "unknown")
             val action = event.optString("action", "unknown")
+            val detail = event.optString("detail")
+            val searchable = "$action $detail".lowercase(java.util.Locale.ROOT)
             counts.put(area, counts.optInt(area, 0) + 1)
             lastByArea.put(area, JSONObject()
                 .put("time", event.optLong("time"))
                 .put("action", action)
-                .put("detail", event.optString("detail")))
+                .put("detail", detail))
+            if (errorPatterns.any { searchable.contains(it) }) {
+                failureCounts.put(area, failureCounts.optInt(area, 0) + 1)
+                if (!firstFailureByArea.has(area)) firstFailureByArea.put(area, event)
+                lastFailureByArea.put(area, event)
+            }
+        }
+        val failureAreas = failureCounts.keys()
+        while (failureAreas.hasNext()) {
+            val area = failureAreas.next()
+            val count = failureCounts.optInt(area)
+            val first = firstFailureByArea.optJSONObject(area)
+            val last = lastFailureByArea.optJSONObject(area)
+            findings.put(JSONObject()
+                .put("severity", if (count >= 3) "warning" else "info")
+                .put("category", area)
+                .put("title", "تم رصد أحداث فشل أو تعثر في الوحدة: $area")
+                .put("evidenceCount", count)
+                .put("firstObservedAt", first?.optLong("time") ?: 0L)
+                .put("lastObservedAt", last?.optLong("time") ?: 0L)
+                .put("lastAction", last?.optString("action") ?: "")
+                .put("lastDetail", last?.optString("detail") ?: "")
+                .put("confidence", "observed_event_not_root_cause"))
         }
         val metrics = try {
             JSONObject(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_METRICS, "{}"))
@@ -123,6 +155,8 @@ object ClickNoorDiagnostics {
         result.put("eventCount", events.length())
             .put("eventCountsByArea", counts)
             .put("lastEventByArea", lastByArea)
+            .put("failureCountsByArea", failureCounts)
+            .put("findings", findings)
         if (events.length() == 0) issues.put("التشخيص: لا توجد أحداث محفوظة")
         if (metrics.optLong("dns_queries_seen", 0L) > 0L &&
             metrics.optLong("dns_forwarded", 0L) + metrics.optLong("dns_blocked", 0L) +
@@ -132,8 +166,19 @@ object ClickNoorDiagnostics {
         if (metrics.optLong("dns_upstream_errors", 0L) > 0L) {
             issues.put("الحجب: فشلت بعض طلبات DNS إلى الخوادم الخارجية؛ راجع سجلات upstream_dns_unavailable")
         }
+        for (i in 0 until issues.length()) {
+            findings.put(JSONObject()
+                .put("severity", "warning")
+                .put("title", issues.optString(i))
+                .put("confidence", "rule_based_observation"))
+        }
         result.put("issues", issues)
-        result.put("assessment", if (issues.length() == 0) "no_invariant_violation_observed" else "issues_detected")
+        result.put("findingsCount", findings.length())
+        result.put("assessment", when {
+            findings.length() > 0 -> "findings_detected"
+            events.length() == 0 -> "insufficient_evidence"
+            else -> "no_known_rule_triggered_not_proof_of_health"
+        })
         result.put("limits", JSONArray()
             .put("فحص Android للشبكة لا يثبت أن كل تطبيق يستطيع فتح كل موقع.")
             .put("لن تتم مقارنة التغييرات بإصدار سليم إلا عند توفر بصمة مرجعية موثقة.")
@@ -154,7 +199,7 @@ object ClickNoorDiagnostics {
     fun export(context: Context): String {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val events = try { JSONArray(prefs.getString(KEY_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
-        return JSONObject().put("format", "clicknoor-diagnostics-v2")
+        return JSONObject().put("format", "clicknoor-diagnostics-v3")
             .put("exportedAt", System.currentTimeMillis())
             .put("diagnosis", diagnose(context))
             .put("eventCount", events.length()).put("events", events).toString(2)
