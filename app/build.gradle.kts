@@ -17,7 +17,9 @@ android {
         versionCode = 11
         versionName = "11.4"
         val adminBuildId = System.getenv("CLICKNOOR_ADMIN_BUILD_ID") ?: "000000"
+        val sourceCommitSha = System.getenv("GITHUB_SHA") ?: "local"
         buildConfigField("String", "ADMIN_BUILD_ID", "\"$adminBuildId\"")
+        buildConfigField("String", "SOURCE_COMMIT_SHA", "\"$sourceCommitSha\"")
     }
 
     compileOptions {
