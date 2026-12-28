@@ -42,7 +42,7 @@ class ClickNoorDnsVpnService : VpnService() {
             "taboola.com", "outbrain.com", "app-measurement.com",
             "pagead2.googlesyndication.com", "securepubads.g.doubleclick.net",
             "ads.pubmatic.com", "adserver.com", "ads.yahoo.com",
-            "applovin.com", "ironsrc.com", "ironsource.com"
+            "a.applovin.com", "d.applovin.com", "ads.ironsrc.com", "ads.ironsource.com"
         )
     }
 
