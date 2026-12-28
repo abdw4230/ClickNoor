@@ -146,7 +146,7 @@ class ClickNoorDnsVpnService : VpnService() {
         if (dnsLength < 17) return null
         val host = readQuestionName(raw, dnsOffset, dnsLength) ?: return null
         val dnsQuery = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
-        val dnsResponse = if (isBlocked(host)) blockedResponse(dnsQuery) else forwardDns(dnsQuery) ?: return null
+        val blocked = isBlocked(host)\n        ClickNoorNetworkDiagnostics.recordDnsDecision(blocked)\n        val dnsResponse = if (blocked) blockedResponse(dnsQuery) else forwardDns(dnsQuery) ?: return null
         return buildIpv4UdpReply(raw, ipHeader, srcPort, dnsResponse)
     }
 
