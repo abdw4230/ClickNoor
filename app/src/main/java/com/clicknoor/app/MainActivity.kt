@@ -597,10 +597,10 @@ class MainActivity : Activity() {
 
     private fun showComprehensiveDiagnosticsDialog() {
         val recent = ClickNoorDiagnostics.recent(this, 100)
-        val summary = "التشخيص الشامل — الإصدار الثاني\\n" +
-            "إجمالي الأحداث: ${ClickNoorDiagnostics.count(this)}\\n" +
-            "الأخطاء المسجلة: ${ClickNoorDiagnostics.errorCount(this)}\\n\\n" +
-            "آخر ١٠٠ حدث:\\n\\n" + recent
+        val summary = "التشخيص الشامل — الإصدار الثاني\n" +
+            "إجمالي الأحداث: ${ClickNoorDiagnostics.count(this)}\n" +
+            "الأخطاء المسجلة: ${ClickNoorDiagnostics.errorCount(this)}\n\n" +
+            "آخر ١٠٠ حدث:\n\n" + recent
         AlertDialog.Builder(this)
             .setTitle("لوحة التشخيص الشامل")
             .setMessage(summary)
