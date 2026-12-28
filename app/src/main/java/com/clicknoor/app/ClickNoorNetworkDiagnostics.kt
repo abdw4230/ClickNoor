@@ -1,0 +1,81 @@
+package com.clicknoor.app
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
+
+/** Privacy-preserving aggregate connectivity probes; no browsing URLs or app contents are stored. */
+object ClickNoorNetworkDiagnostics {
+    @Volatile private var monitor: Thread? = null
+    @Volatile private var active = false
+
+    fun snapshot(context: Context, phase: String) {
+        thread(name = "ClickNoorNetProbe-" + phase, isDaemon = true) {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val network = cm?.activeNetwork
+            val caps = if (network != null) cm?.getNetworkCapabilities(network) else null
+            val transport = when {
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "wifi"
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "cellular"
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "ethernet"
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true -> "vpn"
+                else -> "other_or_unavailable"
+            }
+            val internetCapability = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            val validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            val start = System.currentTimeMillis()
+            val reachable = probe("https://1.1.1.1/cdn-cgi/trace", 5000)
+            val latencyMs = if (reachable) System.currentTimeMillis() - start else -1L
+            val download = transfer("https://speed.cloudflare.com/__down?bytes=262144", null)
+            val upload = transfer("https://speed.cloudflare.com/__up", ByteArray(65536))
+            val downMbps = if (download.first >= 0 && download.second > 0) download.first * 8.0 / download.second / 1000.0 else -1.0
+            val upMbps = if (upload.first >= 0 && upload.second > 0) upload.first * 8.0 / upload.second / 1000.0 else -1.0
+            val detail = "phase=" + phase + "; transport=" + transport + "; internetCapability=" + internetCapability +
+                "; validated=" + validated + "; probe=" + reachable + "; latencyMs=" + latencyMs +
+                "; downloadMbps=" + String.format(java.util.Locale.US, "%.3f", downMbps) +
+                "; uploadMbps=" + String.format(java.util.Locale.US, "%.3f", upMbps)
+            ClickNoorDiagnostics.log(context, "network", "connectivity_measurement", detail)
+        }
+    }
+
+    private fun probe(address: String, timeout: Int): Boolean {
+        val c = try { URL(address).openConnection() as HttpURLConnection } catch (_: Exception) { return false }
+        return try { c.connectTimeout = timeout; c.readTimeout = timeout; c.requestMethod = "GET"; c.responseCode in 200..399 }
+        catch (_: Exception) { false } finally { c.disconnect() }
+    }
+
+    private fun transfer(address: String, body: ByteArray?): Pair<Long, Long> {
+        val c = try { URL(address).openConnection() as HttpURLConnection } catch (_: Exception) { return -1L to -1L }
+        val start = System.currentTimeMillis()
+        return try {
+            c.connectTimeout = 7000; c.readTimeout = 7000
+            if (body == null) {
+                c.requestMethod = "GET"; val buffer = ByteArray(8192); var total = 0L
+                c.inputStream.use { input -> while (true) { val n = input.read(buffer); if (n < 0) break; total += n } }
+                if (c.responseCode in 200..399) total to (System.currentTimeMillis() - start).coerceAtLeast(1) else -1L to -1L
+            } else {
+                c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/octet-stream")
+                c.outputStream.use { it.write(body) }; val code = c.responseCode
+                if (code in 200..399) body.size.toLong() to (System.currentTimeMillis() - start).coerceAtLeast(1) else -1L to -1L
+            }
+        } catch (_: Exception) { -1L to -1L } finally { c.disconnect() }
+    }
+
+    fun startMonitoring(context: Context) {
+        if (active) return
+        active = true
+        snapshot(context, "after_tunnel_start")
+        monitor = thread(name = "ClickNoorNetworkMonitor", isDaemon = true) {
+            while (active) { try { Thread.sleep(60000) } catch (_: InterruptedException) { break }; if (active) snapshot(context, "during_tunnel") }
+        }
+    }
+
+    fun stopMonitoring(context: Context, reason: String) {
+        val wasActive = active; active = false; monitor?.interrupt(); monitor = null
+        if (wasActive) snapshot(context, "after_tunnel_stop")
+        ClickNoorDiagnostics.log(context, "network", "monitor_stopped", "reason=" + reason + "; wasActive=" + wasActive)
+    }
+}
