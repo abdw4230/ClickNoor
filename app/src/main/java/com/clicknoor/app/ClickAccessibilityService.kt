@@ -5081,15 +5081,48 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  }
 
  private fun stopDnsFilterBeforeExternalVpn(onStopped:()->Unit):Boolean{
-  ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_requested","external VPN handoff")
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  if(!prefs.getBoolean("clickNoorDnsVpnEnabled",false))return false
-  prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).apply()
-  try{stopService(Intent(this,ClickNoorDnsVpnService::class.java))}
-  catch(e:Exception){android.util.Log.w("ClickNoor","Unable to stop DNS filter before external VPN",e)}
-  ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_sent","external VPN handoff")
-  statusLabel?.text="إيقاف الحجب المدمج وتسليم اتصال VPN إلى التطبيق الخارجي…"
-  h.postDelayed({if(aiPlanRunning)onStopped()},700L)
+  val blockerActive=prefs.getBoolean("clickNoorDnsVpnEnabled",false) ||
+   prefs.getBoolean("clickNoorDnsVpnRunning",false) ||
+   prefs.getBoolean("vpnSwitchAdProtectionActive",false)
+  if(!blockerActive)return false
+  ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_requested","external VPN handoff; explicit ACTION_STOP")
+  prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false)
+   .putBoolean("vpnSwitchAdProtectionActive",false).commit()
+  try{
+   val stop=Intent(this,ClickNoorDnsVpnService::class.java)
+    .setAction(ClickNoorDnsVpnService.ACTION_STOP)
+   if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(stop) else startService(stop)
+  }catch(e:Exception){
+   ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_command_failed",e.javaClass.simpleName+": "+(e.message?: ""))
+   android.util.Log.e("ClickNoor","Unable to send explicit DNS stop before external VPN",e)
+   aiPlanPaused=true
+   aiPausedAtIndex=aiCurrentStepIndex.coerceAtLeast(0)
+   statusLabel?.text="تعذر إيقاف حجب ClickNoor بأمان — لم يتم فتح VPN الخارجي"
+   return true
+  }
+  ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_sent","external VPN handoff; waiting for TUN release")
+  statusLabel?.text="إيقاف الحجب المدمج وتحرير اتصال VPN قبل فتح التطبيق الخارجي…"
+  val deadline=android.os.SystemClock.elapsedRealtime()+6000L
+  val waitStop=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning)return
+    val stillRunning=prefs.getBoolean("clickNoorDnsVpnRunning",false)
+    val anyVpnActive=try{isAndroidVpnTransportActive()}catch(_:Exception){false}
+    if(!stillRunning&&!anyVpnActive){
+     ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_protection","dns_stop_confirmed","TUN released before external VPN launch")
+     onStopped()
+    }else if(android.os.SystemClock.elapsedRealtime()>=deadline){
+     ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_protection","dns_stop_timeout",
+      "running=$stillRunning; androidVpnTransport=$anyVpnActive; external VPN launch withheld")
+     aiPlanPaused=true
+     aiPausedAtIndex=aiCurrentStepIndex.coerceAtLeast(0)
+     persistAiResumeCheckpoint(aiPausedAtIndex,"تعذر تأكيد تحرير نفق DNS قبل VPN الخارجي")
+     statusLabel?.text="لم يتم تأكيد إيقاف الحجب وتحرير VPN — تم إيقاف المسار دون فتح التطبيق الخارجي"
+    }else h.postDelayed(this,100L)
+   }
+  }
+  h.post(waitStop)
   return true
  }
  private fun launchExternalVpnProfile(pkg:String,steps:org.json.JSONArray){
