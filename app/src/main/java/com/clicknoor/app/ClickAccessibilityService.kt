@@ -2518,31 +2518,51 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val wanted=normalizeTargetLabel(countryLabel)
    val display=resources.displayMetrics
    val screen=android.graphics.Rect(0,0,display.widthPixels,display.heightPixels)
-   val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
-   queue.add(AccessibilityNodeInfo.obtain(root))
-   var visited=0
-   while(queue.isNotEmpty() && visited++<2200){
-    val node=queue.removeFirst()
-    val textValue=node.text?.toString()?.trim().orEmpty()
-    val desc=node.contentDescription?.toString()?.trim().orEmpty()
-    val exact=node.isVisibleToUser && node.isEnabled &&
-     ((textValue.isNotBlank() && normalizeTargetLabel(textValue)==wanted) ||
-      (desc.isNotBlank() && normalizeTargetLabel(desc)==wanted))
-    if(exact && node.childCount==0){
-     val bounds=android.graphics.Rect()
-     node.getBoundsInScreen(bounds)
-     if(!bounds.isEmpty && android.graphics.Rect.intersects(screen,bounds) &&
-        node.packageName?.toString()==activePackage){
-      val duplicate=matches.any{it.bounds==bounds &&
-       it.node.viewIdResourceName==node.viewIdResourceName &&
-       it.node.packageName?.toString()==node.packageName?.toString()}
-      if(!duplicate)matches.add(CountryNode(AccessibilityNodeInfo.obtain(node),android.graphics.Rect(bounds)))
+   fun addExactNode(node:AccessibilityNodeInfo){
+    try{
+     val textValue=node.text?.toString()?.trim().orEmpty()
+     val desc=node.contentDescription?.toString()?.trim().orEmpty()
+     val exact=node.isVisibleToUser && node.isEnabled &&
+      ((textValue.isNotBlank() && normalizeTargetLabel(textValue)==wanted) ||
+       (desc.isNotBlank() && normalizeTargetLabel(desc)==wanted))
+     if(exact){
+      val bounds=android.graphics.Rect()
+      node.getBoundsInScreen(bounds)
+      if(!bounds.isEmpty && android.graphics.Rect.intersects(screen,bounds) &&
+         node.packageName?.toString()==activePackage){
+       val duplicate=matches.any{it.bounds==bounds &&
+        it.node.viewIdResourceName==node.viewIdResourceName &&
+        it.node.packageName?.toString()==node.packageName?.toString()}
+       if(!duplicate)matches.add(CountryNode(AccessibilityNodeInfo.obtain(node),android.graphics.Rect(bounds)))
+      }
      }
-    }
-    for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
-    node.recycle()
+    }catch(_:Exception){}
    }
-   while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
+   // Fast path: this VPN exposes a stable ID for each country title. Querying
+   // that ID avoids walking hundreds/thousands of unrelated accessibility
+   // nodes on every scroll frame.
+   try{
+    val titleNodes=root.findAccessibilityNodeInfosByViewId("$activePackage:id/countryRegionItemTitleTextView")
+    titleNodes?.forEach{node->addExactNode(node);try{node.recycle()}catch(_:Exception){}}
+   }catch(_:Exception){}
+   // Compatibility fallback for other VPN apps or versions without that ID.
+   // Stop as soon as the exact visible title is found; only collect additional
+   // matches when the app exposes duplicate visible exact labels.
+   if(matches.isEmpty()){
+    val queue=java.util.ArrayDeque<AccessibilityNodeInfo>()
+    queue.add(AccessibilityNodeInfo.obtain(root))
+    var visited=0
+    while(queue.isNotEmpty() && visited++<2200){
+     val node=queue.removeFirst()
+     addExactNode(node)
+     if(matches.isEmpty() || matches.size<2){
+      for(i in 0 until node.childCount)node.getChild(i)?.let{queue.add(it)}
+     }
+     node.recycle()
+     if(matches.size>=2)break
+    }
+    while(queue.isNotEmpty())try{queue.removeFirst().recycle()}catch(_:Exception){}
+   }
    if(matches.isEmpty()){
     ClickNoorDiagnostics.log(this,"vpn_navigation","country_exact_target_not_found",
      "country=$countryLabel; package=$activePackage; visited=$visited")
