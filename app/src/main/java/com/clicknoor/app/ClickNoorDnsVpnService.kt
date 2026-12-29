@@ -390,27 +390,33 @@ class ClickNoorDnsVpnService : VpnService() {
         val blockedWriteDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun") - beforeBlockedWrites
         val realBlockedPathPassed = systemResolverBlocked && blockedPacketDelta > 0 && blockedMatchDelta > 0 && blockedReplyDelta > 0 && blockedWriteDelta > 0
 
-        val allowedTestHost = "clicknoor-selftest-$testNonce.example.com"
+        // Use fresh names and allow one retry: Android/carrier DNS can occasionally
+        // lose a UDP request even while the tunnel itself is healthy.
         val beforeAllowedPackets = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived()
-        val beforeAllowedPrimaryReplies = ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_primary_response_received")
-        val beforeAllowedSecondaryReplies = ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_secondary_response_received")
+        val beforeAllowedValidated = ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_response_validated")
         val beforeAllowedWrites = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun")
         val beforeAllowedForwardFailures = ClickNoorNetworkDiagnostics.currentDnsForwardFailures()
         var allowedLookupResolved = false
         var allowedLookupError = ""
-        try {
-            allowedLookupResolved = InetAddress.getAllByName(allowedTestHost).isNotEmpty()
-            if (!allowedLookupResolved) allowedLookupError = "empty_address_result"
-        } catch (e: java.net.UnknownHostException) {
-            // NXDOMAIN is a valid upstream DNS response; packet-path evidence decides pass/fail.
-            allowedLookupError = "nxdomain_response_or_unresolved"
-        } catch (e: Exception) {
-            allowedLookupError = e.javaClass.simpleName
+        var allowedTestHost = ""
+        var allowedAttemptCount = 0
+        repeat(2) { attempt ->
+            if (ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_response_validated") - beforeAllowedValidated == 0) {
+                allowedAttemptCount++
+                allowedTestHost = "clicknoor-selftest-$testNonce-$attempt.example.com"
+                try {
+                    allowedLookupResolved = InetAddress.getAllByName(allowedTestHost).isNotEmpty() || allowedLookupResolved
+                    if (!allowedLookupResolved) allowedLookupError = "empty_address_result"
+                } catch (e: java.net.UnknownHostException) {
+                    // NXDOMAIN is still a valid answer when the matching upstream response was validated.
+                    allowedLookupError = "nxdomain_response_or_unresolved"
+                } catch (e: Exception) {
+                    allowedLookupError = e.javaClass.simpleName
+                }
+            }
         }
         val allowedPacketDelta = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived() - beforeAllowedPackets
-        val allowedUpstreamReplyDelta =
-            (ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_primary_response_received") - beforeAllowedPrimaryReplies) +
-            (ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_secondary_response_received") - beforeAllowedSecondaryReplies)
+        val allowedUpstreamReplyDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_response_validated") - beforeAllowedValidated
         val allowedReplyWriteDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun") - beforeAllowedWrites
         val allowedForwardFailureDelta = ClickNoorNetworkDiagnostics.currentDnsForwardFailures() - beforeAllowedForwardFailures
         val allowedLookupOk = allowedPacketDelta > 0 && allowedUpstreamReplyDelta > 0 && allowedReplyWriteDelta > 0
@@ -449,7 +455,7 @@ class ClickNoorDnsVpnService : VpnService() {
                 "; allowedTestHost=" + allowedTestHost +
                 "; allowedLookupError=" + allowedLookupError +
                 "; allowedDnsPacketDelta=" + allowedPacketDelta +
-                "; allowedUpstreamValidatedReplyDelta=" + allowedUpstreamReplyDelta +
+                "; allowedUpstreamValidatedReplyDelta=" + allowedUpstreamReplyDelta +\n                "; allowedTestAttempts=" + allowedAttemptCount +
                 "; allowedReplyWriteDelta=" + allowedReplyWriteDelta +
                 "; allowedForwardFailureDelta=" + allowedForwardFailureDelta +
                 "; httpsConnectivityTest=" + httpsOk +
