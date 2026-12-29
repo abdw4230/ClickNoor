@@ -30,6 +30,9 @@ object ClickNoorDiagnostics {
     private const val MAX_DETAIL = 240
     private const val KEY_VISUAL_TESTS = "visual_ad_tests"
     private const val KEY_ACTIVE_VISUAL_TEST = "active_visual_ad_test"
+    private const val KEY_ACTIVE_AUTO_AD_COMPARISON = "active_automatic_ad_comparison"
+    private const val KEY_LAST_AUTO_AD_COMPARISON = "last_automatic_ad_comparison"
+    private const val KEY_AUTO_AD_COMPARISON_HISTORY = "automatic_ad_comparison_history"
     private val observedStores = ConcurrentHashMap.newKeySet<String>()
     // Android keeps preference listeners weakly; retain them or change monitoring silently stops.
     private val preferenceListeners = ConcurrentHashMap<String, SharedPreferences.OnSharedPreferenceChangeListener>()
@@ -906,6 +909,172 @@ object ClickNoorDiagnostics {
         return true
     }
 
+
+    /**
+     * Arms an automatic before/after comparison. The target app/package is discovered
+     * from Accessibility events; the user never has to type an app name or package.
+     */
+    fun startAutomaticAdComparison(context: Context): Boolean {
+        val app = context.applicationContext
+        val learning = app.getSharedPreferences("clicknoor_ai_learning", Context.MODE_PRIVATE)
+        if (learning.getBoolean("clickNoorDnsVpnRunning", false)) return false
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_ACTIVE_AUTO_AD_COMPARISON)) return false
+        val now = System.currentTimeMillis()
+        val session = JSONObject()
+            .put("active", true).put("phase", "before").put("startedAt", now)
+            .put("baselineStartedAt", now).put("beforeByPackage", JSONObject())
+            .put("afterByPackage", JSONObject()).put("observations", JSONArray())
+            .put("method", "automatic_accessibility_tree_before_after")
+            .put("appIdentitySource", "Accessibility event packageName")
+            .put("dnsCausalityClaimed", false)
+        prefs.edit().putString(KEY_ACTIVE_AUTO_AD_COMPARISON, session.toString()).commit()
+        log(app, "ad_ui_comparison", "comparison_started",
+            "phase=before; package_identity=automatic; filter_running=false")
+        return true
+    }
+
+    /** Called by the accessibility detector after each successful tree scan. */
+    fun recordAutomaticAdUiObservation(
+        context: Context, packageName: String, state: String, confidence: String,
+        evidence: String, nodeCount: Int
+    ) {
+        if (packageName.isBlank() || packageName == context.packageName) return
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ACTIVE_AUTO_AD_COMPARISON, null) ?: return
+        try {
+            val session = JSONObject(raw)
+            if (!session.optBoolean("active", false)) return
+            val filterRunning = app.getSharedPreferences("clicknoor_ai_learning", Context.MODE_PRIVATE)
+                .getBoolean("clickNoorDnsVpnRunning", false)
+            val previousPhase = session.optString("phase", "before")
+            val phase = if (filterRunning || previousPhase == "after") "after" else "before"
+            val now = System.currentTimeMillis()
+            if (phase == "after" && previousPhase != "after") {
+                session.put("phase", "after").put("afterStartedAt", now)
+                log(app, "ad_ui_comparison", "after_phase_started",
+                    "package=$packageName; filter_running=$filterRunning")
+            }
+            val mapKey = if (phase == "after") "afterByPackage" else "beforeByPackage"
+            val byPackage = session.optJSONObject(mapKey) ?: JSONObject()
+            val stats = byPackage.optJSONObject(packageName) ?: JSONObject()
+                .put("packageName", packageName)
+                .put("appLabel", try {
+                    app.packageManager.getApplicationLabel(app.packageManager.getApplicationInfo(packageName, 0))
+                        .toString().take(120)
+                } catch (_: Exception) { packageName })
+                .put("firstSeenAt", now).put("observationCount", 0)
+                .put("adVisibleCount", 0).put("emptySlotCount", 0)
+                .put("rewardedActionCount", 0).put("notObservableCount", 0)
+            stats.put("lastSeenAt", now)
+                .put("observationCount", stats.optInt("observationCount") + 1)
+                .put("lastState", state).put("lastConfidence", confidence).put("lastNodeCount", nodeCount)
+            when (state) {
+                "ad_visible" -> stats.put("adVisibleCount", stats.optInt("adVisibleCount") + 1)
+                "ad_slot_empty_or_unfilled" -> stats.put("emptySlotCount", stats.optInt("emptySlotCount") + 1)
+                "rewarded_ad_action_available" -> stats.put("rewardedActionCount", stats.optInt("rewardedActionCount") + 1)
+                "not_observable" -> stats.put("notObservableCount", stats.optInt("notObservableCount") + 1)
+            }
+            byPackage.put(packageName, stats)
+            session.put(mapKey, byPackage)
+            val observations = session.optJSONArray("observations") ?: JSONArray()
+            if (observations.length() >= 400) {
+                val trimmed = JSONArray()
+                for (i in 1 until observations.length()) trimmed.put(observations.get(i))
+                trimmed.put(JSONObject().put("at", now).put("phase", phase).put("packageName", packageName)
+                    .put("state", state).put("confidence", confidence).put("nodeCount", nodeCount)
+                    .put("evidence", evidence.take(160)))
+                session.put("observations", trimmed)
+            } else {
+                observations.put(JSONObject().put("at", now).put("phase", phase).put("packageName", packageName)
+                    .put("state", state).put("confidence", confidence).put("nodeCount", nodeCount)
+                    .put("evidence", evidence.take(160)))
+                session.put("observations", observations)
+            }
+            prefs.edit().putString(KEY_ACTIVE_AUTO_AD_COMPARISON, session.toString()).apply()
+        } catch (error: Exception) {
+            log(app, "ad_ui_comparison", "observation_record_failed",
+                "package=$packageName; error=\${error.javaClass.simpleName}")
+        }
+    }
+
+    /** Completes and archives the current automatic comparison. */
+    fun finishAutomaticAdComparison(context: Context): Boolean {
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val session = try {
+            prefs.getString(KEY_ACTIVE_AUTO_AD_COMPARISON, null)?.let { JSONObject(it) }
+        } catch (_: Exception) { null } ?: return false
+        session.put("active", false).put("endedAt", System.currentTimeMillis())
+            .put("durationMs", (System.currentTimeMillis() - session.optLong("startedAt")).coerceAtLeast(0L))
+        session.put("comparison", buildAutomaticAdComparison(session))
+        val old = try { JSONArray(prefs.getString(KEY_AUTO_AD_COMPARISON_HISTORY, "[]")) } catch (_: Exception) { JSONArray() }
+        val history = JSONArray()
+        for (i in (old.length() - 19).coerceAtLeast(0) until old.length()) history.put(old.get(i))
+        history.put(session)
+        prefs.edit().putString(KEY_LAST_AUTO_AD_COMPARISON, session.toString())
+            .putString(KEY_AUTO_AD_COMPARISON_HISTORY, history.toString())
+            .remove(KEY_ACTIVE_AUTO_AD_COMPARISON).commit()
+        log(app, "ad_ui_comparison", "comparison_finished",
+            "packageCount=\${session.optJSONObject("comparison")?.optJSONArray("packages")?.length() ?: 0}; dns_causality_claimed=false")
+        return true
+    }
+
+    private fun buildAutomaticAdComparison(session: JSONObject): JSONObject {
+        val before = session.optJSONObject("beforeByPackage") ?: JSONObject()
+        val after = session.optJSONObject("afterByPackage") ?: JSONObject()
+        val names = LinkedHashSet<String>()
+        val beforeKeys = before.keys()
+        while (beforeKeys.hasNext()) names.add(beforeKeys.next())
+        val afterKeys = after.keys()
+        while (afterKeys.hasNext()) names.add(afterKeys.next())
+        val results = JSONArray()
+        for (name in names) {
+            val b = before.optJSONObject(name) ?: JSONObject()
+            val a = after.optJSONObject(name) ?: JSONObject()
+            val beforeVisible = b.optInt("adVisibleCount")
+            val afterVisible = a.optInt("adVisibleCount")
+            val beforeCount = b.optInt("observationCount")
+            val afterCount = a.optInt("observationCount")
+            val outcome = when {
+                beforeCount == 0 -> "baseline_not_observed"
+                beforeVisible == 0 && b.optInt("notObservableCount") == beforeCount -> "baseline_not_observable"
+                beforeVisible == 0 -> "no_ad_visible_in_baseline"
+                afterCount == 0 -> "awaiting_after_observation"
+                afterVisible > 0 -> "ad_still_visible_after_filter"
+                a.optInt("emptySlotCount") > 0 -> "visible_ad_changed_to_empty_slot"
+                a.optInt("notObservableCount") > 0 -> "inconclusive_after_not_observable"
+                else -> "no_post_filter_ad_evidence"
+            }
+            results.put(JSONObject().put("packageName", name)
+                .put("appLabel", b.optString("appLabel", a.optString("appLabel", name)))
+                .put("beforeObservationCount", beforeCount).put("beforeAdVisibleCount", beforeVisible)
+                .put("afterObservationCount", afterCount).put("afterAdVisibleCount", afterVisible)
+                .put("afterEmptySlotCount", a.optInt("emptySlotCount"))
+                .put("outcome", outcome).put("adRemovalConfirmed", false)
+                .put("dnsAttribution", "not_attributed_to_named_app"))
+        }
+        return JSONObject().put("packageCount", results.length()).put("packages", results)
+            .put("comparisonRule", "same_package_identity; baseline_ad_visible_required; missing_accessibility_marker_is_not_success")
+            .put("dnsCausalityClaimed", false)
+    }
+
+    private fun automaticAdComparisonEvidence(context: Context): JSONObject {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val active = try { prefs.getString(KEY_ACTIVE_AUTO_AD_COMPARISON, null)?.let { JSONObject(it) } } catch (_: Exception) { null }
+        val last = try { prefs.getString(KEY_LAST_AUTO_AD_COMPARISON, null)?.let { JSONObject(it) } } catch (_: Exception) { null }
+        val session = active ?: last
+        if (session == null) return JSONObject().put("active", false).put("status", "not_started")
+            .put("method", "automatic_accessibility_tree_before_after").put("dnsCausalityClaimed", false)
+        return JSONObject(session.toString())
+            .put("active", active != null).put("status", if (active != null) "in_progress" else "completed")
+            .put("comparison", buildAutomaticAdComparison(session))
+            .put("historyCount", try { JSONArray(prefs.getString(KEY_AUTO_AD_COMPARISON_HISTORY, "[]")).length() } catch (_: Exception) { 0 })
+            .put("absenceMeansNoAds", false)
+            .put("limitations", "Canvas, inaccessible WebView content, unlabeled custom views, and off-tree ad rendering may not be observable. An absent marker is not proof that ads were removed.")
+    }
+
     /** Summarizes automatic UI observations without treating missing accessibility nodes as proof of ad removal. */
     private fun buildAutomaticAdUiEvidence(events: JSONArray): JSONObject {
         val counts = JSONObject()
@@ -992,6 +1161,7 @@ object ClickNoorDiagnostics {
             .put("adBlockingVerification", buildAdBlockingVerification(events))
             .put("visualAdTestEvidence", visualAdTestEvidence(app))
             .put("automaticAdUiEvidence", buildAutomaticAdUiEvidence(events))
+            .put("automaticAdComparison", automaticAdComparisonEvidence(app))
             .put("applicationDiagnosis", buildApplicationDiagnosis(events))
             .put("eventCount", events.length())
             .put("events", events).toString(2)
@@ -1014,6 +1184,7 @@ object ClickNoorDiagnostics {
     /** Clear only the event journal, not the previous-launch baseline. */
     fun clear(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_EVENTS).remove(KEY_VISUAL_TESTS).remove(KEY_ACTIVE_VISUAL_TEST).commit()
+            .edit().remove(KEY_EVENTS).remove(KEY_VISUAL_TESTS).remove(KEY_ACTIVE_VISUAL_TEST)
+            .remove(KEY_ACTIVE_AUTO_AD_COMPARISON).remove(KEY_LAST_AUTO_AD_COMPARISON).remove(KEY_AUTO_AD_COMPARISON_HISTORY).commit()
     }
 }

@@ -1751,17 +1751,42 @@ class MainActivity : Activity() {
         }
         val startVisualTestButton = android.widget.Button(this).apply { text = "▶ بدء اختبار تطبيق بإعلانات" }
         val finishVisualTestButton = android.widget.Button(this).apply { text = "✓ إنهاء الاختبار وتسجيل النتيجة" }
+        val startAutoAdComparisonButton = android.widget.Button(this).apply { text = "▶ بدء مقارنة تلقائية قبل/بعد الحجب" }
+        val finishAutoAdComparisonButton = android.widget.Button(this).apply { text = "✓ إنهاء المقارنة وحفظ النتيجة" }
         val copyButton = android.widget.Button(this).apply { text = "نسخ التقرير الكامل" }
         val shareButton = android.widget.Button(this).apply { text = "مشاركة التقرير" }
         val deleteButton = android.widget.Button(this).apply { text = "🗑 حذف السجل بالكامل" }
         actions.addView(startVisualTestButton)
         actions.addView(finishVisualTestButton)
+        actions.addView(startAutoAdComparisonButton)
+        actions.addView(finishAutoAdComparisonButton)
         actions.addView(copyButton)
         actions.addView(shareButton)
         actions.addView(deleteButton)
         panel.addView(actions)
         startVisualTestButton.setOnClickListener { promptStartVisualAdTest { dialog.dismiss() } }
         finishVisualTestButton.setOnClickListener { promptFinishVisualAdTest(details) }
+        startAutoAdComparisonButton.setOnClickListener {
+            if (ClickNoorDiagnostics.startAutomaticAdComparison(this)) {
+                Toast.makeText(this,
+                    "بدأت مرحلة ما قبل الحجب. افتح التطبيق الذي تظهر فيه الإعلانات واستخدمه قليلًا، ثم فعّل حجب ClickNoor وأعد نفس الخطوات داخل التطبيق. بعد الاختبار ارجع هنا واضغط إنهاء المقارنة.",
+                    Toast.LENGTH_LONG).show()
+                dialog.dismiss()
+            } else {
+                Toast.makeText(this,
+                    "أوقف حجب DNS أولًا، أو أنهِ المقارنة السابقة قبل بدء واحدة جديدة.",
+                    Toast.LENGTH_LONG).show()
+            }
+        }
+        finishAutoAdComparisonButton.setOnClickListener {
+            if (ClickNoorDiagnostics.finishAutomaticAdComparison(this)) {
+                details.text = "تم حفظ المقارنة التلقائية. التقرير الكامل يتضمن نتيجة كل تطبيق تم التعرف عليه تلقائيًا:\\n\\n" +
+                    ClickNoorDiagnostics.export(this)
+                Toast.makeText(this, "تم حفظ مقارنة قبل/بعد في تقرير التشخيص.", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "لا توجد مقارنة تلقائية نشطة لإنهائها.", Toast.LENGTH_LONG).show()
+            }
+        }
         copyButton.setOnClickListener {
             val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor diagnostics", ClickNoorDiagnostics.export(this)))

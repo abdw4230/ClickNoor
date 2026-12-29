@@ -167,6 +167,9 @@ object AutomaticAdUiDetector {
                 }
             }
 
+            ClickNoorDiagnostics.recordAutomaticAdUiObservation(
+                service, expectedPackage, state, confidence, evidence.joinToString(","), visited
+            )
             val previous = lastState.put(expectedPackage, state)
             if (previous == state) return
             val transition = when {
