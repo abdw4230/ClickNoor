@@ -995,7 +995,7 @@ object ClickNoorDiagnostics {
             prefs.edit().putString(KEY_ACTIVE_AUTO_AD_COMPARISON, session.toString()).apply()
         } catch (error: Exception) {
             log(app, "ad_ui_comparison", "observation_record_failed",
-                "package=$packageName; error=${error.javaClass.simpleName}")
+                "package=$packageName; error=\${error.javaClass.simpleName}")
         }
     }
 
@@ -1017,7 +1017,7 @@ object ClickNoorDiagnostics {
             .putString(KEY_AUTO_AD_COMPARISON_HISTORY, history.toString())
             .remove(KEY_ACTIVE_AUTO_AD_COMPARISON).commit()
         log(app, "ad_ui_comparison", "comparison_finished",
-            "packageCount=${session.optJSONObject("comparison")?.optJSONArray("packages")?.length() ?: 0}; dns_causality_claimed=false")
+            "packageCount=\${session.optJSONObject("comparison")?.optJSONArray("packages")?.length() ?: 0}; dns_causality_claimed=false")
         return true
     }
 
@@ -1051,9 +1051,6 @@ object ClickNoorDiagnostics {
                 .put("appLabel", b.optString("appLabel", a.optString("appLabel", name)))
                 .put("beforeObservationCount", beforeCount).put("beforeAdVisibleCount", beforeVisible)
                 .put("afterObservationCount", afterCount).put("afterAdVisibleCount", afterVisible)
-                .put("beforeEmptySlotCount", b.optInt("emptySlotCount"))
-                .put("beforeRewardedActionCount", b.optInt("rewardedActionCount"))
-                .put("afterRewardedActionCount", a.optInt("rewardedActionCount"))
                 .put("afterEmptySlotCount", a.optInt("emptySlotCount"))
                 .put("outcome", outcome).put("adRemovalConfirmed", false)
                 .put("dnsAttribution", "not_attributed_to_named_app"))

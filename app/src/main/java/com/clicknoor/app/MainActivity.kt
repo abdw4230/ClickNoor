@@ -1711,7 +1711,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("نتيجة الاختبار المرئي")
             .setItems(choices) { _, which ->
                 if (ClickNoorDiagnostics.finishVisualAdTest(this, outcomes[which])) {
-                    details.text = "تحليل الأعطال والحالة الوظيفية:\\n\\n${ClickNoorDiagnostics.analysis(this)}\\n\\nآخر ٨٠ حدثًا:\\n\\n${ClickNoorDiagnostics.recent(this, 80)}"
+                    details.text = "تحليل الأعطال والحالة الوظيفية:\n\n${ClickNoorDiagnostics.analysis(this)}\n\nآخر ٨٠ حدثًا:\n\n${ClickNoorDiagnostics.recent(this, 80)}"
                     Toast.makeText(this, "تم حفظ النتيجة المرئية كتقرير ملاحظة منفصل.", Toast.LENGTH_LONG).show()
                 } else {
                     Toast.makeText(this, "لا يوجد اختبار مرئي جارٍ لإنهائه.", Toast.LENGTH_LONG).show()
@@ -1730,7 +1730,7 @@ class MainActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         val details = android.widget.TextView(this).apply {
-            text = "تحليل الأعطال التلقائي والحالة الوظيفية:\\n\\n$analysis\\n\\nآخر ٨٠ حدثًا بالترتيب:\\n\\n$recent"
+            text = "تحليل الأعطال التلقائي والحالة الوظيفية:\n\n$analysis\n\nآخر ٨٠ حدثًا بالترتيب:\n\n$recent"
             textSize = 14f
             setTextIsSelectable(true)
             setPadding(0, 0, 0, dp(12))
@@ -1780,7 +1780,7 @@ class MainActivity : Activity() {
         }
         finishAutoAdComparisonButton.setOnClickListener {
             if (ClickNoorDiagnostics.finishAutomaticAdComparison(this)) {
-                details.text = "تم حفظ المقارنة التلقائية. التقرير الكامل يتضمن نتيجة كل تطبيق تم التعرف عليه تلقائيًا:\\n\\n" +
+                details.text = "تم حفظ المقارنة التلقائية. التقرير الكامل يتضمن نتيجة كل تطبيق تم التعرف عليه تلقائيًا:\n\n" +
                     ClickNoorDiagnostics.export(this)
                 Toast.makeText(this, "تم حفظ مقارنة قبل/بعد في تقرير التشخيص.", Toast.LENGTH_LONG).show()
             } else {
