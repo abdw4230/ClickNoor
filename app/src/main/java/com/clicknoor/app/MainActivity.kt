@@ -4001,6 +4001,14 @@ class MainActivity : Activity() {
                     false
                 } else {
                     val coordinatesOnly = coordinateOnly.isChecked || learnedLabel.isBlank()
+                    val selectionChanges = listOf("enabled" to stepEnabled.isChecked, "vpnServerMenuStep" to vpnServerMenuStep.isChecked, "androidPermissionStep" to androidPermissionStep.isChecked, "vpnCountrySelectStep" to vpnCountrySelectStep.isChecked, "vpnCountryOnceForServers" to vpnCountryOnceForServers.isChecked, "vpnOpenStep" to vpnOpenStep.isChecked, "vpnOpenOncePerEntry" to vpnOpenOncePerEntry.isChecked, "vpnServerSelectStep" to vpnServerSelectStep.isChecked, "temporaryAdProtectionStep" to temporaryAdProtectionStep.isChecked, "waitForTarget" to (waitForTarget.isChecked && !coordinatesOnly), "waitForCoverToPass" to (waitForCover.isChecked && !coordinatesOnly), "coordinateOnly" to coordinatesOnly, "captureNumericId" to captureNumericId.isChecked, "numberedFileByCycle" to numberedFileByCycle.isChecked, "verifyAppExit" to verifyAppExit.isChecked)
+                    selectionChanges.forEach { (key, checked) ->
+                        val oldValue = step.optBoolean(key, key == "enabled")
+                        if (oldValue != checked) ClickNoorDiagnostics.log(this@MainActivity, "route_editor", "step_selection_changed", "route=" + savedName.orEmpty() + "; step=" + (index + 1) + "; target=" + learnedLabel.take(80) + "; option=" + key + "; old=" + oldValue + "; new=" + checked)
+                    }
+                    val oldMissing = step.optString("skipIfWordMissing")
+                    val oldPresent = step.optString("skipIfWordPresent")
+                    if (oldMissing != skipWord.text.toString().trim() || oldPresent != skipPresentWord.text.toString().trim()) ClickNoorDiagnostics.log(this@MainActivity, "route_editor", "step_conditions_changed", "route=" + savedName.orEmpty() + "; step=" + (index + 1) + "; required=" + skipWord.text.toString().trim().take(70) + "; forbidden=" + skipPresentWord.text.toString().trim().take(70))
                     step.put("x", nx).put("y", ny)
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
                     .put("repeatStepCount", (repeatStepCount.text.toString().toIntOrNull() ?: 1).coerceIn(1, 100))
