@@ -1735,8 +1735,8 @@ class MainActivity : Activity() {
 
     private fun promptStartVisualAdTest(onStarted: () -> Unit) {
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(8)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
-        val appName = EditText(this).apply { hint = "اسم التطبيق الذي ستختبره (مطلوب)"; singleLine = true }
-        val packageName = EditText(this).apply { hint = "اسم الحزمة package (اختياري)"; singleLine = true }
+        val appName = EditText(this).apply { hint = "اسم التطبيق الذي ستختبره (مطلوب)"; setSingleLine(true) }
+        val packageName = EditText(this).apply { hint = "اسم الحزمة package (اختياري)"; setSingleLine(true) }
         form.addView(appName, full()); form.addView(packageName, full())
         AlertDialog.Builder(this).setTitle("بدء اختبار حجب الإعلانات المرئي")
             .setMessage("اكتب اسم التطبيق، ثم اخرج من ClickNoor وافتح التطبيق وشاهد هل اختفت الإعلانات. لن ننسب عداد DNS العام لهذا التطبيق.")
