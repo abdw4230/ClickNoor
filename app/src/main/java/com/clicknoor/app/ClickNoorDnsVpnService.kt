@@ -144,19 +144,28 @@ class ClickNoorDnsVpnService : VpnService() {
         val packet = ByteArray(32767)
         while (running.get()) {
             try {
-                val count = input.read(packet)
+                val count = try { input.read(packet) } catch (e: Exception) {
+                    if (running.get()) ClickNoorNetworkDiagnostics.recordDnsStage("tun_packet_read_exception_${e.javaClass.simpleName}")
+                    if (running.get()) continue else break
+                }
                 if (count <= 0) continue
                 ClickNoorNetworkDiagnostics.recordTunPacketRead()
                 ClickNoorNetworkDiagnostics.recordTunPacketShape(packet, count)
                 ClickNoorNetworkDiagnostics.recordTunPacketSample(this, packet, count)
                 val reply = handleDnsPacket(packet, count) ?: continue
                 ClickNoorNetworkDiagnostics.recordDnsStage("reply_ready_for_tun_write")
-                synchronized(output) { output.write(reply); output.flush() }
-                ClickNoorNetworkDiagnostics.recordDnsStage("reply_written_to_tun")
-            } catch (_: Exception) {
+                try {
+                    synchronized(output) { output.write(reply); output.flush() }
+                    ClickNoorNetworkDiagnostics.recordDnsStage("reply_written_to_tun")
+                } catch (e: Exception) {
+                    ClickNoorNetworkDiagnostics.recordTunPacketError()
+                    ClickNoorNetworkDiagnostics.recordDnsStage("tun_reply_write_exception_${e.javaClass.simpleName}")
+                    if (running.get()) continue else break
+                }
+            } catch (e: Exception) {
                 if (running.get()) {
                     ClickNoorNetworkDiagnostics.recordTunPacketError()
-                    ClickNoorNetworkDiagnostics.recordDnsStage("tun_read_or_reply_write_exception")
+                    ClickNoorNetworkDiagnostics.recordDnsStage("tun_packet_loop_exception_${e.javaClass.simpleName}")
                     continue
                 } else break
             }
@@ -201,6 +210,7 @@ class ClickNoorDnsVpnService : VpnService() {
         }
         val dnsResponse = if (blocked) {
             ClickNoorNetworkDiagnostics.recordDnsDecision(true)
+            ClickNoorNetworkDiagnostics.recordDnsStage("blocked_domain_response_built")
             blockedResponse(dnsQuery)
         } else {
             val forwarded = forwardDns(dnsQuery)
@@ -271,6 +281,7 @@ class ClickNoorDnsVpnService : VpnService() {
         }
         val response = if (blocked) {
             ClickNoorNetworkDiagnostics.recordDnsDecision(true)
+            ClickNoorNetworkDiagnostics.recordDnsStage("blocked_domain_response_built")
             blockedResponse(query)
         } else {
             val forwarded = forwardDns(query)
@@ -359,6 +370,8 @@ class ClickNoorDnsVpnService : VpnService() {
 
         val beforeBlockedPackets = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived()
         val beforeBlockedMatches = ClickNoorNetworkDiagnostics.currentBlockedDomainMatches()
+        val beforeBlockedReplies = ClickNoorNetworkDiagnostics.currentDnsStageCount("blocked_domain_response_built")
+        val beforeBlockedWrites = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun")
         val blockedHost = "clicknoor-selftest-" + System.currentTimeMillis() + ".doubleclick.net"
         var systemResolverBlocked = false
         var blockedLookupError = ""
@@ -373,7 +386,9 @@ class ClickNoorDnsVpnService : VpnService() {
         }
         val blockedPacketDelta = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived() - beforeBlockedPackets
         val blockedMatchDelta = ClickNoorNetworkDiagnostics.currentBlockedDomainMatches() - beforeBlockedMatches
-        val realBlockedPathPassed = systemResolverBlocked && blockedPacketDelta > 0 && blockedMatchDelta > 0
+        val blockedReplyDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("blocked_domain_response_built") - beforeBlockedReplies
+        val blockedWriteDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun") - beforeBlockedWrites
+        val realBlockedPathPassed = systemResolverBlocked && blockedPacketDelta > 0 && blockedMatchDelta > 0 && blockedReplyDelta > 0 && blockedWriteDelta > 0
 
         val allowedTestHost = "clicknoor-selftest-$testNonce.example.com"
         val beforeAllowedPackets = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived()
@@ -425,6 +440,8 @@ class ClickNoorDnsVpnService : VpnService() {
                 "; blockedLookupError=" + blockedLookupError +
                 "; blockedDnsPacketDelta=" + blockedPacketDelta +
                 "; blockedMatchDelta=" + blockedMatchDelta +
+                "; blockedReplyBuiltDelta=" + blockedReplyDelta +
+                "; blockedReplyWriteDelta=" + blockedWriteDelta +
                 "; systemResolverAllowedTest=" + allowedLookupOk +
                 "; allowedLookupResolved=" + allowedLookupResolved +
                 "; allowedTestHost=" + allowedTestHost +
