@@ -25,7 +25,7 @@ object AutomaticAdUiDetector {
     private const val MAX_NODES = 450
     private const val MAX_DEPTH = 18
     private const val DIAGNOSTICS_PREFS = "clicknoor_diagnostics"
-    private const val ACTIVE_COMPARISON_KEY = "active_automatic_ad_ui_comparison"
+    private const val ACTIVE_COMPARISON_KEY = "active_automatic_ad_comparison"
 
     private val handler = Handler(Looper.getMainLooper())
     private val pending = ConcurrentHashMap<String, Runnable>()
