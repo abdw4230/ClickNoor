@@ -395,6 +395,7 @@ class ClickNoorDnsVpnService : VpnService() {
         val beforeAllowedPrimaryReplies = ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_primary_response_received")
         val beforeAllowedSecondaryReplies = ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_secondary_response_received")
         val beforeAllowedWrites = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun")
+        val beforeAllowedForwardFailures = ClickNoorNetworkDiagnostics.currentDnsForwardFailures()
         var allowedLookupResolved = false
         var allowedLookupError = ""
         try {
@@ -411,6 +412,7 @@ class ClickNoorDnsVpnService : VpnService() {
             (ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_primary_response_received") - beforeAllowedPrimaryReplies) +
             (ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_secondary_response_received") - beforeAllowedSecondaryReplies)
         val allowedReplyWriteDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun") - beforeAllowedWrites
+        val allowedForwardFailureDelta = ClickNoorNetworkDiagnostics.currentDnsForwardFailures() - beforeAllowedForwardFailures
         val allowedLookupOk = allowedPacketDelta > 0 && allowedUpstreamReplyDelta > 0 && allowedReplyWriteDelta > 0
 
         var httpsOk = false
@@ -449,6 +451,7 @@ class ClickNoorDnsVpnService : VpnService() {
                 "; allowedDnsPacketDelta=" + allowedPacketDelta +
                 "; allowedUpstreamValidatedReplyDelta=" + allowedUpstreamReplyDelta +
                 "; allowedReplyWriteDelta=" + allowedReplyWriteDelta +
+                "; allowedForwardFailureDelta=" + allowedForwardFailureDelta +
                 "; httpsConnectivityTest=" + httpsOk +
                 "; httpsResponseCode=" + httpsCode)
     }
