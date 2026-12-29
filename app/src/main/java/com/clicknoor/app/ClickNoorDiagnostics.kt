@@ -653,6 +653,79 @@ object ClickNoorDiagnostics {
         return out
     }
 
+    /** Honest ad-filter verdict: DNS counters alone never prove that an ad was removed inside a real app. */
+    private fun buildAdBlockingVerification(events: JSONArray): JSONObject {
+        var activity: JSONObject? = null
+        var selfTest: JSONObject? = null
+        var confirmedAppTests = 0
+        var failedAppTests = 0
+        val blockedDomains = linkedMapOf<String, Long>()
+        for (i in events.length() - 1 downTo 0) {
+            val e = events.optJSONObject(i) ?: continue
+            val area = e.optString("area")
+            val action = e.optString("action")
+            if (activity == null && area == "ad_filter" && action == "dns_filter_activity") activity = e
+            if (selfTest == null && area == "ad_filter" && action == "dns_filter_self_test") selfTest = e
+            if (area == "ad_filter" && action == "real_app_ad_test_result") {
+                if (e.optString("detail").contains("result=blocked_confirmed")) confirmedAppTests++
+                if (e.optString("detail").contains("result=failed")) failedAppTests++
+            }
+            if (area == "ad_filter" && action == "blocked_domain_match") {
+                val domain = e.optString("detail").split(';').map { it.trim() }
+                    .firstOrNull { it.startsWith("domain=") }?.substringAfter("domain=")?.trim().orEmpty()
+                if (domain.isNotBlank()) blockedDomains[domain] = (blockedDomains[domain] ?: 0L) + 1L
+            }
+        }
+        fun parse(event: JSONObject?, key: String): Long? {
+            val detail = event?.optString("detail").orEmpty()
+            val value = detail.split(';').map { it.trim() }
+                .firstOrNull { it.startsWith("$key=") }?.substringAfter('=')?.trim()
+            return value?.toLongOrNull()
+        }
+        val tcp443 = parse(activity, "tunTcp443Packets")
+        val tcp853 = parse(activity, "tunTcp853Packets")
+        val udp853 = parse(activity, "tunUdp853Packets")
+        val blockedMatches = parse(activity, "blockedDomainMatches")
+        val allowedQueries = parse(activity, "forwardedDnsQueries")
+        val blockedSelfTest = selfTest?.optString("detail").orEmpty().contains("systemResolverBlockedTest=true")
+        val allowedSelfTest = selfTest?.optString("detail").orEmpty().contains("systemResolverAllowedTest=true")
+        val verdict = when {
+            confirmedAppTests > 0 -> "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
+            activity == null || selfTest == null -> "TEST_INCOMPLETE"
+            blockedSelfTest && allowedSelfTest && (blockedMatches ?: 0L) > 0L ->
+                "DNS_BLOCKING_OBSERVED_REAL_APP_AD_NOT_PROVEN"
+            (allowedQueries ?: 0L) > 0L && (blockedMatches ?: 0L) == 0L ->
+                "DNS_FORWARDING_OBSERVED_BLOCKING_NOT_PROVEN"
+            failedAppTests > 0 -> "REAL_APP_AD_TEST_FAILED"
+            else -> "PARTIAL_DNS_FILTER_EVIDENCE"
+        }
+        val domains = JSONArray()
+        blockedDomains.entries.sortedByDescending { it.value }.take(30).forEach {
+            domains.put(JSONObject().put("domain", it.key).put("blockedMatches", it.value))
+        }
+        val encrypted = JSONObject()
+            .put("tcp443Packets", tcp443 ?: JSONObject.NULL)
+            .put("tcp853Packets", tcp853 ?: JSONObject.NULL)
+            .put("udp853Packets", udp853 ?: JSONObject.NULL)
+            .put("dotOrDoqCandidateObserved", ((tcp853 ?: 0L) + (udp853 ?: 0L)) > 0L)
+            .put("dohDetection", "not_confirmable_from_port_443_counters_alone")
+            .put("staticIpAdBypassDetection", "not_attributable_without_app_or_destination_intelligence")
+        return JSONObject()
+            .put("verdict", verdict)
+            .put("realAppAdRemovalConfirmed", confirmedAppTests > 0)
+            .put("realAppTestsRecorded", confirmedAppTests + failedAppTests)
+            .put("realAppAttributionAvailable", false)
+            .put("dnsBlockedSelfTestPassed", blockedSelfTest)
+            .put("dnsAllowedSelfTestPassed", allowedSelfTest)
+            .put("blockedDomainMatchCount", blockedMatches ?: JSONObject.NULL)
+            .put("allowedForwardedQueryCount", allowedQueries ?: JSONObject.NULL)
+            .put("uniqueBlockedDomainsObserved", blockedDomains.size)
+            .put("blockedDomains", domains)
+            .put("encryptedDnsAndBypassIndicators", encrypted)
+            .put("honestLimit", "DNS filtering evidence does not prove that a visible advertisement was removed from a particular app. DoH on TCP/443 and static-IP ad endpoints cannot be reliably identified from these aggregate packet counters.")
+            .put("causalityClaimed", false)
+    }
+
     /** App-wide incident summary; the existing DNS diagnosis remains separate and unchanged. */
     private fun buildApplicationDiagnosis(events: JSONArray): JSONObject {
         val now = System.currentTimeMillis()
@@ -755,6 +828,7 @@ object ClickNoorDiagnostics {
             .put("incidents", incidents)
             .put("diagnosis", buildInstantDiagnosis(events))
             .put("dnsPipelineDiagnosis", buildDnsPipelineDiagnosis(events))
+            .put("adBlockingVerification", buildAdBlockingVerification(events))
             .put("applicationDiagnosis", buildApplicationDiagnosis(events))
             .put("eventCount", events.length())
             .put("events", events).toString(2)
