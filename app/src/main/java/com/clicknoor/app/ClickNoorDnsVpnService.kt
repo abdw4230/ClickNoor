@@ -146,10 +146,13 @@ class ClickNoorDnsVpnService : VpnService() {
                 ClickNoorNetworkDiagnostics.recordTunPacketShape(packet, count)
                 ClickNoorNetworkDiagnostics.recordTunPacketSample(this, packet, count)
                 val reply = handleDnsPacket(packet, count) ?: continue
+                ClickNoorNetworkDiagnostics.recordDnsStage("reply_ready_for_tun_write")
                 synchronized(output) { output.write(reply); output.flush() }
+                ClickNoorNetworkDiagnostics.recordDnsStage("reply_written_to_tun")
             } catch (_: Exception) {
                 if (running.get()) {
                     ClickNoorNetworkDiagnostics.recordTunPacketError()
+                    ClickNoorNetworkDiagnostics.recordDnsStage("tun_read_or_reply_write_exception")
                     continue
                 } else break
             }
@@ -157,30 +160,37 @@ class ClickNoorDnsVpnService : VpnService() {
     }
 
     private fun handleDnsPacket(raw: ByteArray, length: Int): ByteArray? {
-        if (length < 1) return null
+        if (length < 1) { ClickNoorNetworkDiagnostics.recordDnsStage("drop_empty_packet"); return null }
         return when ((raw[0].toInt() ushr 4) and 0x0f) {
             4 -> handleIpv4DnsPacket(raw, length)
             6 -> handleIpv6DnsPacket(raw, length)
-            else -> null
+            else -> { ClickNoorNetworkDiagnostics.recordDnsStage("drop_unknown_ip_version"); null }
         }
     }
 
     private fun handleIpv4DnsPacket(raw: ByteArray, length: Int): ByteArray? {
-        if (length < 28) return null
+        if (length < 28) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_short_packet"); return null }
         val ipHeader = (raw[0].toInt() and 0x0f) * 4
-        if (ipHeader < 20 || length < ipHeader + 8 || raw[9].toInt() != 17) return null
+        if (ipHeader < 20) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_invalid_ihl"); return null }
+        if (length < ipHeader + 8) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_short_udp_header"); return null }
+        if ((raw[9].toInt() and 0xff) != 17) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_non_udp_packet"); return null }
         val udpLength = u16(raw, ipHeader + 4)
-        if (udpLength < 8 || ipHeader + udpLength > length || u16(raw, ipHeader + 2) != length) return null
+        if (udpLength < 8) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_invalid_udp_length"); return null }
+        if (ipHeader + udpLength > length) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_truncated_udp_payload"); return null }
+        if (u16(raw, ipHeader + 2) != length) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_ip_total_length_mismatch"); return null }
         val srcPort = u16(raw, ipHeader)
         val dstPort = u16(raw, ipHeader + 2)
-        if (dstPort != 53) return null
+        if (dstPort != 53) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_udp_not_dns_port"); return null }
         ClickNoorNetworkDiagnostics.recordDnsPacketReceived()
+        ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_dns_udp53_received")
         val dnsOffset = ipHeader + 8
         val dnsLength = udpLength - 8
-        if (dnsLength < 17) return null
-        val host = readQuestionName(raw, dnsOffset, dnsLength) ?: return null
+        if (dnsLength < 17) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_short_dns_message"); return null }
+        val host = readQuestionName(raw, dnsOffset, dnsLength) ?: run { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_dns_question_parse_failed"); return null }
+        ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_dns_question_parsed")
         val dnsQuery = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
         val blocked = isBlocked(host)
+        ClickNoorNetworkDiagnostics.recordDnsStage(if (blocked) "ipv4_domain_block_match" else "ipv4_domain_allowed")
         val dnsResponse = if (blocked) {
             ClickNoorNetworkDiagnostics.recordDnsDecision(true)
             blockedResponse(dnsQuery)
@@ -193,14 +203,16 @@ class ClickNoorDnsVpnService : VpnService() {
             ClickNoorNetworkDiagnostics.recordDnsDecision(false)
             forwarded
         }
+        ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_dns_response_ready")
         return buildIpv4UdpReply(raw, ipHeader, srcPort, dnsResponse)
     }
 
     /** Parse IPv6 extension headers and handle DNS/UDP queries to the synthetic resolver. */
     private fun handleIpv6DnsPacket(raw: ByteArray, length: Int): ByteArray? {
-        if (length < 48) return null
+        if (length < 48) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_drop_short_packet"); return null }
         val payloadLength = u16(raw, 4)
-        if (payloadLength < 8 || 40 + payloadLength > length) return null
+        if (payloadLength < 8) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_drop_invalid_payload_length"); return null }
+        if (40 + payloadLength > length) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_drop_truncated_payload"); return null }
         var nextHeader = raw[6].toInt() and 0xff
         var offset = 40
         var walked = 0
@@ -228,17 +240,23 @@ class ClickNoorDnsVpnService : VpnService() {
             offset += extLength
             walked++
         }
-        if (nextHeader != 17 || offset + 8 > length) return null
+        if (nextHeader != 17) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_non_udp_after_extensions"); return null }
+        if (offset + 8 > length) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_drop_short_udp_header"); return null }
         val srcPort = u16(raw, offset)
         val dstPort = u16(raw, offset + 2)
         val udpLength = u16(raw, offset + 4)
-        if (dstPort != 53 || udpLength < 16 || offset + udpLength > length) return null
+        if (dstPort != 53) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_udp_not_dns_port"); return null }
+        if (udpLength < 16) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_drop_invalid_udp_length"); return null }
+        if (offset + udpLength > length) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_drop_truncated_udp_payload"); return null }
         ClickNoorNetworkDiagnostics.recordDnsPacketReceived()
+        ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_dns_udp53_received")
         val dnsOffset = offset + 8
         val dnsLength = udpLength - 8
-        val host = readQuestionName(raw, dnsOffset, dnsLength) ?: return null
+        val host = readQuestionName(raw, dnsOffset, dnsLength) ?: run { ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_drop_dns_question_parse_failed"); return null }
+        ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_dns_question_parsed")
         val query = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
         val blocked = isBlocked(host)
+        ClickNoorNetworkDiagnostics.recordDnsStage(if (blocked) "ipv6_domain_block_match" else "ipv6_domain_allowed")
         val response = if (blocked) {
             ClickNoorNetworkDiagnostics.recordDnsDecision(true)
             blockedResponse(query)
@@ -253,6 +271,7 @@ class ClickNoorDnsVpnService : VpnService() {
         }
         val source = raw.copyOfRange(24, 40)
         val destination = raw.copyOfRange(8, 24)
+        ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_dns_response_ready")
         return buildIpv6UdpReply(source, destination, srcPort, response)
     }
 
@@ -420,17 +439,22 @@ class ClickNoorDnsVpnService : VpnService() {
             var socket: DatagramSocket? = null
             try {
                 socket = DatagramSocket()
-                if (!protect(socket)) continue
+                if (!protect(socket)) { ClickNoorNetworkDiagnostics.recordDnsStage("upstream_socket_protect_failed"); continue }
+                ClickNoorNetworkDiagnostics.recordDnsStage("upstream_socket_protected")
                 socket.soTimeout = 2200
                 val target = InetAddress.getByName(server)
                 socket.send(DatagramPacket(query, query.size, target, 53))
+                ClickNoorNetworkDiagnostics.recordDnsStage(if (server == UPSTREAM_DNS) "upstream_primary_query_sent" else "upstream_secondary_query_sent")
                 val buffer = ByteArray(4096)
                 val response = DatagramPacket(buffer, buffer.size)
                 socket.receive(response)
+                ClickNoorNetworkDiagnostics.recordDnsStage(if (server == UPSTREAM_DNS) "upstream_primary_response_received" else "upstream_secondary_response_received")
                 return buffer.copyOf(response.length)
             } catch (_: SocketTimeoutException) {
+                ClickNoorNetworkDiagnostics.recordDnsStage(if (server == UPSTREAM_DNS) "upstream_primary_timeout" else "upstream_secondary_timeout")
                 // Try the secondary public resolver before dropping the request.
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                ClickNoorNetworkDiagnostics.recordDnsStage(if (server == UPSTREAM_DNS) "upstream_primary_error_${e.javaClass.simpleName}" else "upstream_secondary_error_${e.javaClass.simpleName}")
                 // A resolver or network failure is isolated to this DNS request.
             } finally {
                 try { socket?.close() } catch (_: Exception) {}
