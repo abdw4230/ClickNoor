@@ -19,6 +19,9 @@ object ClickNoorNetworkDiagnostics {
     private val tunPacketsRead = AtomicLong(0)
     private val tunPacketErrors = AtomicLong(0)
 
+    fun currentDnsPacketsReceived(): Long = dnsPacketsReceived.get()
+    fun currentBlockedDomainMatches(): Long = blockedDnsMatches.get()
+    fun currentForwardedDnsQueries(): Long = forwardedDnsQueries.get()
     fun recordTunPacketRead() { tunPacketsRead.incrementAndGet() }
     fun recordTunPacketError() { tunPacketErrors.incrementAndGet() }
     fun recordDnsPacketReceived() { dnsPacketsReceived.incrementAndGet() }
