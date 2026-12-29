@@ -28,6 +28,8 @@ object ClickNoorDiagnostics {
     private const val KEY_SNAPSHOT_HISTORY = "runtime_snapshot_history"
     private const val MAX_EVENTS = 2000
     private const val MAX_DETAIL = 240
+    private const val KEY_VISUAL_TESTS = "visual_ad_tests"
+    private const val KEY_ACTIVE_VISUAL_TEST = "active_visual_ad_test"
     private val observedStores = ConcurrentHashMap.newKeySet<String>()
     // Android keeps preference listeners weakly; retain them or change monitoring silently stops.
     private val preferenceListeners = ConcurrentHashMap<String, SharedPreferences.OnSharedPreferenceChangeListener>()
@@ -866,6 +868,72 @@ object ClickNoorDiagnostics {
             .put("evidence", evidence).put("recentFailures", recent).put("nextAction", next)
             .put("causalityClaimed", false).put("generatedAt", now)
     }
+    /** Starts a user-observed visual ad test; the app identity is only a user-entered label. */
+    fun startVisualAdTest(context: Context, appLabel: String, packageName: String = ""): Boolean {
+        val label = appLabel.trim().take(120)
+        if (label.isBlank()) return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_ACTIVE_VISUAL_TEST)) return false
+        val session = JSONObject()
+            .put("appLabel", label)
+            .put("packageName", packageName.trim().take(180))
+            .put("startedAt", System.currentTimeMillis())
+        prefs.edit().putString(KEY_ACTIVE_VISUAL_TEST, session.toString()).commit()
+        log(context, "ad_visual_test", "visual_test_started", "app=$label; package=${packageName.trim().take(180)}")
+        return true
+    }
+
+    /** Saves the user's visual observation separately from network-wide DNS counters. */
+    fun finishVisualAdTest(context: Context, outcome: String): Boolean {
+        if (outcome !in setOf("ads_disappeared", "ads_still_visible", "no_ads_appeared", "inconclusive")) return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val session = try {
+            prefs.getString(KEY_ACTIVE_VISUAL_TEST, null)?.let { JSONObject(it) }
+        } catch (_: Exception) { null } ?: return false
+        val record = JSONObject(session.toString())
+            .put("endedAt", System.currentTimeMillis())
+            .put("durationMs", (System.currentTimeMillis() - session.optLong("startedAt")).coerceAtLeast(0L))
+            .put("outcome", outcome)
+            .put("userReportedVisualObservation", true)
+            .put("dnsDeltaAttribution", "not_attributed_to_named_app")
+        val old = try { JSONArray(prefs.getString(KEY_VISUAL_TESTS, "[]")) } catch (_: Exception) { JSONArray() }
+        val next = JSONArray()
+        for (i in (old.length() - 99).coerceAtLeast(0) until old.length()) next.put(old.get(i))
+        next.put(record)
+        prefs.edit().putString(KEY_VISUAL_TESTS, next.toString()).remove(KEY_ACTIVE_VISUAL_TEST).commit()
+        log(context, "ad_visual_test", "visual_test_finished",
+            "app=${session.optString("appLabel")}; outcome=$outcome; user_reported=true")
+        return true
+    }
+
+    private fun visualAdTestEvidence(context: Context): JSONObject {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val tests = try { JSONArray(prefs.getString(KEY_VISUAL_TESTS, "[]")) } catch (_: Exception) { JSONArray() }
+        val active = try { prefs.getString(KEY_ACTIVE_VISUAL_TEST, null)?.let { JSONObject(it) } } catch (_: Exception) { null }
+        var disappeared = 0
+        var stillVisible = 0
+        var noAds = 0
+        var inconclusive = 0
+        for (i in 0 until tests.length()) {
+            when (tests.optJSONObject(i)?.optString("outcome")) {
+                "ads_disappeared" -> disappeared++
+                "ads_still_visible" -> stillVisible++
+                "no_ads_appeared" -> noAds++
+                "inconclusive" -> inconclusive++
+            }
+        }
+        return JSONObject()
+            .put("completedTestCount", tests.length())
+            .put("adsDisappearedCount", disappeared)
+            .put("adsStillVisibleCount", stillVisible)
+            .put("noAdsAppearedCount", noAds)
+            .put("inconclusiveCount", inconclusive)
+            .put("activeTest", active ?: JSONObject.NULL)
+            .put("tests", tests)
+            .put("evidenceType", "user_reported_visual_observation")
+            .put("appIdentityNote", "The app label is user-entered; no per-app DNS attribution is claimed.")
+    }
+
     fun export(context: Context): String {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -894,6 +962,7 @@ object ClickNoorDiagnostics {
             .put("diagnosis", buildInstantDiagnosis(events))
             .put("dnsPipelineDiagnosis", buildDnsPipelineDiagnosis(events))
             .put("adBlockingVerification", buildAdBlockingVerification(events))
+            .put("visualAdTestEvidence", visualAdTestEvidence(app))
             .put("applicationDiagnosis", buildApplicationDiagnosis(events))
             .put("eventCount", events.length())
             .put("events", events).toString(2)
@@ -916,6 +985,6 @@ object ClickNoorDiagnostics {
     /** Clear only the event journal, not the previous-launch baseline. */
     fun clear(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_EVENTS).commit()
+            .edit().remove(KEY_EVENTS).remove(KEY_VISUAL_TESTS).remove(KEY_ACTIVE_VISUAL_TEST).commit()
     }
 }
