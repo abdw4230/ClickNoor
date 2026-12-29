@@ -1,11 +1,14 @@
 package com.clicknoor.app
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import org.json.JSONObject
 import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
 
@@ -21,11 +24,15 @@ object AutomaticAdUiDetector {
     private const val MIN_SCAN_INTERVAL_MS = 900L
     private const val MAX_NODES = 450
     private const val MAX_DEPTH = 18
+    private const val DIAGNOSTICS_PREFS = "clicknoor_diagnostics"
+    private const val ACTIVE_COMPARISON_KEY = "active_automatic_ad_ui_comparison"
 
     private val handler = Handler(Looper.getMainLooper())
     private val pending = ConcurrentHashMap<String, Runnable>()
     private val lastScanAt = ConcurrentHashMap<String, Long>()
     private val lastState = ConcurrentHashMap<String, String>()
+    private val baselinePackages = ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var comparisonSessionStartedAt = 0L
 
     private val adTextMarkers = listOf(
         "sponsored", "advertisement", "ad choices", "why this ad",
@@ -43,6 +50,56 @@ object AutomaticAdUiDetector {
         "adbanner", "native_ad", "nativead", "banner_ad", "bannerad"
     )
 
+    private fun isEligibleUserApp(service: AccessibilityService, pkg: String): Boolean {
+        if (pkg.isBlank() || pkg == service.packageName || pkg == "android" ||
+            pkg.startsWith("com.android.systemui")) return false
+        return try {
+            val info = service.packageManager.getApplicationInfo(pkg, 0)
+            val systemFlags = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+            if ((info.flags and systemFlags) != 0) return false
+
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val homePackage = service.packageManager.resolveActivity(homeIntent, 0)
+                ?.activityInfo?.packageName
+            pkg != homePackage
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Keep the exact same third-party package across both phases. The baseline
+     * package set is reset for each comparison session. This prevents launcher,
+     * Settings, ClickNoor, and unrelated apps opened after filtering starts from
+     * contaminating the target application's before/after evidence.
+     */
+    private fun belongsToCurrentComparison(service: AccessibilityService, pkg: String): Boolean {
+        val prefs = service.getSharedPreferences(DIAGNOSTICS_PREFS, android.content.Context.MODE_PRIVATE)
+        val session = try {
+            prefs.getString(ACTIVE_COMPARISON_KEY, null)?.let { JSONObject(it) }
+        } catch (_: Exception) { null }
+        if (session == null || !session.optBoolean("active", false)) return true
+
+        val startedAt = session.optLong("startedAt", 0L)
+        if (startedAt != comparisonSessionStartedAt) {
+            synchronized(this) {
+                if (startedAt != comparisonSessionStartedAt) {
+                    baselinePackages.clear()
+                    comparisonSessionStartedAt = startedAt
+                }
+            }
+        }
+
+        val filterRunning = service.getSharedPreferences("clicknoor_ai_learning", android.content.Context.MODE_PRIVATE)
+            .getBoolean("clickNoorDnsVpnRunning", false)
+        return if (!filterRunning) {
+            baselinePackages.add(pkg)
+            true
+        } else {
+            pkg in baselinePackages
+        }
+    }
+
     fun onAccessibilityEvent(service: AccessibilityService, event: AccessibilityEvent) {
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
@@ -53,8 +110,7 @@ object AutomaticAdUiDetector {
             else -> return
         }
         val pkg = event.packageName?.toString()?.trim().orEmpty()
-        if (pkg.isBlank() || pkg == service.packageName ||
-            pkg == "android" || pkg.startsWith("com.android.systemui")) return
+        if (!isEligibleUserApp(service, pkg) || !belongsToCurrentComparison(service, pkg)) return
 
         pending.remove(pkg)?.let { handler.removeCallbacks(it) }
         val task = Runnable {
@@ -158,6 +214,7 @@ object AutomaticAdUiDetector {
                     confidence = "medium"
                 }
                 adOpportunity -> {
+                    // An invitation/button to request a rewarded ad is not an ad impression.
                     state = "rewarded_ad_action_available"
                     confidence = "medium"
                 }
