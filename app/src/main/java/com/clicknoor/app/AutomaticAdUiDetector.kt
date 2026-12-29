@@ -1,0 +1,186 @@
+package com.clicknoor.app
+
+import android.accessibilityservice.AccessibilityService
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import java.util.ArrayDeque
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Detects ad-related UI exposed by Android's accessibility tree.
+ *
+ * This deliberately does not capture screenshots or inspect pixels. An absent
+ * accessibility marker is reported as "not_observable", never as proof that
+ * an app contains no ads or that DNS blocking removed them.
+ */
+object AutomaticAdUiDetector {
+    private const val DEBOUNCE_MS = 380L
+    private const val MIN_SCAN_INTERVAL_MS = 900L
+    private const val MAX_NODES = 450
+    private const val MAX_DEPTH = 18
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val pending = ConcurrentHashMap<String, Runnable>()
+    private val lastScanAt = ConcurrentHashMap<String, Long>()
+    private val lastState = ConcurrentHashMap<String, String>()
+
+    private val adTextMarkers = listOf(
+        "sponsored", "advertisement", "ad choices", "why this ad",
+        "paid promotion", "promoted content", "إعلان ممول", "اعلان ممول",
+        "محتوى إعلاني", "محتوى اعلاني", "برعاية"
+    )
+    private val opportunityMarkers = listOf(
+        "watch an ad", "watch ad", "watch video", "rewarded video",
+        "مشاهدة إعلان", "مشاهدة اعلان", "شاهد إعلان", "شاهد اعلان",
+        "إعلان للحصول", "اعلان للحصول"
+    )
+    private val adClassMarkers = listOf("adview", "nativeadview", "nativead", "bannerad")
+    private val adIdMarkers = listOf(
+        "ad_view", "adview", "ad_container", "adcontainer", "ad_banner",
+        "adbanner", "native_ad", "nativead", "banner_ad", "bannerad"
+    )
+
+    fun onAccessibilityEvent(service: AccessibilityService, event: AccessibilityEvent) {
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_CLICKED,
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> Unit
+            else -> return
+        }
+        val pkg = event.packageName?.toString()?.trim().orEmpty()
+        if (pkg.isBlank() || pkg == service.packageName ||
+            pkg == "android" || pkg.startsWith("com.android.systemui")) return
+
+        pending.remove(pkg)?.let { handler.removeCallbacks(it) }
+        val task = Runnable {
+            pending.remove(pkg)
+            val now = SystemClock.elapsedRealtime()
+            val elapsed = now - (lastScanAt[pkg] ?: 0L)
+            if (elapsed < MIN_SCAN_INTERVAL_MS) {
+                val retry = Runnable {
+                    pending.remove(pkg)
+                    scan(service, pkg)
+                }
+                pending[pkg] = retry
+                handler.postDelayed(retry, MIN_SCAN_INTERVAL_MS - elapsed)
+            } else {
+                scan(service, pkg)
+            }
+        }
+        pending[pkg] = task
+        handler.postDelayed(task, DEBOUNCE_MS)
+    }
+
+    private fun scan(service: AccessibilityService, expectedPackage: String) {
+        val root = try { service.rootInActiveWindow } catch (_: Exception) { null } ?: return
+        lastScanAt[expectedPackage] = SystemClock.elapsedRealtime()
+        try {
+            val rootPackage = root.packageName?.toString().orEmpty()
+            if (rootPackage.isNotBlank() && rootPackage != expectedPackage) return
+
+            val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+            queue.add(root to 0)
+            var visited = 0
+            var adContainer = false
+            var adCreative = false
+            var adOpportunity = false
+            var visibleAdText = false
+            val evidence = LinkedHashSet<String>()
+
+            while (queue.isNotEmpty() && visited < MAX_NODES) {
+                val (node, depth) = queue.removeFirst()
+                visited++
+                try {
+                    if (node.isVisibleToUser) {
+                        val bounds = android.graphics.Rect()
+                        node.getBoundsInScreen(bounds)
+                        val hasArea = !bounds.isEmpty && bounds.width() > 1 && bounds.height() > 1
+                        if (hasArea) {
+                            val cls = node.className?.toString().orEmpty().lowercase()
+                            val id = node.viewIdResourceName?.lowercase().orEmpty()
+                            val text = node.text?.toString().orEmpty().lowercase()
+                            val desc = node.contentDescription?.toString().orEmpty().lowercase()
+                            val combined = "$text $desc"
+
+                            val classMatch = adClassMarkers.any { cls.contains(it) }
+                            val idMatch = adIdMarkers.any { id.contains(it) }
+                            if (classMatch || idMatch) {
+                                adContainer = true
+                                evidence.add(if (classMatch) "class:${cls.take(64)}" else "viewId:${id.take(80)}")
+                            }
+
+                            if (adTextMarkers.any { combined.contains(it) }) {
+                                visibleAdText = true
+                                adCreative = true
+                                evidence.add("ad_label_marker")
+                            }
+                            if (opportunityMarkers.any { combined.contains(it) }) {
+                                adOpportunity = true
+                                evidence.add("rewarded_ad_action")
+                            }
+                            if (classMatch && (node.childCount > 0 || text.isNotBlank() || desc.isNotBlank())) {
+                                adCreative = true
+                                evidence.add("populated_ad_view")
+                            }
+                        }
+                    }
+                    if (depth < MAX_DEPTH) {
+                        val childCount = node.childCount.coerceAtMost(60)
+                        for (i in 0 until childCount) {
+                            val child = try { node.getChild(i) } catch (_: Exception) { null }
+                            if (child != null) queue.add(child to (depth + 1))
+                        }
+                    }
+                } catch (_: Exception) {
+                    // A node can disappear while the app is rebuilding its UI.
+                } finally {
+                    if (node !== root) try { node.recycle() } catch (_: Exception) { }
+                }
+            }
+            while (queue.isNotEmpty()) {
+                try { queue.removeFirst().first.recycle() } catch (_: Exception) { }
+            }
+
+            val state: String
+            val confidence: String
+            when {
+                visibleAdText || adCreative -> {
+                    state = "ad_visible"
+                    confidence = if (visibleAdText) "high" else "medium"
+                }
+                adContainer -> {
+                    state = "ad_slot_empty_or_unfilled"
+                    confidence = "medium"
+                }
+                adOpportunity -> {
+                    state = "rewarded_ad_action_available"
+                    confidence = "medium"
+                }
+                else -> {
+                    state = "not_observable"
+                    confidence = "low"
+                }
+            }
+
+            val previous = lastState.put(expectedPackage, state)
+            if (previous == state) return
+            val transition = when {
+                previous == "ad_visible" && state == "ad_slot_empty_or_unfilled" -> "ad_slot_empty_after_visible"
+                previous == "ad_visible" && state == "not_observable" -> "previously_visible_now_not_detectable"
+                else -> state
+            }
+            val detail = "package=$expectedPackage; state=$transition; confidence=$confidence; previous=${previous ?: "none"}; nodes=$visited; evidence=${evidence.joinToString(",").take(140)}; no_screenshot=true"
+            ClickNoorDiagnostics.log(service, "ad_ui_auto", transition, detail)
+        } catch (error: Exception) {
+            ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_failed",
+                "package=$expectedPackage; error=${error.javaClass.simpleName}; no_screenshot=true")
+        } finally {
+            try { root.recycle() } catch (_: Exception) { }
+        }
+    }
+}
