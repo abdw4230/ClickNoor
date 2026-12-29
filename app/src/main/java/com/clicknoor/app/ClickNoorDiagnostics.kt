@@ -86,7 +86,8 @@ object ClickNoorDiagnostics {
         safe = safe.replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "<email-redacted>")
         safe = safe.replace(Regex("(?i)(token|password|secret|authorization|cookie)=?[^; ,]+")) { match -> match.groupValues[1] + "=<redacted>" }
         safe = safe.replace(Regex("\\b\\d{7,}\\b"), "<long-number>")
-        return safe.replace(Regex("[\\r\\n\\t]"), " ").take(MAX_DETAIL)
+        val limit = if (area == "ad_filter" && action == "dns_filter_activity") 1200 else MAX_DETAIL
+        return safe.replace(Regex("[\\r\\n\\t]"), " ").take(limit)
     }
 
     private fun isSafeKey(key: String): Boolean {
