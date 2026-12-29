@@ -452,6 +452,13 @@ class ClickNoorDnsVpnService : VpnService() {
                 val buffer = ByteArray(4096)
                 val response = DatagramPacket(buffer, buffer.size)
                 socket.receive(response)
+                if (response.port != 53 || response.address != target ||
+                    !isValidUpstreamDnsResponse(query, buffer, response.length)) {
+                    ClickNoorNetworkDiagnostics.recordDnsStage(
+                        if (server == UPSTREAM_DNS) "upstream_primary_invalid_response" else "upstream_secondary_invalid_response"
+                    )
+                    continue
+                }
                 ClickNoorNetworkDiagnostics.recordDnsStage(if (server == UPSTREAM_DNS) "upstream_primary_response_received" else "upstream_secondary_response_received")
                 return buffer.copyOf(response.length)
             } catch (_: SocketTimeoutException) {
@@ -465,6 +472,41 @@ class ClickNoorDnsVpnService : VpnService() {
             }
         }
         return null
+    }
+
+    /**
+     * Reject unrelated, truncated-header, non-response, or mismatched DNS datagrams.
+     * A UDP receive alone is not proof that the upstream answered this query.
+     */
+    private fun isValidUpstreamDnsResponse(query: ByteArray, response: ByteArray, responseLength: Int): Boolean {
+        if (query.size < 17 || responseLength < 17 || responseLength > response.size) return false
+        if (u16(query, 0) != u16(response, 0)) return false
+        val flags = u16(response, 2)
+        if ((flags and 0x8000) == 0) return false
+        if ((flags and 0x7800) != (u16(query, 2) and 0x7800)) return false
+        if (u16(response, 4) != 1) return false
+        val queryName = readQuestionName(query, 0, query.size) ?: return false
+        val responseName = readQuestionName(response, 0, responseLength) ?: return false
+        if (!queryName.equals(responseName, ignoreCase = true)) return false
+        // Confirm QTYPE and QCLASS, not only the hostname.
+        var qEnd = 12
+        while (qEnd < query.size) {
+            val labelLength = query[qEnd++].toInt() and 0xff
+            if (labelLength == 0) break
+            if (labelLength > 63 || qEnd + labelLength > query.size) return false
+            qEnd += labelLength
+        }
+        if (qEnd + 4 > query.size || qEnd + 4 > responseLength) return false
+        var rEnd = 12
+        while (rEnd < responseLength) {
+            val labelLength = response[rEnd++].toInt() and 0xff
+            if (labelLength == 0) break
+            if (labelLength > 63 || rEnd + labelLength > responseLength) return false
+            rEnd += labelLength
+        }
+        if (rEnd + 4 > responseLength) return false
+        return u16(query, qEnd) == u16(response, rEnd) &&
+            u16(query, qEnd + 2) == u16(response, rEnd + 2)
     }
 
     private fun buildIpv4UdpReply(request: ByteArray, ipHeader: Int, sourcePort: Int, dns: ByteArray): ByteArray {
