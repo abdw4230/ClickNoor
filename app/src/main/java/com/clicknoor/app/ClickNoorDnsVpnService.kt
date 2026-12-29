@@ -124,8 +124,6 @@ class ClickNoorDnsVpnService : VpnService() {
         thread(name = "ClickNoorDnsSelfTest", isDaemon = true) { runDnsSelfTest() }
     }
 
-    }
-
     private fun packetLoop(fd: ParcelFileDescriptor) {
         val input = FileInputStream(fd.fileDescriptor)
         val output = FileOutputStream(fd.fileDescriptor)
