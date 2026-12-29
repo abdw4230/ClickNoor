@@ -485,6 +485,8 @@ class ClickNoorDnsVpnService : VpnService() {
                     continue
                 }
                 ClickNoorNetworkDiagnostics.recordDnsStage(if (server == UPSTREAM_DNS) "upstream_primary_response_received" else "upstream_secondary_response_received")
+                ClickNoorNetworkDiagnostics.recordDnsStage("upstream_response_rcode_${u16(buffer, 2) and 0x000f}")
+                ClickNoorNetworkDiagnostics.recordDnsStage("upstream_response_validated")
                 return buffer.copyOf(response.length)
             } catch (_: SocketTimeoutException) {
                 ClickNoorNetworkDiagnostics.recordDnsStage(if (server == UPSTREAM_DNS) "upstream_primary_timeout" else "upstream_secondary_timeout")
