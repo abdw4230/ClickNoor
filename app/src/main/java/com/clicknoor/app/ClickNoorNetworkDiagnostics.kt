@@ -30,6 +30,8 @@ object ClickNoorNetworkDiagnostics {
     private val tunIpv6OtherPackets = AtomicLong(0)
     private val tunIpv6ExtensionHeaderPackets = AtomicLong(0)
     private val tunIpv6Udp53Packets = AtomicLong(0)
+    private val dnsStageCounters = java.util.concurrent.ConcurrentHashMap<String, AtomicLong>()
+    fun recordDnsStage(stage: String) { dnsStageCounters.computeIfAbsent(stage) { AtomicLong(0) }.incrementAndGet() }
 
     fun currentDnsPacketsReceived(): Long = dnsPacketsReceived.get()
     fun currentBlockedDomainMatches(): Long = blockedDnsMatches.get()
@@ -229,6 +231,7 @@ object ClickNoorNetworkDiagnostics {
                 "; tunIpv6OtherPackets=" + tunIpv6OtherPackets.get() +
                 "; tunIpv6ExtensionHeaderPackets=" + tunIpv6ExtensionHeaderPackets.get() +
                 "; tunIpv6Udp53Packets=" + tunIpv6Udp53Packets.get() +
+                "; dnsStageCounters=" + dnsStageCounters.entries.sortedBy { it.key }.joinToString(",") { it.key + ":" + it.value.get() } +
                 "; appAttribution=unavailable_for_dns_only_vpn")
     }
 
