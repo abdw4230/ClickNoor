@@ -29,7 +29,11 @@ class ClickNoorDnsVpnService : VpnService() {
         const val ACTION_STOP = "com.clicknoor.app.action.DNS_VPN_STOP"
         const val CHANNEL_ID = "clicknoor_dns_filter"
         const val NOTIFICATION_ID = 62021
+        // Keep the TUN interface's local address distinct from the synthetic DNS server.
+        // Using the same address for both can prevent Android DNS traffic reaching the TUN.
+        private const val TUN_IP = "10.111.0.2"
         private const val DNS_IP = "10.111.0.1"
+        private const val TUN_IPV6 = "fd00:111:0:0:0:0:0:2"
         private const val DNS_IPV6 = "fd00:111:0:0:0:0:0:1"
         private const val UPSTREAM_DNS = "1.1.1.1"
         private val BLOCKED = setOf(
@@ -95,10 +99,10 @@ class ClickNoorDnsVpnService : VpnService() {
         val builder = Builder()
             .setSession("ClickNoor DNS protection")
             .setMtu(1500)
-            .addAddress(DNS_IP, 32)
+            .addAddress(TUN_IP, 32)
             .addDnsServer(DNS_IP)
             .addRoute(DNS_IP, 32)
-            .addAddress(DNS_IPV6, 128)
+            .addAddress(TUN_IPV6, 128)
             .addDnsServer(InetAddress.getByName(DNS_IPV6))
             .addRoute(InetAddress.getByName(DNS_IPV6), 128)
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
