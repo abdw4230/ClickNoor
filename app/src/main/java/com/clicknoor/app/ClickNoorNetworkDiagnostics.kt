@@ -109,6 +109,63 @@ object ClickNoorNetworkDiagnostics {
         }
     }
 
+    private val tunPacketSamples = AtomicLong(0)
+
+    /** Captures a small, bounded sample of packet headers to identify why frames enter TUN. */
+    fun recordTunPacketSample(context: Context, packet: ByteArray, length: Int) {
+        if (tunPacketSamples.incrementAndGet() > 24 || length < 1) return
+        val version = (packet[0].toInt() ushr 4) and 0x0f
+        val detail = try {
+            when (version) {
+                4 -> {
+                    if (length < 20) "v=4; malformed=short_header; len=$length"
+                    else {
+                        val ihl = (packet[0].toInt() and 15) * 4
+                        val protocol = packet[9].toInt() and 255
+                        val src = (12..15).joinToString(".") { (packet[it].toInt() and 255).toString() }
+                        val dst = (16..19).joinToString(".") { (packet[it].toInt() and 255).toString() }
+                        val ports = if (protocol == 17 && length >= ihl + 8)
+                            "; srcPort=${u16(packet, ihl)}; dstPort=${u16(packet, ihl + 2)}" else ""
+                        "v=4; proto=$protocol; src=$src; dst=$dst; len=$length$ports"
+                    }
+                }
+                6 -> {
+                    if (length < 40) "v=6; malformed=short_header; len=$length"
+                    else {
+                        var next = packet[6].toInt() and 255
+                        var offset = 40
+                        val chain = ArrayList<Int>()
+                        var n = 0
+                        while (n < 8 && next in setOf(0, 43, 44, 51, 60, 135, 139, 140)) {
+                            if (offset + 2 > length) break
+                            val current = next
+                            val size = when (current) {
+                                44 -> 8
+                                51 -> ((packet[offset + 1].toInt() and 255) + 2) * 4
+                                else -> ((packet[offset + 1].toInt() and 255) + 1) * 8
+                            }
+                            if (offset + size > length) break
+                            chain.add(current)
+                            next = packet[offset].toInt() and 255
+                            offset += size
+                            n++
+                        }
+                        fun addr(start: Int) = (start until start + 16).joinToString("") {
+                            "%02x".format(packet[it].toInt() and 255)
+                        }
+                        val icmp = if (next == 58 && offset + 2 <= length)
+                            "; icmpType=${packet[offset].toInt() and 255}; icmpCode=${packet[offset + 1].toInt() and 255}" else ""
+                        val ports = if (next == 17 && offset + 8 <= length)
+                            "; srcPort=${u16(packet, offset)}; dstPort=${u16(packet, offset + 2)}" else ""
+                        "v=6; next=$next; ext=$chain; src=${addr(8)}; dst=${addr(24)}; payloadLen=${u16(packet,4)}; len=$length$icmp$ports"
+                    }
+                }
+                else -> "v=$version; len=$length"
+            }
+        } catch (e: Exception) { "header_parse_error=${e.javaClass.simpleName}; len=$length" }
+        ClickNoorDiagnostics.log(context, "network", "tun_packet_sample", detail)
+    }
+
     fun recordDnsPacketReceived() { dnsPacketsReceived.incrementAndGet() }
     fun recordDnsDecision(blocked: Boolean) { if (blocked) blockedDnsMatches.incrementAndGet() else forwardedDnsQueries.incrementAndGet() }
     fun recordDnsForwardFailure() { dnsForwardFailures.incrementAndGet() }
