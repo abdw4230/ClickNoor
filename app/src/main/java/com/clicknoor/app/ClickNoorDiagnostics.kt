@@ -275,10 +275,22 @@ object ClickNoorDiagnostics {
             .put("note", "الارتباط الزمني لا يثبت السببية. لا تُحذف التغييرات السليمة تلقائيًا؛ يلزم إعادة اختبار الوظيفة المتأثرة.").toString(2)
     }
     fun export(context: Context): String {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val events = try { JSONArray(prefs.getString(KEY_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
+        val packageInfo = try { app.packageManager.getPackageInfo(app.packageName, 0) } catch (_: Exception) { null }
+        val versionCode = if (packageInfo != null) {
+            if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode
+            else @Suppress("DEPRECATION") packageInfo.versionCode.toLong()
+        } else -1L
         return JSONObject().put("format", "clicknoor-diagnostics-v2")
-            .put("exportedAt", System.currentTimeMillis()).put("eventCount", events.length())
+            .put("exportedAt", System.currentTimeMillis())
+            .put("buildId", BuildConfig.ADMIN_BUILD_ID)
+            .put("adminBuildId", BuildConfig.ADMIN_BUILD_ID)
+            .put("versionCode", versionCode)
+            .put("versionName", packageInfo?.versionName.orEmpty())
+            .put("package", app.packageName)
+            .put("eventCount", events.length())
             .put("events", events).toString(2)
     }
 
