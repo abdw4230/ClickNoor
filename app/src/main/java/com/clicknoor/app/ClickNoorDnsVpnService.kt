@@ -190,7 +190,7 @@ class ClickNoorDnsVpnService : VpnService() {
         val udpLength = u16(raw, ipHeader + 4)
         if (udpLength < 8) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_invalid_udp_length"); return null }
         if (ipHeader + udpLength > length) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_truncated_udp_payload"); return null }
-        if (u16(raw, ipHeader + 2) != length) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_ip_total_length_mismatch"); return null }
+        if (u16(raw, 2) != length) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_ip_total_length_mismatch"); return null }
         val srcPort = u16(raw, ipHeader)
         val dstPort = u16(raw, ipHeader + 2)
         if (dstPort != 53) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_udp_not_dns_port"); return null }
