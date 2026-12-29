@@ -138,10 +138,14 @@ class ClickNoorDnsVpnService : VpnService() {
             try {
                 val count = input.read(packet)
                 if (count <= 0) continue
+                ClickNoorNetworkDiagnostics.recordTunPacketRead()
                 val reply = handleDnsPacket(packet, count) ?: continue
                 synchronized(output) { output.write(reply); output.flush() }
             } catch (_: Exception) {
-                if (running.get()) continue else break
+                if (running.get()) {
+                    ClickNoorNetworkDiagnostics.recordTunPacketError()
+                    continue
+                } else break
             }
         }
     }
@@ -207,8 +211,8 @@ class ClickNoorDnsVpnService : VpnService() {
             (upstreamFlags and 0x8000) != 0 && (upstreamFlags and 0x000f) == 0
         val upstreamStatus = if (upstreamOk) "passed" else "failed"
         ClickNoorDiagnostics.log(this, "ad_filter", "dns_filter_self_test",
-            "localBlockedDomainTest=" + localBlockOk +
-                "; upstreamDnsTest=" + upstreamStatus +
+            "localSyntheticNxDomainTest=" + localBlockOk +
+                "; directUpstreamResolverTest=" + upstreamStatus +
                 "; upstreamResponseBytes=" + (upstreamReply?.size ?: 0))
     }
 
