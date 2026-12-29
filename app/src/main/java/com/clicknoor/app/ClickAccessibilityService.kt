@@ -8626,6 +8626,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    else -> storedStep
   }
   if(!step.optBoolean("enabled",true)){
+   val disabledLabel=step.optString("targetLabel").ifBlank{step.optString("text").ifBlank{step.optString("type","خطوة")}}
+   ClickNoorDiagnostics.log(this,"route_step","step_disabled_by_user_selection","repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; target="+disabledLabel.take(100)+"; selected=false; result=skipped_without_action")
    statusLabel?.text="الخطوة "+(index+1)+" معطلة بعلامة الصح — تخطي دون تنفيذ"
    aiStepTimingKey=""
    h.post{if(aiPlanRunning)runAiStep(steps,index+1)}
@@ -8736,6 +8738,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    .flatMap{raw->raw.split(Regex("[,،;|\\n]+")).map{it.trim()}.filter{it.isNotBlank()}}
    .distinct()
   val matchedSkipWord=presentWords.firstOrNull{screenContainsWord(it)}
+  if(presentWords.isNotEmpty()) ClickNoorDiagnostics.log(this,"route_condition","forbidden_word_check","repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; configured="+presentWords.joinToString("|").take(120)+"; matched="+matchedSkipWord.orEmpty().take(80)+"; result="+(if(matchedSkipWord!=null)"matched_skip" else "not_matched_continue"))
   if(matchedSkipWord!=null){
    val following=step.optInt("skipIfWordPresentFollowingCount",step.optInt("skipFollowingCount",0)).coerceIn(0,100)
    aiSkipThroughIndex=maxOf(aiSkipThroughIndex,index+following)
@@ -8744,12 +8747,16 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    return
   }
   val requiredWord=step.optString("skipIfWordMissing").trim()
-  if(requiredWord.isNotBlank() && !screenContainsWord(requiredWord)){
+  if(requiredWord.isNotBlank()){
+   val requiredFound=screenContainsWord(requiredWord)
+   ClickNoorDiagnostics.log(this,"route_condition","required_word_check","repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; required="+requiredWord.take(100)+"; result="+(if(requiredFound)"found_continue" else "missing_skip"))
+   if(!requiredFound){
    val following=step.optInt("skipFollowingCount",0).coerceIn(0,100)
    aiSkipThroughIndex=maxOf(aiSkipThroughIndex,index+following)
    statusLabel?.text="الكلمة غير موجودة — تخطي هذه الخطوة و"+following+" خطوة بعدها"
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},180L)
    return
+   }
   }
   // The edit-screen switch must use the same live target-detection loop as
   // ordinary automatic tapping. waitForAiTapTarget() below waits for the
