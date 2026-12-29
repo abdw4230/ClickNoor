@@ -200,20 +200,81 @@ class ClickNoorDnsVpnService : VpnService() {
         return query
     }
 
-    /** Checks both local ad-domain blocking and real protected upstream DNS reachability. */
+    /**
+     * Exercises the Android system resolver while this VPN is active. Unlike the local
+     * synthetic response test, these lookups must travel through Android's configured
+     * VPN DNS server and be observed by packetLoop before they can count as a pass.
+     */
     private fun runDnsSelfTest() {
         val blockedReply = blockedResponse(buildDnsTestQuery("doubleclick.net"))
         val blockedFlags = u16(blockedReply, 2)
         val localBlockOk = (blockedFlags and 0x8000) != 0 && (blockedFlags and 0x000f) == 3
         val upstreamReply = forwardDns(buildDnsTestQuery("example.com"))
         val upstreamFlags = if (upstreamReply != null && upstreamReply.size >= 12) u16(upstreamReply, 2) else 0
-        val upstreamOk = upstreamReply != null && upstreamReply.size >= 12 &&
+        val directUpstreamOk = upstreamReply != null && upstreamReply.size >= 12 &&
             (upstreamFlags and 0x8000) != 0 && (upstreamFlags and 0x000f) == 0
-        val upstreamStatus = if (upstreamOk) "passed" else "failed"
+
+        val beforeBlockedPackets = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived()
+        val beforeBlockedMatches = ClickNoorNetworkDiagnostics.currentBlockedDomainMatches()
+        val blockedHost = "clicknoor-selftest-" + System.currentTimeMillis() + ".doubleclick.net"
+        var systemResolverBlocked = false
+        var blockedLookupError = ""
+        try {
+            InetAddress.getAllByName(blockedHost)
+            blockedLookupError = "unexpected_address_returned"
+        } catch (e: java.net.UnknownHostException) {
+            systemResolverBlocked = true
+            blockedLookupError = "nxdomain_or_unresolved"
+        } catch (e: Exception) {
+            blockedLookupError = e.javaClass.simpleName
+        }
+        val blockedPacketDelta = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived() - beforeBlockedPackets
+        val blockedMatchDelta = ClickNoorNetworkDiagnostics.currentBlockedDomainMatches() - beforeBlockedMatches
+        val realBlockedPathPassed = systemResolverBlocked && blockedPacketDelta > 0 && blockedMatchDelta > 0
+
+        val beforeAllowedPackets = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived()
+        var allowedLookupOk = false
+        var allowedLookupError = ""
+        try {
+            allowedLookupOk = InetAddress.getAllByName("example.com").isNotEmpty()
+            if (!allowedLookupOk) allowedLookupError = "empty_address_result"
+        } catch (e: Exception) {
+            allowedLookupError = e.javaClass.simpleName
+        }
+        val allowedPacketDelta = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived() - beforeAllowedPackets
+
+        var httpsOk = false
+        var httpsCode = -1
+        try {
+            val connection = (java.net.URL("https://www.cloudflare.com/cdn-cgi/trace").openConnection()
+                as java.net.HttpURLConnection)
+            connection.connectTimeout = 7000
+            connection.readTimeout = 7000
+            connection.requestMethod = "GET"
+            httpsCode = connection.responseCode
+            httpsOk = httpsCode in 200..399
+            connection.disconnect()
+        } catch (_: Exception) { }
+
+        val readiness = when {
+            realBlockedPathPassed && allowedLookupOk && httpsOk -> "ready_dns_path_verified"
+            realBlockedPathPassed && allowedLookupOk -> "dns_path_verified_https_failed"
+            !realBlockedPathPassed -> "not_verified_real_app_dns_path"
+            else -> "not_ready_allowed_dns_failed"
+        }
         ClickNoorDiagnostics.log(this, "ad_filter", "dns_filter_self_test",
-            "localSyntheticNxDomainTest=" + localBlockOk +
-                "; directUpstreamResolverTest=" + upstreamStatus +
-                "; upstreamResponseBytes=" + (upstreamReply?.size ?: 0))
+            "readiness=" + readiness +
+                "; localSyntheticNxDomainTest=" + localBlockOk +
+                "; directUpstreamResolverTest=" + (if (directUpstreamOk) "passed" else "failed") +
+                "; systemResolverBlockedTest=" + realBlockedPathPassed +
+                "; blockedLookupError=" + blockedLookupError +
+                "; blockedDnsPacketDelta=" + blockedPacketDelta +
+                "; blockedMatchDelta=" + blockedMatchDelta +
+                "; systemResolverAllowedTest=" + allowedLookupOk +
+                "; allowedLookupError=" + allowedLookupError +
+                "; allowedDnsPacketDelta=" + allowedPacketDelta +
+                "; httpsConnectivityTest=" + httpsOk +
+                "; httpsResponseCode=" + httpsCode)
     }
 
     private fun isBlocked(host: String): Boolean {
