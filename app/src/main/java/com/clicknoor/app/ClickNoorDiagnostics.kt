@@ -598,6 +598,11 @@ object ClickNoorDiagnostics {
         val upstreamTimeouts = count("upstream_primary_timeout") + count("upstream_secondary_timeout")
         val responseReady = count("ipv4_dns_response_ready") + count("ipv6_dns_response_ready")
         val written = count("reply_written_to_tun")
+        val tcp443 = fields["tunTcp443Packets"]?.toLongOrNull()
+        val tcp853 = fields["tunTcp853Packets"]?.toLongOrNull()
+        val udp853 = fields["tunUdp853Packets"]?.toLongOrNull()
+        val dnsOtherDestination = fields["tunDnsOtherDestinationPackets"]?.toLongOrNull()
+        val ipv6ExtensionPackets = fields["tunIpv6ExtensionHeaderPackets"]?.toLongOrNull()
         val out = JSONObject().put("available", activity != null)
             .put("tunUdp53Packets", fields["tunUdp53Packets"] ?: "unknown")
             .put("dnsPacketsReceived", fields["dnsPacketsReceived"] ?: "unknown")
@@ -606,6 +611,14 @@ object ClickNoorDiagnostics {
             .put("allowedDomainQueries", allowed).put("upstreamQueriesSent", upstreamSent)
             .put("upstreamResponsesReceived", upstreamReceived).put("upstreamTimeouts", upstreamTimeouts)
             .put("dnsResponsesBuilt", responseReady).put("repliesWrittenToTun", written)
+            .put("dnsOtherDestinationPackets", dnsOtherDestination ?: JSONObject.NULL)
+            .put("ipv6ExtensionHeaderPackets", ipv6ExtensionPackets ?: JSONObject.NULL)
+            .put("encryptedDnsIndicators", JSONObject()
+                .put("tcp443Packets", tcp443 ?: JSONObject.NULL)
+                .put("tcp853Packets", tcp853 ?: JSONObject.NULL)
+                .put("udp853Packets", udp853 ?: JSONObject.NULL)
+                .put("dotOrDoqCandidateObserved", ((tcp853 ?: 0L) + (udp853 ?: 0L)) > 0L)
+                .put("dohCannotBeConfirmedByPort443Alone", true))
             .put("stageCountersAvailable", stageCountersAvailable)
             .put("stageCounters", JSONObject().apply { stages.forEach { (k, v) -> put(k, v) } })
         val code: String
@@ -659,7 +672,7 @@ object ClickNoorDiagnostics {
             }
             else -> {
                 code = "DNS_PIPELINE_REACHED_REPLY_STAGE"
-                explanation = "وصلت الطلبات إلى مراحل المعالجة والرد؛ لا يظهر حد فشل قاطع في العدادات الحالية."
+                explanation = "وصلت الطلبات إلى مراحل المعالجة والرد؛ لا يظهر حد فشل قاطع. مؤشرات TCP/853 أو UDP/853 قد تتوافق مع DoT/DoQ لكنها ليست إثباتاً، وTCP/443 لا يثبت DoH."
                 fix = "إذا التطبيق ما زال يعرض إعلانات، اختبر طلب DNS لتطبيق فعلي وتحقق هل يستخدم DNS النظام أم DoH/DoT أو عناوين ثابتة."
             }
         }
