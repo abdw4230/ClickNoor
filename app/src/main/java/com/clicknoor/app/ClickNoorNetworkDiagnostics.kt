@@ -14,11 +14,15 @@ object ClickNoorNetworkDiagnostics {
     @Volatile private var active = false
     private val blockedDnsMatches = AtomicLong(0)
     private val forwardedDnsQueries = AtomicLong(0)
+    private val dnsPacketsReceived = AtomicLong(0)
+    private val dnsForwardFailures = AtomicLong(0)
 
+    fun recordDnsPacketReceived() { dnsPacketsReceived.incrementAndGet() }
     fun recordDnsDecision(blocked: Boolean) { if (blocked) blockedDnsMatches.incrementAndGet() else forwardedDnsQueries.incrementAndGet() }
+    fun recordDnsForwardFailure() { dnsForwardFailures.incrementAndGet() }
 
-    fun snapshot(context: Context, phase: String) {
-        thread(name = "ClickNoorNetProbe-" + phase, isDaemon = true) {
+    /** Runs the full probe on the caller thread so before/after phases can be strictly ordered. */
+    fun snapshotBlocking(context: Context, phase: String) {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             val network = cm?.activeNetwork
             val caps = if (network != null) cm?.getNetworkCapabilities(network) else null
@@ -43,7 +47,18 @@ object ClickNoorNetworkDiagnostics {
                 "; downloadMbps=" + String.format(java.util.Locale.US, "%.3f", downMbps) +
                 "; uploadMbps=" + String.format(java.util.Locale.US, "%.3f", upMbps)
             ClickNoorDiagnostics.log(context, "network", "connectivity_measurement", detail)
-            ClickNoorDiagnostics.log(context, "ad_filter", "dns_filter_activity", "phase=" + phase + "; blockedDomainMatches=" + blockedDnsMatches.get() + "; forwardedDnsQueries=" + forwardedDnsQueries.get() + "; appAttribution=unavailable_for_dns_only_vpn")
+            ClickNoorDiagnostics.log(context, "ad_filter", "dns_filter_activity",
+                "phase=" + phase +
+                "; dnsPacketsReceived=" + dnsPacketsReceived.get() +
+                "; blockedDomainMatches=" + blockedDnsMatches.get() +
+                "; forwardedDnsQueries=" + forwardedDnsQueries.get() +
+                "; dnsForwardFailures=" + dnsForwardFailures.get() +
+                "; appAttribution=unavailable_for_dns_only_vpn")
+    }
+
+    fun snapshot(context: Context, phase: String) {
+        thread(name = "ClickNoorNetProbe-" + phase, isDaemon = true) {
+            snapshotBlocking(context, phase)
         }
     }
 
