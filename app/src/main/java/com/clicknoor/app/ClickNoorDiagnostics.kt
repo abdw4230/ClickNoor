@@ -477,18 +477,27 @@ object ClickNoorDiagnostics {
                 evidence.put("blockedMatchDelta=${sf["blockedMatchDelta"]}")
                 next = "افحص استخراج اسم النطاق وتطبيعه ومطابقة suffix في isBlocked؛ لا تتهم مسار VPN."
             }
-            self != null && sf.containsKey("systemResolverAllowedTest") &&
-                !yes(sf, "systemResolverAllowedTest") &&
-                num(sf, "allowedDnsPacketDelta") > 0L &&
-                num(af, "dnsForwardFailures") > 0L -> {
+            self != null && !yes(sf, "systemResolverAllowedTest") &&
+                (sf["allowedDnsPacketDelta"]?.toLongOrNull() ?: 0L) > 0L &&
+                (sf["allowedForwardFailureDelta"]?.toLongOrNull() ?: 0L) > 0L -> {
                 code = "ALLOWED_DNS_FORWARDING_FAILED"
-                title = "فشل تحويل استعلام DNS مسموح مع وجود دليل مباشر"
+                title = "فشل تحويل استعلام DNS مسموح خلال فترة الاختبار نفسها"
                 confidence = "high"
-                evidence.put("systemResolverAllowedTest=false")
-                evidence.put("allowedLookupError=${sf["allowedLookupError"] ?: "not_reported"}")
                 evidence.put("allowedDnsPacketDelta=${sf["allowedDnsPacketDelta"]}")
-                evidence.put("dnsForwardFailures=${af["dnsForwardFailures"]}")
-                next = "راجع تفاصيل فشل upstream وprotect(socket) والمهلة؛ لا تغيّر قائمة الحظر قبل إصلاح التحويل."
+                evidence.put("allowedForwardFailureDelta=${sf["allowedForwardFailureDelta"]}")
+                evidence.put("allowedLookupError=${sf["allowedLookupError"] ?: "unknown"}")
+                next = "افحص protect(socket) وإرسال UDP والمهلة وصحة رد الخادم؛ الحكم مبني على عدادات نافذة الاختبار نفسها."
+            }
+            self != null && !yes(sf, "systemResolverAllowedTest") &&
+                (sf["allowedDnsPacketDelta"]?.toLongOrNull() ?: 0L) > 0L &&
+                (sf["allowedUpstreamValidatedReplyDelta"]?.toLongOrNull() ?: 0L) > 0L &&
+                (sf["allowedReplyWriteDelta"]?.toLongOrNull() ?: 0L) == 0L -> {
+                code = "ALLOWED_DNS_REPLY_WRITE_FAILED"
+                title = "رد DNS المسموح وصل من upstream لكنه لم يُكتب إلى TUN"
+                confidence = "high"
+                evidence.put("allowedUpstreamValidatedReplyDelta=${sf["allowedUpstreamValidatedReplyDelta"]}")
+                evidence.put("allowedReplyWriteDelta=${sf["allowedReplyWriteDelta"]}")
+                next = "افحص FileOutputStream وكتابة رد TUN؛ لا تصف الحالة بأنها فشل upstream."
             }
             self != null && sf.containsKey("systemResolverAllowedTest") &&
                 !yes(sf, "systemResolverAllowedTest") &&
