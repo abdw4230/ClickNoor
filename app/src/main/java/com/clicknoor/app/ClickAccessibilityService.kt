@@ -8629,12 +8629,30 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
    else -> storedStep
   }
+  val selectedLabel=step.optString("targetLabel").ifBlank{step.optString("text").ifBlank{step.optString("type","خطوة")}}
   if(!step.optBoolean("enabled",true)){
-   statusLabel?.text="الخطوة "+(index+1)+" معطلة بعلامة الصح — تخطي دون تنفيذ"
+   ClickNoorDiagnostics.log(this,"route_step","step_disabled_by_user_selection","repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; target="+selectedLabel.take(100)+"; selected=false; result=skip_condition_applied")
+   statusLabel?.text="الخطوة "+(index+1)+" غير محددة — تم تطبيق شرط الإلغاء وتخطيها دون تنفيذ"
    aiStepTimingKey=""
    h.post{if(aiPlanRunning)runAiStep(steps,index+1)}
    return
   }
+  ClickNoorDiagnostics.log(this,"route_step","step_enabled_by_user_selection","repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; target="+selectedLabel.take(100)+"; selected=true; result=eligible_for_execution")
+  val runtimeOptions=listOf(
+   "waitForTarget" to "انتظار ظهور الهدف",
+   "waitForCoverToPass" to "انتظار زوال الغطاء",
+   "coordinateOnly" to "تنفيذ بالإحداثيات فقط",
+   "captureNumericId" to "التقاط المعرّف المتغير",
+   "numberedFileByCycle" to "تغيير اسم الملف حسب التكرار",
+   "verifyAppExit" to "التحقق من الخروج من التطبيق",
+   "vpnCountrySelectStep" to "اختيار دولة VPN",
+   "vpnServerSelectStep" to "اختيار خادم VPN",
+   "vpnOpenStep" to "فتح/توصيل VPN"
+  )
+  runtimeOptions.forEach{(key,label)->if(step.has(key)){
+   val enabled=step.optBoolean(key,false)
+   ClickNoorDiagnostics.log(this,"route_condition","step_option_runtime_state","repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; option="+key+"; label="+label+"; selected="+enabled+"; result="+(if(enabled)"option_enabled_for_runtime_evaluation" else "option_disabled_runtime_default"))
+  }}
   val timingKey=aiPlanCyclesDone.toString()+":"+index
   if(aiStepTimingKey!=timingKey){
    aiStepTimingKey=timingKey
@@ -8740,6 +8758,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    .flatMap{raw->raw.split(Regex("[,،;|\\n]+")).map{it.trim()}.filter{it.isNotBlank()}}
    .distinct()
   val matchedSkipWord=presentWords.firstOrNull{screenContainsWord(it)}
+  if(presentWords.isNotEmpty()) ClickNoorDiagnostics.log(this,"route_condition","forbidden_word_check","repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; configured="+presentWords.joinToString("|").take(120)+"; matched="+matchedSkipWord.orEmpty().take(80)+"; result="+(if(matchedSkipWord!=null)"matched_skip" else "not_matched_continue"))
   if(matchedSkipWord!=null){
    val following=step.optInt("skipIfWordPresentFollowingCount",step.optInt("skipFollowingCount",0)).coerceIn(0,100)
    aiSkipThroughIndex=maxOf(aiSkipThroughIndex,index+following)
@@ -8748,12 +8767,16 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    return
   }
   val requiredWord=step.optString("skipIfWordMissing").trim()
-  if(requiredWord.isNotBlank() && !screenContainsWord(requiredWord)){
+  if(requiredWord.isNotBlank()){
+   val requiredFound=screenContainsWord(requiredWord)
+   ClickNoorDiagnostics.log(this,"route_condition","required_word_check","repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; required="+requiredWord.take(100)+"; result="+(if(requiredFound)"found_continue" else "missing_skip"))
+   if(!requiredFound){
    val following=step.optInt("skipFollowingCount",0).coerceIn(0,100)
    aiSkipThroughIndex=maxOf(aiSkipThroughIndex,index+following)
    statusLabel?.text="الكلمة غير موجودة — تخطي هذه الخطوة و"+following+" خطوة بعدها"
    h.postDelayed({if(aiPlanRunning)runAiStep(steps,index)},180L)
    return
+   }
   }
   // The edit-screen switch must use the same live target-detection loop as
   // ordinary automatic tapping. waitForAiTapTarget() below waits for the
