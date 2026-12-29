@@ -79,8 +79,14 @@ class ClickNoorDnsVpnService : VpnService() {
         // Complete the baseline probes before establish(); otherwise the "before" sample
         // can silently run through the newly-created VPN and be mislabeled.
         thread(name = "ClickNoorBaselineThenTunnel", isDaemon = true) {
-            ClickNoorNetworkDiagnostics.snapshotBlocking(this@ClickNoorDnsVpnService, "before_tunnel_start")
-            establishTunnel(diagnosticStartedAt)
+            try {
+                ClickNoorNetworkDiagnostics.snapshotBlocking(this@ClickNoorDnsVpnService, "before_tunnel_start")
+            } catch (e: Exception) {
+                ClickNoorDiagnostics.log(this@ClickNoorDnsVpnService, "network", "baseline_probe_failed",
+                    e.javaClass.simpleName + ": " + (e.message ?: ""))
+            } finally {
+                establishTunnel(diagnosticStartedAt)
+            }
         }
     }
 
@@ -199,9 +205,10 @@ class ClickNoorDnsVpnService : VpnService() {
         val upstreamFlags = if (upstreamReply != null && upstreamReply.size >= 12) u16(upstreamReply, 2) else 0
         val upstreamOk = upstreamReply != null && upstreamReply.size >= 12 &&
             (upstreamFlags and 0x8000) != 0 && (upstreamFlags and 0x000f) == 0
+        val upstreamStatus = if (upstreamOk) "passed" else "failed"
         ClickNoorDiagnostics.log(this, "ad_filter", "dns_filter_self_test",
             "localBlockedDomainTest=" + localBlockOk +
-                "; upstreamDnsTest=" + if (upstreamOk) "passed" else "failed" +
+                "; upstreamDnsTest=" + upstreamStatus +
                 "; upstreamResponseBytes=" + (upstreamReply?.size ?: 0))
     }
 
