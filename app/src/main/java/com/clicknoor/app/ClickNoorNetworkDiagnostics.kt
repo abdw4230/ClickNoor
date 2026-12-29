@@ -125,7 +125,7 @@ object ClickNoorNetworkDiagnostics {
                         val src = (12..15).joinToString(".") { (packet[it].toInt() and 255).toString() }
                         val dst = (16..19).joinToString(".") { (packet[it].toInt() and 255).toString() }
                         val ports = if (protocol == 17 && length >= ihl + 8)
-                            "; srcPort=${u16(packet, ihl)}; dstPort=${u16(packet, ihl + 2)}" else ""
+                            "; srcPort=${packetU16(packet, ihl)}; dstPort=${packetU16(packet, ihl + 2)}" else ""
                         "v=4; proto=$protocol; src=$src; dst=$dst; len=$length$ports"
                     }
                 }
@@ -156,8 +156,8 @@ object ClickNoorNetworkDiagnostics {
                         val icmp = if (next == 58 && offset + 2 <= length)
                             "; icmpType=${packet[offset].toInt() and 255}; icmpCode=${packet[offset + 1].toInt() and 255}" else ""
                         val ports = if (next == 17 && offset + 8 <= length)
-                            "; srcPort=${u16(packet, offset)}; dstPort=${u16(packet, offset + 2)}" else ""
-                        "v=6; next=$next; ext=$chain; src=${addr(8)}; dst=${addr(24)}; payloadLen=${u16(packet,4)}; len=$length$icmp$ports"
+                            "; srcPort=${packetU16(packet, offset)}; dstPort=${packetU16(packet, offset + 2)}" else ""
+                        "v=6; next=$next; ext=$chain; src=${addr(8)}; dst=${addr(24)}; payloadLen=${packetU16(packet,4)}; len=$length$icmp$ports"
                     }
                 }
                 else -> "v=$version; len=$length"
@@ -165,6 +165,9 @@ object ClickNoorNetworkDiagnostics {
         } catch (e: Exception) { "header_parse_error=${e.javaClass.simpleName}; len=$length" }
         ClickNoorDiagnostics.log(context, "network", "tun_packet_sample", detail)
     }
+
+    private fun packetU16(data: ByteArray, offset: Int): Int =
+        ((data[offset].toInt() and 255) shl 8) or (data[offset + 1].toInt() and 255)
 
     fun recordDnsPacketReceived() { dnsPacketsReceived.incrementAndGet() }
     fun recordDnsDecision(blocked: Boolean) { if (blocked) blockedDnsMatches.incrementAndGet() else forwardedDnsQueries.incrementAndGet() }
