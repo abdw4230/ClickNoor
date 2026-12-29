@@ -118,6 +118,11 @@ object ClickNoorNetworkDiagnostics {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             val network = cm?.activeNetwork
             val caps = if (network != null) cm?.getNetworkCapabilities(network) else null
+            val linkProperties = if (network != null) cm?.getLinkProperties(network) else null
+            val dnsServers = linkProperties?.dnsServers?.joinToString(",") { it.hostAddress ?: "unknown" } ?: "unavailable"
+            val routes = linkProperties?.routes?.joinToString(",") { it.destination.toString() + " via " + (it.gateway?.hostAddress ?: "direct") } ?: "unavailable"
+            val privateDnsActive = linkProperties?.isPrivateDnsActive ?: false
+            val privateDnsServer = linkProperties?.privateDnsServerName ?: "none"
             val transport = when {
                 caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "wifi"
                 caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "cellular"
@@ -135,7 +140,12 @@ object ClickNoorNetworkDiagnostics {
             val downMbps = if (download.first >= 0 && download.second > 0) download.first * 8.0 / download.second / 1000.0 else -1.0
             val upMbps = if (upload.first >= 0 && upload.second > 0) upload.first * 8.0 / upload.second / 1000.0 else -1.0
             val detail = "phase=" + phase + "; transport=" + transport + "; internetCapability=" + internetCapability +
-                "; validated=" + validated + "; probe=" + reachable + "; latencyMs=" + latencyMs +
+                "; validated=" + validated + "; probe=" + reachable +
+                "; activeDnsServers=" + dnsServers +
+                "; privateDnsActive=" + privateDnsActive +
+                "; privateDnsServerName=" + privateDnsServer +
+                "; activeRoutes=" + routes +
+                "; latencyMs=" + latencyMs +
                 "; downloadMbps=" + String.format(java.util.Locale.US, "%.3f", downMbps) +
                 "; uploadMbps=" + String.format(java.util.Locale.US, "%.3f", upMbps)
             ClickNoorDiagnostics.log(context, "network", "connectivity_measurement", detail)
