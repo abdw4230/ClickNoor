@@ -8625,13 +8625,35 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
    else -> storedStep
   }
+  val selectedLabel=step.optString("targetLabel").ifBlank{step.optString("text").ifBlank{step.optString("type","خطوة")}}
   if(!step.optBoolean("enabled",true)){
-   val disabledLabel=step.optString("targetLabel").ifBlank{step.optString("text").ifBlank{step.optString("type","خطوة")}}
-   ClickNoorDiagnostics.log(this,"route_step","step_disabled_by_user_selection","repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; target="+disabledLabel.take(100)+"; selected=false; result=skipped_without_action")
-   statusLabel?.text="الخطوة "+(index+1)+" معطلة بعلامة الصح — تخطي دون تنفيذ"
+   ClickNoorDiagnostics.log(this,"route_step","step_disabled_by_user_selection","repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; target="+selectedLabel.take(100)+"; selected=false; result=skip_condition_applied; expected=step_not_executed")
+   statusLabel?.text="الخطوة "+(index+1)+" غير محددة — تم تطبيق شرط الإلغاء وتخطيها دون تنفيذ"
    aiStepTimingKey=""
    h.post{if(aiPlanRunning)runAiStep(steps,index+1)}
    return
+  }
+  // Record the positive selection too. This makes the diagnostic export show
+  // both sides of the user's checkbox decision and what the runtime did with it.
+  ClickNoorDiagnostics.log(this,"route_step","step_enabled_by_user_selection","repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; target="+selectedLabel.take(100)+"; selected=true; result=eligible_for_execution")
+  val runtimeOptions=listOf(
+   "waitForTarget" to "انتظار ظهور الهدف",
+   "waitForCoverToPass" to "انتظار زوال الغطاء",
+   "coordinateOnly" to "تنفيذ بالإحداثيات فقط",
+   "captureNumericId" to "التقاط المعرّف المتغير",
+   "numberedFileByCycle" to "تغيير اسم الملف حسب التكرار",
+   "verifyAppExit" to "التحقق من الخروج من التطبيق",
+   "vpnCountrySelectStep" to "اختيار دولة VPN",
+   "vpnServerSelectStep" to "اختيار خادم VPN",
+   "vpnOpenStep" to "فتح/توصيل VPN"
+  )
+  runtimeOptions.forEach{(key,label)->
+   if(step.has(key)){
+    val enabled=step.optBoolean(key,false)
+    ClickNoorDiagnostics.log(this,"route_condition","step_option_runtime_state",
+     "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; option="+key+"; label="+label+"; selected="+enabled+
+      "; result="+(if(enabled)"option_enabled_for_runtime_evaluation" else "option_disabled_runtime_default"))
+   }
   }
   val timingKey=aiPlanCyclesDone.toString()+":"+index
   if(aiStepTimingKey!=timingKey){
