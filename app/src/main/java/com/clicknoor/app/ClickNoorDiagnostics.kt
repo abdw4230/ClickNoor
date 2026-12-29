@@ -1037,26 +1037,57 @@ object ClickNoorDiagnostics {
             val afterVisible = a.optInt("adVisibleCount")
             val beforeCount = b.optInt("observationCount")
             val afterCount = a.optInt("observationCount")
+            val beforeUnknown = b.optInt("notObservableCount")
+            val afterUnknown = a.optInt("notObservableCount")
+            val beforeRewarded = b.optInt("rewardedActionCount")
+            val afterRewarded = a.optInt("rewardedActionCount")
+            val beforeEmpty = b.optInt("emptySlotCount")
+            val afterEmpty = a.optInt("emptySlotCount")
             val outcome = when {
                 beforeCount == 0 -> "baseline_not_observed"
-                beforeVisible == 0 && b.optInt("notObservableCount") == beforeCount -> "baseline_not_observable"
-                beforeVisible == 0 -> "no_ad_visible_in_baseline"
+                beforeVisible == 0 && beforeUnknown > 0 && beforeRewarded > 0 ->
+                    "baseline_inconclusive_rewarded_action_and_unobservable"
+                beforeVisible == 0 && beforeUnknown > 0 -> "baseline_inconclusive_no_visible_ad_signal"
+                beforeVisible == 0 && beforeRewarded > 0 -> "baseline_rewarded_action_only_no_impression"
+                beforeVisible == 0 -> "baseline_no_ad_impression_marker"
                 afterCount == 0 -> "awaiting_after_observation"
                 afterVisible > 0 -> "ad_still_visible_after_filter"
-                a.optInt("emptySlotCount") > 0 -> "visible_ad_changed_to_empty_slot"
-                a.optInt("notObservableCount") > 0 -> "inconclusive_after_not_observable"
+                afterEmpty > 0 && afterUnknown == 0 -> "visible_ad_changed_to_empty_slot"
+                afterEmpty > 0 -> "possible_empty_slot_but_after_phase_partly_unobservable"
+                afterUnknown > 0 && afterRewarded > 0 -> "inconclusive_after_filter_rewarded_action_and_unobservable"
+                afterUnknown > 0 -> "inconclusive_after_not_observable"
+                afterRewarded > 0 -> "rewarded_action_only_after_filter_no_impression"
                 else -> "no_post_filter_ad_evidence"
+            }
+            val description = when (outcome) {
+                "baseline_not_observed" -> "لم تُسجّل ملاحظات كافية قبل الحجب."
+                "baseline_inconclusive_rewarded_action_and_unobservable" -> "قبل الحجب ظهر إجراء إعلان مكافأة، لكن معظم واجهة التطبيق لم تكن قابلة للرصد؛ لا يوجد إثبات لظهور الإعلان نفسه."
+                "baseline_inconclusive_no_visible_ad_signal" -> "الرصد قبل الحجب غير كافٍ؛ لا يمكن استنتاج عدم وجود إعلان."
+                "baseline_rewarded_action_only_no_impression" -> "ظهر زر أو إجراء إعلان مكافأة قبل الحجب، دون رصد ظهور الإعلان نفسه."
+                "baseline_no_ad_impression_marker" -> "لم يُرصد مؤشر ظهور إعلان قبل الحجب؛ هذا ليس إثباتًا لعدم وجود إعلانات."
+                "awaiting_after_observation" -> "لم تُجمع ملاحظات كافية بعد تشغيل الحجب."
+                "ad_still_visible_after_filter" -> "ما زال هناك مؤشر إعلان مرئي بعد تشغيل الحجب."
+                "visible_ad_changed_to_empty_slot" -> "رُصد إعلان قبل الحجب ثم مساحة إعلان فارغة بعده؛ يحتاج ذلك إلى تحقق إضافي."
+                "possible_empty_slot_but_after_phase_partly_unobservable" -> "ظهرت علامة مساحة إعلان فارغة بعد الحجب، لكن جزءًا من الواجهة لم يكن قابلًا للرصد."
+                "inconclusive_after_filter_rewarded_action_and_unobservable" -> "بعد الحجب ظهر إجراء إعلان مكافأة، لكن الرصد غير مكتمل ولا يثبت ظهور الإعلان أو اختفاءه."
+                "inconclusive_after_not_observable" -> "الرصد بعد الحجب غير كافٍ للحكم على ظهور الإعلان."
+                "rewarded_action_only_after_filter_no_impression" -> "ظهر إجراء إعلان مكافأة بعد الحجب، دون رصد ظهور الإعلان نفسه."
+                else -> "لم يظهر دليل مرئي كافٍ بعد الحجب لإثبات إزالة إعلان."
             }
             results.put(JSONObject().put("packageName", name)
                 .put("appLabel", b.optString("appLabel", a.optString("appLabel", name)))
                 .put("beforeObservationCount", beforeCount).put("beforeAdVisibleCount", beforeVisible)
+                .put("beforeEmptySlotCount", beforeEmpty).put("beforeRewardedActionCount", beforeRewarded)
+                .put("beforeNotObservableCount", beforeUnknown)
                 .put("afterObservationCount", afterCount).put("afterAdVisibleCount", afterVisible)
-                .put("afterEmptySlotCount", a.optInt("emptySlotCount"))
-                .put("outcome", outcome).put("adRemovalConfirmed", false)
+                .put("afterEmptySlotCount", afterEmpty).put("afterRewardedActionCount", afterRewarded)
+                .put("afterNotObservableCount", afterUnknown)
+                .put("outcome", outcome).put("outcomeDescription", description)
+                .put("adRemovalConfirmed", false)
                 .put("dnsAttribution", "not_attributed_to_named_app"))
         }
         return JSONObject().put("packageCount", results.length()).put("packages", results)
-            .put("comparisonRule", "same_package_identity; baseline_ad_visible_required; missing_accessibility_marker_is_not_success")
+            .put("comparisonRule", "same_package_identity; baseline_visible_ad_required; rewarded_action_is_not_an_impression; unobservable_samples_make_result_inconclusive; missing_marker_is_not_success")
             .put("dnsCausalityClaimed", false)
     }
 
