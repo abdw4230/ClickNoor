@@ -10216,6 +10216,7 @@ private fun skipFailedAiStep(steps:org.json.JSONArray,stepIndex:Int,description:
  override fun onAccessibilityEvent(event:AccessibilityEvent?){
   if(event==null)return
   handleGlobalAndroidPermissionPrompt(event)
+  AutomaticAdUiDetector.onAccessibilityEvent(this,event)
   if(aiPlanRunning)pauseForPhoneCallIfNeeded()
   if(aiPlanRunning){
    // Track real interaction boundaries even if an automated gesture callback is
