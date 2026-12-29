@@ -195,6 +195,10 @@ class ClickNoorDnsVpnService : VpnService() {
         val dnsQuery = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
         val blocked = isBlocked(host)
         ClickNoorNetworkDiagnostics.recordDnsStage(if (blocked) "ipv4_domain_block_match" else "ipv4_domain_allowed")
+        if (blocked) {
+            ClickNoorNetworkDiagnostics.recordDnsStage("blocked_domain_response_requested")
+            ClickNoorDiagnostics.log(this, "ad_filter", "blocked_domain_match", "domain=$host; ipVersion=4")
+        }
         val dnsResponse = if (blocked) {
             ClickNoorNetworkDiagnostics.recordDnsDecision(true)
             blockedResponse(dnsQuery)
@@ -261,6 +265,10 @@ class ClickNoorDnsVpnService : VpnService() {
         val query = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
         val blocked = isBlocked(host)
         ClickNoorNetworkDiagnostics.recordDnsStage(if (blocked) "ipv6_domain_block_match" else "ipv6_domain_allowed")
+        if (blocked) {
+            ClickNoorNetworkDiagnostics.recordDnsStage("blocked_domain_response_requested")
+            ClickNoorDiagnostics.log(this, "ad_filter", "blocked_domain_match", "domain=$host; ipVersion=6")
+        }
         val response = if (blocked) {
             ClickNoorNetworkDiagnostics.recordDnsDecision(true)
             blockedResponse(query)
@@ -340,7 +348,8 @@ class ClickNoorDnsVpnService : VpnService() {
      * VPN DNS server and be observed by packetLoop before they can count as a pass.
      */
     private fun runDnsSelfTest() {
-        val blockedReply = blockedResponse(buildDnsTestQuery("doubleclick.net"))
+        val testNonce = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        val blockedReply = blockedResponse(buildDnsTestQuery("clicknoor-selftest-$testNonce.doubleclick.net"))
         val blockedFlags = u16(blockedReply, 2)
         val localBlockOk = (blockedFlags and 0x8000) != 0 && (blockedFlags and 0x000f) == 3
         val upstreamReply = forwardDns(buildDnsTestQuery("example.com"))
@@ -366,16 +375,28 @@ class ClickNoorDnsVpnService : VpnService() {
         val blockedMatchDelta = ClickNoorNetworkDiagnostics.currentBlockedDomainMatches() - beforeBlockedMatches
         val realBlockedPathPassed = systemResolverBlocked && blockedPacketDelta > 0 && blockedMatchDelta > 0
 
+        val allowedTestHost = "clicknoor-selftest-$testNonce.example.com"
         val beforeAllowedPackets = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived()
-        var allowedLookupOk = false
+        val beforeAllowedPrimaryReplies = ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_primary_response_received")
+        val beforeAllowedSecondaryReplies = ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_secondary_response_received")
+        val beforeAllowedWrites = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun")
+        var allowedLookupResolved = false
         var allowedLookupError = ""
         try {
-            allowedLookupOk = InetAddress.getAllByName("example.com").isNotEmpty()
-            if (!allowedLookupOk) allowedLookupError = "empty_address_result"
+            allowedLookupResolved = InetAddress.getAllByName(allowedTestHost).isNotEmpty()
+            if (!allowedLookupResolved) allowedLookupError = "empty_address_result"
+        } catch (e: java.net.UnknownHostException) {
+            // NXDOMAIN is a valid upstream DNS response; packet-path evidence decides pass/fail.
+            allowedLookupError = "nxdomain_response_or_unresolved"
         } catch (e: Exception) {
             allowedLookupError = e.javaClass.simpleName
         }
         val allowedPacketDelta = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived() - beforeAllowedPackets
+        val allowedUpstreamReplyDelta =
+            (ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_primary_response_received") - beforeAllowedPrimaryReplies) +
+            (ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_secondary_response_received") - beforeAllowedSecondaryReplies)
+        val allowedReplyWriteDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun") - beforeAllowedWrites
+        val allowedLookupOk = allowedPacketDelta > 0 && allowedUpstreamReplyDelta > 0 && allowedReplyWriteDelta > 0
 
         var httpsOk = false
         var httpsCode = -1
@@ -405,8 +426,12 @@ class ClickNoorDnsVpnService : VpnService() {
                 "; blockedDnsPacketDelta=" + blockedPacketDelta +
                 "; blockedMatchDelta=" + blockedMatchDelta +
                 "; systemResolverAllowedTest=" + allowedLookupOk +
+                "; allowedLookupResolved=" + allowedLookupResolved +
+                "; allowedTestHost=" + allowedTestHost +
                 "; allowedLookupError=" + allowedLookupError +
                 "; allowedDnsPacketDelta=" + allowedPacketDelta +
+                "; allowedUpstreamValidatedReplyDelta=" + allowedUpstreamReplyDelta +
+                "; allowedReplyWriteDelta=" + allowedReplyWriteDelta +
                 "; httpsConnectivityTest=" + httpsOk +
                 "; httpsResponseCode=" + httpsCode)
     }
