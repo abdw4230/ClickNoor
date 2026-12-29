@@ -30,6 +30,10 @@ object ClickNoorNetworkDiagnostics {
     private val tunIpv6OtherPackets = AtomicLong(0)
     private val tunIpv6ExtensionHeaderPackets = AtomicLong(0)
     private val tunIpv6Udp53Packets = AtomicLong(0)
+    private val tunTcpPackets = AtomicLong(0)
+    private val tunTcp443Packets = AtomicLong(0)
+    private val tunTcp853Packets = AtomicLong(0)
+    private val tunUdp853Packets = AtomicLong(0)
     private val dnsStageCounters = java.util.concurrent.ConcurrentHashMap<String, AtomicLong>()
     fun recordDnsStage(stage: String) { dnsStageCounters.computeIfAbsent(stage) { AtomicLong(0) }.incrementAndGet() }
 
@@ -51,13 +55,24 @@ object ClickNoorNetworkDiagnostics {
                 when (packet[9].toInt() and 0xff) {
                     17 -> {
                         tunUdpPackets.incrementAndGet()
-                        if (length >= ihl + 8 && (((packet[ihl + 2].toInt() and 0xff) shl 8) or (packet[ihl + 3].toInt() and 0xff)) == 53) {
-                            tunUdp53Packets.incrementAndGet()
-                            val expected = byteArrayOf(10, 111, 0, 1)
-                            if (!(packet[16] == expected[0] && packet[17] == expected[1] && packet[18] == expected[2] && packet[19] == expected[3])) {
-                                tunDnsOtherDestinationPackets.incrementAndGet()
+                        if (length >= ihl + 8) {
+                            val port = packetU16(packet, ihl + 2)
+                            if (port == 53) {
+                                tunUdp53Packets.incrementAndGet()
+                                val expected = byteArrayOf(10, 111, 0, 1)
+                                if (!(packet[16] == expected[0] && packet[17] == expected[1] && packet[18] == expected[2] && packet[19] == expected[3])) tunDnsOtherDestinationPackets.incrementAndGet()
                             }
+                            if (port == 853) tunUdp853Packets.incrementAndGet()
                         }
+                    }
+                    6 -> {
+                        tunTcpPackets.incrementAndGet()
+                        if (length >= ihl + 4) {
+                            val port = packetU16(packet, ihl + 2)
+                            if (port == 443) tunTcp443Packets.incrementAndGet()
+                            if (port == 853) tunTcp853Packets.incrementAndGet()
+                        }
+                        tunOtherProtocolPackets.incrementAndGet()
                     }
                     else -> tunOtherProtocolPackets.incrementAndGet()
                 }
@@ -95,14 +110,20 @@ object ClickNoorNetworkDiagnostics {
                 when (nextHeader) {
                     17 -> {
                         tunUdpPackets.incrementAndGet()
-                        if (length >= offset + 8 &&
-                            (((packet[offset + 2].toInt() and 0xff) shl 8) or (packet[offset + 3].toInt() and 0xff)) == 53
-                        ) {
-                            tunUdp53Packets.incrementAndGet()
-                            tunIpv6Udp53Packets.incrementAndGet()
+                        if (length >= offset + 8) {
+                            val port = packetU16(packet, offset + 2)
+                            if (port == 53) { tunUdp53Packets.incrementAndGet(); tunIpv6Udp53Packets.incrementAndGet() }
+                            if (port == 853) tunUdp853Packets.incrementAndGet()
                         }
                     }
-                    6 -> { tunIpv6TcpPackets.incrementAndGet(); tunOtherProtocolPackets.incrementAndGet() }
+                    6 -> {
+                        tunIpv6TcpPackets.incrementAndGet(); tunTcpPackets.incrementAndGet(); tunOtherProtocolPackets.incrementAndGet()
+                        if (length >= offset + 4) {
+                            val port = packetU16(packet, offset + 2)
+                            if (port == 443) tunTcp443Packets.incrementAndGet()
+                            if (port == 853) tunTcp853Packets.incrementAndGet()
+                        }
+                    }
                     58 -> { tunIpv6IcmpPackets.incrementAndGet(); tunOtherProtocolPackets.incrementAndGet() }
                     else -> { tunIpv6OtherPackets.incrementAndGet(); tunOtherProtocolPackets.incrementAndGet() }
                 }
@@ -231,6 +252,10 @@ object ClickNoorNetworkDiagnostics {
                 "; tunIpv6OtherPackets=" + tunIpv6OtherPackets.get() +
                 "; tunIpv6ExtensionHeaderPackets=" + tunIpv6ExtensionHeaderPackets.get() +
                 "; tunIpv6Udp53Packets=" + tunIpv6Udp53Packets.get() +
+                "; tunTcpPackets=" + tunTcpPackets.get() +
+                "; tunTcp443Packets=" + tunTcp443Packets.get() +
+                "; tunTcp853Packets=" + tunTcp853Packets.get() +
+                "; tunUdp853Packets=" + tunUdp853Packets.get() +
                 "; dnsStageCounters=" + dnsStageCounters.entries.sortedBy { it.key }.joinToString(",") { it.key + ":" + it.value.get() } +
                 "; appAttribution=unavailable_for_dns_only_vpn")
     }
