@@ -529,6 +529,103 @@ object ClickNoorDiagnostics {
         return out
     }
 
+    /** Explains the last observed DNS pipeline boundary using real TUN/parser/upstream/write counters. */
+    private fun buildDnsPipelineDiagnosis(events: JSONArray): JSONObject {
+        var activity: JSONObject? = null
+        for (i in events.length() - 1 downTo 0) {
+            val e = events.optJSONObject(i) ?: continue
+            if (e.optString("area") == "ad_filter" && e.optString("action") == "dns_filter_activity") {
+                activity = e
+                break
+            }
+        }
+        val detail = activity?.optString("detail").orEmpty()
+        val fields = detail.split(';').mapNotNull { part ->
+            val p = part.trim(); val at = p.indexOf('=')
+            if (at <= 0) null else p.substring(0, at).trim() to p.substring(at + 1).trim()
+        }.toMap()
+        val stages = linkedMapOf<String, Long>()
+        fields["dnsStageCounters"].orEmpty().split(',').forEach { entry ->
+            val at = entry.lastIndexOf(':')
+            if (at > 0) entry.substring(0, at).trim().takeIf { it.isNotEmpty() }
+                ?.let { key -> entry.substring(at + 1).trim().toLongOrNull()?.let { stages[key] = it } }
+        }
+        fun count(key: String) = stages[key] ?: 0L
+        val ipv4Seen = count("ipv4_dns_udp53_received")
+        val ipv6Seen = count("ipv6_dns_udp53_received")
+        val parsed = count("ipv4_dns_question_parsed") + count("ipv6_dns_question_parsed")
+        val blocked = count("ipv4_domain_block_match") + count("ipv6_domain_block_match")
+        val allowed = count("ipv4_domain_allowed") + count("ipv6_domain_allowed")
+        val upstreamSent = count("upstream_primary_query_sent") + count("upstream_secondary_query_sent")
+        val upstreamReceived = count("upstream_primary_response_received") + count("upstream_secondary_response_received")
+        val upstreamTimeouts = count("upstream_primary_timeout") + count("upstream_secondary_timeout")
+        val responseReady = count("ipv4_dns_response_ready") + count("ipv6_dns_response_ready")
+        val written = count("reply_written_to_tun")
+        val out = JSONObject().put("available", activity != null)
+            .put("tunUdp53Packets", fields["tunUdp53Packets"] ?: "unknown")
+            .put("dnsPacketsReceived", fields["dnsPacketsReceived"] ?: "unknown")
+            .put("ipv4DnsPacketsAccepted", ipv4Seen).put("ipv6DnsPacketsAccepted", ipv6Seen)
+            .put("dnsQuestionsParsed", parsed).put("blockedDomainMatches", blocked)
+            .put("allowedDomainQueries", allowed).put("upstreamQueriesSent", upstreamSent)
+            .put("upstreamResponsesReceived", upstreamReceived).put("upstreamTimeouts", upstreamTimeouts)
+            .put("dnsResponsesBuilt", responseReady).put("repliesWrittenToTun", written)
+            .put("stageCounters", JSONObject().apply { stages.forEach { (k, v) -> put(k, v) } })
+        val code: String
+        val explanation: String
+        val fix: String
+        when {
+            activity == null -> {
+                code = "DNS_PIPELINE_NOT_MEASURED"
+                explanation = "لا يوجد snapshot لعدادات مسار DNS بعد تشغيل الحجب."
+                fix = "شغّل الحجب واتركه 10 ثوانٍ ثم استخدم تطبيقًا يطلب DNS وأعد تصدير التشخيص."
+            }
+            (fields["tunUdp53Packets"]?.toLongOrNull() ?: 0L) == 0L -> {
+                code = "DNS_REQUESTS_NOT_REACHING_TUN"
+                explanation = "لم تُرصد أي حزمة UDP/53 داخل النفق؛ العطل قبل محلل DNS."
+                fix = "افحص DNS servers وVPN routes وPrivate DNS/DoH؛ لا تعدّل قائمة الحظر أو upstream."
+            }
+            ipv4Seen + ipv6Seen == 0L -> {
+                code = "DNS_TUN_PARSER_REJECTED_PACKETS"
+                explanation = "رُصد UDP/53 في TUN لكن معالج IPv4/IPv6 لم يقبله كطلب DNS."
+                fix = "راجع عدادات ipv4_drop_* وipv6_drop_* ووجهة DNS وطول IP/UDP؛ أول عداد drop غير صفري يحدد شرط الرفض."
+            }
+            parsed == 0L -> {
+                code = "DNS_QUESTION_PARSING_FAILED"
+                explanation = "وصل طلب DNS إلى المعالج لكن لم يُستخرج اسم السؤال."
+                fix = "راجع dns_question_parse_failed وطول DNS question وترميز labels أو compression."
+            }
+            allowed > 0L && upstreamReceived == 0L && upstreamSent > 0L -> {
+                code = "DNS_UPSTREAM_NO_RESPONSE"
+                explanation = "الطلبات المسموحة وصلت إلى upstream لكن لم يسجل أي رد؛ المهلات=$upstreamTimeouts."
+                fix = "راجع حماية UDP socket عبر VpnService.protect ثم وصول UDP/53 إلى الخوادم والمهلة؛ لا تغيّر قواعد الحظر."
+            }
+            allowed > 0L && upstreamSent == 0L -> {
+                code = "DNS_UPSTREAM_NOT_SENT"
+                explanation = "تم تصنيف أسماء مسموحة لكن لم يسجل إرسال استعلام إلى upstream."
+                fix = "راجع upstream_socket_protect_failed وأخطاء إنشاء socket أو حل عنوان الخادم."
+            }
+            responseReady > written -> {
+                code = "DNS_REPLY_NOT_WRITTEN_TO_TUN"
+                explanation = "تم تجهيز رد DNS لكن عدد الردود المكتوبة إلى TUN أقل."
+                fix = "راجع أخطاء كتابة/flush في packetLoop وملكية FileDescriptor وحالة إغلاق النفق."
+            }
+            blocked > 0L && responseReady == 0L -> {
+                code = "DNS_BLOCK_RESPONSE_NOT_BUILT"
+                explanation = "تمت مطابقة نطاق محظور لكن لم يُسجل تجهيز رد الحجب."
+                fix = "راجع بناء blockedResponse ثم مسار إنشاء رد IPv4/IPv6."
+            }
+            else -> {
+                code = "DNS_PIPELINE_REACHED_REPLY_STAGE"
+                explanation = "وصلت الطلبات إلى مراحل المعالجة والرد؛ لا يظهر حد فشل قاطع في العدادات الحالية."
+                fix = "إذا التطبيق ما زال يعرض إعلانات، اختبر طلب DNS لتطبيق فعلي وتحقق هل يستخدم DNS النظام أم DoH/DoT أو عناوين ثابتة."
+            }
+        }
+        out.put("code", code).put("explanation", explanation).put("recommendedFix", fix)
+            .put("causalityClaimed", false)
+        if (activity != null) out.put("measuredAt", activity!!.optLong("time"))
+        return out
+    }
+
     /** App-wide incident summary; the existing DNS diagnosis remains separate and unchanged. */
     private fun buildApplicationDiagnosis(events: JSONArray): JSONObject {
         val now = System.currentTimeMillis()
@@ -630,6 +727,7 @@ object ClickNoorDiagnostics {
             .put("featureHealth", health)
             .put("incidents", incidents)
             .put("diagnosis", buildInstantDiagnosis(events))
+            .put("dnsPipelineDiagnosis", buildDnsPipelineDiagnosis(events))
             .put("applicationDiagnosis", buildApplicationDiagnosis(events))
             .put("eventCount", events.length())
             .put("events", events).toString(2)
