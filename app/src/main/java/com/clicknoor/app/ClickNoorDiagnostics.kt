@@ -274,6 +274,140 @@ object ClickNoorDiagnostics {
             .put("previousBuildSnapshot", previousSnapshot).put("snapshotHistory", snapshotHistory)
             .put("note", "الارتباط الزمني لا يثبت السببية. لا تُحذف التغييرات السليمة تلقائيًا؛ يلزم إعادة اختبار الوظيفة المتأثرة.").toString(2)
     }
+    /** Produces a deterministic, evidence-linked first diagnosis from the latest DNS/network probes. */
+    private fun buildInstantDiagnosis(events: JSONArray): JSONObject {
+        fun latest(area: String, action: String): JSONObject? {
+            for (i in events.length() - 1 downTo 0) {
+                val e = events.optJSONObject(i) ?: continue
+                if (e.optString("area") == area && e.optString("action") == action) return e
+            }
+            return null
+        }
+        fun fields(event: JSONObject?): Map<String, String> {
+            val detail = event?.optString("detail").orEmpty()
+            return detail.split(';').mapNotNull { part ->
+                val p = part.trim()
+                val at = p.indexOf('=')
+                if (at <= 0) null else p.substring(0, at).trim() to p.substring(at + 1).trim()
+            }.toMap()
+        }
+        fun num(map: Map<String, String>, key: String) = map[key]?.toLongOrNull() ?: 0L
+        fun yes(map: Map<String, String>, key: String) = map[key].equals("true", true)
+        val self = latest("ad_filter", "dns_filter_self_test")
+        val activity = latest("ad_filter", "dns_filter_activity")
+        val net = latest("network", "connectivity_measurement")
+        val startFail = latest("dns_filter", "tunnel_start_failed")
+        val started = latest("dns_filter", "tunnel_started")
+        val sf = fields(self); val af = fields(activity); val nf = fields(net)
+        val evidence = JSONArray()
+        var code: String
+        var title: String
+        var confidence: String
+        var next: String
+        when {
+            startFail != null -> {
+                code = if (startFail.optString("detail").contains("consent", true)) "VPN_PERMISSION_OR_ESTABLISH_FAILED" else "VPN_TUNNEL_ESTABLISH_FAILED"
+                title = "تعذر إنشاء نفق VPN"
+                confidence = "high"
+                evidence.put(startFail.optString("detail"))
+                next = "راجع سبب tunnel_start_failed؛ تحقق من موافقة VPN ثم نتيجة Builder.establish قبل اختبار DNS."
+            }
+            started == null -> {
+                code = "VPN_TUNNEL_NOT_CONFIRMED"
+                title = "لا يوجد دليل مسجل على بدء نفق الحجب"
+                confidence = "medium"
+                next = "شغّل الحماية مرة واحدة ثم صدّر التقرير بعد ظهور حدث tunnel_started أو tunnel_start_failed."
+            }
+            self == null && activity == null -> {
+                code = "DNS_PROBE_NOT_RUN"
+                title = "النفق بدأ لكن اختبار DNS لم يسجل نتيجة"
+                confidence = "medium"
+                evidence.put("tunnel_started")
+                next = "انتظر اكتمال اختبار DNS ثم صدّر التقرير؛ لا يمكن تحديد مسار DNS قبل تسجيل الاختبار."
+            }
+            num(af, "tunPacketsRead") > 0 && num(af, "tunUdp53Packets") == 0 && num(af, "dnsPacketsReceived") == 0 -> {
+                code = "NO_DNS_UDP53_REACHED_TUN"
+                title = "حزم DNS على المنفذ 53 لم تصل إلى معالج الحجب"
+                confidence = "high"
+                evidence.put("tunPacketsRead=${af["tunPacketsRead"]}")
+                evidence.put("tunUdp53Packets=0")
+                evidence.put("dnsPacketsReceived=0")
+                if (num(af, "tunIpv6Packets") > 0) evidence.put("tunIpv6Packets=${af["tunIpv6Packets"]}")
+                if (num(af, "tunIpv6Udp53Packets") == 0L && num(af, "tunIpv6Packets") > 0) {
+                    next = "افحص توجيه DNS عبر IPv6 ووجهة DNS التي يعلنها Android؛ الحزم المرصودة ليست DNS/UDP 53، فلا تغيّر قائمة الحظر أو upstream الآن."
+                } else {
+                    next = "افحص عنوان DNS الذي يرسله Android، وقواعد VPN routes، وتصنيف UDP/53 قبل تعديل محلل أسماء النطاقات."
+                }
+            }
+            num(af, "tunUdp53Packets") > 0 && num(af, "dnsPacketsReceived") == 0 -> {
+                code = "DNS_PACKET_PARSER_REJECTED"
+                title = "وصلت حزم UDP/53 إلى النفق لكن محلل DNS لم يسجلها"
+                confidence = "high"
+                evidence.put("tunUdp53Packets=${af["tunUdp53Packets"]}")
+                evidence.put("dnsPacketsReceived=0")
+                evidence.put("tunMalformedPackets=${af["tunMalformedPackets"] ?: "not_reported"}")
+                next = "افحص طول IPv4/IHL وUDP length ووجهة الحزمة وDNS question parsing داخل handleDnsPacket."
+            }
+            self != null && !yes(sf, "systemResolverBlockedTest") && num(sf, "blockedDnsPacketDelta") > 0 && num(sf, "blockedMatchDelta") == 0 -> {
+                code = "BLOCKLIST_MATCH_OR_NAME_PARSE_FAILED"
+                title = "وصل استعلام الاختبار لكن لم يطابق قاعدة الحظر"
+                confidence = "high"
+                evidence.put("blockedDnsPacketDelta=${sf["blockedDnsPacketDelta"]}")
+                evidence.put("blockedMatchDelta=${sf["blockedMatchDelta"]}")
+                next = "افحص استخراج اسم النطاق وتطبيعه ومطابقة suffix في isBlocked؛ لا تتهم مسار VPN."
+            }
+            self != null && !yes(sf, "systemResolverAllowedTest") -> {
+                code = "ALLOWED_DNS_FORWARDING_FAILED"
+                title = "استعلام DNS المسموح لم ينجح"
+                confidence = "high"
+                evidence.put("allowedLookupError=${sf["allowedLookupError"] ?: "unknown"}")
+                evidence.put("allowedDnsPacketDelta=${sf["allowedDnsPacketDelta"] ?: "unknown"}")
+                evidence.put("dnsForwardFailures=${af["dnsForwardFailures"] ?: "not_reported"}")
+                next = "افصل بين وصول الطلب إلى المعالج وفشل forwardDns؛ اختبر رد upstream والمهلة وprotect(socket) قبل تغيير الحجب."
+            }
+            self != null && yes(sf, "systemResolverBlockedTest") && !yes(sf, "httpsConnectivityTest") -> {
+                code = "DNS_BLOCKING_OK_HTTPS_FAILED"
+                title = "اختبار الحجب نجح لكن اتصال HTTPS فشل"
+                confidence = "high"
+                evidence.put("systemResolverBlockedTest=true")
+                evidence.put("httpsResponseCode=${sf["httpsResponseCode"] ?: "unknown"}")
+                next = "افحص اتصال HTTPS/TLS والاتصال العام بشكل مستقل؛ لا تصنّف فشل HTTPS كفشل DNS."
+            }
+            self != null && yes(sf, "systemResolverBlockedTest") && yes(sf, "systemResolverAllowedTest") && yes(sf, "httpsConnectivityTest") -> {
+                code = "DNS_FILTER_PATH_VERIFIED"
+                title = "مسار DNS للحجب والطلبات المسموحة وHTTPS اجتاز الاختبارات"
+                confidence = "high"
+                evidence.put("systemResolverBlockedTest=true")
+                evidence.put("systemResolverAllowedTest=true")
+                evidence.put("httpsConnectivityTest=true")
+                next = "اختبر تطبيقًا فعليًا يعرض إعلانًا؛ نجاح الاختبار لا يثبت أن كل التطبيقات تستخدم DNS النظام أو أنها لا تستخدم DoH/DoT."
+            }
+            else -> {
+                code = "INSUFFICIENT_OR_CONFLICTING_EVIDENCE"
+                title = "الأدلة الحالية لا تكفي لتحديد السبب بدقة"
+                confidence = "low"
+                evidence.put("selfTestPresent=${self != null}")
+                evidence.put("tunActivityPresent=${activity != null}")
+                evidence.put("tunPacketsRead=${af["tunPacketsRead"] ?: "unknown"}")
+                evidence.put("dnsPacketsReceived=${af["dnsPacketsReceived"] ?: "unknown"}")
+                next = "أعد اختبارًا واحدًا بعد تشغيل النفق، واتركه حتى ينتهي؛ يلزم تسجيل نتيجة system resolver مع عدادات TUN في نفس الفترة."
+            }
+        }
+        val out = JSONObject().put("code", code).put("title", title)
+            .put("confidence", confidence).put("evidence", evidence).put("nextAction", next)
+            .put("causalityClaimed", false)
+        if (self != null) out.put("selfTestAt", self.optLong("time"))
+        if (activity != null) out.put("tunActivityAt", activity.optLong("time"))
+        if (net != null) out.put("networkSnapshotAt", net.optLong("time"))
+        if (net != null) {
+            out.put("networkContext", JSONObject().put("phase", nf["phase"] ?: "")
+                .put("transport", nf["transport"] ?: "")
+                .put("validated", nf["validated"] ?: "")
+                .put("httpsProbe", nf["probe"] ?: ""))
+        }
+        return out
+    }
+
     fun export(context: Context): String {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -290,6 +424,7 @@ object ClickNoorDiagnostics {
             .put("versionCode", versionCode)
             .put("versionName", packageInfo?.versionName.orEmpty())
             .put("package", app.packageName)
+            .put("diagnosis", buildInstantDiagnosis(events))
             .put("eventCount", events.length())
             .put("events", events).toString(2)
     }
