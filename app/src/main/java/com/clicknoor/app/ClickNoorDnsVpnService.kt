@@ -76,8 +76,15 @@ class ClickNoorDnsVpnService : VpnService() {
             return
         }
         ClickNoorDiagnostics.log(this, "dns_filter", "vpn_consent_verified")
-        // Capture ordinary phone connectivity before establishing the DNS VPN.
-        ClickNoorNetworkDiagnostics.snapshot(this, "before_tunnel_start")
+        // Complete the baseline probes before establish(); otherwise the "before" sample
+        // can silently run through the newly-created VPN and be mislabeled.
+        thread(name = "ClickNoorBaselineThenTunnel", isDaemon = true) {
+            ClickNoorNetworkDiagnostics.snapshotBlocking(this@ClickNoorDnsVpnService, "before_tunnel_start")
+            establishTunnel(diagnosticStartedAt)
+        }
+    }
+
+    private fun establishTunnel(diagnosticStartedAt: Long) {
         val builder = Builder()
             .setSession("ClickNoor DNS protection")
             .setMtu(1500)
@@ -114,6 +121,9 @@ class ClickNoorDnsVpnService : VpnService() {
         ClickNoorDiagnostics.operationFinished(this, "dns_filter", "startTunnel", diagnosticStartedAt, true, "tunnel_established")
         ClickNoorNetworkDiagnostics.startMonitoring(this)
         worker = thread(name = "ClickNoorDnsTunnel", isDaemon = true) { packetLoop(fd) }
+        thread(name = "ClickNoorDnsSelfTest", isDaemon = true) { runDnsSelfTest() }
+    }
+
     }
 
     private fun packetLoop(fd: ParcelFileDescriptor) {
@@ -141,15 +151,60 @@ class ClickNoorDnsVpnService : VpnService() {
         val srcPort = u16(raw, ipHeader)
         val dstPort = u16(raw, ipHeader + 2)
         if (dstPort != 53) return null
+        ClickNoorNetworkDiagnostics.recordDnsPacketReceived()
         val dnsOffset = ipHeader + 8
         val dnsLength = udpLength - 8
         if (dnsLength < 17) return null
         val host = readQuestionName(raw, dnsOffset, dnsLength) ?: return null
         val dnsQuery = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
         val blocked = isBlocked(host)
-        ClickNoorNetworkDiagnostics.recordDnsDecision(blocked)
-        val dnsResponse = if (blocked) blockedResponse(dnsQuery) else forwardDns(dnsQuery) ?: return null
+        val dnsResponse = if (blocked) {
+            ClickNoorNetworkDiagnostics.recordDnsDecision(true)
+            blockedResponse(dnsQuery)
+        } else {
+            val forwarded = forwardDns(dnsQuery)
+            if (forwarded == null) {
+                ClickNoorNetworkDiagnostics.recordDnsForwardFailure()
+                return null
+            }
+            ClickNoorNetworkDiagnostics.recordDnsDecision(false)
+            forwarded
+        }
         return buildIpv4UdpReply(raw, ipHeader, srcPort, dnsResponse)
+    }
+
+    private fun buildDnsTestQuery(host: String): ByteArray {
+        val name = java.io.ByteArrayOutputStream()
+        host.split('.').forEach { label ->
+            val bytes = label.toByteArray(Charsets.US_ASCII)
+            name.write(bytes.size)
+            name.write(bytes)
+        }
+        name.write(0)
+        val question = name.toByteArray()
+        val query = ByteArray(12 + question.size + 4)
+        put16(query, 0, 0x4c4e)
+        put16(query, 2, 0x0100)
+        put16(query, 4, 1)
+        question.copyInto(query, 12)
+        put16(query, 12 + question.size, 1)
+        put16(query, 14 + question.size, 1)
+        return query
+    }
+
+    /** Checks both local ad-domain blocking and real protected upstream DNS reachability. */
+    private fun runDnsSelfTest() {
+        val blockedReply = blockedResponse(buildDnsTestQuery("doubleclick.net"))
+        val blockedFlags = u16(blockedReply, 2)
+        val localBlockOk = (blockedFlags and 0x8000) != 0 && (blockedFlags and 0x000f) == 3
+        val upstreamReply = forwardDns(buildDnsTestQuery("example.com"))
+        val upstreamFlags = if (upstreamReply != null && upstreamReply.size >= 12) u16(upstreamReply, 2) else 0
+        val upstreamOk = upstreamReply != null && upstreamReply.size >= 12 &&
+            (upstreamFlags and 0x8000) != 0 && (upstreamFlags and 0x000f) == 0
+        ClickNoorDiagnostics.log(this, "ad_filter", "dns_filter_self_test",
+            "localBlockedDomainTest=" + localBlockOk +
+                "; upstreamDnsTest=" + if (upstreamOk) "passed" else "failed" +
+                "; upstreamResponseBytes=" + (upstreamReply?.size ?: 0))
     }
 
     private fun isBlocked(host: String): Boolean {
