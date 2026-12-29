@@ -529,6 +529,81 @@ object ClickNoorDiagnostics {
         return out
     }
 
+    /** App-wide incident summary; the existing DNS diagnosis remains separate and unchanged. */
+    private fun buildApplicationDiagnosis(events: JSONArray): JSONObject {
+        val now = System.currentTimeMillis()
+        val recent = JSONArray()
+        var latestCrash: JSONObject? = null
+        var latestStall: JSONObject? = null
+        var latestFailure: JSONObject? = null
+        var lowMemoryCount = 0
+        var failureCount = 0
+        for (i in 0 until events.length()) {
+            val e = events.optJSONObject(i) ?: continue
+            val age = now - e.optLong("time", now)
+            if (age !in 0..86400000L) continue
+            val area = e.optString("area")
+            val action = e.optString("action")
+            if (action == "uncaught_exception") latestCrash = e
+            if (action == "main_thread_stall") latestStall = e
+            if (action == "operation_failed" || action == "operation_timeout" || action == "feature_failed") {
+                latestFailure = e
+                failureCount++
+            }
+            if (action == "low_memory_callback" || action == "trim_memory") lowMemoryCount++
+            if (area == "crash" || area == "anr_watchdog" || action.contains("failed", true) || action.contains("exception", true)) {
+                if (recent.length() < 30) recent.put(JSONObject().put("time", e.optLong("time"))
+                    .put("area", area).put("action", action).put("detail", e.optString("detail")))
+            }
+        }
+        val code: String
+        val title: String
+        val confidence: String
+        val next: String
+        val evidence = JSONArray()
+        when {
+            latestCrash != null -> {
+                code = "APP_UNCAUGHT_EXCEPTION"
+                title = "تم رصد انهيار أو استثناء غير معالج داخل التطبيق"
+                confidence = "high"
+                evidence.put("time=${latestCrash.optLong("time")}")
+                evidence.put(latestCrash.optString("detail"))
+                next = "ابدأ بأول stack frame من كود ClickNoor، ثم افحص سلسلة الأسباب والحدث السابق مباشرة؛ لا تغيّر وحدات غير مرتبطة بمكان الاستثناء."
+            }
+            latestStall != null -> {
+                code = "APP_MAIN_THREAD_STALL"
+                title = "تم رصد توقف أو بطء شديد في واجهة التطبيق"
+                confidence = "high"
+                evidence.put(latestStall.optString("detail"))
+                next = "راجع stack الخاص بالخيط الرئيسي والعملية التي كانت تنفذ وقت التوقف، ثم قِسها قبل وبعد الإصلاح."
+            }
+            latestFailure != null -> {
+                code = "APP_FEATURE_OPERATION_FAILED"
+                title = "فشلت عملية داخل إحدى ميزات التطبيق"
+                confidence = "medium"
+                evidence.put(latestFailure.optString("detail"))
+                evidence.put("failuresLast24h=$failureCount")
+                next = "حدد feature وoperation من الحدث، ثم راجع بداية العملية ونهايتها والتغييرات القريبة منها."
+            }
+            lowMemoryCount > 0 -> {
+                code = "APP_MEMORY_PRESSURE_OBSERVED"
+                title = "النظام أبلغ عن ضغط أو انخفاض في الذاكرة"
+                confidence = "medium"
+                evidence.put("memoryCallbacksLast24h=$lowMemoryCount")
+                next = "قارن قياسات PSS وheap وعدد الخيوط مع وقت المشكلة؛ لا تنسب العطل للذاكرة دون تطابق زمني."
+            }
+            else -> {
+                code = "NO_RECENT_APP_FAILURE_RECORDED"
+                title = "لا يوجد عطل عام مسجل في السجل الحالي"
+                confidence = "low"
+                evidence.put("eventsLast24h=${events.length()}")
+                next = "إذا ظهر خلل منطقي لا يسبب استثناءً، أعد نفس الخطوات مع تسجيل أحداث الميزة؛ غياب الاستثناء لا يعني أن كل الوظائف سليمة."
+            }
+        }
+        return JSONObject().put("code", code).put("title", title).put("confidence", confidence)
+            .put("evidence", evidence).put("recentFailures", recent).put("nextAction", next)
+            .put("causalityClaimed", false).put("generatedAt", now)
+    }
     fun export(context: Context): String {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -555,6 +630,7 @@ object ClickNoorDiagnostics {
             .put("featureHealth", health)
             .put("incidents", incidents)
             .put("diagnosis", buildInstantDiagnosis(events))
+            .put("applicationDiagnosis", buildApplicationDiagnosis(events))
             .put("eventCount", events.length())
             .put("events", events).toString(2)
     }
