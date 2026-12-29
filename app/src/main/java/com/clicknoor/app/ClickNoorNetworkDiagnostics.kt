@@ -25,6 +25,11 @@ object ClickNoorNetworkDiagnostics {
     private val tunOtherProtocolPackets = AtomicLong(0)
     private val tunMalformedPackets = AtomicLong(0)
     private val tunDnsOtherDestinationPackets = AtomicLong(0)
+    private val tunIpv6TcpPackets = AtomicLong(0)
+    private val tunIpv6IcmpPackets = AtomicLong(0)
+    private val tunIpv6OtherPackets = AtomicLong(0)
+    private val tunIpv6ExtensionHeaderPackets = AtomicLong(0)
+    private val tunIpv6Udp53Packets = AtomicLong(0)
 
     fun currentDnsPacketsReceived(): Long = dnsPacketsReceived.get()
     fun currentBlockedDomainMatches(): Long = blockedDnsMatches.get()
@@ -57,13 +62,47 @@ object ClickNoorNetworkDiagnostics {
             }
             6 -> {
                 tunIpv6Packets.incrementAndGet()
-                if (length < 40) tunMalformedPackets.incrementAndGet()
-                else if ((packet[6].toInt() and 0xff) != 17) tunOtherProtocolPackets.incrementAndGet()
-                else {
-                    tunUdpPackets.incrementAndGet()
-                    if (length >= 48 && (((packet[42].toInt() and 0xff) shl 8) or (packet[43].toInt() and 0xff)) == 53) {
-                        tunUdp53Packets.incrementAndGet()
+                if (length < 40) {
+                    tunMalformedPackets.incrementAndGet()
+                    return
+                }
+                var nextHeader = packet[6].toInt() and 0xff
+                var offset = 40
+                var extensionCount = 0
+                // Walk standard IPv6 extension headers to identify the actual transport protocol.
+                while (extensionCount < 8) {
+                    val extensionLength = when (nextHeader) {
+                        0, 43, 60, 135, 139, 140 -> {
+                            if (length < offset + 2) { tunMalformedPackets.incrementAndGet(); return }
+                            ((packet[offset + 1].toInt() and 0xff) + 1) * 8
+                        }
+                        44 -> 8 // Fragment
+                        51 -> {
+                            if (length < offset + 2) { tunMalformedPackets.incrementAndGet(); return }
+                            ((packet[offset + 1].toInt() and 0xff) + 2) * 4
+                        }
+                        else -> 0
                     }
+                    if (extensionLength == 0) break
+                    if (length < offset + extensionLength) { tunMalformedPackets.incrementAndGet(); return }
+                    nextHeader = packet[offset].toInt() and 0xff
+                    offset += extensionLength
+                    extensionCount++
+                    tunIpv6ExtensionHeaderPackets.incrementAndGet()
+                }
+                when (nextHeader) {
+                    17 -> {
+                        tunUdpPackets.incrementAndGet()
+                        if (length >= offset + 8 &&
+                            (((packet[offset + 2].toInt() and 0xff) shl 8) or (packet[offset + 3].toInt() and 0xff)) == 53
+                        ) {
+                            tunUdp53Packets.incrementAndGet()
+                            tunIpv6Udp53Packets.incrementAndGet()
+                        }
+                    }
+                    6 -> { tunIpv6TcpPackets.incrementAndGet(); tunOtherProtocolPackets.incrementAndGet() }
+                    58 -> { tunIpv6IcmpPackets.incrementAndGet(); tunOtherProtocolPackets.incrementAndGet() }
+                    else -> { tunIpv6OtherPackets.incrementAndGet(); tunOtherProtocolPackets.incrementAndGet() }
                 }
             }
             else -> tunMalformedPackets.incrementAndGet()
@@ -115,6 +154,11 @@ object ClickNoorNetworkDiagnostics {
                 "; tunOtherProtocolPackets=" + tunOtherProtocolPackets.get() +
                 "; tunMalformedPackets=" + tunMalformedPackets.get() +
                 "; tunDnsOtherDestinationPackets=" + tunDnsOtherDestinationPackets.get() +
+                "; tunIpv6TcpPackets=" + tunIpv6TcpPackets.get() +
+                "; tunIpv6IcmpPackets=" + tunIpv6IcmpPackets.get() +
+                "; tunIpv6OtherPackets=" + tunIpv6OtherPackets.get() +
+                "; tunIpv6ExtensionHeaderPackets=" + tunIpv6ExtensionHeaderPackets.get() +
+                "; tunIpv6Udp53Packets=" + tunIpv6Udp53Packets.get() +
                 "; appAttribution=unavailable_for_dns_only_vpn")
     }
 
