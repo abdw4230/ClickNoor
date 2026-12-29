@@ -325,7 +325,7 @@ object ClickNoorDiagnostics {
                 evidence.put("tunnel_started")
                 next = "انتظر اكتمال اختبار DNS ثم صدّر التقرير؛ لا يمكن تحديد مسار DNS قبل تسجيل الاختبار."
             }
-            num(af, "tunPacketsRead") > 0 && num(af, "tunUdp53Packets") == 0 && num(af, "dnsPacketsReceived") == 0 -> {
+            num(af, "tunPacketsRead") > 0L && num(af, "tunUdp53Packets") == 0L && num(af, "dnsPacketsReceived") == 0L -> {
                 code = "NO_DNS_UDP53_REACHED_TUN"
                 title = "حزم DNS على المنفذ 53 لم تصل إلى معالج الحجب"
                 confidence = "high"
@@ -339,7 +339,7 @@ object ClickNoorDiagnostics {
                     next = "افحص عنوان DNS الذي يرسله Android، وقواعد VPN routes، وتصنيف UDP/53 قبل تعديل محلل أسماء النطاقات."
                 }
             }
-            num(af, "tunUdp53Packets") > 0 && num(af, "dnsPacketsReceived") == 0 -> {
+            num(af, "tunUdp53Packets") > 0L && num(af, "dnsPacketsReceived") == 0L -> {
                 code = "DNS_PACKET_PARSER_REJECTED"
                 title = "وصلت حزم UDP/53 إلى النفق لكن محلل DNS لم يسجلها"
                 confidence = "high"
@@ -348,7 +348,7 @@ object ClickNoorDiagnostics {
                 evidence.put("tunMalformedPackets=${af["tunMalformedPackets"] ?: "not_reported"}")
                 next = "افحص طول IPv4/IHL وUDP length ووجهة الحزمة وDNS question parsing داخل handleDnsPacket."
             }
-            self != null && !yes(sf, "systemResolverBlockedTest") && num(sf, "blockedDnsPacketDelta") > 0 && num(sf, "blockedMatchDelta") == 0 -> {
+            self != null && !yes(sf, "systemResolverBlockedTest") && num(sf, "blockedDnsPacketDelta") > 0L && num(sf, "blockedMatchDelta") == 0L -> {
                 code = "BLOCKLIST_MATCH_OR_NAME_PARSE_FAILED"
                 title = "وصل استعلام الاختبار لكن لم يطابق قاعدة الحظر"
                 confidence = "high"
