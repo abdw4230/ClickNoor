@@ -17,6 +17,8 @@ object ClickNoorDiagnostics {
     private const val KEY_METRICS = "metrics"
     private const val MAX_EVENTS = 2000
     private const val MAX_DETAIL = 240
+    private const val KEY_VISUAL_TESTS = "visual_ad_tests"
+    private const val KEY_ACTIVE_VISUAL_TEST = "active_visual_ad_test"
     @Volatile private var crashHandlerInstalled = false
 
     @Synchronized
@@ -57,6 +59,41 @@ object ClickNoorDiagnostics {
         } catch (_: Exception) {
             // Logging must never interrupt app behavior.
         }
+    }
+
+    /** Starts a user-observed visual ad test; app identity is a user-entered label. */
+    fun startVisualAdTest(context: Context, appLabel: String, packageName: String = ""): Boolean {
+        val label = appLabel.trim().take(120)
+        if (label.isBlank()) return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_ACTIVE_VISUAL_TEST)) return false
+        val metrics = try { JSONObject(prefs.getString(KEY_METRICS, "{}")) } catch (_: Exception) { JSONObject() }
+        val session = JSONObject().put("appLabel", label).put("packageName", packageName.trim().take(180))
+            .put("startedAt", System.currentTimeMillis()).put("dnsBlockedStart", metrics.optLong("dns_blocked", 0L))
+        prefs.edit().putString(KEY_ACTIVE_VISUAL_TEST, session.toString()).commit()
+        log(context, "ad_visual_test", "visual_test_started", "app=" + label + "; package=" + packageName.trim().take(180))
+        return true
+    }
+
+    /** Records visual outcome separately; DNS delta is network-wide, never app-attributed. */
+    fun finishVisualAdTest(context: Context, outcome: String): Boolean {
+        if (outcome !in setOf("ads_disappeared", "ads_still_visible", "no_ads_appeared", "inconclusive")) return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val session = try { prefs.getString(KEY_ACTIVE_VISUAL_TEST, null)?.let { JSONObject(it) } } catch (_: Exception) { null } ?: return false
+        val metrics = try { JSONObject(prefs.getString(KEY_METRICS, "{}")) } catch (_: Exception) { JSONObject() }
+        val dnsEnd = metrics.optLong("dns_blocked", 0L)
+        val record = JSONObject(session.toString()).put("endedAt", System.currentTimeMillis())
+            .put("durationMs", (System.currentTimeMillis() - session.optLong("startedAt")).coerceAtLeast(0L))
+            .put("outcome", outcome).put("userReportedVisualObservation", true)
+            .put("globalDnsBlockedDelta", (dnsEnd - session.optLong("dnsBlockedStart", dnsEnd)).coerceAtLeast(0L))
+            .put("dnsDeltaAttribution", "network_wide_not_attributed_to_named_app")
+        val old = try { JSONArray(prefs.getString(KEY_VISUAL_TESTS, "[]")) } catch (_: Exception) { JSONArray() }
+        val next = JSONArray()
+        for (i in (old.length() - 99).coerceAtLeast(0) until old.length()) next.put(old.get(i))
+        next.put(record)
+        prefs.edit().putString(KEY_VISUAL_TESTS, next.toString()).remove(KEY_ACTIVE_VISUAL_TEST).commit()
+        log(context, "ad_visual_test", "visual_test_finished", "app=" + session.optString("appLabel") + "; outcome=" + outcome + "; globalDnsBlockedDelta=" + record.optLong("globalDnsBlockedDelta"))
+        return true
     }
 
     /**
@@ -190,6 +227,20 @@ object ClickNoorDiagnostics {
                 adEvents.put(event)
             }
         }
+        val visualTests = try { JSONArray(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_VISUAL_TESTS, "[]")) } catch (_: Exception) { JSONArray() }
+        var visualTestsDisappeared = 0
+        var visualTestsStillVisible = 0
+        var visualTestsNoAds = 0
+        var visualTestsInconclusive = 0
+        for (i in 0 until visualTests.length()) {
+            when (visualTests.optJSONObject(i)?.optString("outcome")) {
+                "ads_disappeared" -> visualTestsDisappeared++
+                "ads_still_visible" -> visualTestsStillVisible++
+                "no_ads_appeared" -> visualTestsNoAds++
+                "inconclusive" -> visualTestsInconclusive++
+            }
+        }
+        val activeVisualTest = try { app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ACTIVE_VISUAL_TEST, null)?.let { JSONObject(it) } } catch (_: Exception) { null }
         val adEvidence = when {
             dnsBlocked > 0L -> "blocking_observed"
             dnsSeen > 0L -> "dns_seen_no_ad_domain_blocked"
@@ -208,8 +259,18 @@ object ClickNoorDiagnostics {
             .put("runtimeBlockingProven", dnsBlocked > 0L)
             .put("applicationIdentityAvailable", false)
             .put("applicationIdentityNote", "DNS-only VPN packet processing does not currently attribute each DNS query to an Android app UID; no app-specific blocking claim is made.")
-            .put("visualAdRemovalVerified", false)
-            .put("visualAdRemovalNote", "DNS blocking evidence does not prove that an ad disappeared from the app UI."))
+            .put("visualAdRemovalVerified", visualTestsDisappeared > 0)
+.put("visualAdRemovalNote", "True only when the user records that ads disappeared; user-reported visual evidence, not automated screen recognition."))
+        result.put("visualAdTestEvidence", JSONObject()
+            .put("completedTestCount", visualTests.length())
+            .put("adsDisappearedCount", visualTestsDisappeared)
+            .put("adsStillVisibleCount", visualTestsStillVisible)
+            .put("noAdsAppearedCount", visualTestsNoAds)
+            .put("inconclusiveCount", visualTestsInconclusive)
+            .put("activeTest", activeVisualTest ?: JSONObject.NULL)
+            .put("tests", visualTests)
+            .put("appNameSource", "user_entered_test_label_not_os_uid_attribution")
+            .put("globalDnsDeltaWarning", "globalDnsBlockedDelta is network-wide and is not attributable to the named app."))
         val networkHistory = try {
             JSONArray(app.getSharedPreferences("clicknoor_network_monitor", Context.MODE_PRIVATE)
                 .getString("samples", "[]"))
@@ -297,6 +358,6 @@ object ClickNoorDiagnostics {
     /** Permanently clears the complete event journal. Does not append a "cleared" event. */
     fun clear(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_EVENTS).remove(KEY_METRICS).commit()
+            .edit().remove(KEY_EVENTS).remove(KEY_METRICS).remove(KEY_VISUAL_TESTS).remove(KEY_ACTIVE_VISUAL_TEST).commit()
     }
 }
