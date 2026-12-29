@@ -1,11 +1,20 @@
 package com.clicknoor.app
 
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.Application
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.Bundle
+import android.os.Debug
+import android.os.Process
+import android.os.SystemClock
+import android.os.StatFs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -24,6 +33,10 @@ object ClickNoorDiagnostics {
     private val preferenceListeners = ConcurrentHashMap<String, SharedPreferences.OnSharedPreferenceChangeListener>()
     private val lastValues = ConcurrentHashMap<String, String>()
     @Volatile private var crashHandlerInstalled = false
+    @Volatile private var lifecycleCallbacksRegistered = false
+    @Volatile private var componentCallbacksRegistered = false
+    private val resumedActivities = ConcurrentHashMap<String, Long>()
+    @Volatile private var sessionStartedAt = 0L
     private val trackedStores = listOf(
         "clicknoor_ai_learning", "clicknoor_ai_library", "clicknoor_recording",
         "clicknoor_runtime", "clicknoor_account", "clicknoor_run_history",
@@ -35,6 +48,7 @@ object ClickNoorDiagnostics {
     fun initialize(context: Context, component: String) {
         val app = context.applicationContext
         installCrashHandler(app)
+        registerGlobalLifecycleDiagnostics(app)
         trackedStores.forEach { observePreferences(app, it) }
         log(app, "lifecycle", "diagnostics_initialized", "component=$component")
         captureRuntimeSnapshot(app, component)
@@ -47,17 +61,118 @@ object ClickNoorDiagnostics {
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, error ->
                 try {
-                    val stack = error.stackTrace.take(8).joinToString(" <- ") {
-                        it.className.substringAfterLast('.') + "." + it.methodName
+                    val chain = JSONArray()
+                    var cause: Throwable? = error
+                    var depth = 0
+                    while (cause != null && depth < 4) {
+                        val frames = cause.stackTrace.take(12).joinToString(" <- ") {
+                            "${it.className}.${it.methodName}(${it.fileName ?: "?"}:${it.lineNumber})"
+                        }
+                        chain.put(JSONObject().put("type", cause.javaClass.name)
+                            .put("messageHash", sha256(cause.message.orEmpty())).put("stack", frames))
+                        cause = cause.cause
+                        depth++
                     }
-                    val messageHash = sha256(error.message.orEmpty())
+                    val mem = runtimeHealth(context)
                     log(context, "crash", "uncaught_exception",
-                        "thread=${thread.name.take(32)}; type=${error.javaClass.name}; messageHash=$messageHash; stack=$stack")
+                        "thread=${thread.name.take(48)}; mainThread=${thread === android.os.Looper.getMainLooper().thread}; chain=${chain}; runtime=${mem}")
                 } catch (_: Exception) { }
                 try { previous?.uncaughtException(thread, error) } catch (_: Exception) { }
             }
             crashHandlerInstalled = true
         }
+    }
+
+    private fun registerGlobalLifecycleDiagnostics(context: Context) {
+        val app = context.applicationContext as? Application ?: return
+        if (!lifecycleCallbacksRegistered) synchronized(this) {
+            if (!lifecycleCallbacksRegistered) {
+                app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+                    override fun onActivityCreated(activity: Activity, state: Bundle?) {
+                        log(app, "lifecycle", "activity_created", "activity=${activity.javaClass.name}; restored=${state != null}")
+                    }
+                    override fun onActivityStarted(activity: Activity) {
+                        log(app, "lifecycle", "activity_started", "activity=${activity.javaClass.name}")
+                    }
+                    override fun onActivityResumed(activity: Activity) {
+                        val key = activity.javaClass.name
+                        resumedActivities[key] = SystemClock.elapsedRealtime()
+                        if (sessionStartedAt == 0L) sessionStartedAt = System.currentTimeMillis()
+                        log(app, "lifecycle", "activity_resumed", "activity=$key; runtime=${runtimeHealth(app)}")
+                    }
+                    override fun onActivityPaused(activity: Activity) {
+                        val key = activity.javaClass.name
+                        val started = resumedActivities.remove(key)
+                        val duration = if (started != null) (SystemClock.elapsedRealtime() - started).coerceAtLeast(0) else -1L
+                        log(app, "lifecycle", "activity_paused", "activity=$key; visibleDurationMs=$duration")
+                    }
+                    override fun onActivityStopped(activity: Activity) {
+                        log(app, "lifecycle", "activity_stopped", "activity=${activity.javaClass.name}; changingConfig=${activity.isChangingConfigurations}")
+                    }
+                    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {
+                        log(app, "lifecycle", "activity_state_saved", "activity=${activity.javaClass.name}; keys=${outState.keySet().size}")
+                    }
+                    override fun onActivityDestroyed(activity: Activity) {
+                        log(app, "lifecycle", "activity_destroyed", "activity=${activity.javaClass.name}; finishing=${activity.isFinishing}")
+                    }
+                })
+                lifecycleCallbacksRegistered = true
+                log(app, "diagnostics", "global_lifecycle_monitor_registered")
+            }
+        }
+        if (!componentCallbacksRegistered) synchronized(this) {
+            if (!componentCallbacksRegistered) {
+                app.registerComponentCallbacks(object : ComponentCallbacks2 {
+                    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+                        log(app, "system", "configuration_changed", "orientation=${newConfig.orientation}; densityDpi=${newConfig.densityDpi}; fontScale=${newConfig.fontScale}")
+                    }
+                    override fun onLowMemory() {
+                        log(app, "system", "low_memory_callback", "runtime=${runtimeHealth(app)}")
+                    }
+                    override fun onTrimMemory(level: Int) {
+                        log(app, "system", "trim_memory", "level=$level; runtime=${runtimeHealth(app)}")
+                    }
+                })
+                componentCallbacksRegistered = true
+                log(app, "diagnostics", "system_memory_monitor_registered")
+            }
+        }
+    }
+
+    private fun runtimeHealth(context: Context): String {
+        return try {
+            val runtime = Runtime.getRuntime()
+            val stat = StatFs(context.filesDir.absolutePath)
+            val pss = Debug.MemoryInfo()
+            Debug.getMemoryInfo(pss)
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            JSONObject()
+                .put("pid", Process.myPid())
+                .put("threadCount", Thread.getAllStackTraces().size)
+                .put("heapUsedMb", ((runtime.totalMemory() - runtime.freeMemory()) / 1048576L))
+                .put("heapMaxMb", runtime.maxMemory() / 1048576L)
+                .put("pssKb", pss.totalPss)
+                .put("freeDataMb", (stat.availableBlocksLong * stat.blockSizeLong) / 1048576L)
+                .put("lowRamDevice", am?.isLowRamDevice ?: false)
+                .put("sdk", Build.VERSION.SDK_INT)
+                .toString()
+        } catch (e: Exception) {
+            "unavailable:${e.javaClass.simpleName}"
+        }
+    }
+
+    /** Record a caught exception at its actual feature boundary without logging user data. */
+    fun recordException(context: Context, area: String, action: String, error: Throwable, detail: String = "") {
+        try {
+            val frames = error.stackTrace.take(16).joinToString(" <- ") {
+                "${it.className}.${it.methodName}(${it.fileName ?: "?"}:${it.lineNumber})"
+            }
+            val causes = generateSequence(error.cause) { it.cause }.take(3)
+                .joinToString(" -> ") { it.javaClass.name + ":" + sha256(it.message.orEmpty()) }
+            log(context, area, action,
+                "type=${error.javaClass.name}; messageHash=${sha256(error.message.orEmpty())}; causes=$causes; stack=$frames; detail=${detail.take(100)}")
+            analyzeAndRecord(context, action, "type=${error.javaClass.name}; stack=$frames; detail=$detail")
+        } catch (_: Exception) { }
     }
 
     private fun observePreferences(context: Context, store: String) {
@@ -417,13 +532,22 @@ object ClickNoorDiagnostics {
             if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode
             else @Suppress("DEPRECATION") packageInfo.versionCode.toLong()
         } else -1L
-        return JSONObject().put("format", "clicknoor-diagnostics-v2")
+        val health = try { JSONObject(prefs.getString(KEY_HEALTH, "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val incidents = try { JSONArray(prefs.getString("incidents", "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        val snapshot = try { JSONObject(prefs.getString(KEY_LAST_SNAPSHOT, "{}").orEmpty()) } catch (_: Exception) { JSONObject() }
+        val history = try { JSONArray(prefs.getString(KEY_SNAPSHOT_HISTORY, "[]").orEmpty()) } catch (_: Exception) { JSONArray() }
+        return JSONObject().put("format", "clicknoor-diagnostics-v3")
             .put("exportedAt", System.currentTimeMillis())
             .put("buildId", BuildConfig.ADMIN_BUILD_ID)
             .put("adminBuildId", BuildConfig.ADMIN_BUILD_ID)
             .put("versionCode", versionCode)
             .put("versionName", packageInfo?.versionName.orEmpty())
             .put("package", app.packageName)
+            .put("runtimeHealthAtExport", JSONObject(runtimeHealth(app)))
+            .put("currentSnapshot", snapshot)
+            .put("snapshotHistory", history)
+            .put("featureHealth", health)
+            .put("incidents", incidents)
             .put("diagnosis", buildInstantDiagnosis(events))
             .put("eventCount", events.length())
             .put("events", events).toString(2)
