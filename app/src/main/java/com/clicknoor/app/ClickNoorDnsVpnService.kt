@@ -144,6 +144,7 @@ class ClickNoorDnsVpnService : VpnService() {
                 if (count <= 0) continue
                 ClickNoorNetworkDiagnostics.recordTunPacketRead()
                 ClickNoorNetworkDiagnostics.recordTunPacketShape(packet, count)
+                ClickNoorNetworkDiagnostics.recordTunPacketSample(this, packet, count)
                 val reply = handleDnsPacket(packet, count) ?: continue
                 synchronized(output) { output.write(reply); output.flush() }
             } catch (_: Exception) {
