@@ -71,30 +71,36 @@ jobs:
           echo "CLICKNOOR_ADMIN_BUILD_ID=$ID" >> "$GITHUB_ENV"
           echo "Administrative build ID (same as build number): $ID"
           echo "Android app version: 11.4 (version code 11); administrative build ID: $ID"
-      - name: Build single complete Release APK
+      - name: Build complete Release and Debug APKs
         shell: bash
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            echo "Release build attempt $attempt/3"
-            if gradle --no-daemon assembleRelease; then
-              APK="app/build/outputs/apk/release/app-release.apk"
-              test -s "$APK"
-              echo "Verifying original lossless WebP and launcher resource in $APK"
-              APK_SHA256="$(unzip -p "$APK" assets/clicknoor_icon_image.webp | sha256sum | cut -d ' ' -f 1)"
+            echo "Release and Debug build attempt $attempt/3"
+            if gradle --no-daemon assembleRelease assembleDebug; then
+              RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+              DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+              test -s "$RELEASE_APK"
+              test -s "$DEBUG_APK"
+              echo "Verifying original lossless WebP and launcher resource in Release APK"
+              APK_SHA256="$(unzip -p "$RELEASE_APK" assets/clicknoor_icon_image.webp | sha256sum | cut -d ' ' -f 1)"
               test "$APK_SHA256" = "55712d43e65f5bfb9fff4b587ea3af647b2b83a7442ba986d4a32e7d6c0a511b" || {
-                echo "::error::Original WebP asset missing or modified in $APK ($APK_SHA256)"
+                echo "::error::Original WebP asset missing or modified in $RELEASE_APK ($APK_SHA256)"
                 exit 1
               }
-              "$ANDROID_HOME/build-tools/35.0.0/aapt" dump resources "$APK" | grep -q "mipmap/ic_clicknoor" || {
-                echo "::error::Launcher mipmap resource missing from $APK"
+              "$ANDROID_HOME/build-tools/35.0.0/aapt" dump resources "$RELEASE_APK" | grep -q "mipmap/ic_clicknoor" || {
+                echo "::error::Launcher mipmap resource missing from Release APK"
                 exit 1
               }
-              "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-label:'ClickNoorAi'" || {
-                echo "::error::APK application label is not ClickNoorAi"
+              "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RELEASE_APK" | grep -q "application-label:'ClickNoorAi'" || {
+                echo "::error::Release APK application label is not ClickNoorAi"
                 exit 1
               }
-              echo "Verified exactly one Release APK with the original icon and ClickNoorAi label."
+              "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DEBUG_APK" | grep -q "application-label:'ClickNoorAi'" || {
+                echo "::error::Debug APK application label is not ClickNoorAi"
+                exit 1
+              }
+              echo "Verified both complete APKs: Release and Debug."
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi
@@ -123,10 +129,17 @@ jobs:
             --data "$(jq -n --arg id "$BUILD_ID" --argjson vc "$VERSION_CODE" --arg vn "$VERSION_NAME" '{buildId:$id,versionCode:$vc,versionName:$vn}')"
           echo "Registered administrative build ID $BUILD_ID in owner control center." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload complete release APK
+      - name: Upload complete Release APK
         uses: actions/upload-artifact@v4
         with:
           name: ClickNoor-full-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload complete Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClickNoor-full-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
