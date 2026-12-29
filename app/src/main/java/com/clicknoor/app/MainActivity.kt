@@ -1674,6 +1674,51 @@ class MainActivity : Activity() {
             }
     }
 
+    private fun promptStartVisualAdTest(onStarted: () -> Unit) {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(8))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val appName = android.widget.EditText(this).apply {
+            hint = "اسم التطبيق الذي ستختبره (مطلوب)"
+            setSingleLine(true)
+        }
+        val packageName = android.widget.EditText(this).apply {
+            hint = "اسم الحزمة package (اختياري)"
+            setSingleLine(true)
+        }
+        form.addView(appName, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        form.addView(packageName, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        AlertDialog.Builder(this)
+            .setTitle("بدء اختبار حجب الإعلانات المرئي")
+            .setMessage("اكتب اسم التطبيق، ثم افتحه خارج ClickNoor وشاهد هل اختفت الإعلانات. هذا اختبار ملاحظة يدوية ولا ينسب عداد DNS العام إلى التطبيق.")
+            .setView(form)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("بدء الاختبار") { _, _ ->
+                if (ClickNoorDiagnostics.startVisualAdTest(this, appName.text.toString(), packageName.text.toString())) {
+                    Toast.makeText(this, "بدأ الاختبار. افتح التطبيق وافحص الإعلانات، ثم ارجع للتشخيص لإنهائه.", Toast.LENGTH_LONG).show()
+                    onStarted()
+                } else {
+                    Toast.makeText(this, "اكتب اسم التطبيق أولاً، أو أنهِ الاختبار الجاري.", Toast.LENGTH_LONG).show()
+                }
+            }.show()
+    }
+
+    private fun promptFinishVisualAdTest(details: android.widget.TextView) {
+        val choices = arrayOf("اختفت الإعلانات فعلاً", "الإعلانات ظلت ظاهرة", "لم تظهر إعلانات أثناء الاختبار", "النتيجة غير حاسمة")
+        val outcomes = arrayOf("ads_disappeared", "ads_still_visible", "no_ads_appeared", "inconclusive")
+        AlertDialog.Builder(this).setTitle("نتيجة الاختبار المرئي")
+            .setItems(choices) { _, which ->
+                if (ClickNoorDiagnostics.finishVisualAdTest(this, outcomes[which])) {
+                    details.text = "تحليل الأعطال والحالة الوظيفية:\\n\\n${ClickNoorDiagnostics.analysis(this)}\\n\\nآخر ٨٠ حدثًا:\\n\\n${ClickNoorDiagnostics.recent(this, 80)}"
+                    Toast.makeText(this, "تم حفظ النتيجة المرئية كتقرير ملاحظة منفصل.", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, "لا يوجد اختبار مرئي جارٍ لإنهائه.", Toast.LENGTH_LONG).show()
+                }
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
     private fun showDiagnosticsDialog() {
         ClickNoorDiagnostics.log(this, "diagnostics", "report_screen_opened")
         val report = ClickNoorDiagnostics.export(this)
@@ -1704,13 +1749,19 @@ class MainActivity : Activity() {
             orientation = android.widget.LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
+        val startVisualTestButton = android.widget.Button(this).apply { text = "▶ بدء اختبار تطبيق بإعلانات" }
+        val finishVisualTestButton = android.widget.Button(this).apply { text = "✓ إنهاء الاختبار وتسجيل النتيجة" }
         val copyButton = android.widget.Button(this).apply { text = "نسخ التقرير الكامل" }
         val shareButton = android.widget.Button(this).apply { text = "مشاركة التقرير" }
         val deleteButton = android.widget.Button(this).apply { text = "🗑 حذف السجل بالكامل" }
+        actions.addView(startVisualTestButton)
+        actions.addView(finishVisualTestButton)
         actions.addView(copyButton)
         actions.addView(shareButton)
         actions.addView(deleteButton)
         panel.addView(actions)
+        startVisualTestButton.setOnClickListener { promptStartVisualAdTest { dialog.dismiss() } }
+        finishVisualTestButton.setOnClickListener { promptFinishVisualAdTest(details) }
         copyButton.setOnClickListener {
             val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor diagnostics", ClickNoorDiagnostics.export(this)))
@@ -3970,6 +4021,37 @@ class MainActivity : Activity() {
                     false
                 } else {
                     val coordinatesOnly = coordinateOnly.isChecked || learnedLabel.isBlank()
+                    val selectionChanges = listOf(
+                        "enabled" to stepEnabled.isChecked,
+                        "vpnServerMenuStep" to vpnServerMenuStep.isChecked,
+                        "androidPermissionStep" to androidPermissionStep.isChecked,
+                        "vpnCountrySelectStep" to vpnCountrySelectStep.isChecked,
+                        "vpnCountryOnceForServers" to vpnCountryOnceForServers.isChecked,
+                        "vpnOpenStep" to vpnOpenStep.isChecked,
+                        "vpnOpenOncePerEntry" to vpnOpenOncePerEntry.isChecked,
+                        "vpnServerSelectStep" to vpnServerSelectStep.isChecked,
+                        "temporaryAdProtectionStep" to temporaryAdProtectionStep.isChecked,
+                        "waitForTarget" to (waitForTarget.isChecked && !coordinatesOnly),
+                        "waitForCoverToPass" to (waitForCover.isChecked && !coordinatesOnly),
+                        "coordinateOnly" to coordinatesOnly,
+                        "captureNumericId" to captureNumericId.isChecked,
+                        "numberedFileByCycle" to numberedFileByCycle.isChecked,
+                        "verifyAppExit" to verifyAppExit.isChecked
+                    )
+                    selectionChanges.forEach { (key, checked) ->
+                        val oldValue = step.optBoolean(key, key == "enabled")
+                        if (oldValue != checked) ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
+                            "step_selection_changed", "route=" + savedName.orEmpty() + "; step=" + (index + 1) +
+                                "; target=" + learnedLabel.take(80) + "; option=" + key + "; old=" + oldValue + "; new=" + checked)
+                    }
+                    val oldMissing = step.optString("skipIfWordMissing")
+                    val oldPresent = step.optString("skipIfWordPresent")
+                    if (oldMissing != skipWord.text.toString().trim() || oldPresent != skipPresentWord.text.toString().trim()) {
+                        ClickNoorDiagnostics.log(this@MainActivity, "route_editor", "step_conditions_changed",
+                            "route=" + savedName.orEmpty() + "; step=" + (index + 1) +
+                                "; required=" + skipWord.text.toString().trim().take(70) +
+                                "; forbidden=" + skipPresentWord.text.toString().trim().take(70))
+                    }
                     step.put("x", nx).put("y", ny)
                     .put("tapCount", (count.text.toString().toIntOrNull() ?: 1).coerceIn(1, 20))
                     .put("repeatStepCount", (repeatStepCount.text.toString().toIntOrNull() ?: 1).coerceIn(1, 100))
