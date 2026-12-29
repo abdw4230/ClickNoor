@@ -30,6 +30,7 @@ class ClickNoorDnsVpnService : VpnService() {
         const val CHANNEL_ID = "clicknoor_dns_filter"
         const val NOTIFICATION_ID = 62021
         private const val DNS_IP = "10.111.0.1"
+        private const val DNS_IPV6 = "fd00:111:0:0:0:0:0:1"
         private const val UPSTREAM_DNS = "1.1.1.1"
         private val BLOCKED = setOf(
             "doubleclick.net", "googleadservices.com", "googlesyndication.com",
@@ -97,6 +98,9 @@ class ClickNoorDnsVpnService : VpnService() {
             .addAddress(DNS_IP, 32)
             .addDnsServer(DNS_IP)
             .addRoute(DNS_IP, 32)
+            .addAddress(DNS_IPV6, 128)
+            .addDnsServer(InetAddress.getByName(DNS_IPV6))
+            .addRoute(InetAddress.getByName(DNS_IPV6), 128)
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
         var establishError = ""
         val fd = try { builder.establish() } catch (e: Exception) {
@@ -152,7 +156,16 @@ class ClickNoorDnsVpnService : VpnService() {
     }
 
     private fun handleDnsPacket(raw: ByteArray, length: Int): ByteArray? {
-        if (length < 28 || (raw[0].toInt() ushr 4 and 0x0f) != 4) return null
+        if (length < 1) return null
+        return when ((raw[0].toInt() ushr 4) and 0x0f) {
+            4 -> handleIpv4DnsPacket(raw, length)
+            6 -> handleIpv6DnsPacket(raw, length)
+            else -> null
+        }
+    }
+
+    private fun handleIpv4DnsPacket(raw: ByteArray, length: Int): ByteArray? {
+        if (length < 28) return null
         val ipHeader = (raw[0].toInt() and 0x0f) * 4
         if (ipHeader < 20 || length < ipHeader + 8 || raw[9].toInt() != 17) return null
         val udpLength = u16(raw, ipHeader + 4)
@@ -180,6 +193,102 @@ class ClickNoorDnsVpnService : VpnService() {
             forwarded
         }
         return buildIpv4UdpReply(raw, ipHeader, srcPort, dnsResponse)
+    }
+
+    /** Parse IPv6 extension headers and handle DNS/UDP queries to the synthetic resolver. */
+    private fun handleIpv6DnsPacket(raw: ByteArray, length: Int): ByteArray? {
+        if (length < 48) return null
+        val payloadLength = u16(raw, 4)
+        if (payloadLength < 8 || 40 + payloadLength > length) return null
+        var nextHeader = raw[6].toInt() and 0xff
+        var offset = 40
+        var walked = 0
+        while (walked < 8) {
+            val extLength = when (nextHeader) {
+                0, 43, 60, 135, 139, 140 -> {
+                    if (offset + 2 > length) return null
+                    ((raw[offset + 1].toInt() and 0xff) + 1) * 8
+                }
+                44 -> {
+                    if (offset + 8 > length) return null
+                    val fragment = u16(raw, offset + 2)
+                    if ((fragment and 0xfff8) != 0) return null
+                    8
+                }
+                51 -> {
+                    if (offset + 2 > length) return null
+                    ((raw[offset + 1].toInt() and 0xff) + 2) * 4
+                }
+                else -> 0
+            }
+            if (extLength == 0) break
+            if (offset + extLength > length) return null
+            nextHeader = raw[offset].toInt() and 0xff
+            offset += extLength
+            walked++
+        }
+        if (nextHeader != 17 || offset + 8 > length) return null
+        val srcPort = u16(raw, offset)
+        val dstPort = u16(raw, offset + 2)
+        val udpLength = u16(raw, offset + 4)
+        if (dstPort != 53 || udpLength < 16 || offset + udpLength > length) return null
+        ClickNoorNetworkDiagnostics.recordDnsPacketReceived()
+        val dnsOffset = offset + 8
+        val dnsLength = udpLength - 8
+        val host = readQuestionName(raw, dnsOffset, dnsLength) ?: return null
+        val query = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
+        val blocked = isBlocked(host)
+        val response = if (blocked) {
+            ClickNoorNetworkDiagnostics.recordDnsDecision(true)
+            blockedResponse(query)
+        } else {
+            val forwarded = forwardDns(query)
+            if (forwarded == null) {
+                ClickNoorNetworkDiagnostics.recordDnsForwardFailure()
+                return null
+            }
+            ClickNoorNetworkDiagnostics.recordDnsDecision(false)
+            forwarded
+        }
+        val source = raw.copyOfRange(24, 40)
+        val destination = raw.copyOfRange(8, 24)
+        return buildIpv6UdpReply(source, destination, srcPort, response)
+    }
+
+    private fun buildIpv6UdpReply(source: ByteArray, destination: ByteArray, destinationPort: Int, dns: ByteArray): ByteArray {
+        val udpLength = 8 + dns.size
+        val out = ByteArray(40 + udpLength)
+        out[0] = 0x60
+        put16(out, 4, udpLength)
+        out[6] = 17
+        out[7] = 64
+        source.copyInto(out, 8)
+        destination.copyInto(out, 24)
+        put16(out, 40, 53)
+        put16(out, 42, destinationPort)
+        put16(out, 44, udpLength)
+        dns.copyInto(out, 48)
+        put16(out, 46, ipv6UdpChecksum(source, destination, out, 40, udpLength))
+        return out
+    }
+
+    /** IPv6 requires a non-zero UDP checksum, including for locally generated replies. */
+    private fun ipv6UdpChecksum(source: ByteArray, destination: ByteArray, packet: ByteArray, offset: Int, length: Int): Int {
+        var sum = 0L
+        fun addWord(value: Int) { sum += (value and 0xffff).toLong() }
+        for (i in 0 until 16 step 2) {
+            addWord(((source[i].toInt() and 0xff) shl 8) or (source[i + 1].toInt() and 0xff))
+            addWord(((destination[i].toInt() and 0xff) shl 8) or (destination[i + 1].toInt() and 0xff))
+        }
+        addWord((length ushr 16) and 0xffff)
+        addWord(length and 0xffff)
+        addWord(17)
+        var i = offset
+        while (i + 1 < offset + length) { addWord(u16(packet, i)); i += 2 }
+        if (i < offset + length) addWord((packet[i].toInt() and 0xff) shl 8)
+        while (sum ushr 16 != 0L) sum = (sum and 0xffff) + (sum ushr 16)
+        val result = sum.inv().toInt() and 0xffff
+        return if (result == 0) 0xffff else result
     }
 
     private fun buildDnsTestQuery(host: String): ByteArray {
