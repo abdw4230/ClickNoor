@@ -1017,7 +1017,7 @@ object ClickNoorDiagnostics {
             .putString(KEY_AUTO_AD_COMPARISON_HISTORY, history.toString())
             .remove(KEY_ACTIVE_AUTO_AD_COMPARISON).commit()
         log(app, "ad_ui_comparison", "comparison_finished",
-            "packageCount=\${session.optJSONObject("comparison")?.optJSONArray("packages")?.length() ?: 0}; dns_causality_claimed=false")
+            "packageCount=${session.optJSONObject("comparison")?.optJSONArray("packages")?.length() ?: 0}; dns_causality_claimed=false")
         return true
     }
 
