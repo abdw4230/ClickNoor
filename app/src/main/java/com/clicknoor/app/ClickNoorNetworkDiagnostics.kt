@@ -257,6 +257,10 @@ object ClickNoorNetworkDiagnostics {
                 "; tunTcp443Packets=" + tunTcp443Packets.get() +
                 "; tunTcp853Packets=" + tunTcp853Packets.get() +
                 "; tunUdp853Packets=" + tunUdp853Packets.get() +
+                "; tunTcpPackets=" + tunTcpPackets.get() +
+                "; tunTcp443Packets=" + tunTcp443Packets.get() +
+                "; tunTcp853Packets=" + tunTcp853Packets.get() +
+                "; tunUdp853Packets=" + tunUdp853Packets.get() +
                 "; dnsStageCounters=" + dnsStageCounters.entries.sortedBy { it.key }.joinToString(",") { it.key + ":" + it.value.get() } +
                 "; appAttribution=unavailable_for_dns_only_vpn")
     }
