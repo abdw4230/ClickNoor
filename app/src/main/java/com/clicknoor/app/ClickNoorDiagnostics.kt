@@ -80,7 +80,7 @@ object ClickNoorDiagnostics {
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
-    private fun sanitizeDetail(value: String): String {
+    private fun sanitizeDetail(value: String, area: String = "", action: String = ""): String {
         var safe = value
         safe = safe.replace(Regex("(?i)https?://\\S+"), "<url-redacted>")
         safe = safe.replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "<email-redacted>")
@@ -198,7 +198,7 @@ object ClickNoorDiagnostics {
             for (i in start until old.length()) next.put(old.get(i))
             next.put(JSONObject().put("time", System.currentTimeMillis())
                 .put("area", area.take(40)).put("action", action.take(80))
-                .put("detail", sanitizeDetail(detail)))
+                .put("detail", sanitizeDetail(detail, area, action)))
             prefs.edit().putString(KEY_EVENTS, next.toString()).commit()
         } catch (_: Exception) { }
     }
