@@ -906,6 +906,34 @@ object ClickNoorDiagnostics {
         return true
     }
 
+    /** Summarizes automatic UI observations without treating missing accessibility nodes as proof of ad removal. */
+    private fun buildAutomaticAdUiEvidence(events: JSONArray): JSONObject {
+        val counts = JSONObject()
+        val observations = JSONArray()
+        var total = 0
+        for (i in 0 until events.length()) {
+            val event = events.optJSONObject(i) ?: continue
+            if (event.optString("area") != "ad_ui_auto") continue
+            total++
+            val action = event.optString("action", "unknown")
+            counts.put(action, counts.optInt(action) + 1)
+            if (observations.length() < 100) observations.put(JSONObject(event.toString()))
+        }
+        return JSONObject()
+            .put("observationCount", total)
+            .put("adVisibleTransitions", counts.optInt("ad_visible"))
+            .put("emptySlotTransitions", counts.optInt("ad_slot_empty_or_unfilled") + counts.optInt("ad_slot_empty_after_visible"))
+            .put("previouslyVisibleNowNotDetectable", counts.optInt("previously_visible_now_not_detectable"))
+            .put("rewardedAdActionAvailable", counts.optInt("rewarded_ad_action_available"))
+            .put("scanFailures", counts.optInt("scan_failed"))
+            .put("transitionCounts", counts)
+            .put("observations", observations)
+            .put("method", "android_accessibility_tree_no_screenshots")
+            .put("absenceMeansNoAds", false)
+            .put("dnsCausalityClaimed", false)
+            .put("limitations", "Canvas, inaccessible WebView content, unlabeled custom views, and off-tree ad rendering may not be observable. A missing marker is not proof that ads are absent or blocked.")
+    }
+
     private fun visualAdTestEvidence(context: Context): JSONObject {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val tests = try { JSONArray(prefs.getString(KEY_VISUAL_TESTS, "[]")) } catch (_: Exception) { JSONArray() }
@@ -963,6 +991,7 @@ object ClickNoorDiagnostics {
             .put("dnsPipelineDiagnosis", buildDnsPipelineDiagnosis(events))
             .put("adBlockingVerification", buildAdBlockingVerification(events))
             .put("visualAdTestEvidence", visualAdTestEvidence(app))
+            .put("automaticAdUiEvidence", buildAutomaticAdUiEvidence(events))
             .put("applicationDiagnosis", buildApplicationDiagnosis(events))
             .put("eventCount", events.length())
             .put("events", events).toString(2)
