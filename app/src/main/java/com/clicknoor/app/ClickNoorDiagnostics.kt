@@ -675,7 +675,8 @@ object ClickNoorDiagnostics {
         var selfTest: JSONObject? = null
         var confirmedAppTests = 0
         var failedAppTests = 0
-        var explicitDnsTechnicalFailure = false
+        var latestTunnelFailureAt = 0L
+        var latestTunnelStartedAt = 0L
         val blockedDomains = linkedMapOf<String, Long>()
         for (i in events.length() - 1 downTo 0) {
             val e = events.optJSONObject(i) ?: continue
@@ -683,7 +684,8 @@ object ClickNoorDiagnostics {
             val action = e.optString("action")
             if (activity == null && area == "ad_filter" && action == "dns_filter_activity") activity = e
             if (selfTest == null && area == "ad_filter" && action == "dns_filter_self_test") selfTest = e
-            if (area == "dns_filter" && action == "tunnel_start_failed") explicitDnsTechnicalFailure = true
+            if (area == "dns_filter" && action == "tunnel_start_failed") latestTunnelFailureAt = maxOf(latestTunnelFailureAt, e.optLong("time"))
+            if (area == "dns_filter" && action == "tunnel_started") latestTunnelStartedAt = maxOf(latestTunnelStartedAt, e.optLong("time"))
             if (area == "ad_filter" && action == "real_app_ad_test_result") {
                 if (e.optString("detail").contains("result=blocked_confirmed")) confirmedAppTests++
                 if (e.optString("detail").contains("result=failed")) failedAppTests++
@@ -708,14 +710,14 @@ object ClickNoorDiagnostics {
         val blockedSelfTest = selfTest?.optString("detail").orEmpty().contains("systemResolverBlockedTest=true")
         val allowedSelfTest = selfTest?.optString("detail").orEmpty().contains("systemResolverAllowedTest=true")
         val verdict = when {
-            explicitDnsTechnicalFailure -> "TECHNICAL_FAILURE_CONFIRMED"
+            latestTunnelFailureAt > latestTunnelStartedAt -> "TECHNICAL_FAILURE_CONFIRMED"
             confirmedAppTests > 0 -> "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
+            failedAppTests > 0 -> "REAL_APP_AD_TEST_FAILED"
             activity == null || selfTest == null -> "TEST_INCOMPLETE"
             blockedSelfTest && allowedSelfTest && (blockedMatches ?: 0L) > 0L ->
                 "DNS_BLOCKING_OBSERVED_REAL_APP_AD_NOT_PROVEN"
             (allowedQueries ?: 0L) > 0L && (blockedMatches ?: 0L) == 0L ->
                 "DNS_FORWARDING_OBSERVED_BLOCKING_NOT_PROVEN"
-            failedAppTests > 0 -> "REAL_APP_AD_TEST_FAILED"
             else -> "PARTIAL_DNS_FILTER_EVIDENCE"
         }
         val domains = JSONArray()
