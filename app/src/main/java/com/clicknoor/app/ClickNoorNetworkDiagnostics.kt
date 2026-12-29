@@ -18,12 +18,58 @@ object ClickNoorNetworkDiagnostics {
     private val dnsForwardFailures = AtomicLong(0)
     private val tunPacketsRead = AtomicLong(0)
     private val tunPacketErrors = AtomicLong(0)
+    private val tunIpv4Packets = AtomicLong(0)
+    private val tunIpv6Packets = AtomicLong(0)
+    private val tunUdpPackets = AtomicLong(0)
+    private val tunUdp53Packets = AtomicLong(0)
+    private val tunOtherProtocolPackets = AtomicLong(0)
+    private val tunMalformedPackets = AtomicLong(0)
+    private val tunDnsOtherDestinationPackets = AtomicLong(0)
 
     fun currentDnsPacketsReceived(): Long = dnsPacketsReceived.get()
     fun currentBlockedDomainMatches(): Long = blockedDnsMatches.get()
     fun currentForwardedDnsQueries(): Long = forwardedDnsQueries.get()
     fun recordTunPacketRead() { tunPacketsRead.incrementAndGet() }
     fun recordTunPacketError() { tunPacketErrors.incrementAndGet() }
+
+    /** Classifies TUN frames before the DNS parser, so unsupported packet types are visible. */
+    fun recordTunPacketShape(packet: ByteArray, length: Int) {
+        if (length < 1) { tunMalformedPackets.incrementAndGet(); return }
+        when ((packet[0].toInt() ushr 4) and 0x0f) {
+            4 -> {
+                tunIpv4Packets.incrementAndGet()
+                if (length < 20) { tunMalformedPackets.incrementAndGet(); return }
+                val ihl = (packet[0].toInt() and 0x0f) * 4
+                if (ihl < 20 || length < ihl) { tunMalformedPackets.incrementAndGet(); return }
+                when (packet[9].toInt() and 0xff) {
+                    17 -> {
+                        tunUdpPackets.incrementAndGet()
+                        if (length >= ihl + 8 && (((packet[ihl + 2].toInt() and 0xff) shl 8) or (packet[ihl + 3].toInt() and 0xff)) == 53) {
+                            tunUdp53Packets.incrementAndGet()
+                            val expected = byteArrayOf(10, 111, 0, 1)
+                            if (!(packet[16] == expected[0] && packet[17] == expected[1] && packet[18] == expected[2] && packet[19] == expected[3])) {
+                                tunDnsOtherDestinationPackets.incrementAndGet()
+                            }
+                        }
+                    }
+                    else -> tunOtherProtocolPackets.incrementAndGet()
+                }
+            }
+            6 -> {
+                tunIpv6Packets.incrementAndGet()
+                if (length < 40) tunMalformedPackets.incrementAndGet()
+                else if ((packet[6].toInt() and 0xff) != 17) tunOtherProtocolPackets.incrementAndGet()
+                else {
+                    tunUdpPackets.incrementAndGet()
+                    if (length >= 48 && (((packet[42].toInt() and 0xff) shl 8) or (packet[43].toInt() and 0xff)) == 53) {
+                        tunUdp53Packets.incrementAndGet()
+                    }
+                }
+            }
+            else -> tunMalformedPackets.incrementAndGet()
+        }
+    }
+
     fun recordDnsPacketReceived() { dnsPacketsReceived.incrementAndGet() }
     fun recordDnsDecision(blocked: Boolean) { if (blocked) blockedDnsMatches.incrementAndGet() else forwardedDnsQueries.incrementAndGet() }
     fun recordDnsForwardFailure() { dnsForwardFailures.incrementAndGet() }
@@ -62,6 +108,13 @@ object ClickNoorNetworkDiagnostics {
                 "; dnsForwardFailures=" + dnsForwardFailures.get() +
                 "; tunPacketsRead=" + tunPacketsRead.get() +
                 "; tunPacketErrors=" + tunPacketErrors.get() +
+                "; tunIpv4Packets=" + tunIpv4Packets.get() +
+                "; tunIpv6Packets=" + tunIpv6Packets.get() +
+                "; tunUdpPackets=" + tunUdpPackets.get() +
+                "; tunUdp53Packets=" + tunUdp53Packets.get() +
+                "; tunOtherProtocolPackets=" + tunOtherProtocolPackets.get() +
+                "; tunMalformedPackets=" + tunMalformedPackets.get() +
+                "; tunDnsOtherDestinationPackets=" + tunDnsOtherDestinationPackets.get() +
                 "; appAttribution=unavailable_for_dns_only_vpn")
     }
 
