@@ -41,6 +41,7 @@ object ClickNoorNetworkDiagnostics {
     fun currentDnsPacketsReceived(): Long = dnsPacketsReceived.get()
     fun currentBlockedDomainMatches(): Long = blockedDnsMatches.get()
     fun currentForwardedDnsQueries(): Long = forwardedDnsQueries.get()
+    fun currentDnsForwardFailures(): Long = dnsForwardFailures.get()
     fun recordTunPacketRead() { tunPacketsRead.incrementAndGet() }
     fun recordTunPacketError() { tunPacketErrors.incrementAndGet() }
 
