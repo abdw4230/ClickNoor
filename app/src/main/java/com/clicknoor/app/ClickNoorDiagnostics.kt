@@ -720,11 +720,6 @@ object ClickNoorDiagnostics {
                 if (e.optString("detail").contains("result=blocked_confirmed")) confirmedAppTests++
                 if (e.optString("detail").contains("result=failed")) failedAppTests++
             }
-            if (area == "ad_filter" && action == "blocked_domain_match") {
-                val domain = e.optString("detail").split(';').map { it.trim() }
-                    .firstOrNull { it.startsWith("domain=") }?.substringAfter("domain=")?.trim().orEmpty()
-                if (domain.isNotBlank()) blockedDomains[domain] = (blockedDomains[domain] ?: 0L) + 1L
-            }
         }
         fun parse(event: JSONObject?, key: String): Long? {
             val detail = event?.optString("detail").orEmpty()
@@ -733,6 +728,16 @@ object ClickNoorDiagnostics {
             return value?.toLongOrNull()
         }
         val currentTunnelStartedAt = latestTunnelStartedAt
+        // Keep the displayed domain list scoped to the latest tunnel session.
+        // Historical event totals remain available separately as lifetime counters.
+        for (i in 0 until events.length()) {
+            val e = events.optJSONObject(i) ?: continue
+            if (e.optLong("time") < currentTunnelStartedAt) continue
+            if (e.optString("area") != "ad_filter" || e.optString("action") != "blocked_domain_match") continue
+            val domain = e.optString("detail").split(';').map { it.trim() }
+                .firstOrNull { it.startsWith("domain=") }?.substringAfter("domain=")?.trim().orEmpty()
+            if (domain.isNotBlank()) blockedDomains[domain] = (blockedDomains[domain] ?: 0L) + 1L
+        }
         val currentActivity = activity?.takeIf { it.optLong("time") >= currentTunnelStartedAt }
         val tcp443 = parse(currentActivity, "tunTcp443Packets")
         val tcp853 = parse(currentActivity, "tunTcp853Packets")
