@@ -573,10 +573,19 @@ object ClickNoorDiagnostics {
 
     /** Explains the last observed DNS pipeline boundary using real TUN/parser/upstream/write counters. */
     private fun buildDnsPipelineDiagnosis(events: JSONArray): JSONObject {
+        var latestTunnelStartedAt = 0L
+        for (i in events.length() - 1 downTo 0) {
+            val e = events.optJSONObject(i) ?: continue
+            if (e.optString("area") == "dns_filter" && e.optString("action") == "tunnel_started") {
+                latestTunnelStartedAt = e.optLong("time")
+                break
+            }
+        }
         var activity: JSONObject? = null
         for (i in events.length() - 1 downTo 0) {
             val e = events.optJSONObject(i) ?: continue
-            if (e.optString("area") == "ad_filter" && e.optString("action") == "dns_filter_activity") {
+            if (e.optString("area") == "ad_filter" && e.optString("action") == "dns_filter_activity" &&
+                e.optLong("time") >= latestTunnelStartedAt) {
                 activity = e
                 break
             }
@@ -723,13 +732,13 @@ object ClickNoorDiagnostics {
                 .firstOrNull { it.startsWith("$key=") }?.substringAfter('=')?.trim()
             return value?.toLongOrNull()
         }
-        val tcp443 = parse(activity, "tunTcp443Packets")
-        val tcp853 = parse(activity, "tunTcp853Packets")
-        val udp853 = parse(activity, "tunUdp853Packets")
-        val blockedMatches = parse(activity, "blockedDomainMatches")
-        val allowedQueries = parse(activity, "forwardedDnsQueries")
         val currentTunnelStartedAt = latestTunnelStartedAt
         val currentActivity = activity?.takeIf { it.optLong("time") >= currentTunnelStartedAt }
+        val tcp443 = parse(currentActivity, "tunTcp443Packets")
+        val tcp853 = parse(currentActivity, "tunTcp853Packets")
+        val udp853 = parse(currentActivity, "tunUdp853Packets")
+        val blockedMatches = parse(currentActivity, "blockedDomainMatches")
+        val allowedQueries = parse(currentActivity, "forwardedDnsQueries")
         val currentSelfTest = selfTest?.takeIf { it.optLong("time") >= currentTunnelStartedAt }
         val currentAppTest = latestAppTest?.takeIf { it.optLong("time") >= currentTunnelStartedAt }
         val currentAppTestDetail = currentAppTest?.optString("detail").orEmpty()
@@ -742,7 +751,6 @@ object ClickNoorDiagnostics {
             currentAppTestConfirmed -> "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
             currentAppTestFailed -> "REAL_APP_AD_TEST_FAILED"
             currentActivity == null || currentSelfTest == null -> "TEST_INCOMPLETE"
-            activity == null || selfTest == null -> "TEST_INCOMPLETE"
             blockedSelfTest && allowedSelfTest && (blockedMatches ?: 0L) > 0L ->
                 "DNS_BLOCKING_OBSERVED_REAL_APP_AD_NOT_PROVEN"
             (allowedQueries ?: 0L) > 0L && (blockedMatches ?: 0L) == 0L ->
