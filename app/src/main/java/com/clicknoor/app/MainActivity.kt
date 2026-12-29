@@ -1733,6 +1733,33 @@ class MainActivity : Activity() {
             }
     }
 
+    private fun promptStartVisualAdTest(onStarted: () -> Unit) {
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(8)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        val appName = EditText(this).apply { hint = "اسم التطبيق الذي ستختبره (مطلوب)"; singleLine = true }
+        val packageName = EditText(this).apply { hint = "اسم الحزمة package (اختياري)"; singleLine = true }
+        form.addView(appName, full()); form.addView(packageName, full())
+        AlertDialog.Builder(this).setTitle("بدء اختبار حجب الإعلانات المرئي")
+            .setMessage("اكتب اسم التطبيق، ثم اخرج من ClickNoor وافتح التطبيق وشاهد هل اختفت الإعلانات. لن ننسب عداد DNS العام لهذا التطبيق.")
+            .setView(form).setNegativeButton("إلغاء", null)
+            .setPositiveButton("بدء الاختبار") { _, _ ->
+                if (ClickNoorDiagnostics.startVisualAdTest(this, appName.text.toString(), packageName.text.toString())) {
+                    Toast.makeText(this, "بدأ الاختبار. افتح التطبيق وافحص الإعلانات، ثم ارجع للتشخيص لإنهائه.", Toast.LENGTH_LONG).show(); onStarted()
+                } else Toast.makeText(this, "اكتب اسم التطبيق أولاً، أو أنهِ الاختبار الجاري.", Toast.LENGTH_LONG).show()
+            }.show()
+    }
+
+    private fun promptFinishVisualAdTest(details: TextView) {
+        val choices = arrayOf("اختفت الإعلانات فعلاً", "الإعلانات ظلت ظاهرة", "لم تظهر إعلانات أثناء الاختبار", "النتيجة غير حاسمة")
+        val outcomes = arrayOf("ads_disappeared", "ads_still_visible", "no_ads_appeared", "inconclusive")
+        AlertDialog.Builder(this).setTitle("نتيجة الاختبار المرئي").setItems(choices) { _, which ->
+            if (ClickNoorDiagnostics.finishVisualAdTest(this, outcomes[which])) {
+                val diagnosis = ClickNoorDiagnostics.diagnose(this)
+                details.text = "نتيجة الفحص الآلي:\n${diagnosis.toString(2)}\n\nآخر ٨٠ حدثًا بالترتيب:\n\n${ClickNoorDiagnostics.recent(this, 80)}"
+                Toast.makeText(this, "تم حفظ النتيجة المرئية بشكل منفصل عن اختبار DNS.", Toast.LENGTH_LONG).show()
+            } else Toast.makeText(this, "لا يوجد اختبار مرئي جارٍ لإنهائه.", Toast.LENGTH_LONG).show()
+        }.setNegativeButton("إلغاء", null).show()
+    }
+
     private fun showDiagnosticsDialog() {
         ClickNoorDiagnostics.log(this, "diagnostics", "report_screen_opened")
         val diagnosis = ClickNoorDiagnostics.diagnose(this)
@@ -1762,13 +1789,19 @@ class MainActivity : Activity() {
             orientation = android.widget.LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
+        val startVisualTestButton = android.widget.Button(this).apply { text = "▶ بدء اختبار تطبيق بإعلانات" }
+        val finishVisualTestButton = android.widget.Button(this).apply { text = "✓ إنهاء الاختبار وتسجيل النتيجة" }
         val copyButton = android.widget.Button(this).apply { text = "نسخ التقرير الكامل" }
         val shareButton = android.widget.Button(this).apply { text = "مشاركة التقرير" }
         val deleteButton = android.widget.Button(this).apply { text = "🗑 حذف السجل بالكامل" }
+        actions.addView(startVisualTestButton)
+        actions.addView(finishVisualTestButton)
         actions.addView(copyButton)
         actions.addView(shareButton)
         actions.addView(deleteButton)
         panel.addView(actions)
+        startVisualTestButton.setOnClickListener { promptStartVisualAdTest { dialog.dismiss() } }
+        finishVisualTestButton.setOnClickListener { promptFinishVisualAdTest(details) }
         copyButton.setOnClickListener {
             val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor diagnostics", ClickNoorDiagnostics.export(this)))
