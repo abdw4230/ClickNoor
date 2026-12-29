@@ -16,7 +16,11 @@ object ClickNoorNetworkDiagnostics {
     private val forwardedDnsQueries = AtomicLong(0)
     private val dnsPacketsReceived = AtomicLong(0)
     private val dnsForwardFailures = AtomicLong(0)
+    private val tunPacketsRead = AtomicLong(0)
+    private val tunPacketErrors = AtomicLong(0)
 
+    fun recordTunPacketRead() { tunPacketsRead.incrementAndGet() }
+    fun recordTunPacketError() { tunPacketErrors.incrementAndGet() }
     fun recordDnsPacketReceived() { dnsPacketsReceived.incrementAndGet() }
     fun recordDnsDecision(blocked: Boolean) { if (blocked) blockedDnsMatches.incrementAndGet() else forwardedDnsQueries.incrementAndGet() }
     fun recordDnsForwardFailure() { dnsForwardFailures.incrementAndGet() }
@@ -53,6 +57,8 @@ object ClickNoorNetworkDiagnostics {
                 "; blockedDomainMatches=" + blockedDnsMatches.get() +
                 "; forwardedDnsQueries=" + forwardedDnsQueries.get() +
                 "; dnsForwardFailures=" + dnsForwardFailures.get() +
+                "; tunPacketsRead=" + tunPacketsRead.get() +
+                "; tunPacketErrors=" + tunPacketErrors.get() +
                 "; appAttribution=unavailable_for_dns_only_vpn")
     }
 
@@ -88,9 +94,16 @@ object ClickNoorNetworkDiagnostics {
     fun startMonitoring(context: Context) {
         if (active) return
         active = true
-        snapshot(context, "after_tunnel_start")
         monitor = thread(name = "ClickNoorNetworkMonitor", isDaemon = true) {
-            while (active) { try { Thread.sleep(60000) } catch (_: InterruptedException) { break }; if (active) snapshot(context, "during_tunnel") }
+            // Let Android install the VPN routes and allow real applications to issue DNS
+            // requests before taking the first in-tunnel sample. An immediate sample can
+            // falsely report zero DNS packets simply because no app has queried yet.
+            try { Thread.sleep(5000) } catch (_: InterruptedException) { return@thread }
+            if (active) snapshotBlocking(context, "after_tunnel_start_settled")
+            while (active) {
+                try { Thread.sleep(30000) } catch (_: InterruptedException) { break }
+                if (active) snapshotBlocking(context, "during_tunnel")
+            }
         }
     }
 
