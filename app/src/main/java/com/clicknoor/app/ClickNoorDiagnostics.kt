@@ -414,11 +414,17 @@ object ClickNoorDiagnostics {
         }
         fun num(map: Map<String, String>, key: String) = map[key]?.toLongOrNull() ?: 0L
         fun yes(map: Map<String, String>, key: String) = map[key].equals("true", true)
-        val self = latest("ad_filter", "dns_filter_self_test")
-        val activity = latest("ad_filter", "dns_filter_activity")
-        val net = latest("network", "connectivity_measurement")
-        val startFail = latest("dns_filter", "tunnel_start_failed")
         val started = latest("dns_filter", "tunnel_started")
+        val startedAt = started?.optLong("time") ?: Long.MIN_VALUE
+        fun latestForCurrentTunnel(area: String, action: String): JSONObject? {
+            val event = latest(area, action) ?: return null
+            return event.takeIf { it.optLong("time") >= startedAt }
+        }
+        val self = latestForCurrentTunnel("ad_filter", "dns_filter_self_test")
+        val activity = latestForCurrentTunnel("ad_filter", "dns_filter_activity")
+        val net = latestForCurrentTunnel("network", "connectivity_measurement")
+        val startFail = latest("dns_filter", "tunnel_start_failed")
+            ?.takeIf { it.optLong("time") > startedAt }
         val sf = fields(self); val af = fields(activity); val nf = fields(net)
         val evidence = JSONArray()
         var code: String
@@ -686,6 +692,7 @@ object ClickNoorDiagnostics {
     private fun buildAdBlockingVerification(events: JSONArray): JSONObject {
         var activity: JSONObject? = null
         var selfTest: JSONObject? = null
+        var latestAppTest: JSONObject? = null
         var confirmedAppTests = 0
         var failedAppTests = 0
         var latestTunnelFailureAt = 0L
@@ -700,6 +707,7 @@ object ClickNoorDiagnostics {
             if (area == "dns_filter" && action == "tunnel_start_failed") latestTunnelFailureAt = maxOf(latestTunnelFailureAt, e.optLong("time"))
             if (area == "dns_filter" && action == "tunnel_started") latestTunnelStartedAt = maxOf(latestTunnelStartedAt, e.optLong("time"))
             if (area == "ad_filter" && action == "real_app_ad_test_result") {
+                if (latestAppTest == null || e.optLong("time") > latestAppTest!!.optLong("time")) latestAppTest = e
                 if (e.optString("detail").contains("result=blocked_confirmed")) confirmedAppTests++
                 if (e.optString("detail").contains("result=failed")) failedAppTests++
             }
@@ -720,12 +728,20 @@ object ClickNoorDiagnostics {
         val udp853 = parse(activity, "tunUdp853Packets")
         val blockedMatches = parse(activity, "blockedDomainMatches")
         val allowedQueries = parse(activity, "forwardedDnsQueries")
-        val blockedSelfTest = selfTest?.optString("detail").orEmpty().contains("systemResolverBlockedTest=true")
-        val allowedSelfTest = selfTest?.optString("detail").orEmpty().contains("systemResolverAllowedTest=true")
+        val currentTunnelStartedAt = latestTunnelStartedAt
+        val currentActivity = activity?.takeIf { it.optLong("time") >= currentTunnelStartedAt }
+        val currentSelfTest = selfTest?.takeIf { it.optLong("time") >= currentTunnelStartedAt }
+        val currentAppTest = latestAppTest?.takeIf { it.optLong("time") >= currentTunnelStartedAt }
+        val currentAppTestDetail = currentAppTest?.optString("detail").orEmpty()
+        val currentAppTestConfirmed = currentAppTestDetail.contains("result=blocked_confirmed")
+        val currentAppTestFailed = currentAppTestDetail.contains("result=failed")
+        val blockedSelfTest = currentSelfTest?.optString("detail").orEmpty().contains("systemResolverBlockedTest=true")
+        val allowedSelfTest = currentSelfTest?.optString("detail").orEmpty().contains("systemResolverAllowedTest=true")
         val verdict = when {
             latestTunnelFailureAt > latestTunnelStartedAt -> "TECHNICAL_FAILURE_CONFIRMED"
-            confirmedAppTests > 0 -> "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
-            failedAppTests > 0 -> "REAL_APP_AD_TEST_FAILED"
+            currentAppTestConfirmed -> "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
+            currentAppTestFailed -> "REAL_APP_AD_TEST_FAILED"
+            currentActivity == null || currentSelfTest == null -> "TEST_INCOMPLETE"
             activity == null || selfTest == null -> "TEST_INCOMPLETE"
             blockedSelfTest && allowedSelfTest && (blockedMatches ?: 0L) > 0L ->
                 "DNS_BLOCKING_OBSERVED_REAL_APP_AD_NOT_PROVEN"
@@ -746,11 +762,13 @@ object ClickNoorDiagnostics {
             .put("staticIpAdBypassDetection", "not_attributable_without_app_or_destination_intelligence")
         return JSONObject()
             .put("verdict", verdict)
-            .put("realAppAdRemovalConfirmed", confirmedAppTests > 0)
+            .put("realAppAdRemovalConfirmed", currentAppTestConfirmed)
             .put("realAppTestsRecorded", confirmedAppTests + failedAppTests)
+            .put("latestRealAppTestResult", currentAppTestDetail.ifBlank { "not_run_in_current_tunnel_session" })
             .put("realAppAttributionAvailable", false)
             .put("dnsBlockedSelfTestPassed", blockedSelfTest)
             .put("dnsAllowedSelfTestPassed", allowedSelfTest)
+            .put("currentTunnelStartedAt", currentTunnelStartedAt)
             .put("blockedDomainMatchCount", blockedMatches ?: JSONObject.NULL)
             .put("allowedForwardedQueryCount", allowedQueries ?: JSONObject.NULL)
             .put("uniqueBlockedDomainsObserved", blockedDomains.size)
