@@ -36,6 +36,7 @@ object ClickNoorNetworkDiagnostics {
     private val tunUdp853Packets = AtomicLong(0)
     private val dnsStageCounters = java.util.concurrent.ConcurrentHashMap<String, AtomicLong>()
     fun recordDnsStage(stage: String) { dnsStageCounters.computeIfAbsent(stage) { AtomicLong(0) }.incrementAndGet() }
+    fun currentDnsStageCount(stage: String): Long = dnsStageCounters[stage]?.get() ?: 0L
 
     fun currentDnsPacketsReceived(): Long = dnsPacketsReceived.get()
     fun currentBlockedDomainMatches(): Long = blockedDnsMatches.get()
