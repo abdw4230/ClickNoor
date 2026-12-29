@@ -477,14 +477,41 @@ object ClickNoorDiagnostics {
                 evidence.put("blockedMatchDelta=${sf["blockedMatchDelta"]}")
                 next = "افحص استخراج اسم النطاق وتطبيعه ومطابقة suffix في isBlocked؛ لا تتهم مسار VPN."
             }
-            self != null && !yes(sf, "systemResolverAllowedTest") -> {
+            self != null && sf.containsKey("systemResolverAllowedTest") &&
+                !yes(sf, "systemResolverAllowedTest") &&
+                num(sf, "allowedDnsPacketDelta") > 0L &&
+                num(af, "dnsForwardFailures") > 0L -> {
                 code = "ALLOWED_DNS_FORWARDING_FAILED"
-                title = "استعلام DNS المسموح لم ينجح"
+                title = "فشل تحويل استعلام DNS مسموح مع وجود دليل مباشر"
                 confidence = "high"
+                evidence.put("systemResolverAllowedTest=false")
+                evidence.put("allowedLookupError=${sf["allowedLookupError"] ?: "not_reported"}")
+                evidence.put("allowedDnsPacketDelta=${sf["allowedDnsPacketDelta"]}")
+                evidence.put("dnsForwardFailures=${af["dnsForwardFailures"]}")
+                next = "راجع تفاصيل فشل upstream وprotect(socket) والمهلة؛ لا تغيّر قائمة الحظر قبل إصلاح التحويل."
+            }
+            self != null && sf.containsKey("systemResolverAllowedTest") &&
+                !yes(sf, "systemResolverAllowedTest") &&
+                (sf["allowedDnsPacketDelta"] == null || sf["allowedDnsPacketDelta"] == "unknown") -> {
+                code = "ALLOWED_DNS_TEST_INCONCLUSIVE"
+                title = "اختبار DNS المسموح غير حاسم؛ لا توجد عدادات اختبار كافية"
+                confidence = "low"
                 evidence.put("allowedLookupError=${sf["allowedLookupError"] ?: "unknown"}")
                 evidence.put("allowedDnsPacketDelta=${sf["allowedDnsPacketDelta"] ?: "unknown"}")
                 evidence.put("dnsForwardFailures=${af["dnsForwardFailures"] ?: "not_reported"}")
-                next = "افصل بين وصول الطلب إلى المعالج وفشل forwardDns؛ اختبر رد upstream والمهلة وprotect(socket) قبل تغيير الحجب."
+                next = "لا تصنّف الحالة كفشل تحويل. أعد الاختبار باسم نطاق فريد لتجنب DNS cache، وسجّل عدادات الطلب والرد والكتابة الخاصة بفترة الاختبار."
+            }
+            self != null && sf.containsKey("systemResolverAllowedTest") &&
+                !yes(sf, "systemResolverAllowedTest") &&
+                num(sf, "allowedDnsPacketDelta") == 0L &&
+                num(af, "dnsForwardFailures") == 0L -> {
+                code = "ALLOWED_DNS_TEST_NOT_OBSERVED"
+                title = "لم يُرصد طلب اختبار DNS المسموح داخل النفق"
+                confidence = "medium"
+                evidence.put("allowedLookupError=${sf["allowedLookupError"] ?: "not_reported"}")
+                evidence.put("allowedDnsPacketDelta=0")
+                evidence.put("dnsForwardFailures=0")
+                next = "تحقق من DNS cache أو Private DNS أو أن الاستعلام لم يمر عبر VPN؛ استخدم اسم اختبار فريداً ولا تعتبر ذلك فشلاً في forwardDns."
             }
             self != null && yes(sf, "systemResolverBlockedTest") && !yes(sf, "httpsConnectivityTest") -> {
                 code = "DNS_BLOCKING_OK_HTTPS_FAILED"
