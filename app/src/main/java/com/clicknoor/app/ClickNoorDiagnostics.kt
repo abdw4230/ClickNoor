@@ -148,7 +148,7 @@ object ClickNoorDiagnostics {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             JSONObject()
                 .put("pid", Process.myPid())
-                .put("threadCount", Thread.getAllStackTraces().size)
+                .put("threadCount", Thread.activeCount())
                 .put("heapUsedMb", ((runtime.totalMemory() - runtime.freeMemory()) / 1048576L))
                 .put("heapMaxMb", runtime.maxMemory() / 1048576L)
                 .put("pssKb", pss.totalPss)
@@ -202,7 +202,13 @@ object ClickNoorDiagnostics {
         safe = safe.replace(Regex("(?i)(token|password|secret|authorization|cookie)=?[^; ,]+")) { match -> match.groupValues[1] + "=<redacted>" }
         safe = safe.replace(Regex("\\b\\d{7,}\\b"), "<long-number>")
         val limit = if (area == "ad_filter" && action == "dns_filter_activity") 1200 else MAX_DETAIL
-        return safe.replace(Regex("[\\r\\n\\t]"), " ").take(limit)
+        val diagnosticLimit = when {
+            area == "crash" || action.contains("exception", true) -> 6000
+            area == "lifecycle" && action == "activity_resumed" -> 1200
+            area == "system" -> 1000
+            else -> limit
+        }
+        return safe.replace(Regex("[\\r\\n\\t]"), " ").take(diagnosticLimit)
     }
 
     private fun isSafeKey(key: String): Boolean {
