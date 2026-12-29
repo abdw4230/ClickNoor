@@ -587,6 +587,7 @@ object ClickNoorDiagnostics {
                 ?.let { key -> entry.substring(at + 1).trim().toLongOrNull()?.let { stages[key] = it } }
         }
         fun count(key: String) = stages[key] ?: 0L
+        val stageCountersAvailable = fields["dnsStageCounters"]?.isNotBlank() == true && stages.isNotEmpty()
         val ipv4Seen = count("ipv4_dns_udp53_received")
         val ipv6Seen = count("ipv6_dns_udp53_received")
         val parsed = count("ipv4_dns_question_parsed") + count("ipv6_dns_question_parsed")
@@ -605,6 +606,7 @@ object ClickNoorDiagnostics {
             .put("allowedDomainQueries", allowed).put("upstreamQueriesSent", upstreamSent)
             .put("upstreamResponsesReceived", upstreamReceived).put("upstreamTimeouts", upstreamTimeouts)
             .put("dnsResponsesBuilt", responseReady).put("repliesWrittenToTun", written)
+            .put("stageCountersAvailable", stageCountersAvailable)
             .put("stageCounters", JSONObject().apply { stages.forEach { (k, v) -> put(k, v) } })
         val code: String
         val explanation: String
@@ -614,6 +616,11 @@ object ClickNoorDiagnostics {
                 code = "DNS_PIPELINE_NOT_MEASURED"
                 explanation = "لا يوجد snapshot لعدادات مسار DNS بعد تشغيل الحجب."
                 fix = "شغّل الحجب واتركه 10 ثوانٍ ثم استخدم تطبيقًا يطلب DNS وأعد تصدير التشخيص."
+            }
+            !stageCountersAvailable -> {
+                code = "DNS_PIPELINE_COUNTERS_INCOMPLETE"
+                explanation = "سجل نشاط النفق موجود لكن عدادات المراحل التفصيلية غير متاحة؛ لا يمكن استنتاج نجاح التحويل أو الحجب."
+                fix = "أعد الاختبار بعد تحديث التسجيل التفصيلي، ولا تصنف القيم المفقودة على أنها أصفار."
             }
             (fields["tunUdp53Packets"]?.toLongOrNull() ?: 0L) == 0L -> {
                 code = "DNS_REQUESTS_NOT_REACHING_TUN"
@@ -668,6 +675,7 @@ object ClickNoorDiagnostics {
         var selfTest: JSONObject? = null
         var confirmedAppTests = 0
         var failedAppTests = 0
+        var explicitDnsTechnicalFailure = false
         val blockedDomains = linkedMapOf<String, Long>()
         for (i in events.length() - 1 downTo 0) {
             val e = events.optJSONObject(i) ?: continue
@@ -675,6 +683,7 @@ object ClickNoorDiagnostics {
             val action = e.optString("action")
             if (activity == null && area == "ad_filter" && action == "dns_filter_activity") activity = e
             if (selfTest == null && area == "ad_filter" && action == "dns_filter_self_test") selfTest = e
+            if (area == "dns_filter" && action == "tunnel_start_failed") explicitDnsTechnicalFailure = true
             if (area == "ad_filter" && action == "real_app_ad_test_result") {
                 if (e.optString("detail").contains("result=blocked_confirmed")) confirmedAppTests++
                 if (e.optString("detail").contains("result=failed")) failedAppTests++
@@ -699,6 +708,7 @@ object ClickNoorDiagnostics {
         val blockedSelfTest = selfTest?.optString("detail").orEmpty().contains("systemResolverBlockedTest=true")
         val allowedSelfTest = selfTest?.optString("detail").orEmpty().contains("systemResolverAllowedTest=true")
         val verdict = when {
+            explicitDnsTechnicalFailure -> "TECHNICAL_FAILURE_CONFIRMED"
             confirmedAppTests > 0 -> "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
             activity == null || selfTest == null -> "TEST_INCOMPLETE"
             blockedSelfTest && allowedSelfTest && (blockedMatches ?: 0L) > 0L ->
