@@ -3044,7 +3044,10 @@ class MainActivity : Activity() {
         }
         fun refreshChecks(value: Boolean) {
             for (index in selected.indices) {
+                val previous = selected[index]
                 selected[index] = value
+                if (previous != value) ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
+                    "route_step_picker_selection_changed", "route=$sourceName; step=${index + 1}; old=$previous; new=$value; source=${if(value) "select_all" else "clear_all"}")
                 (rows.getChildAt(index * 2) as? CheckBox)?.isChecked = value
             }
         }
@@ -3075,7 +3078,12 @@ class MainActivity : Activity() {
                 minHeight = dp(54)
                 setPadding(dp(8), dp(6), dp(8), dp(6))
                 buttonTintList = android.content.res.ColorStateList.valueOf(cyan)
-                setOnCheckedChangeListener { _, checked -> selected[index] = checked }
+                setOnCheckedChangeListener { _, checked ->
+                    val previous = selected[index]
+                    selected[index] = checked
+                    if (previous != checked) ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
+                        "route_step_picker_selection_changed", "route=$sourceName; step=${index + 1}; target=$label; old=$previous; new=$checked; source=user")
+                }
             }
             rows.addView(check, LinearLayout.LayoutParams(-1, -2))
             rows.addView(View(this).apply { setBackgroundColor(panel2) },
@@ -4122,12 +4130,17 @@ class MainActivity : Activity() {
                         "numberedFileByCycle" to numberedFileByCycle.isChecked,
                         "verifyAppExit" to verifyAppExit.isChecked
                     )
+                    val userSelectionOverrides = step.optJSONObject("userSelectionOverrides") ?: JSONObject()
                     selectionChanges.forEach { (key, checked) ->
                         val oldValue = step.optBoolean(key, key == "enabled")
-                        if (oldValue != checked) ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
-                            "step_selection_changed", "route=" + savedName.orEmpty() + "; step=" + (index + 1) +
-                                "; target=" + learnedLabel.take(80) + "; option=" + key + "; old=" + oldValue + "; new=" + checked)
+                        if (oldValue != checked) {
+                            userSelectionOverrides.put(key, true)
+                            ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
+                                "step_selection_changed", "route=" + savedName.orEmpty() + "; step=" + (index + 1) +
+                                    "; target=" + learnedLabel.take(80) + "; option=" + key + "; old=" + oldValue + "; new=" + checked)
+                        }
                     }
+                    step.put("userSelectionOverrides", userSelectionOverrides)
                     val oldMissing = step.optString("skipIfWordMissing")
                     val oldPresent = step.optString("skipIfWordPresent")
                     if (oldMissing != skipWord.text.toString().trim() || oldPresent != skipPresentWord.text.toString().trim()) {
@@ -5072,6 +5085,32 @@ class MainActivity : Activity() {
         }
         var conditionDialogRef: AlertDialog? = null
         val saveCondition: () -> Unit = {
+            val diagnosticSelectionFields = listOf(
+                "enabled" to stepEnabled.isChecked,
+                "vpnServerMenuStep" to vpnServerMenuStep.isChecked,
+                "androidPermissionStep" to androidPermissionStep.isChecked,
+                "vpnCountrySelectStep" to vpnCountrySelectStep.isChecked,
+                "vpnCountryOnceForServers" to vpnCountryOnceForServers.isChecked,
+                "vpnOpenStep" to vpnOpenStep.isChecked,
+                "vpnOpenOncePerEntry" to vpnOpenOncePerEntry.isChecked,
+                "vpnServerSelectStep" to vpnServerSelectStep.isChecked,
+                "temporaryAdProtectionStep" to temporaryAdProtectionStep.isChecked,
+                "waitForTarget" to waitForTarget.isChecked,
+                "waitForCoverToPass" to waitForCover.isChecked,
+                "captureNumericId" to captureNumericId.isChecked,
+                "numberedFileByCycle" to numberedFileByCycle.isChecked,
+                "verifyAppExit" to verifyAppExit.isChecked
+            )
+            val diagnosticOverrides = step.optJSONObject("userSelectionOverrides") ?: JSONObject()
+            diagnosticSelectionFields.forEach { (option, checked) ->
+                val previous = step.optBoolean(option, option == "enabled")
+                if (previous != checked) {
+                    diagnosticOverrides.put(option, true)
+                    ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
+                        "step_selection_changed", "step=${index + 1}; target=${step.optString("targetLabel").ifBlank { step.optString("text") }.take(80)}; option=$option; old=$previous; new=$checked; editor=alternate")
+                }
+            }
+            step.put("userSelectionOverrides", diagnosticOverrides)
             step.put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
                 .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 2 -> 2; 3 -> 5; else -> 1 })
                     .put("preDelayIncrementMs", listOf(100, 1000, 2000, 5000)[(preDelayEditor.first.tag as Spinner).selectedItemPosition.coerceIn(0, 3)])
