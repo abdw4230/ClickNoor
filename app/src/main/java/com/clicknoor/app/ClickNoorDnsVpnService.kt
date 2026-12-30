@@ -205,6 +205,7 @@ class ClickNoorDnsVpnService : VpnService() {
         ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(host, "packet_received")
         val dnsQuery = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
         val blocked = isBlocked(host)
+        ClickNoorAdSourceTracker.recordDnsQuery(this, host, 4, blocked)
         ClickNoorNetworkDiagnostics.recordDnsStage(if (blocked) "ipv4_domain_block_match" else "ipv4_domain_allowed")
         if (blocked) {
             ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(host, "blocked_match")
@@ -279,6 +280,7 @@ class ClickNoorDnsVpnService : VpnService() {
         ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(host, "packet_received")
         val query = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
         val blocked = isBlocked(host)
+        ClickNoorAdSourceTracker.recordDnsQuery(this, host, 6, blocked)
         ClickNoorNetworkDiagnostics.recordDnsStage(if (blocked) "ipv6_domain_block_match" else "ipv6_domain_allowed")
         if (blocked) {
             ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(host, "blocked_match")
