@@ -20,8 +20,12 @@ import java.util.concurrent.ConcurrentHashMap
  * an app contains no ads or that DNS blocking removed them.
  */
 object AutomaticAdUiDetector {
-    private const val DEBOUNCE_MS = 380L
-    private const val MIN_SCAN_INTERVAL_MS = 900L
+    // Keep ordinary UI scans lightweight, but prioritize a positive ad signal.
+    // Ad-related Accessibility events should not wait behind the normal scan throttle.
+    private const val DEBOUNCE_MS = 180L
+    private const val AD_SIGNAL_SCAN_DELAY_MS = 45L
+    private const val AD_SIGNAL_FRESHNESS_MS = 700L
+    private const val MIN_SCAN_INTERVAL_MS = 650L
     private const val MAX_NODES = 450
     private const val MAX_DEPTH = 18
     private const val DIAGNOSTICS_PREFS = "clicknoor_diagnostics"
@@ -201,13 +205,19 @@ object AutomaticAdUiDetector {
         val pkg = event.packageName?.toString()?.trim().orEmpty()
         if (!isEligibleUserApp(service, pkg) || !belongsToCurrentComparison(service, pkg)) return
         collectEventSignal(event, pkg)
+        // A positive ad impression/container signal is time-sensitive. Run a
+        // prioritized tree scan almost immediately instead of waiting for the
+        // ordinary debounce or minimum scan interval.
+        val signal = recentEventSignals[pkg]
+        val urgentAdSignal = signal?.state == "ad_visible" &&
+            SystemClock.elapsedRealtime() - signal.at <= AD_SIGNAL_FRESHNESS_MS
 
         pending.remove(pkg)?.let { handler.removeCallbacks(it) }
         val task = Runnable {
             pending.remove(pkg)
             val now = SystemClock.elapsedRealtime()
             val elapsed = now - (lastScanAt[pkg] ?: 0L)
-            if (elapsed < MIN_SCAN_INTERVAL_MS) {
+            if (!urgentAdSignal && elapsed < MIN_SCAN_INTERVAL_MS) {
                 val retry = Runnable {
                     pending.remove(pkg)
                     scan(service, pkg)
@@ -219,7 +229,7 @@ object AutomaticAdUiDetector {
             }
         }
         pending[pkg] = task
-        handler.postDelayed(task, DEBOUNCE_MS)
+        handler.postDelayed(task, if (urgentAdSignal) AD_SIGNAL_SCAN_DELAY_MS else DEBOUNCE_MS)
     }
 
     /**
@@ -277,7 +287,7 @@ object AutomaticAdUiDetector {
             if (attempt <= 3) {
                 val retry = Runnable { pending.remove(expectedPackage); scan(service, expectedPackage) }
                 pending.put(expectedPackage, retry)?.let { handler.removeCallbacks(it) }
-                handler.postDelayed(retry, 320L)
+                handler.postDelayed(retry, 140L)
             } else {
                 rootRetryCount.remove(expectedPackage)
                 ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable",
@@ -294,7 +304,7 @@ object AutomaticAdUiDetector {
                 if (attempt <= 2) {
                     val retry = Runnable { pending.remove(expectedPackage); scan(service, expectedPackage) }
                     pending.put(expectedPackage, retry)?.let { handler.removeCallbacks(it) }
-                    handler.postDelayed(retry, 420L)
+                    handler.postDelayed(retry, 180L)
                 } else {
                     rootRetryCount.remove(expectedPackage)
                     ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable",
