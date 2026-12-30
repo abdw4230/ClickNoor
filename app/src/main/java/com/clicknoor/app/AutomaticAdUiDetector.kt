@@ -45,6 +45,15 @@ object AutomaticAdUiDetector {
         "إعلان للحصول", "اعلان للحصول"
     )
     private val adClassMarkers = listOf("adview", "nativeadview", "nativead", "bannerad")
+    // SDK-owned banner/ad-choice containers can expose no visible label at all.
+    // Treat these as structural ad-slot evidence, not as proof of an impression.
+    private val adSdkClassMarkers = listOf(
+        "com.google.android.gms.ads", "com.google.ads",
+        "com.facebook.ads", "com.unity3d.services.banners",
+        "com.applovin", "com.ironsource", "com.startapp",
+        "com.chartboost", "com.vungle", "com.mbridge",
+        "com.bytedance.sdk.openadsdk", "com.pangle"
+    )
     private val adIdMarkers = listOf(
         "ad_view", "adview", "ad_container", "adcontainer", "ad_banner",
         "adbanner", "native_ad", "nativead", "banner_ad", "bannerad"
@@ -173,10 +182,17 @@ object AutomaticAdUiDetector {
                             val combined = "$text $desc"
 
                             val classMatch = adClassMarkers.any { cls.contains(it) }
+                            val sdkClassMatch = adSdkClassMarkers.any { cls.contains(it) }
                             val idMatch = adIdMarkers.any { id.contains(it) }
-                            if (classMatch || idMatch) {
+                            if (classMatch || sdkClassMatch || idMatch) {
                                 adContainer = true
-                                evidence.add(if (classMatch) "class:${cls.take(64)}" else "viewId:${id.take(80)}")
+                                evidence.add(
+                                    when {
+                                        classMatch -> "class:${cls.take(64)}"
+                                        sdkClassMatch -> "ad_sdk_class:${cls.take(80)}"
+                                        else -> "viewId:${id.take(80)}"
+                                    }
+                                )
                             }
 
                             if (adTextMarkers.any { combined.contains(it) }) {
@@ -188,9 +204,10 @@ object AutomaticAdUiDetector {
                                 adOpportunity = true
                                 evidence.add("rewarded_ad_action")
                             }
-                            if (classMatch && (node.childCount > 0 || text.isNotBlank() || desc.isNotBlank())) {
+                            if ((classMatch || sdkClassMatch) &&
+                                (node.childCount > 0 || text.isNotBlank() || desc.isNotBlank())) {
                                 adCreative = true
-                                evidence.add("populated_ad_view")
+                                evidence.add(if (sdkClassMatch) "populated_ad_sdk_view" else "populated_ad_view")
                             }
                         }
                     }
