@@ -105,12 +105,26 @@ object AutomaticAdUiDetector {
 
         val filterRunning = service.getSharedPreferences("clicknoor_ai_learning", android.content.Context.MODE_PRIVATE)
             .getBoolean("clickNoorDnsVpnRunning", false)
-        return if (!filterRunning) {
-            baselinePackages.add(pkg)
-            true
-        } else {
-            pkg in baselinePackages
+        val targetPackage = session.optString("targetPackage", "")
+        if (!filterRunning) {
+            if (targetPackage.isBlank()) {
+                synchronized(this) {
+                    val latestRaw = prefs.getString(ACTIVE_COMPARISON_KEY, null)
+                    val latest = try { latestRaw?.let { JSONObject(it) } } catch (_: Exception) { null }
+                    if (latest != null && latest.optBoolean("active", false) &&
+                        latest.optString("targetPackage").isBlank()) {
+                        latest.put("targetPackage", pkg)
+                        prefs.edit().putString(ACTIVE_COMPARISON_KEY, latest.toString()).commit()
+                    }
+                }
+            }
+            val lockedPackage = try {
+                prefs.getString(ACTIVE_COMPARISON_KEY, null)?.let { JSONObject(it).optString("targetPackage") }.orEmpty()
+            } catch (_: Exception) { "" }
+            if (lockedPackage == pkg) baselinePackages.add(pkg)
+            return lockedPackage == pkg
         }
+        return targetPackage.isNotBlank() && pkg == targetPackage
     }
 
     fun onAccessibilityEvent(service: AccessibilityService, event: AccessibilityEvent) {
@@ -252,10 +266,15 @@ object AutomaticAdUiDetector {
                             val text = node.text?.toString().orEmpty().lowercase()
                             val desc = node.contentDescription?.toString().orEmpty().lowercase()
                             val combined = "$text $desc"
-                            if (treeHints.size < 10) {
+                            if (treeHints.size < 24) {
                                 val classHint = cls.substringAfterLast('.').take(36).ifBlank { "unknown" }
                                 val idHint = id.substringAfterLast('/').take(42)
-                                treeHints.add(classHint + (if (idHint.isNotBlank()) "#" + idHint else "") + "[c=" + node.childCount + ",k=" + node.isClickable + "]")
+                                treeHints.add("d=" + depth + ":" + classHint +
+                                    (if (idHint.isNotBlank()) "#" + idHint else "") +
+                                    "[c=" + node.childCount + ",k=" + node.isClickable + "]")
+                            }
+                            if (cls.contains("webview") && node.childCount == 0) {
+                                evidence.add("webview_accessibility_children=0")
                             }
 
                             val classMatch = adClassMarkers.any { cls.contains(it) }
@@ -328,7 +347,7 @@ object AutomaticAdUiDetector {
             }
 
             if (state == "not_observable" && treeHints.isNotEmpty()) {
-                evidence.add("tree_shape:" + treeHints.joinToString("|").take(360))
+                evidence.add("tree_shape:" + treeHints.joinToString("|").take(700))
             }
             ClickNoorDiagnostics.recordAutomaticAdUiObservation(
                 service, expectedPackage, state, confidence, evidence.joinToString(","), visited
@@ -340,7 +359,7 @@ object AutomaticAdUiDetector {
                 previous == "ad_visible" && state == "not_observable" -> "previously_visible_now_not_detectable"
                 else -> state
             }
-            val detail = "package=$expectedPackage; state=$transition; confidence=$confidence; previous=${previous ?: "none"}; nodes=$visited; evidence=${evidence.joinToString(",").take(140)}; no_screenshot=true"
+            val detail = "package=$expectedPackage; state=$transition; confidence=$confidence; previous=${previous ?: "none"}; nodes=$visited; evidence=${evidence.joinToString(",").take(600)}; no_screenshot=true"
             ClickNoorDiagnostics.log(service, "ad_ui_auto", transition, detail)
         } catch (error: Exception) {
             ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_failed",
