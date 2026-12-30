@@ -157,6 +157,7 @@ class ClickNoorDnsVpnService : VpnService() {
                 try {
                     synchronized(output) { output.write(reply); output.flush() }
                     ClickNoorNetworkDiagnostics.recordDnsStage("reply_written_to_tun")
+                    readReplyQuestionHost(reply)?.let { ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(it, "reply_written") }
                 } catch (e: Exception) {
                     ClickNoorNetworkDiagnostics.recordTunPacketError()
                     ClickNoorNetworkDiagnostics.recordDnsStage("tun_reply_write_exception_${e.javaClass.simpleName}")
@@ -201,6 +202,7 @@ class ClickNoorDnsVpnService : VpnService() {
         if (dnsLength < 17) { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_short_dns_message"); return null }
         val host = readQuestionName(raw, dnsOffset, dnsLength) ?: run { ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_drop_dns_question_parse_failed"); return null }
         ClickNoorNetworkDiagnostics.recordDnsStage("ipv4_dns_question_parsed")
+        ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(host, "packet_received")
         val dnsQuery = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
         val blocked = isBlocked(host)
         ClickNoorNetworkDiagnostics.recordDnsStage(if (blocked) "ipv4_domain_block_match" else "ipv4_domain_allowed")
@@ -213,7 +215,7 @@ class ClickNoorDnsVpnService : VpnService() {
             ClickNoorNetworkDiagnostics.recordDnsStage("blocked_domain_response_built")
             blockedResponse(dnsQuery)
         } else {
-            val forwarded = forwardDns(dnsQuery)
+            val forwarded = forwardDns(dnsQuery, host)
             if (forwarded == null) {
                 ClickNoorNetworkDiagnostics.recordDnsForwardFailure()
                 return null
@@ -272,6 +274,7 @@ class ClickNoorDnsVpnService : VpnService() {
         val dnsLength = udpLength - 8
         val host = readQuestionName(raw, dnsOffset, dnsLength) ?: run { ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_drop_dns_question_parse_failed"); return null }
         ClickNoorNetworkDiagnostics.recordDnsStage("ipv6_dns_question_parsed")
+        ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(host, "packet_received")
         val query = raw.copyOfRange(dnsOffset, dnsOffset + dnsLength)
         val blocked = isBlocked(host)
         ClickNoorNetworkDiagnostics.recordDnsStage(if (blocked) "ipv6_domain_block_match" else "ipv6_domain_allowed")
@@ -284,7 +287,7 @@ class ClickNoorDnsVpnService : VpnService() {
             ClickNoorNetworkDiagnostics.recordDnsStage("blocked_domain_response_built")
             blockedResponse(query)
         } else {
-            val forwarded = forwardDns(query)
+            val forwarded = forwardDns(query, host)
             if (forwarded == null) {
                 ClickNoorNetworkDiagnostics.recordDnsForwardFailure()
                 return null
@@ -390,36 +393,34 @@ class ClickNoorDnsVpnService : VpnService() {
         val blockedWriteDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun") - beforeBlockedWrites
         val realBlockedPathPassed = systemResolverBlocked && blockedPacketDelta > 0 && blockedMatchDelta > 0 && blockedReplyDelta > 0 && blockedWriteDelta > 0
 
-        // Use fresh names and allow one retry: Android/carrier DNS can occasionally
-        // lose a UDP request even while the tunnel itself is healthy.
-        val beforeAllowedPackets = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived()
-        val beforeAllowedValidated = ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_response_validated")
-        val beforeAllowedWrites = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun")
-        val beforeAllowedForwardFailures = ClickNoorNetworkDiagnostics.currentDnsForwardFailures()
+        // Correlate each unique resolver lookup with its own TUN ingress, validated upstream
+        // response (including legitimate NXDOMAIN), and successful reply write.
         var allowedLookupResolved = false
         var allowedLookupError = ""
         var allowedTestHost = ""
         var allowedAttemptCount = 0
+        var allowedEvidence: Map<String, Long> = emptyMap()
         repeat(2) { attempt ->
-            if (ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_response_validated") - beforeAllowedValidated == 0L) {
+            if (allowedEvidence["reply_written"] ?: 0L == 0L) {
                 allowedAttemptCount++
                 allowedTestHost = "clicknoor-selftest-$testNonce-$attempt.example.com"
                 try {
                     allowedLookupResolved = InetAddress.getAllByName(allowedTestHost).isNotEmpty() || allowedLookupResolved
                     if (!allowedLookupResolved) allowedLookupError = "empty_address_result"
                 } catch (e: java.net.UnknownHostException) {
-                    // NXDOMAIN is still a valid answer when the matching upstream response was validated.
-                    allowedLookupError = "nxdomain_response_or_unresolved"
+                    allowedLookupError = "unknown_host; inspect matching upstream RCODE (NXDOMAIN can be valid)"
                 } catch (e: Exception) {
                     allowedLookupError = e.javaClass.simpleName
                 }
+                allowedEvidence = ClickNoorNetworkDiagnostics.selfTestDnsEvidence(allowedTestHost)
             }
         }
-        val allowedPacketDelta = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived() - beforeAllowedPackets
-        val allowedUpstreamReplyDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_response_validated") - beforeAllowedValidated
-        val allowedReplyWriteDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun") - beforeAllowedWrites
-        val allowedForwardFailureDelta = ClickNoorNetworkDiagnostics.currentDnsForwardFailures() - beforeAllowedForwardFailures
-        val allowedLookupOk = allowedPacketDelta > 0 && allowedUpstreamReplyDelta > 0 && allowedReplyWriteDelta > 0
+        val allowedPacketDelta = allowedEvidence["packet_received"] ?: 0L
+        val allowedUpstreamReplyDelta = allowedEvidence["upstream_validated"] ?: 0L
+        val allowedReplyWriteDelta = allowedEvidence["reply_written"] ?: 0L
+        val allowedForwardFailureDelta = allowedEvidence["forward_failed"] ?: 0L
+        val allowedRcode = allowedEvidence.entries.firstOrNull { it.key.startsWith("rcode_") }?.key?.removePrefix("rcode_")
+        val allowedLookupOk = allowedPacketDelta > 0L && allowedUpstreamReplyDelta > 0L && allowedReplyWriteDelta > 0L
 
         var httpsOk = false
         var httpsCode = -1
@@ -459,8 +460,10 @@ class ClickNoorDnsVpnService : VpnService() {
                 "; allowedTestAttempts=" + allowedAttemptCount +
                 "; allowedReplyWriteDelta=" + allowedReplyWriteDelta +
                 "; allowedForwardFailureDelta=" + allowedForwardFailureDelta +
+                "; allowedUpstreamRcode=" + (allowedRcode ?: "not_observed") +
                 "; httpsConnectivityTest=" + httpsOk +
                 "; httpsResponseCode=" + httpsCode)
+
     }
 
     private fun isBlocked(host: String): Boolean {
@@ -490,7 +493,7 @@ class ClickNoorDnsVpnService : VpnService() {
         return response
     }
 
-    private fun forwardDns(query: ByteArray): ByteArray? {
+    private fun forwardDns(query: ByteArray, queryHost: String = ""): ByteArray? {
         for (server in listOf(UPSTREAM_DNS, "8.8.8.8")) {
             var socket: DatagramSocket? = null
             try {
@@ -514,6 +517,8 @@ class ClickNoorDnsVpnService : VpnService() {
                 ClickNoorNetworkDiagnostics.recordDnsStage(if (server == UPSTREAM_DNS) "upstream_primary_response_received" else "upstream_secondary_response_received")
                 ClickNoorNetworkDiagnostics.recordDnsStage("upstream_response_rcode_${u16(buffer, 2) and 0x000f}")
                 ClickNoorNetworkDiagnostics.recordDnsStage("upstream_response_validated")
+                ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(queryHost, "upstream_validated")
+                ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(queryHost, "rcode_${u16(buffer, 2) and 0x000f}")
                 return buffer.copyOf(response.length)
             } catch (_: SocketTimeoutException) {
                 ClickNoorNetworkDiagnostics.recordDnsStage(if (server == UPSTREAM_DNS) "upstream_primary_timeout" else "upstream_secondary_timeout")
@@ -525,6 +530,7 @@ class ClickNoorDnsVpnService : VpnService() {
                 try { socket?.close() } catch (_: Exception) {}
             }
         }
+        ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(queryHost, "forward_failed")
         return null
     }
 
@@ -561,6 +567,48 @@ class ClickNoorDnsVpnService : VpnService() {
         if (rEnd + 4 > responseLength) return false
         return u16(query, qEnd) == u16(response, rEnd) &&
             u16(query, qEnd + 2) == u16(response, rEnd + 2)
+    }
+
+    private fun readReplyQuestionHost(packet: ByteArray): String? {
+        if (packet.isEmpty()) return null
+        val version = (packet[0].toInt() ushr 4) and 0x0f
+        val dnsOffset: Int
+        val dnsLength: Int
+        if (version == 4) {
+            if (packet.size < 28) return null
+            val ipHeader = (packet[0].toInt() and 0x0f) * 4
+            if (ipHeader < 20 || packet.size < ipHeader + 8) return null
+            dnsOffset = ipHeader + 8
+            dnsLength = packet.size - dnsOffset
+        } else if (version == 6) {
+            if (packet.size < 48) return null
+            var next = packet[6].toInt() and 0xff
+            var offset = 40
+            var walked = 0
+            while (walked < 8) {
+                val size = when (next) {
+                    0, 43, 60, 135, 139, 140 -> {
+                        if (offset + 2 > packet.size) return null
+                        ((packet[offset + 1].toInt() and 0xff) + 1) * 8
+                    }
+                    44 -> 8
+                    51 -> {
+                        if (offset + 2 > packet.size) return null
+                        ((packet[offset + 1].toInt() and 0xff) + 2) * 4
+                    }
+                    else -> 0
+                }
+                if (size == 0) break
+                if (offset + size > packet.size) return null
+                next = packet[offset].toInt() and 0xff
+                offset += size
+                walked++
+            }
+            if (next != 17 || offset + 8 > packet.size) return null
+            dnsOffset = offset + 8
+            dnsLength = packet.size - dnsOffset
+        } else return null
+        return if (dnsLength >= 17) readQuestionName(packet, dnsOffset, dnsLength) else null
     }
 
     private fun buildIpv4UdpReply(request: ByteArray, ipHeader: Int, sourcePort: Int, dns: ByteArray): ByteArray {
