@@ -1769,7 +1769,7 @@ class MainActivity : Activity() {
         startAutoAdComparisonButton.setOnClickListener {
             if (ClickNoorDiagnostics.startAutomaticAdComparison(this)) {
                 Toast.makeText(this,
-                    "بدأت مرحلة ما قبل الحجب. افتح التطبيق الذي تظهر فيه الإعلانات واستخدمه قليلًا، ثم فعّل حجب ClickNoor وأعد نفس الخطوات داخل التطبيق. بعد الاختبار ارجع هنا واضغط إنهاء المقارنة.",
+                    "بدأت مرحلة ما قبل الحجب. افتح التطبيق الذي تظهر فيه الإعلانات واستخدم الصفحة نفسها. بعد ذلك فعّل حجب ClickNoor، وافتح التطبيق نفسه مرة أخرى وأعد نفس الإجراء. لن يسمح ClickNoor بإنهاء المقارنة قبل تسجيل مرحلة ما بعد الحجب.",
                     Toast.LENGTH_LONG).show()
                 dialog.dismiss()
             } else {
@@ -1784,7 +1784,9 @@ class MainActivity : Activity() {
                     ClickNoorDiagnostics.export(this)
                 Toast.makeText(this, "تم حفظ مقارنة قبل/بعد في تقرير التشخيص.", Toast.LENGTH_LONG).show()
             } else {
-                Toast.makeText(this, "لا توجد مقارنة تلقائية نشطة لإنهائها.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this,
+                    "لم تُسجّل مرحلة ما بعد الحجب على نفس التطبيق بعد. اترك المقارنة نشطة، وافتح التطبيق نفسه بعد تشغيل الحجب، وأعد نفس الصفحة أو الإجراء، ثم ارجع واضغط إنهاء المقارنة.",
+                    Toast.LENGTH_LONG).show()
             }
         }
         copyButton.setOnClickListener {
