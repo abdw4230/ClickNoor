@@ -1771,6 +1771,74 @@ object ClickNoorDiagnostics {
             .put("appIdentityNote", "The app label is user-entered; no per-app DNS attribution is claimed.")
     }
 
+    /**
+     * Cross-mode audit of route editor selections and what each runtime actually received.
+     * Keep the original event journal as the source of truth; this is a compact derived view.
+     */
+    private fun buildRouteSelectionExecutionEvidence(events: JSONArray): JSONObject {
+        val selectionChanges = JSONArray()
+        val runtimeInputs = JSONArray()
+        val dispatches = JSONArray()
+        val conditions = JSONArray()
+        val byMode = JSONObject()
+        var selectionChangeCount = 0
+        var runtimeInputCount = 0
+        var dispatchCount = 0
+        var conditionCount = 0
+        for (i in 0 until events.length()) {
+            val event = events.optJSONObject(i) ?: continue
+            val area = event.optString("area")
+            val action = event.optString("action")
+            val detail = event.optString("detail")
+            when {
+                area == "route_editor" && action in setOf("step_selection_changed", "route_step_picker_selection_changed", "route_step_picker_committed") -> {
+                    selectionChangeCount++
+                    if (selectionChanges.length() < 120) selectionChanges.put(JSONObject()
+                        .put("at", event.optLong("time")).put("action", action).put("detail", detail))
+                }
+                area == "route_execution" && action == "step_runtime_input_received" -> {
+                    runtimeInputCount++
+                    val mode = Regex("(?:^|; )mode=([^;]+)").find(detail)?.groupValues?.get(1) ?: "unknown"
+                    val summary = byMode.optJSONObject(mode) ?: JSONObject()
+                        .put("runtimeInputs", 0).put("dispatches", 0).put("conditions", 0)
+                    summary.put("runtimeInputs", summary.optInt("runtimeInputs") + 1)
+                    byMode.put(mode, summary)
+                    if (runtimeInputs.length() < 160) runtimeInputs.put(JSONObject()
+                        .put("at", event.optLong("time")).put("mode", mode).put("detail", detail))
+                }
+                area == "route_execution" && action == "step_conditions_passed_dispatching" -> {
+                    dispatchCount++
+                    val mode = Regex("(?:^|; )mode=([^;]+)").find(detail)?.groupValues?.get(1) ?: "unknown"
+                    val summary = byMode.optJSONObject(mode) ?: JSONObject()
+                        .put("runtimeInputs", 0).put("dispatches", 0).put("conditions", 0)
+                    summary.put("dispatches", summary.optInt("dispatches") + 1)
+                    byMode.put(mode, summary)
+                    if (dispatches.length() < 160) dispatches.put(JSONObject()
+                        .put("at", event.optLong("time")).put("mode", mode).put("detail", detail))
+                }
+                area == "route_condition" || (area == "route_step" && action in setOf("step_disabled_by_user_selection", "step_enabled_by_user_selection", "step_failed", "step_skipped")) -> {
+                    conditionCount++
+                    if (conditions.length() < 200) conditions.put(JSONObject()
+                        .put("at", event.optLong("time")).put("area", area).put("action", action).put("detail", detail))
+                }
+            }
+        }
+        return JSONObject()
+            .put("schema", "route-selection-execution-v1")
+            .put("selectionChangeCount", selectionChangeCount)
+            .put("selectionChanges", selectionChanges)
+            .put("runtimeInputCount", runtimeInputCount)
+            .put("runtimeInputsByMode", byMode)
+            .put("runtimeInputs", runtimeInputs)
+            .put("conditionsPassedToDispatchCount", dispatchCount)
+            .put("dispatchCandidates", dispatches)
+            .put("conditionEvidenceCount", conditionCount)
+            .put("conditionEvidence", conditions)
+            .put("modeNames", JSONArray().put("normal_route").put("instant_check").put("quick_test").put("vpn_profile_test"))
+            .put("executionCompletionProven", false)
+            .put("interpretation", "Runtime input and condition-passed dispatch are distinct. A dispatch candidate proves the selected step passed pre-dispatch conditions, not that the external UI action completed. Completion must be matched to the downstream action result event.")
+    }
+
     fun export(context: Context): String {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -1806,6 +1874,7 @@ object ClickNoorDiagnostics {
             .put("adSourceTraceEvidence", buildAdSourceTraceEvidence(events, app))
             .put("automaticAdComparison", automaticAdComparisonEvidence(app))
             .put("applicationDiagnosis", buildApplicationDiagnosis(events))
+            .put("routeSelectionExecution", buildRouteSelectionExecutionEvidence(events))
             .put("eventCount", events.length())
             .put("eventDetailsOmitted", true)
             .put("reportMode", "compact_summary")
