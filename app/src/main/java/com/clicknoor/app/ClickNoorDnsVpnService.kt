@@ -401,7 +401,7 @@ class ClickNoorDnsVpnService : VpnService() {
         var allowedAttemptCount = 0
         var allowedEvidence: Map<String, Long> = emptyMap()
         repeat(2) { attempt ->
-            if (allowedEvidence["reply_written"] ?: 0L == 0L) {
+            if ((allowedEvidence["reply_written"] ?: 0L) == 0L) {
                 allowedAttemptCount++
                 allowedTestHost = "clicknoor-selftest-$testNonce-$attempt.example.com"
                 try {
