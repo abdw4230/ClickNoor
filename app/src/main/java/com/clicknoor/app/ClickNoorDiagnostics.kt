@@ -1310,39 +1310,50 @@ object ClickNoorDiagnostics {
         val afterEvent = latest("ad_compare_after")
         val before = fields(beforeEvent)
         val after = fields(afterEvent)
+        // Internet health is determined by Android's validated capability plus a
+        // successful HTTPS probe. Missing optional RTT/speed samples must never be
+        // interpreted as an outage (the 2134 report incorrectly treated -1 RTT as offline).
         fun healthy(v: JSONObject): Boolean =
-            v.optString("validated") == "true" && v.optString("probe") == "true" &&
-                (v.optDouble("latencyMs", -1.0) >= 0.0)
+            v.optString("validated") == "true" && v.optString("probe") == "true"
         val beforeHealthy = beforeEvent != null && healthy(before)
         val afterHealthy = afterEvent != null && healthy(after)
         val beforeDown = before.optDouble("downloadMbps", -1.0)
         val afterDown = after.optDouble("downloadMbps", -1.0)
         val beforeUp = before.optDouble("uploadMbps", -1.0)
         val afterUp = after.optDouble("uploadMbps", -1.0)
-        val speedComparable = beforeDown > 0.0 && afterDown > 0.0 && beforeUp >= 0.0 && afterUp >= 0.0
+        val beforeLatency = before.optDouble("latencyMs", -1.0)
+        val afterLatency = after.optDouble("latencyMs", -1.0)
+        val speedComparable = beforeDown > 0.0 && afterDown > 0.0 && beforeUp > 0.0 && afterUp > 0.0
+        val performanceVerdict = when {
+            speedComparable && afterDown < beforeDown * 0.25 -> "DOWNLOAD_SPEED_REDUCED_AFTER_FILTER"
+            speedComparable && afterUp < beforeUp * 0.25 -> "UPLOAD_SPEED_REDUCED_AFTER_FILTER"
+            else -> "SPEED_NOT_COMPARABLE_OR_NO_MAJOR_DROP"
+        }
         val networkVerdict = when {
             beforeEvent == null || afterEvent == null -> "NETWORK_MEASUREMENT_MISSING"
             !beforeHealthy && !afterHealthy -> "INTERNET_UNAVAILABLE_BOTH_PHASES"
             beforeHealthy && !afterHealthy -> "INTERNET_DEGRADED_AFTER_FILTER"
             !beforeHealthy && afterHealthy -> "INTERNET_RECOVERED_AFTER_FILTER"
-            speedComparable && afterDown < beforeDown * 0.25 -> "INTERNET_SPEED_DROPPED_AFTER_FILTER"
             else -> "INTERNET_HEALTHY_BEFORE_AND_AFTER"
         }
         return JSONObject()
             .put("before", JSONObject().put("captured", beforeEvent != null)
+                .put("internetCapability", before.optString("internetCapability", "unknown"))
                 .put("validated", before.optString("validated", "unknown"))
                 .put("httpsProbe", before.optString("probe", "unknown"))
-                .put("latencyMs", before.optDouble("latencyMs", -1.0))
+                .put("latencyMs", beforeLatency).put("latencyMeasured", beforeLatency >= 0.0)
                 .put("downloadMbps", beforeDown).put("uploadMbps", beforeUp))
             .put("after", JSONObject().put("captured", afterEvent != null)
+                .put("internetCapability", after.optString("internetCapability", "unknown"))
                 .put("validated", after.optString("validated", "unknown"))
                 .put("httpsProbe", after.optString("probe", "unknown"))
-                .put("latencyMs", after.optDouble("latencyMs", -1.0))
+                .put("latencyMs", afterLatency).put("latencyMeasured", afterLatency >= 0.0)
                 .put("downloadMbps", afterDown).put("uploadMbps", afterUp))
             .put("speedComparable", speedComparable)
+            .put("performanceVerdict", performanceVerdict)
             .put("verdict", networkVerdict)
             .put("healthyInBothPhases", beforeHealthy && afterHealthy)
-            .put("measurement", "same_device_before_after_https_latency_download_upload")
+            .put("measurement", "same_device_before_after_validated_https_with_optional_latency_and_speed")
     }
 
     private fun automaticAdComparisonEvidence(context: Context): JSONObject {
