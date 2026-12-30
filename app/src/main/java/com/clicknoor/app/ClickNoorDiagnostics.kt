@@ -484,6 +484,20 @@ object ClickNoorDiagnostics {
                 evidence.put("tunMalformedPackets=${af["tunMalformedPackets"] ?: "not_reported"}")
                 next = "افحص طول IPv4/IHL وUDP length ووجهة الحزمة وDNS question parsing داخل handleDnsPacket."
             }
+            self != null && !yes(sf, "systemResolverBlockedTest") &&
+                num(sf, "blockedDnsPacketDelta") > 0L &&
+                num(sf, "blockedMatchDelta") > 0L &&
+                num(sf, "blockedReplyBuiltDelta") > 0L &&
+                num(sf, "blockedReplyWriteDelta") == 0L -> {
+                code = "BLOCKED_DNS_REPLY_WRITE_NOT_OBSERVED"
+                title = "تم حجب نطاق الاختبار وبناء الرد لكن لم يُسجل تسليمه إلى TUN"
+                confidence = "medium"
+                evidence.put("blockedDnsPacketDelta=${sf["blockedDnsPacketDelta"]}")
+                evidence.put("blockedMatchDelta=${sf["blockedMatchDelta"]}")
+                evidence.put("blockedReplyBuiltDelta=${sf["blockedReplyBuiltDelta"]}")
+                evidence.put("blockedReplyWriteDelta=${sf["blockedReplyWriteDelta"]}")
+                next = "انتظر اكتمال تسجيل كتابة الرد الخاص باسم الاختبار نفسه؛ إذا بقي العداد صفراً افحص حلقة packetLoop وكتابة FileOutputStream وربط اسم الاستعلام بالرد."
+            }
             self != null && !yes(sf, "systemResolverBlockedTest") && num(sf, "blockedDnsPacketDelta") > 0L && num(sf, "blockedMatchDelta") == 0L -> {
                 code = "BLOCKLIST_MATCH_OR_NAME_PARSE_FAILED"
                 title = "وصل استعلام الاختبار لكن لم يطابق قاعدة الحظر"
