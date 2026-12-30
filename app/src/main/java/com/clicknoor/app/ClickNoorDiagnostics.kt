@@ -1411,7 +1411,7 @@ object ClickNoorDiagnostics {
             !active -> "completed_unconfirmed"
             phase != "after" -> "before_phase"
             lastState == "not_observable" -> "not_observable"
-            count >= 5 && duration >= 2500L -> "checks_done_verifying"
+            count >= 5 && duration >= 2500L -> "checks_done_unconfirmed"
             else -> "checking"
         }
         return JSONObject().put("status", status).put("appLabel", statsRaw?.optString("appLabel").orEmpty())
