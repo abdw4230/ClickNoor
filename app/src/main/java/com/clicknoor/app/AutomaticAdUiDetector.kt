@@ -58,9 +58,16 @@ object AutomaticAdUiDetector {
     private val adIdMarkers = listOf(
         "ad_view", "adview", "ad_container", "adcontainer", "ad_banner",
         "adbanner", "native_ad", "nativead", "banner_ad", "bannerad",
-        "ad_unit", "adunit", "ad_frame", "adframe", "ad_slot", "adslot",
+        "ad_unit", "adunit", "ad_frame", "adframe", "ad_iframe", "adiframe",
+        "ad_slot", "adslot", "advertisement", "ad_choices", "adchoices",
         "google_ads", "googleads", "admob", "fb_ad", "facebook_ad",
         "unity_ads", "unityads", "applovin_ad", "pangle_ad"
+    )
+    // Strong resource-ID signatures seen in real ad WebViews. A populated
+    // iframe/card wrapper is evidence of rendered ad UI, unlike a generic slot.
+    private val adCreativeIdMarkers = listOf(
+        "ad_iframe", "adiframe", "advertisement-card-wrapper",
+        "advertisement_card_wrapper", "advertisementcardwrapper"
     )
 
     private fun isEligibleUserApp(service: AccessibilityService, pkg: String): Boolean {
@@ -280,15 +287,24 @@ object AutomaticAdUiDetector {
                             val classMatch = adClassMarkers.any { cls.contains(it) }
                             val sdkClassMatch = adSdkClassMarkers.any { cls.contains(it) }
                             val idMatch = adIdMarkers.any { id.contains(it) }
+                            val creativeIdMatch = adCreativeIdMarkers.any { id.contains(it) }
                             if (classMatch || sdkClassMatch || idMatch) {
                                 adContainer = true
                                 evidence.add(
                                     when {
                                         classMatch -> "class:${cls.take(64)}"
                                         sdkClassMatch -> "ad_sdk_class:${cls.take(80)}"
+                                        creativeIdMatch -> "ad_creative_view_id:${id.take(100)}"
                                         else -> "viewId:${id.take(80)}"
                                     }
                                 )
+                            }
+                            // A populated, explicitly ad-named iframe or
+                            // advertisement card is stronger than a generic slot:
+                            // classify it as visible ad UI with medium confidence.
+                            if (creativeIdMatch && node.childCount > 0) {
+                                adCreative = true
+                                evidence.add("populated_ad_creative_view_id")
                             }
 
                             if (adTextMarkers.any { combined.contains(it) }) {
