@@ -1544,15 +1544,25 @@ object ClickNoorDiagnostics {
                     else -> "not_confirmed"
                 })
                 .put("dnsCausalityClaimed", false)
+            val baselineAdWasActuallyObserved = item.optInt("beforeAdVisibleCount") > 0
+            val postFilterAdWasObserved = item.optInt("afterAdVisibleCount") > 0
+            item.put("postFilterAdDetected", postFilterAdWasObserved)
+                .put("postFilterAdVisibleCount", item.optInt("afterAdVisibleCount"))
+                .put("postFilterDetectionNote", if (postFilterAdWasObserved && !baselineAdWasActuallyObserved)
+                    "تم رصد مؤشر إعلان بعد تشغيل الحجب، لكن مرحلة ما قبل الحجب لم تثبت ظهور إعلان؛ لا يمكن وصفه بأنه إعلان استمر من قبل الحجب."
+                    else "")
             item.put("outcome", when {
                 verified -> if (repeatedCompleteAbsence) "AD_NOT_DISPLAYED_CONFIRMED_IN_TESTED_APP" else "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
-                item.optInt("afterAdVisibleCount") > 0 -> "AD_STILL_VISIBLE_IN_TESTED_APP"
+                baselineAdWasActuallyObserved && postFilterAdWasObserved -> "AD_STILL_VISIBLE_IN_TESTED_APP"
                 explicitEmptyTransition && !networkHealthy -> "AD_SLOT_EMPTY_BUT_NETWORK_NOT_HEALTHY"
                 else -> item.optString("outcome")
             })
             item.put("networkHealthyBeforeAndAfter", network.optBoolean("healthyInBothPhases"))
             if (verified) confirmed++
-            if (item.optInt("afterAdVisibleCount") > 0) stillVisible++
+            // A post-filter impression is a real finding, but it is not a
+            // before/after persistence result unless an impression was also
+            // established in the baseline phase.
+            if (baselineAdWasActuallyObserved && postFilterAdWasObserved) stillVisible++
         }
         comparison.put("confirmedAppCount", confirmed).put("stillVisibleAppCount", stillVisible)
             .put("networkEvidence", network)
