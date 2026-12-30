@@ -71,7 +71,7 @@ object AutomaticAdUiDetector {
         "com.facebook.ads", "com.unity3d.services.banners",
         "com.applovin", "com.ironsource", "com.startapp",
         "com.chartboost", "com.vungle", "com.mbridge",
-        "com.bytedance.sdk.openadsdk", "com.pangle"
+        "com.bytedance.sdk.openadsdk", "com.pangle", "audiencenetworkactivity"
     )
     private val adIdMarkers = listOf(
         "ad_view", "adview", "ad_container", "adcontainer", "ad_banner",
@@ -207,7 +207,8 @@ object AutomaticAdUiDetector {
                 "accessibility_event_ad_label" + if (structuralIdentity.isNotBlank()) ";$structuralIdentity" else "",
                 SystemClock.elapsedRealtime())
             (creativeIdMatch && sourceChildren > 0) ||
-                ((classMatch || sdkClassMatch) && (sourceChildren > 0 || eventText.isNotBlank())) ->
+                ((classMatch || sdkClassMatch) && (sourceChildren > 0 || eventText.isNotBlank() ||
+                eventClass.contains("audiencenetworkactivity"))) ->
                 EventSignal("ad_visible", "medium",
                     "accessibility_event_populated_ad_view" + if (structuralIdentity.isNotBlank()) ";$structuralIdentity" else "",
                     SystemClock.elapsedRealtime())
