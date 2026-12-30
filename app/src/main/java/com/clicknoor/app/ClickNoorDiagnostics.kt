@@ -1036,6 +1036,60 @@ object ClickNoorDiagnostics {
         }
     }
 
+    /**
+     * Records an explicit user-visible observation for the automatically detected
+     * target app. This is kept separate from Accessibility/DNS evidence because
+     * some ad WebViews expose no accessibility children.
+     */
+    fun recordAutomaticAdVisualObservation(context: Context, adVisible: Boolean): Boolean {
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ACTIVE_AUTO_AD_COMPARISON, null) ?: return false
+        return try {
+            val session = JSONObject(raw)
+            if (!session.optBoolean("active", false)) return false
+            val targetPackage = session.optString("targetPackage")
+            if (targetPackage.isBlank()) return false
+
+            val filterRunning = app.getSharedPreferences("clicknoor_ai_learning", Context.MODE_PRIVATE)
+                .getBoolean("clickNoorDnsVpnRunning", false)
+            val phase = if (filterRunning) "after" else "before"
+            val before = session.optJSONObject("beforeByPackage")?.optJSONObject(targetPackage)
+            val after = session.optJSONObject("afterByPackage")?.optJSONObject(targetPackage)
+
+            if (phase == "before") {
+                if (session.optString("phase", "before") == "after" ||
+                    before == null || before.optInt("observationCount") == 0) return false
+            } else {
+                if (session.optString("phase") != "after" ||
+                    after == null || after.optInt("observationCount") == 0) return false
+            }
+
+            val appLabel = try {
+                app.packageManager.getApplicationLabel(
+                    app.packageManager.getApplicationInfo(targetPackage, 0)
+                ).toString().take(120)
+            } catch (_: Exception) { targetPackage }
+            val observation = JSONObject()
+                .put("phase", phase)
+                .put("packageName", targetPackage)
+                .put("appLabel", appLabel)
+                .put("adVisible", adVisible)
+                .put("observedAt", System.currentTimeMillis())
+                .put("source", "explicit_user_visual_confirmation")
+                .put("dnsAttribution", "not_attributed_to_app")
+            session.put(if (phase == "before") "userVisualBefore" else "userVisualAfter", observation)
+            if (!prefs.edit().putString(KEY_ACTIVE_AUTO_AD_COMPARISON, session.toString()).commit()) return false
+            log(app, "ad_ui_comparison", "user_visual_observation_recorded",
+                "phase=$phase; package=$targetPackage; ad_visible=$adVisible; source=user_confirmation")
+            true
+        } catch (error: Exception) {
+            log(app, "ad_ui_comparison", "user_visual_observation_failed",
+                "error=${error.javaClass.simpleName}")
+            false
+        }
+    }
+
     /** Completes and archives the current automatic comparison. */
     fun finishAutomaticAdComparison(context: Context): Boolean {
         val app = context.applicationContext
@@ -1099,7 +1153,20 @@ object ClickNoorDiagnostics {
             val afterRewarded = a.optInt("rewardedActionCount")
             val beforeEmpty = b.optInt("emptySlotCount")
             val afterEmpty = a.optInt("emptySlotCount")
+            val userBefore = session.optJSONObject("userVisualBefore")
+                ?.takeIf { it.optString("packageName") == name }
+            val userAfter = session.optJSONObject("userVisualAfter")
+                ?.takeIf { it.optString("packageName") == name }
+            val userVisualOutcome = when {
+                userBefore?.optBoolean("adVisible") == true && userAfter != null &&
+                    !userAfter.optBoolean("adVisible") -> "user_confirmed_visual_ad_disappeared"
+                userBefore?.optBoolean("adVisible") == true && userAfter?.optBoolean("adVisible") == true ->
+                    "user_confirmed_visual_ad_still_visible"
+                userBefore != null && !userBefore.optBoolean("adVisible") -> "user_confirmed_no_baseline_ad"
+                else -> ""
+            }
             val outcome = when {
+                userVisualOutcome.isNotBlank() -> userVisualOutcome
                 beforeCount == 0 -> "baseline_not_observed"
                 beforeVisible == 0 && beforeUnknown > 0 && beforeRewarded > 0 ->
                     "baseline_inconclusive_rewarded_action_and_unobservable"
@@ -1116,6 +1183,9 @@ object ClickNoorDiagnostics {
                 else -> "no_post_filter_ad_evidence"
             }
             val description = when (outcome) {
+                "user_confirmed_visual_ad_disappeared" -> "أكّد المستخدم أنه شاهد الإعلان في التطبيق نفسه قبل الحجب، ثم لم يعد ظاهرًا بعد تشغيل الحجب. هذا دليل مقارنة مرئي أبلغ عنه المستخدم، وليس التقاطًا آليًا للصورة أو إثباتًا لنسبة طلب DNS إلى التطبيق."
+                "user_confirmed_visual_ad_still_visible" -> "أكّد المستخدم أن الإعلان كان ظاهرًا قبل الحجب وما زال ظاهرًا بعده."
+                "user_confirmed_no_baseline_ad" -> "أكّد المستخدم أنه لم يشاهد إعلانًا في مرحلة ما قبل الحجب؛ لذلك لا يمكن إثبات إزالة إعلان في هذه المقارنة."
                 "baseline_not_observed" -> "لم تُسجّل ملاحظات كافية قبل الحجب."
                 "baseline_inconclusive_rewarded_action_and_unobservable" -> "قبل الحجب ظهر إجراء إعلان مكافأة، لكن معظم واجهة التطبيق لم تكن قابلة للرصد؛ لا يوجد إثبات لظهور الإعلان نفسه."
                 "baseline_inconclusive_no_visible_ad_signal" -> "الرصد قبل الحجب غير كافٍ؛ لا يمكن استنتاج عدم وجود إعلان."
@@ -1140,10 +1210,17 @@ object ClickNoorDiagnostics {
                 .put("afterNotObservableCount", afterUnknown)
                 .put("outcome", outcome).put("outcomeDescription", description)
                 .put("adRemovalConfirmed", false)
+                .put("userReportedVisualRemovalConfirmed", outcome == "user_confirmed_visual_ad_disappeared")
+                .put("userVisualBefore", userBefore ?: JSONObject.NULL)
+                .put("userVisualAfter", userAfter ?: JSONObject.NULL)
                 .put("dnsAttribution", "not_attributed_to_named_app"))
         }
         return JSONObject().put("packageCount", results.length()).put("packages", results)
-            .put("comparisonRule", "same_package_identity; baseline_visible_ad_required; rewarded_action_is_not_an_impression; unobservable_samples_make_result_inconclusive; missing_marker_is_not_success")
+            .put("comparisonRule", "same_package_identity; automatic_accessibility_evidence_and_explicit_user_visual_confirmation_are_separate; rewarded_action_is_not_an_impression; missing_accessibility_marker_is_not_success; DNS_is_not_attributed_to_app")
+            .put("userVisualEvidenceType", "explicit_user_confirmation_same_detected_package_before_and_after")
+            .put("userVisualRemovalConfirmed", session.optJSONObject("userVisualBefore")?.optBoolean("adVisible") == true &&
+                session.optJSONObject("userVisualAfter")?.optBoolean("adVisible") == false &&
+                session.optJSONObject("userVisualBefore")?.optString("packageName") == session.optJSONObject("userVisualAfter")?.optString("packageName"))
             .put("dnsCausalityClaimed", false)
     }
 
