@@ -142,9 +142,50 @@ object AutomaticAdUiDetector {
         handler.postDelayed(task, DEBOUNCE_MS)
     }
 
+    /**
+     * rootInActiveWindow can point at ClickNoor's overlay, the launcher, or a
+     * transient system window even when the triggering event came from the
+     * target app. Search the retrievable windows for the exact event package
+     * before declaring the sample unavailable.
+     */
+    private fun findTargetRoot(
+        service: AccessibilityService,
+        expectedPackage: String
+    ): AccessibilityNodeInfo? {
+        val active = try { service.rootInActiveWindow } catch (_: Exception) { null }
+        if (active != null) {
+            val activePackage = try { active.packageName?.toString().orEmpty() } catch (_: Exception) { "" }
+            if (activePackage == expectedPackage) return active
+            try { active.recycle() } catch (_: Exception) { }
+        }
+
+        val windows = try { service.windows } catch (_: Exception) { emptyList<android.view.accessibility.AccessibilityWindowInfo>() }
+        for (window in windows) {
+            var candidate: AccessibilityNodeInfo? = null
+            try {
+                candidate = window.root
+                val candidatePackage = candidate?.packageName?.toString().orEmpty()
+                if (candidate != null && candidatePackage == expectedPackage) {
+                    return candidate
+                }
+            } catch (_: Exception) {
+                // A window may disappear while its root is being requested.
+            } finally {
+                if (candidate != null) {
+                    val candidatePackage = try { candidate.packageName?.toString().orEmpty() } catch (_: Exception) { "" }
+                    if (candidatePackage != expectedPackage) {
+                        try { candidate.recycle() } catch (_: Exception) { }
+                    }
+                }
+                try { window.recycle() } catch (_: Exception) { }
+            }
+        }
+        return null
+    }
+
     private fun scan(service: AccessibilityService, expectedPackage: String) {
-        val root = try { service.rootInActiveWindow } catch (error: Exception) {
-            ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable", "package=$expectedPackage; reason=root_access_exception; error=${error.javaClass.simpleName}; no_screenshot=true")
+        val root = try { findTargetRoot(service, expectedPackage) } catch (error: Exception) {
+            ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable", "package=$expectedPackage; reason=target_window_lookup_exception; error=${error.javaClass.simpleName}; no_screenshot=true")
             null
         }
         if (root == null) {
