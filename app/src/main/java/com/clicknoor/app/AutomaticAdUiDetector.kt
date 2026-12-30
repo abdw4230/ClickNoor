@@ -205,7 +205,6 @@ object AutomaticAdUiDetector {
             }
             return
         }
-        rootRetryCount.remove(expectedPackage)
         lastScanAt[expectedPackage] = SystemClock.elapsedRealtime()
         try {
             val rootPackage = root.packageName?.toString().orEmpty()
