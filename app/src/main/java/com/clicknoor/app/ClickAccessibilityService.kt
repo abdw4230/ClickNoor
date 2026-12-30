@@ -4163,7 +4163,9 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      }
      return
     }
-    aiStepEventBaseline=aiStepUiEventCount;aiStepLocalBaselineSignature=aiWindowLocalSignature()
+    ClickNoorDiagnostics.log(this,"route_execution","step_conditions_passed_dispatching",
+   "executionId=$diagnosticExecutionId; mode=$diagnosticMode; step=\${index+1}; type=$type; enabled=true")
+  aiStepEventBaseline=aiStepUiEventCount;aiStepLocalBaselineSignature=aiWindowLocalSignature()
     aiStepLastEventType=""
     aiStepLastEventText=""
     if(numberedFileSearch){
@@ -7995,7 +7997,20 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
 
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  val diagnosticMode=when {
+   aiVpnQuickRouteTestMode -> "quick_test"
+   aiVpnSpeedInspectionMode -> "instant_check"
+   aiVpnProfileTestMode -> "vpn_profile_test"
+   else -> "normal_route"
+  }
+  val diagnosticExecutionId=diagnosticRouteStartedAt
   val diagnosticStep=steps.optJSONObject(index)
+  val diagnosticOptions=listOf("enabled","vpnCountrySelectStep","vpnServerSelectStep","vpnOpenStep","vpnServerMenuStep","androidPermissionStep","temporaryAdProtectionStep","waitForTarget","waitForCoverToPass","coordinateOnly","captureNumericId","numberedFileByCycle","verifyAppExit")
+   .filter{diagnosticStep?.has(it)==true}
+   .joinToString(","){key->key+"="+diagnosticStep?.optBoolean(key,false)}
+  ClickNoorDiagnostics.log(this,"route_execution","step_runtime_input_received",
+   "executionId=$diagnosticExecutionId; mode=$diagnosticMode; step=\${index+1}; type=\${diagnosticStep?.optString("type").orEmpty()}; enabled=\${diagnosticStep?.optBoolean("enabled",true)}; options=$diagnosticOptions")
+  val diagnosticTarget=when{
   val diagnosticTarget=when{
    diagnosticStep?.optBoolean("vpnCountrySelectStep",false)==true -> "country:"+diagnosticStep.optString("vpnCountryName").take(80)
    diagnosticStep?.optBoolean("vpnServerSelectStep",false)==true -> "server:"+diagnosticStep.optString("vpnServerName").ifBlank{diagnosticStep.optString("targetLabel")}.take(80)
