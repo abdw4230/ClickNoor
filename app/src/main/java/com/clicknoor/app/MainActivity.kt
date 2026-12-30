@@ -4130,12 +4130,17 @@ class MainActivity : Activity() {
                         "numberedFileByCycle" to numberedFileByCycle.isChecked,
                         "verifyAppExit" to verifyAppExit.isChecked
                     )
+                    val userSelectionOverrides = step.optJSONObject("userSelectionOverrides") ?: JSONObject()
                     selectionChanges.forEach { (key, checked) ->
                         val oldValue = step.optBoolean(key, key == "enabled")
-                        if (oldValue != checked) ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
-                            "step_selection_changed", "route=" + savedName.orEmpty() + "; step=" + (index + 1) +
-                                "; target=" + learnedLabel.take(80) + "; option=" + key + "; old=" + oldValue + "; new=" + checked)
+                        if (oldValue != checked) {
+                            userSelectionOverrides.put(key, true)
+                            ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
+                                "step_selection_changed", "route=" + savedName.orEmpty() + "; step=" + (index + 1) +
+                                    "; target=" + learnedLabel.take(80) + "; option=" + key + "; old=" + oldValue + "; new=" + checked)
+                        }
                     }
+                    step.put("userSelectionOverrides", userSelectionOverrides)
                     val oldMissing = step.optString("skipIfWordMissing")
                     val oldPresent = step.optString("skipIfWordPresent")
                     if (oldMissing != skipWord.text.toString().trim() || oldPresent != skipPresentWord.text.toString().trim()) {
@@ -5096,11 +5101,16 @@ class MainActivity : Activity() {
                 "numberedFileByCycle" to numberedFileByCycle.isChecked,
                 "verifyAppExit" to verifyAppExit.isChecked
             )
+            val diagnosticOverrides = step.optJSONObject("userSelectionOverrides") ?: JSONObject()
             diagnosticSelectionFields.forEach { (option, checked) ->
                 val previous = step.optBoolean(option, option == "enabled")
-                if (previous != checked) ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
-                    "step_selection_changed", "step=${index + 1}; target=${step.optString("targetLabel").ifBlank { step.optString("text") }.take(80)}; option=$option; old=$previous; new=$checked; editor=alternate")
+                if (previous != checked) {
+                    diagnosticOverrides.put(option, true)
+                    ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
+                        "step_selection_changed", "step=${index + 1}; target=${step.optString("targetLabel").ifBlank { step.optString("text") }.take(80)}; option=$option; old=$previous; new=$checked; editor=alternate")
+                }
             }
+            step.put("userSelectionOverrides", diagnosticOverrides)
             step.put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
                 .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 2 -> 2; 3 -> 5; else -> 1 })
                     .put("preDelayIncrementMs", listOf(100, 1000, 2000, 5000)[(preDelayEditor.first.tag as Spinner).selectedItemPosition.coerceIn(0, 3)])
