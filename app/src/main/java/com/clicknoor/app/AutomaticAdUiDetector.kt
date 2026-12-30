@@ -133,11 +133,20 @@ object AutomaticAdUiDetector {
     }
 
     private fun scan(service: AccessibilityService, expectedPackage: String) {
-        val root = try { service.rootInActiveWindow } catch (_: Exception) { null } ?: return
+        val root = try { service.rootInActiveWindow } catch (error: Exception) {
+            ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable", "package=$expectedPackage; reason=root_access_exception; error=${error.javaClass.simpleName}; no_screenshot=true")
+            null
+        } ?: run {
+            ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable", "package=$expectedPackage; reason=accessibility_root_null; no_screenshot=true")
+            return
+        }
         lastScanAt[expectedPackage] = SystemClock.elapsedRealtime()
         try {
             val rootPackage = root.packageName?.toString().orEmpty()
-            if (rootPackage.isNotBlank() && rootPackage != expectedPackage) return
+            if (rootPackage.isNotBlank() && rootPackage != expectedPackage) {
+                ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable", "package=$expectedPackage; reason=active_window_package_mismatch; actualPackage=$rootPackage; no_screenshot=true")
+                return
+            }
 
             val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
             queue.add(root to 0)
