@@ -311,6 +311,8 @@ object AutomaticAdUiDetector {
             var adCreative = false
             var adOpportunity = false
             var visibleAdText = false
+            var visibleNodeCount = 0
+            var inaccessibleWebViewCount = 0
             val evidence = LinkedHashSet<String>()
             // Keep a privacy-safe tree fingerprint (class/resource IDs only).
             val treeHints = ArrayList<String>()
@@ -324,6 +326,7 @@ object AutomaticAdUiDetector {
                         node.getBoundsInScreen(bounds)
                         val hasArea = !bounds.isEmpty && bounds.width() > 1 && bounds.height() > 1
                         if (hasArea) {
+                            visibleNodeCount++
                             val cls = node.className?.toString().orEmpty().lowercase()
                             val id = node.viewIdResourceName?.lowercase().orEmpty()
                             val text = node.text?.toString().orEmpty().lowercase()
@@ -337,6 +340,7 @@ object AutomaticAdUiDetector {
                                     "[c=" + node.childCount + ",k=" + node.isClickable + "]")
                             }
                             if (cls.contains("webview") && node.childCount == 0) {
+                                inaccessibleWebViewCount++
                                 evidence.add("webview_accessibility_children=0")
                             }
 
@@ -392,6 +396,7 @@ object AutomaticAdUiDetector {
                     if (node !== root) try { node.recycle() } catch (_: Exception) { }
                 }
             }
+            val traversalTruncated = queue.isNotEmpty()
             while (queue.isNotEmpty()) {
                 try { queue.removeFirst().first.recycle() } catch (_: Exception) { }
             }
@@ -431,6 +436,13 @@ object AutomaticAdUiDetector {
                     // An invitation/button to request a rewarded ad is not an ad impression.
                     state = "rewarded_ad_action_available"
                     confidence = "medium"
+                }
+                visibleNodeCount >= 20 && inaccessibleWebViewCount == 0 && !traversalTruncated -> {
+                    // A completed, sufficiently populated accessibility traversal found
+                    // no ad marker. This is a negative UI scan, not proof of ad absence.
+                    state = "no_ad_marker_detected"
+                    confidence = "low"
+                    evidence.add("complete_accessibility_scan_no_ad_marker")
                 }
                 else -> {
                     state = "not_observable"
