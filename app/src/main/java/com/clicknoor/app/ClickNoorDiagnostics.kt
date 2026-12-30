@@ -968,6 +968,8 @@ object ClickNoorDiagnostics {
         prefs.edit().putString(KEY_ACTIVE_AUTO_AD_COMPARISON, session.toString()).commit()
         log(app, "ad_ui_comparison", "comparison_started",
             "phase=before; package_identity=automatic; filter_running=false")
+        // Measure the physical/default internet path at the start of the baseline.
+        ClickNoorNetworkDiagnostics.snapshot(app, "ad_compare_before")
         return true
     }
 
@@ -992,6 +994,8 @@ object ClickNoorDiagnostics {
                 session.put("phase", "after").put("afterStartedAt", now)
                 log(app, "ad_ui_comparison", "after_phase_started",
                     "package=$packageName; filter_running=$filterRunning")
+                // Capture HTTPS reachability, latency and throughput after the filter is active.
+                ClickNoorNetworkDiagnostics.snapshot(app, "ad_compare_after")
             }
             val mapKey = if (phase == "after") "afterByPackage" else "beforeByPackage"
             val byPackage = session.optJSONObject(mapKey) ?: JSONObject()
@@ -1282,19 +1286,115 @@ object ClickNoorDiagnostics {
             .put("dnsCausalityClaimed", false)
     }
 
+    private fun buildAdComparisonNetworkEvidence(events: JSONArray): JSONObject {
+        fun latest(phaseName: String): JSONObject? {
+            var found: JSONObject? = null
+            for (i in 0 until events.length()) {
+                val e = events.optJSONObject(i) ?: continue
+                if (e.optString("area") == "network" && e.optString("action") == "connectivity_measurement" &&
+                    e.optString("detail").split(';').any { it.trim() == "phase=$phaseName" }) {
+                    if (found == null || e.optLong("time") > found!!.optLong("time")) found = e
+                }
+            }
+            return found
+        }
+        fun fields(event: JSONObject?): JSONObject {
+            val out = JSONObject()
+            event?.optString("detail").orEmpty().split(';').forEach { part ->
+                val at = part.indexOf('=')
+                if (at > 0) out.put(part.substring(0, at).trim(), part.substring(at + 1).trim())
+            }
+            return out
+        }
+        val beforeEvent = latest("ad_compare_before")
+        val afterEvent = latest("ad_compare_after")
+        val before = fields(beforeEvent)
+        val after = fields(afterEvent)
+        fun healthy(v: JSONObject): Boolean =
+            v.optString("validated") == "true" && v.optString("probe") == "true" &&
+                (v.optDouble("latencyMs", -1.0) >= 0.0)
+        val beforeHealthy = beforeEvent != null && healthy(before)
+        val afterHealthy = afterEvent != null && healthy(after)
+        val beforeDown = before.optDouble("downloadMbps", -1.0)
+        val afterDown = after.optDouble("downloadMbps", -1.0)
+        val beforeUp = before.optDouble("uploadMbps", -1.0)
+        val afterUp = after.optDouble("uploadMbps", -1.0)
+        val speedComparable = beforeDown > 0.0 && afterDown > 0.0 && beforeUp >= 0.0 && afterUp >= 0.0
+        val networkVerdict = when {
+            beforeEvent == null || afterEvent == null -> "NETWORK_MEASUREMENT_MISSING"
+            !beforeHealthy && !afterHealthy -> "INTERNET_UNAVAILABLE_BOTH_PHASES"
+            beforeHealthy && !afterHealthy -> "INTERNET_DEGRADED_AFTER_FILTER"
+            !beforeHealthy && afterHealthy -> "INTERNET_RECOVERED_AFTER_FILTER"
+            speedComparable && afterDown < beforeDown * 0.25 -> "INTERNET_SPEED_DROPPED_AFTER_FILTER"
+            else -> "INTERNET_HEALTHY_BEFORE_AND_AFTER"
+        }
+        return JSONObject()
+            .put("before", JSONObject().put("captured", beforeEvent != null)
+                .put("validated", before.optString("validated", "unknown"))
+                .put("httpsProbe", before.optString("probe", "unknown"))
+                .put("latencyMs", before.optDouble("latencyMs", -1.0))
+                .put("downloadMbps", beforeDown).put("uploadMbps", beforeUp))
+            .put("after", JSONObject().put("captured", afterEvent != null)
+                .put("validated", after.optString("validated", "unknown"))
+                .put("httpsProbe", after.optString("probe", "unknown"))
+                .put("latencyMs", after.optDouble("latencyMs", -1.0))
+                .put("downloadMbps", afterDown).put("uploadMbps", afterUp))
+            .put("speedComparable", speedComparable)
+            .put("verdict", networkVerdict)
+            .put("healthyInBothPhases", beforeHealthy && afterHealthy)
+            .put("measurement", "same_device_before_after_https_latency_download_upload")
+    }
+
     private fun automaticAdComparisonEvidence(context: Context): JSONObject {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val active = try { prefs.getString(KEY_ACTIVE_AUTO_AD_COMPARISON, null)?.let { JSONObject(it) } } catch (_: Exception) { null }
         val last = try { prefs.getString(KEY_LAST_AUTO_AD_COMPARISON, null)?.let { JSONObject(it) } } catch (_: Exception) { null }
         val session = active ?: last
         if (session == null) return JSONObject().put("active", false).put("status", "not_started")
             .put("method", "automatic_accessibility_tree_before_after").put("dnsCausalityClaimed", false)
+        val events = try { JSONArray(prefs.getString(KEY_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
+        val network = buildAdComparisonNetworkEvidence(events)
+        val comparison = buildAutomaticAdComparison(session)
+        val packages = comparison.optJSONArray("packages") ?: JSONArray()
+        var confirmed = 0
+        var stillVisible = 0
+        for (i in 0 until packages.length()) {
+            val item = packages.optJSONObject(i) ?: continue
+            val explicitEmptyTransition = item.optInt("beforeAdVisibleCount") > 0 &&
+                item.optInt("afterEmptySlotCount") > 0 &&
+                item.optInt("afterNotObservableCount") == 0 &&
+                item.optInt("afterObservationCount") >= 3
+            val verified = explicitEmptyTransition && network.optBoolean("healthyInBothPhases") &&
+                (buildAdBlockingVerification(events).optLong("blockedDomainMatchCount") > 0L)
+            item.put("adRemovalConfirmed", verified)
+            item.put("outcome", when {
+                verified -> "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
+                item.optInt("afterAdVisibleCount") > 0 -> "AD_STILL_VISIBLE_IN_TESTED_APP"
+                explicitEmptyTransition && !network.optBoolean("healthyInBothPhases") -> "AD_SLOT_EMPTY_BUT_NETWORK_NOT_HEALTHY"
+                else -> item.optString("outcome")
+            })
+            item.put("networkHealthyBeforeAndAfter", network.optBoolean("healthyInBothPhases"))
+            if (verified) confirmed++
+            if (item.optInt("afterAdVisibleCount") > 0) stillVisible++
+        }
+        comparison.put("confirmedAppCount", confirmed).put("stillVisibleAppCount", stillVisible)
+            .put("networkEvidence", network)
+            .put("overallVerdict", when {
+                confirmed > 0 -> "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
+                stillVisible > 0 -> "AD_STILL_VISIBLE_IN_TESTED_APP"
+                network.optString("verdict") == "INTERNET_DEGRADED_AFTER_FILTER" ||
+                    network.optString("verdict") == "INTERNET_UNAVAILABLE_BOTH_PHASES" ||
+                    network.optString("verdict") == "INTERNET_SPEED_DROPPED_AFTER_FILTER" -> "NETWORK_PROBLEM_AFTER_FILTER"
+                else -> "NO_AUTOMATIC_AD_REMOVAL_PROOF_YET"
+            })
         return JSONObject(session.toString())
             .put("active", active != null).put("status", if (active != null) "in_progress" else "completed")
-            .put("comparison", buildAutomaticAdComparison(session))
+            .put("comparison", comparison)
             .put("historyCount", try { JSONArray(prefs.getString(KEY_AUTO_AD_COMPARISON_HISTORY, "[]")).length() } catch (_: Exception) { 0 })
+            .put("networkComparison", network)
             .put("absenceMeansNoAds", false)
-            .put("limitations", "Canvas, inaccessible WebView content, unlabeled custom views, and off-tree ad rendering may not be observable. An absent marker is not proof that ads were removed.")
+            .put("limitations", "يُعلن نجاح التطبيق عند رصد إعلان قبل الحجب ثم مساحة إعلان فارغة صريحة بعده، مع فحوص HTTPS والسرعة سليمة ووجود تطابقات DNS محجوبة. غياب علامة الإعلان وحده لا يُحسب نجاحًا.")
     }
 
     /** Summarizes automatic UI observations without treating missing accessibility nodes as proof of ad removal. */
