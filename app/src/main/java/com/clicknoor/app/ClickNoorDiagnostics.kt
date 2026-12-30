@@ -212,6 +212,7 @@ object ClickNoorDiagnostics {
             else -> MAX_DETAIL
         }
         val diagnosticLimit = when {
+            area == "ad_ui_auto" -> 900
             area == "crash" || action.contains("exception", true) -> 6000
             area == "lifecycle" && action == "activity_resumed" -> 1200
             area == "system" -> 1000
@@ -958,8 +959,9 @@ object ClickNoorDiagnostics {
         val now = System.currentTimeMillis()
         val session = JSONObject()
             .put("active", true).put("phase", "before").put("startedAt", now)
-            .put("baselineStartedAt", now).put("beforeByPackage", JSONObject())
-            .put("afterByPackage", JSONObject()).put("observations", JSONArray())
+            .put("baselineStartedAt", now).put("targetPackage", "")
+            .put("beforeByPackage", JSONObject()).put("afterByPackage", JSONObject())
+            .put("observations", JSONArray())
             .put("method", "automatic_accessibility_tree_before_after")
             .put("appIdentitySource", "Accessibility event packageName")
             .put("dnsCausalityClaimed", false)
@@ -1019,12 +1021,12 @@ object ClickNoorDiagnostics {
                 for (i in 1 until observations.length()) trimmed.put(observations.get(i))
                 trimmed.put(JSONObject().put("at", now).put("phase", phase).put("packageName", packageName)
                     .put("state", state).put("confidence", confidence).put("nodeCount", nodeCount)
-                    .put("evidence", evidence.take(160)))
+                    .put("evidence", evidence.take(700)))
                 session.put("observations", trimmed)
             } else {
                 observations.put(JSONObject().put("at", now).put("phase", phase).put("packageName", packageName)
                     .put("state", state).put("confidence", confidence).put("nodeCount", nodeCount)
-                    .put("evidence", evidence.take(160)))
+                    .put("evidence", evidence.take(700)))
                 session.put("observations", observations)
             }
             prefs.edit().putString(KEY_ACTIVE_AUTO_AD_COMPARISON, session.toString()).apply()
@@ -1041,6 +1043,25 @@ object ClickNoorDiagnostics {
         val session = try {
             prefs.getString(KEY_ACTIVE_AUTO_AD_COMPARISON, null)?.let { JSONObject(it) }
         } catch (_: Exception) { null } ?: return false
+        val targetPackage = session.optString("targetPackage")
+        val before = session.optJSONObject("beforeByPackage") ?: JSONObject()
+        val after = session.optJSONObject("afterByPackage") ?: JSONObject()
+        val beforeStats = before.optJSONObject(targetPackage)
+        val afterStats = after.optJSONObject(targetPackage)
+        if (targetPackage.isBlank() || beforeStats == null ||
+            beforeStats.optInt("observationCount") == 0 ||
+            afterStats == null || afterStats.optInt("observationCount") == 0) {
+            val reason = when {
+                targetPackage.isBlank() -> "target_app_not_detected_before_filter"
+                afterStats == null || afterStats.optInt("observationCount") == 0 -> "same_target_app_not_observed_after_filter"
+                else -> "baseline_observation_missing"
+            }
+            log(app, "ad_ui_comparison", "finish_blocked_waiting_for_after_observation",
+                "reason=" + reason + "; targetPackage=" + targetPackage.ifBlank { "none" } +
+                    "; filter_running=" + app.getSharedPreferences("clicknoor_ai_learning", Context.MODE_PRIVATE)
+                        .getBoolean("clickNoorDnsVpnRunning", false))
+            return false
+        }
         session.put("active", false).put("endedAt", System.currentTimeMillis())
             .put("durationMs", (System.currentTimeMillis() - session.optLong("startedAt")).coerceAtLeast(0L))
         session.put("comparison", buildAutomaticAdComparison(session))
