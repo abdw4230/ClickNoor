@@ -2,6 +2,15 @@ package com.clicknoor.app
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.widget.TextView
+import android.widget.LinearLayout
+import android.widget.Button
+import android.view.WindowManager
+import android.view.Gravity
+import android.graphics.drawable.GradientDrawable
+import android.graphics.Typeface
+import android.graphics.Color
+import android.content.ClipData
 import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Looper
@@ -40,6 +49,8 @@ object AutomaticAdUiDetector {
     private val recentEventSignals = ConcurrentHashMap<String, EventSignal>()
     private val baselinePackages = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var comparisonSessionStartedAt = 0L
+    private val floatingOverlays = ConcurrentHashMap<String, android.view.View>()
+    private val floatingOverlayManagers = ConcurrentHashMap<String, WindowManager>()
 
     private val adTextMarkers = listOf(
         "sponsored", "advertisement", "ad choices", "why this ad",
@@ -474,6 +485,7 @@ object AutomaticAdUiDetector {
             ClickNoorDiagnostics.recordAutomaticAdUiObservation(
                 service, expectedPackage, state, confidence, evidence.joinToString(","), visited
             )
+            updateFloatingStatus(service, expectedPackage)
             val previous = lastState.put(expectedPackage, state)
             if (previous == state) return
             val transition = when {
@@ -494,4 +506,108 @@ object AutomaticAdUiDetector {
             try { root.recycle() } catch (_: Exception) { }
         }
     }
+    /** Shows progress above the tested app without taking focus or leaving it. */
+    private fun updateFloatingStatus(service: AccessibilityService, packageName: String) {
+        try {
+            val status = ClickNoorDiagnostics.automaticAdComparisonUiStatus(service, packageName)
+            val state = status.optString("status")
+            if (state == "completed_unconfirmed") { removeFloatingStatus(packageName); return }
+            val manager = service.getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager
+            var panel = floatingOverlays[packageName] as? LinearLayout
+            if (panel == null) {
+                val density = service.resources.displayMetrics.density
+                fun dp(value: Int) = (value * density).toInt()
+                panel = LinearLayout(service).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                    background = GradientDrawable().apply {
+                        setColor(Color.rgb(24, 34, 48)); cornerRadius = dp(14).toFloat()
+                        setStroke(dp(1), Color.rgb(78, 142, 190))
+                    }
+                    elevation = dp(10).toFloat()
+                }
+                val title = TextView(service).apply {
+                    tag = "clicknoor_status_title"; textSize = 14f; setTextColor(Color.WHITE)
+                    typeface = Typeface.DEFAULT_BOLD
+                }
+                val detail = TextView(service).apply {
+                    tag = "clicknoor_status_detail"; textSize = 12f; setTextColor(Color.LTGRAY)
+                    setPadding(0, dp(3), 0, dp(7))
+                }
+                val actions = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+                val copy = Button(service).apply {
+                    text = "نسخ التقرير الآن"; textSize = 12f; isAllCaps = false
+                    setOnClickListener {
+                        val current = ClickNoorDiagnostics.automaticAdComparisonUiStatus(service, packageName)
+                        if (current.optString("status") == "confirmed" || current.optString("status") == "visible") {
+                            val clipboard = service.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("ClickNoor diagnostics", ClickNoorDiagnostics.export(service)))
+                            text = "تم نسخ التقرير"
+                        } else {
+                            text = "الفحص لم يكتمل"
+                        }
+                    }
+                }
+                val close = Button(service).apply {
+                    text = "إخفاء"; textSize = 12f; isAllCaps = false
+                    setOnClickListener { removeFloatingStatus(packageName) }
+                }
+                actions.addView(copy); actions.addView(close)
+                panel.addView(title); panel.addView(detail); panel.addView(actions)
+                val params = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    android.graphics.PixelFormat.TRANSLUCENT
+                ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = dp(42) }
+                manager.addView(panel, params)
+                floatingOverlays[packageName] = panel
+                floatingOverlayManagers[packageName] = manager
+            }
+            val title = panel.findViewWithTag<TextView>("clicknoor_status_title")
+            val detail = panel.findViewWithTag<TextView>("clicknoor_status_detail")
+            val appName = status.optString("appLabel").ifBlank { "التطبيق المختبَر" }
+            when (state) {
+                "confirmed" -> {
+                    title.text = "✓ تم الفحص — لم يظهر الإعلان"
+                    detail.text = "اكتمل التأكيد في $appName. انسخ التقرير الآن."
+                    title.setTextColor(Color.rgb(120, 235, 170))
+                }
+                "visible" -> {
+                    title.text = "⚠ تم الفحص — الإعلان ما زال ظاهرًا"
+                    detail.text = "رُصد الإعلان بعد الحجب في $appName. انسخ التقرير لمعرفة النتيجة."
+                    title.setTextColor(Color.rgb(255, 190, 110))
+                }
+                "not_observable" -> {
+                    title.text = "الفحص متوقف مؤقتًا"
+                    detail.text = "واجهة $appName غير قابلة للرصد. أظهر التطبيق على الشاشة لاستكمال الفحص."
+                    title.setTextColor(Color.rgb(255, 210, 120))
+                }
+                "checks_done_verifying" -> {
+                    title.text = "اكتملت فحوص الواجهة — جارٍ التحقق"
+                    detail.text = "اكتملت الفحوص المتتالية. نتحقق الآن من الإنترنت وطلبات الحجب."
+                    title.setTextColor(Color.WHITE)
+                }
+                "before_phase" -> {
+                    title.text = "فحص ما قبل الحجب جارٍ"
+                    detail.text = "اترك $appName مفتوحًا حتى يتم تسجيل خط الأساس."
+                    title.setTextColor(Color.WHITE)
+                }
+                else -> {
+                    title.text = "فحص ما بعد الحجب جارٍ"
+                    detail.text = "التقدم: ${status.optInt("count")}/5 فحوص متتالية — اترك التطبيق مفتوحًا."
+                    title.setTextColor(Color.WHITE)
+                }
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun removeFloatingStatus(packageName: String) {
+        val view = floatingOverlays.remove(packageName) ?: return
+        val manager = floatingOverlayManagers.remove(packageName) ?: return
+        try { manager.removeView(view) } catch (_: Exception) { }
+    }
+
 }
