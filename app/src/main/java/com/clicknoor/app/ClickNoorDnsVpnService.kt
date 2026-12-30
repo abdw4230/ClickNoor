@@ -207,12 +207,14 @@ class ClickNoorDnsVpnService : VpnService() {
         val blocked = isBlocked(host)
         ClickNoorNetworkDiagnostics.recordDnsStage(if (blocked) "ipv4_domain_block_match" else "ipv4_domain_allowed")
         if (blocked) {
+            ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(host, "blocked_match")
             ClickNoorNetworkDiagnostics.recordDnsStage("blocked_domain_response_requested")
             ClickNoorDiagnostics.log(this, "ad_filter", "blocked_domain_match", "domain=$host; ipVersion=4")
         }
         val dnsResponse = if (blocked) {
             ClickNoorNetworkDiagnostics.recordDnsDecision(true)
             ClickNoorNetworkDiagnostics.recordDnsStage("blocked_domain_response_built")
+            ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(host, "blocked_reply_built")
             blockedResponse(dnsQuery)
         } else {
             val forwarded = forwardDns(dnsQuery, host)
@@ -279,12 +281,14 @@ class ClickNoorDnsVpnService : VpnService() {
         val blocked = isBlocked(host)
         ClickNoorNetworkDiagnostics.recordDnsStage(if (blocked) "ipv6_domain_block_match" else "ipv6_domain_allowed")
         if (blocked) {
+            ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(host, "blocked_match")
             ClickNoorNetworkDiagnostics.recordDnsStage("blocked_domain_response_requested")
             ClickNoorDiagnostics.log(this, "ad_filter", "blocked_domain_match", "domain=$host; ipVersion=6")
         }
         val response = if (blocked) {
             ClickNoorNetworkDiagnostics.recordDnsDecision(true)
             ClickNoorNetworkDiagnostics.recordDnsStage("blocked_domain_response_built")
+            ClickNoorNetworkDiagnostics.recordSelfTestDnsStage(host, "blocked_reply_built")
             blockedResponse(query)
         } else {
             val forwarded = forwardDns(query, host)
@@ -371,10 +375,6 @@ class ClickNoorDnsVpnService : VpnService() {
         val directUpstreamOk = upstreamReply != null && upstreamReply.size >= 12 &&
             (upstreamFlags and 0x8000) != 0 && (upstreamFlags and 0x000f) == 0
 
-        val beforeBlockedPackets = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived()
-        val beforeBlockedMatches = ClickNoorNetworkDiagnostics.currentBlockedDomainMatches()
-        val beforeBlockedReplies = ClickNoorNetworkDiagnostics.currentDnsStageCount("blocked_domain_response_built")
-        val beforeBlockedWrites = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun")
         val blockedHost = "clicknoor-selftest-" + System.currentTimeMillis() + ".doubleclick.net"
         var systemResolverBlocked = false
         var blockedLookupError = ""
@@ -383,15 +383,17 @@ class ClickNoorDnsVpnService : VpnService() {
             blockedLookupError = "unexpected_address_returned"
         } catch (e: java.net.UnknownHostException) {
             systemResolverBlocked = true
-            blockedLookupError = "nxdomain_or_unresolved"
+            blockedLookupError = "unknown_host_after_block_test"
         } catch (e: Exception) {
             blockedLookupError = e.javaClass.simpleName
         }
-        val blockedPacketDelta = ClickNoorNetworkDiagnostics.currentDnsPacketsReceived() - beforeBlockedPackets
-        val blockedMatchDelta = ClickNoorNetworkDiagnostics.currentBlockedDomainMatches() - beforeBlockedMatches
-        val blockedReplyDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("blocked_domain_response_built") - beforeBlockedReplies
-        val blockedWriteDelta = ClickNoorNetworkDiagnostics.currentDnsStageCount("reply_written_to_tun") - beforeBlockedWrites
-        val realBlockedPathPassed = systemResolverBlocked && blockedPacketDelta > 0 && blockedMatchDelta > 0 && blockedReplyDelta > 0 && blockedWriteDelta > 0
+        val blockedEvidence = ClickNoorNetworkDiagnostics.selfTestDnsEvidence(blockedHost)
+        val blockedPacketDelta = blockedEvidence["packet_received"] ?: 0L
+        val blockedMatchDelta = blockedEvidence["blocked_match"] ?: 0L
+        val blockedReplyDelta = blockedEvidence["blocked_reply_built"] ?: 0L
+        val blockedWriteDelta = blockedEvidence["reply_written"] ?: 0L
+        val realBlockedPathPassed = systemResolverBlocked && blockedPacketDelta > 0L &&
+            blockedMatchDelta > 0L && blockedReplyDelta > 0L && blockedWriteDelta > 0L
 
         // Correlate each unique resolver lookup with its own TUN ingress, validated upstream
         // response (including legitimate NXDOMAIN), and successful reply write.
