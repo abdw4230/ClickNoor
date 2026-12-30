@@ -784,8 +784,11 @@ object ClickNoorDiagnostics {
         val currentAppTestDetail = currentAppTest?.optString("detail").orEmpty()
         val currentAppTestConfirmed = currentAppTestDetail.contains("result=blocked_confirmed")
         val currentAppTestFailed = currentAppTestDetail.contains("result=failed")
-        val blockedSelfTest = currentSelfTest?.optString("detail").orEmpty().contains("systemResolverBlockedTest=true")
-        val allowedSelfTest = currentSelfTest?.optString("detail").orEmpty().contains("systemResolverAllowedTest=true")
+        val selfTestDetail = currentSelfTest?.optString("detail").orEmpty()
+        val blockedSelfTest = selfTestDetail.contains("systemResolverBlockedTest=true")
+        val allowedSelfTest = selfTestDetail.contains("systemResolverAllowedTest=true")
+        val allowedOutcome = selfTestDetail.substringAfter("allowedLookupOutcome=", "").substringBefore(";").ifBlank { "not_reported" }
+        val blockedWriteObserved = selfTestDetail.substringAfter("blockedReplyWriteDelta=", "").substringBefore(";").toLongOrNull()?.let { it > 0L } ?: false
         val verdict = when {
             latestTunnelFailureAt > latestTunnelStartedAt -> "TECHNICAL_FAILURE_CONFIRMED"
             currentAppTestConfirmed -> "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
@@ -815,7 +818,9 @@ object ClickNoorDiagnostics {
             .put("latestRealAppTestResult", currentAppTestDetail.ifBlank { "not_run_in_current_tunnel_session" })
             .put("realAppAttributionAvailable", false)
             .put("dnsBlockedSelfTestPassed", blockedSelfTest)
+            .put("dnsBlockedSelfTestReplyWriteObserved", blockedWriteObserved)
             .put("dnsAllowedSelfTestPassed", allowedSelfTest)
+            .put("dnsAllowedSelfTestOutcome", allowedOutcome)
             .put("currentTunnelStartedAt", currentTunnelStartedAt)
             .put("blockedDomainMatchCount", blockedMatches ?: JSONObject.NULL)
             .put("allowedForwardedQueryCount", allowedQueries ?: JSONObject.NULL)
