@@ -401,7 +401,7 @@ class ClickNoorDnsVpnService : VpnService() {
         var allowedTestHost = ""
         var allowedAttemptCount = 0
         repeat(2) { attempt ->
-            if (ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_response_validated") - beforeAllowedValidated == 0) {
+            if (ClickNoorNetworkDiagnostics.currentDnsStageCount("upstream_response_validated") - beforeAllowedValidated == 0L) {
                 allowedAttemptCount++
                 allowedTestHost = "clicknoor-selftest-$testNonce-$attempt.example.com"
                 try {
