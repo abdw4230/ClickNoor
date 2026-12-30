@@ -57,7 +57,10 @@ object AutomaticAdUiDetector {
     )
     private val adIdMarkers = listOf(
         "ad_view", "adview", "ad_container", "adcontainer", "ad_banner",
-        "adbanner", "native_ad", "nativead", "banner_ad", "bannerad"
+        "adbanner", "native_ad", "nativead", "banner_ad", "bannerad",
+        "ad_unit", "adunit", "ad_frame", "adframe", "ad_slot", "adslot",
+        "google_ads", "googleads", "admob", "fb_ad", "facebook_ad",
+        "unity_ads", "unityads", "applovin_ad", "pangle_ad"
     )
 
     private fun isEligibleUserApp(service: AccessibilityService, pkg: String): Boolean {
@@ -232,6 +235,8 @@ object AutomaticAdUiDetector {
             var adOpportunity = false
             var visibleAdText = false
             val evidence = LinkedHashSet<String>()
+            // Keep a privacy-safe tree fingerprint (class/resource IDs only).
+            val treeHints = ArrayList<String>()
 
             while (queue.isNotEmpty() && visited < MAX_NODES) {
                 val (node, depth) = queue.removeFirst()
@@ -247,6 +252,11 @@ object AutomaticAdUiDetector {
                             val text = node.text?.toString().orEmpty().lowercase()
                             val desc = node.contentDescription?.toString().orEmpty().lowercase()
                             val combined = "$text $desc"
+                            if (treeHints.size < 10) {
+                                val classHint = cls.substringAfterLast('.').take(36).ifBlank { "unknown" }
+                                val idHint = id.substringAfterLast('/').take(42)
+                                treeHints.add(classHint + (if (idHint.isNotBlank()) "#" + idHint else "") + "[c=" + node.childCount + ",k=" + node.isClickable + "]")
+                            }
 
                             val classMatch = adClassMarkers.any { cls.contains(it) }
                             val sdkClassMatch = adSdkClassMarkers.any { cls.contains(it) }
@@ -317,6 +327,9 @@ object AutomaticAdUiDetector {
                 }
             }
 
+            if (state == "not_observable" && treeHints.isNotEmpty()) {
+                evidence.add("tree_shape:" + treeHints.joinToString("|").take(360))
+            }
             ClickNoorDiagnostics.recordAutomaticAdUiObservation(
                 service, expectedPackage, state, confidence, evidence.joinToString(","), visited
             )
