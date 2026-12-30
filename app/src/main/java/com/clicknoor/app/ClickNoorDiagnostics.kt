@@ -214,6 +214,7 @@ object ClickNoorDiagnostics {
         }
         val diagnosticLimit = when {
             area == "ad_ui_auto" -> 900
+            area == "ad_source" -> 1800
             area == "crash" || action.contains("exception", true) -> 6000
             area == "lifecycle" && action == "activity_resumed" -> 1200
             area == "system" -> 1000
