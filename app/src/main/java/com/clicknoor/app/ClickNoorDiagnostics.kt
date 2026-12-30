@@ -3,9 +3,6 @@ package com.clicknoor.app
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.SharedPreferences
@@ -969,7 +966,6 @@ object ClickNoorDiagnostics {
             .put("appIdentitySource", "Accessibility event packageName")
             .put("dnsCausalityClaimed", false)
         prefs.edit().putString(KEY_ACTIVE_AUTO_AD_COMPARISON, session.toString()).commit()
-        updateAutomaticAdComparisonNotification(app, session, null)
         log(app, "ad_ui_comparison", "comparison_started",
             "phase=before; package_identity=automatic; filter_running=false")
         // Measure the physical/default internet path at the start of the baseline.
@@ -1050,94 +1046,12 @@ object ClickNoorDiagnostics {
                 session.put("observations", observations)
             }
             prefs.edit().putString(KEY_ACTIVE_AUTO_AD_COMPARISON, session.toString()).apply()
-            updateAutomaticAdComparisonNotification(app, session, stats)
         } catch (error: Exception) {
             log(app, "ad_ui_comparison", "observation_record_failed",
                 "package=$packageName; error=\${error.javaClass.simpleName}")
         }
     }
 
-    private const val AUTO_AD_NOTIFICATION_CHANNEL = "clicknoor_ad_comparison"
-    private const val AUTO_AD_NOTIFICATION_ID = 21350
-
-    /** Keeps a persistent Android notification visible while the automatic before/after test runs. */
-    private fun updateAutomaticAdComparisonNotification(context: Context, session: JSONObject, stats: JSONObject?) {
-        try {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(AUTO_AD_NOTIFICATION_CHANNEL) == null) {
-                manager.createNotificationChannel(NotificationChannel(
-                    AUTO_AD_NOTIFICATION_CHANNEL, "فحص حجب الإعلانات", NotificationManager.IMPORTANCE_LOW
-                ).apply { description = "حالة فحص الإعلانات التلقائي قبل الحجب وبعده" })
-            }
-            val active = session.optBoolean("active", false)
-            val phase = session.optString("phase", "before")
-            val filterRunning = context.getSharedPreferences("clicknoor_ai_learning", Context.MODE_PRIVATE)
-                .getBoolean("clickNoorDnsVpnRunning", false)
-            val targetPackage = session.optString("targetPackage")
-            val appLabel = stats?.optString("appLabel")?.takeIf { !it.isNullOrBlank() }
-                ?: targetPackage.takeIf { it.isNotBlank() } ?: "التطبيق المختبَر"
-            val count = stats?.optInt("consecutiveNoAdMarkerCount", 0) ?: 0
-            val duration = stats?.optLong("consecutiveNoAdMarkerDurationMs", 0L) ?: 0L
-            val evidence = automaticAdComparisonEvidence(context)
-            val packages = evidence.optJSONObject("comparison")?.optJSONArray("packages")
-            var confirmed = false
-            var visible = false
-            if (packages != null) for (i in 0 until packages.length()) {
-                val item = packages.optJSONObject(i) ?: continue
-                if (item.optString("packageName") == targetPackage) {
-                    confirmed = item.optBoolean("adNotDisplayedConfirmed", false)
-                    visible = item.optString("outcome") == "AD_STILL_VISIBLE_IN_TESTED_APP"
-                    break
-                }
-            }
-            val completed = confirmed || visible || !active
-            val title: String
-            val message: String
-            when {
-                confirmed -> {
-                    title = "اكتمل فحص ما بعد الحجب"
-                    message = "تم تأكيد عدم ظهور الإعلان في $appLabel. يمكنك نسخ التقرير."
-                }
-                visible -> {
-                    title = "اكتمل الفحص — الإعلان ما زال ظاهرًا"
-                    message = "رُصد الإعلان في $appLabel بعد الحجب. افتح التشخيص لعرض النتيجة."
-                }
-                !active -> {
-                    title = "انتهت مقارنة الإعلانات"
-                    message = "افتح سجل التشخيص لعرض النتيجة."
-                }
-                !filterRunning || phase != "after" -> {
-                    title = "فحص الإعلانات يعمل — مرحلة ما قبل الحجب"
-                    message = if (targetPackage.isBlank()) "افتح التطبيق الذي تظهر فيه الإعلانات لتحديده تلقائيًا."
-                        else "تم تحديد $appLabel. سجّل خط الأساس ثم فعّل الحجب."
-                }
-                count >= 5 && duration >= 2500L -> {
-                    title = "اكتملت فحوص الواجهة"
-                    message = "اكتملت 5 فحوص متتالية على الأقل. جارٍ التحقق من سلامة الإنترنت وطلبات الحجب."
-                }
-                stats?.optString("lastState") == "not_observable" -> {
-                    title = "فحص الإعلانات متوقف مؤقتًا"
-                    message = "واجهة $appLabel غير قابلة للرصد الآن. أعد إظهار التطبيق على الشاشة."
-                }
-                else -> {
-                    title = "فحص ما بعد الحجب جارٍ"
-                    message = "التقدم: $count/5 فحوص متتالية، ${duration / 1000.0} ثانية. اترك التطبيق مفتوحًا."
-                }
-            }
-            val notification = Notification.Builder(context, AUTO_AD_NOTIFICATION_CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle(title)
-                .setContentText(message)
-                .setStyle(Notification.BigTextStyle().bigText(message))
-                .setOnlyAlertOnce(true)
-                .setOngoing(!completed)
-                .setAutoCancel(completed)
-                .build()
-            manager.notify(AUTO_AD_NOTIFICATION_ID, notification)
-        } catch (error: Exception) {
-            log(context, "ad_ui_comparison", "status_notification_failed", "error=${error.javaClass.simpleName}")
-        }
-    }
     /**
      * Records an explicit user-visible observation for the automatically detected
      * target app. This is kept separate from Accessibility/DNS evidence because
@@ -1257,7 +1171,6 @@ object ClickNoorDiagnostics {
         prefs.edit().putString(KEY_LAST_AUTO_AD_COMPARISON, session.toString())
             .putString(KEY_AUTO_AD_COMPARISON_HISTORY, history.toString())
             .remove(KEY_ACTIVE_AUTO_AD_COMPARISON).commit()
-        updateAutomaticAdComparisonNotification(app, session, afterStats)
         log(app, "ad_ui_comparison", "comparison_finished",
             "packageCount=${session.optJSONObject("comparison")?.optJSONArray("packages")?.length() ?: 0}; dns_causality_claimed=false")
         return true
