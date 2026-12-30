@@ -190,7 +190,15 @@ object AutomaticAdUiDetector {
         val sdkClassMatch = adSdkClassMarkers.any { sourceClass.contains(it) || eventClass.contains(it) }
         val idMatch = adIdMarkers.any { sourceId.contains(it) }
         val creativeIdMatch = adCreativeIdMarkers.any { sourceId.contains(it) }
-        if (!sourceVisible && source != null) return
+        // A foreground transition into a known Pangle/TT fullscreen ad Activity
+        // is stronger than an empty SDK slot: the SDK has opened its ad surface.
+        // Keep confidence medium because Activity identity alone cannot prove
+        // that creative pixels were successfully rendered.
+        val fullScreenAdActivityMatch =
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                (eventClass.contains("ttfullscreen") ||
+                    eventClass.contains("ttrewardvideoactivity"))
+        if (!sourceVisible && source != null && !fullScreenAdActivityMatch) return
 
         // Preserve only structural identity from the event source. This helps
         // identify which ad SDK/view generated a positive signal when the later
@@ -207,6 +215,9 @@ object AutomaticAdUiDetector {
         val signal = when {
             labelMatch -> EventSignal("ad_visible", "high",
                 "accessibility_event_ad_label" + if (structuralIdentity.isNotBlank()) ";$structuralIdentity" else "",
+                SystemClock.elapsedRealtime())
+            fullScreenAdActivityMatch -> EventSignal("ad_visible", "medium",
+                "accessibility_event_fullscreen_ad_activity" + if (structuralIdentity.isNotBlank()) ";$structuralIdentity" else "",
                 SystemClock.elapsedRealtime())
             (creativeIdMatch && sourceChildren > 0) ||
                 ((classMatch || sdkClassMatch) && (sourceChildren > 0 || eventText.isNotBlank() ||
@@ -337,13 +348,27 @@ object AutomaticAdUiDetector {
                 handler.postDelayed(retry, 140L)
             } else {
                 rootRetryCount.remove(expectedPackage)
-                ClickNoorDiagnostics.recordAutomaticAdUiObservation(
-                    service, expectedPackage, "not_observable", "low",
-                    "accessibility_root_null_after_retries", 0
-                )
+                // Preserve a fresh positive event signal even when Android does
+                // not expose a retrievable root for a fullscreen SDK window.
+                // Do not downgrade a known ad Activity to "not_observable".
+                val eventSignal = recentEventSignals.remove(expectedPackage)
+                    ?.takeIf { SystemClock.elapsedRealtime() - it.at <= 2500L }
+                if (eventSignal?.state == "ad_visible") {
+                    ClickNoorDiagnostics.recordAutomaticAdUiObservation(
+                        service, expectedPackage, "ad_visible", eventSignal.confidence,
+                        eventSignal.evidence + ";accessibility_root_unavailable_after_event", 0
+                    )
+                    ClickNoorDiagnostics.log(service, "ad_ui_auto", "ad_visible_event_only",
+                        "package=$expectedPackage; confidence=\${eventSignal.confidence}; evidence=\${eventSignal.evidence}; rootUnavailable=true; no_screenshot=true")
+                } else {
+                    ClickNoorDiagnostics.recordAutomaticAdUiObservation(
+                        service, expectedPackage, "not_observable", "low",
+                        "accessibility_root_null_after_retries", 0
+                    )
+                    ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable",
+                        "package=$expectedPackage; reason=accessibility_root_null_after_retries; attempts=$attempt; no_screenshot=true")
+                }
                 updateFloatingStatus(service, expectedPackage)
-                ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable",
-                    "package=$expectedPackage; reason=accessibility_root_null_after_retries; attempts=$attempt; no_screenshot=true")
             }
             return
         }
