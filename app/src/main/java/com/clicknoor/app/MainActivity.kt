@@ -1781,9 +1781,21 @@ class MainActivity : Activity() {
         }, android.widget.LinearLayout.LayoutParams(
             android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(360)
         ))
+        // The report text and every action button must share one vertically
+        // scrollable dialog viewport. Previously only the event text scrolled,
+        // leaving lower actions (especially Delete) clipped on short screens.
+        val dialogContent = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            isVerticalScrollBarEnabled = true
+            addView(panel, android.widget.ScrollView.LayoutParams(
+                android.widget.ScrollView.LayoutParams.MATCH_PARENT,
+                android.widget.ScrollView.LayoutParams.WRAP_CONTENT
+            ))
+        }
         val dialog = AlertDialog.Builder(this)
             .setTitle("سجل التشخيص الشامل — ${ClickNoorDiagnostics.count(this)} حدث")
-            .setView(panel)
+            .setView(dialogContent)
             .setNegativeButton("إغلاق", null)
             .create()
         val actions = android.widget.LinearLayout(this).apply {
