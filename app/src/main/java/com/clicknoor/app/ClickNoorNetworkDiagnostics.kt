@@ -35,6 +35,14 @@ object ClickNoorNetworkDiagnostics {
     private val tunTcp853Packets = AtomicLong(0)
     private val tunUdp853Packets = AtomicLong(0)
     private val dnsStageCounters = java.util.concurrent.ConcurrentHashMap<String, AtomicLong>()
+    private val selfTestHostStages = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, AtomicLong>>()
+    fun recordSelfTestDnsStage(host: String, stage: String) {
+        if (!host.startsWith("clicknoor-selftest-", ignoreCase = true)) return
+        val stages = selfTestHostStages.computeIfAbsent(host.lowercase()) { java.util.concurrent.ConcurrentHashMap() }
+        stages.computeIfAbsent(stage) { AtomicLong(0) }.incrementAndGet()
+    }
+    fun selfTestDnsEvidence(host: String): Map<String, Long> =
+        selfTestHostStages[host.lowercase()]?.mapValues { it.value.get() } ?: emptyMap()
     fun recordDnsStage(stage: String) { dnsStageCounters.computeIfAbsent(stage) { AtomicLong(0) }.incrementAndGet() }
     fun currentDnsStageCount(stage: String): Long = dnsStageCounters[stage]?.get() ?: 0L
 
