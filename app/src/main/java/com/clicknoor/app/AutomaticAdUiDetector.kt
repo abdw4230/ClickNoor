@@ -51,6 +51,7 @@ object AutomaticAdUiDetector {
     @Volatile private var comparisonSessionStartedAt = 0L
     private val floatingOverlays = ConcurrentHashMap<String, android.view.View>()
     private val floatingOverlayManagers = ConcurrentHashMap<String, WindowManager>()
+    private val recurringScans = ConcurrentHashMap<String, Runnable>()
 
     private val adTextMarkers = listOf(
         "sponsored", "advertisement", "ad choices", "why this ad",
@@ -305,6 +306,7 @@ object AutomaticAdUiDetector {
                     service, expectedPackage, "not_observable", "low",
                     "accessibility_root_null_after_retries", 0
                 )
+                updateFloatingStatus(service, expectedPackage)
                 ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable",
                     "package=$expectedPackage; reason=accessibility_root_null_after_retries; attempts=$attempt; no_screenshot=true")
             }
@@ -326,6 +328,7 @@ object AutomaticAdUiDetector {
                         service, expectedPackage, "not_observable", "low",
                         "active_window_package_mismatch_after_retries", 0
                     )
+                    updateFloatingStatus(service, expectedPackage)
                     ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable",
                         "package=$expectedPackage; reason=active_window_package_mismatch_after_retries; actualPackage=$rootPackage; attempts=$attempt; no_screenshot=true")
                 }
@@ -486,6 +489,7 @@ object AutomaticAdUiDetector {
                 service, expectedPackage, state, confidence, evidence.joinToString(","), visited
             )
             updateFloatingStatus(service, expectedPackage)
+            scheduleRecurringScan(service, expectedPackage)
             val previous = lastState.put(expectedPackage, state)
             if (previous == state) return
             val transition = when {
@@ -500,12 +504,30 @@ object AutomaticAdUiDetector {
                 service, expectedPackage, "not_observable", "low",
                 "accessibility_scan_exception:${error.javaClass.simpleName}", 0
             )
+            updateFloatingStatus(service, expectedPackage)
             ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_failed",
                 "package=$expectedPackage; error=${error.javaClass.simpleName}; no_screenshot=true")
         } finally {
             try { root.recycle() } catch (_: Exception) { }
         }
     }
+    private fun scheduleRecurringScan(service: AccessibilityService, packageName: String) {
+        val prefs = service.getSharedPreferences("clicknoor_diagnostics", android.content.Context.MODE_PRIVATE)
+        val raw = prefs.getString(ACTIVE_COMPARISON_KEY, null) ?: return
+        val session = try { JSONObject(raw) } catch (_: Exception) { return }
+        if (!session.optBoolean("active", false) || session.optString("targetPackage") != packageName) return
+        val filterRunning = service.getSharedPreferences("clicknoor_ai_learning", android.content.Context.MODE_PRIVATE)
+            .getBoolean("clickNoorDnsVpnRunning", false)
+        if (!filterRunning) return
+        recurringScans.remove(packageName)?.let { handler.removeCallbacks(it) }
+        val task = Runnable {
+            recurringScans.remove(packageName)
+            scan(service, packageName)
+        }
+        recurringScans[packageName] = task
+        handler.postDelayed(task, 700L)
+    }
+
     /** Shows progress above the tested app without taking focus or leaving it. */
     private fun updateFloatingStatus(service: AccessibilityService, packageName: String) {
         try {
@@ -555,7 +577,7 @@ object AutomaticAdUiDetector {
                 actions.addView(copy); actions.addView(close)
                 panel.addView(title); panel.addView(detail); panel.addView(actions)
                 val params = WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                    service.resources.displayMetrics.widthPixels - dp(24), WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
