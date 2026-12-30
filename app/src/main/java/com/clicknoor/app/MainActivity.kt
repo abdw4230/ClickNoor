@@ -3047,7 +3047,7 @@ class MainActivity : Activity() {
                 val previous = selected[index]
                 selected[index] = value
                 if (previous != value) ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
-                    "route_step_picker_selection_changed", "route=$sourceName; step=\${index + 1}; old=$previous; new=$value; source=\${if(value) "select_all" else "clear_all"}")
+                    "route_step_picker_selection_changed", "route=$sourceName; step=${index + 1}; old=$previous; new=$value; source=${if(value) "select_all" else "clear_all"}")
                 (rows.getChildAt(index * 2) as? CheckBox)?.isChecked = value
             }
         }
@@ -3082,7 +3082,7 @@ class MainActivity : Activity() {
                     val previous = selected[index]
                     selected[index] = checked
                     if (previous != checked) ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
-                        "route_step_picker_selection_changed", "route=$sourceName; step=\${index + 1}; target=$label; old=$previous; new=$checked; source=user")
+                        "route_step_picker_selection_changed", "route=$sourceName; step=${index + 1}; target=$label; old=$previous; new=$checked; source=user")
                 }
             }
             rows.addView(check, LinearLayout.LayoutParams(-1, -2))
@@ -5099,7 +5099,7 @@ class MainActivity : Activity() {
             diagnosticSelectionFields.forEach { (option, checked) ->
                 val previous = step.optBoolean(option, option == "enabled")
                 if (previous != checked) ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
-                    "step_selection_changed", "step=\${index + 1}; target=\${step.optString("targetLabel").ifBlank { step.optString("text") }.take(80)}; option=$option; old=$previous; new=$checked; editor=alternate")
+                    "step_selection_changed", "step=${index + 1}; target=${step.optString("targetLabel").ifBlank { step.optString("text") }.take(80)}; option=$option; old=$previous; new=$checked; editor=alternate")
             }
             step.put("preDelayMs", ((preDelaySeconds.text.toString().toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceIn(0L, 120000L))
                 .put("preDelayStep", when ((preDelayEditor.first.tag as Spinner).selectedItemPosition) { 2 -> 2; 3 -> 5; else -> 1 })
