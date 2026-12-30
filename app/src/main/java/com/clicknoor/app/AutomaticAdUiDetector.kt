@@ -160,7 +160,7 @@ object AutomaticAdUiDetector {
      * WebView/SDK surfaces). Keep only a short-lived, privacy-safe classification;
      * never persist the actual UI text.
      */
-    private fun collectEventSignal(event: AccessibilityEvent, pkg: String) {
+    private fun collectEventSignal(service: AccessibilityService, event: AccessibilityEvent, pkg: String) {
         val source = try { event.source } catch (_: Exception) { null }
         var sourceClass = ""
         var sourceId = ""
@@ -258,7 +258,7 @@ object AutomaticAdUiDetector {
         }
         val pkg = event.packageName?.toString()?.trim().orEmpty()
         if (!isEligibleUserApp(service, pkg) || !belongsToCurrentComparison(service, pkg)) return
-        collectEventSignal(event, pkg)
+        collectEventSignal(service, event, pkg)
         // A positive ad impression/container signal is time-sensitive. Run a
         // prioritized tree scan almost immediately instead of waiting for the
         // ordinary debounce or minimum scan interval.
