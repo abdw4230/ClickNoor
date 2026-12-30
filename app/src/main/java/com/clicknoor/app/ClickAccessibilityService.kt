@@ -4163,7 +4163,9 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      }
      return
     }
-    aiStepEventBaseline=aiStepUiEventCount;aiStepLocalBaselineSignature=aiWindowLocalSignature()
+    ClickNoorDiagnostics.log(this,"route_execution","step_conditions_passed_dispatching",
+   "executionId=$diagnosticExecutionId; mode=$diagnosticMode; step=${index+1}; type=$type; enabled=true")
+  aiStepEventBaseline=aiStepUiEventCount;aiStepLocalBaselineSignature=aiWindowLocalSignature()
     aiStepLastEventType=""
     aiStepLastEventText=""
     if(numberedFileSearch){
@@ -5573,6 +5575,11 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   }
   return positioned
  }
+ private fun routeOptionWasExplicitlyEdited(step:org.json.JSONObject, option:String):Boolean =
+  step.optJSONObject("userSelectionOverrides")?.optBoolean(option,false)==true
+ private fun routeStepWasExplicitlyDisabled(step:org.json.JSONObject):Boolean =
+  !step.optBoolean("enabled",true)
+
  private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
   if(steps.length()<2)return 0
   // Boundary markers are positional; clear stale positions after route edits.
@@ -5592,6 +5599,10 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    for(i in 0 until steps.length()){
     val item=steps.optJSONObject(i)?:continue
     if(item.optBoolean("vpnCountrySelectStep",false))continue
+    if(routeOptionWasExplicitlyEdited(item,"vpnCountrySelectStep")){
+     ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${i+1}; option=vpnCountrySelectStep; selected=false; source=country_label_heuristic")
+     continue
+    }
     val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel")
      .map{item.optString(it).orEmpty()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
     val countryPicker=listOf("choose country","select country","country selection","الدولة","اختار الدولة","اختر الدولة","اختيار الدولة")
@@ -5657,6 +5668,10 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    }
    if(matched!=null){
     val countryStep=steps.optJSONObject(matched)?:continue
+    if(routeOptionWasExplicitlyEdited(countryStep,"vpnCountrySelectStep")){
+     ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${matched+1}; option=vpnCountrySelectStep; selected=false; source=server_parent_country_match")
+     continue
+    }
     countryStep.put("vpnCountrySelectStep",true).put("vpnCountryName",parentName)
     if(!countryStep.has("enabled"))countryStep.put("enabled",true)
     steps.put(matched,countryStep)
@@ -5685,6 +5700,10 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   if(selections.isEmpty())return 0
   for((selected,country) in selections){
    val countryStep=steps.optJSONObject(selected)?:continue
+   if(routeOptionWasExplicitlyEdited(countryStep,"vpnCountrySelectStep")){
+    ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${selected+1}; option=vpnCountrySelectStep; selected=false; source=country_name_detection")
+    continue
+   }
    countryStep.put("vpnCountrySelectStep",true).put("vpnCountryName",country)
     .put("vpnCountryOnceForServers",true)
    // Preserve the editor checkbox. Only initialize enabled for legacy steps
@@ -5736,12 +5755,20 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   var marked=0
   for(i in changeIndexes){
    val st=steps.optJSONObject(i)?:continue
+   if(routeOptionWasExplicitlyEdited(st,"vpnServerSelectStep") || routeStepWasExplicitlyDisabled(st)){
+    ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${i+1}; option=vpnServerSelectStep; selected=${st.optBoolean("vpnServerSelectStep",false)}; enabled=${st.optBoolean("enabled",true)}; source=change_open_heuristic")
+    continue
+   }
    st.put("vpnServerSelectStep",true).put("vpnServerName","تغيير تلقائي").put("vpnChangeOnlyMode",true)
    if(!st.has("enabled"))st.put("enabled",true)
    steps.put(i,st);marked++
   }
   for(i in openIndexes){
    val st=steps.optJSONObject(i)?:continue
+   if(routeOptionWasExplicitlyEdited(st,"vpnOpenStep") || routeStepWasExplicitlyDisabled(st)){
+    ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${i+1}; option=vpnOpenStep; selected=${st.optBoolean("vpnOpenStep",false)}; enabled=${st.optBoolean("enabled",true)}; source=change_open_heuristic")
+    continue
+   }
    st.put("vpnOpenStep",true).put("vpnOpenOncePerEntry",true)
    if(!st.has("enabled"))st.put("enabled",true)
    steps.put(i,st);marked++
@@ -5760,6 +5787,10 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   for(i in 0 until steps.length()){
    val step=steps.optJSONObject(i)?:continue
    if(step.optBoolean("vpnOpenStep",false))continue
+   if(routeOptionWasExplicitlyEdited(step,"vpnOpenStep") || routeStepWasExplicitlyDisabled(step)){
+    ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${i+1}; option=vpnOpenStep; selected=${step.optBoolean("vpnOpenStep",false)}; enabled=${step.optBoolean("enabled",true)}; source=open_label_heuristic")
+    continue
+   }
    val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
     .map{step.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").trim().lowercase(java.util.Locale.ROOT)
    if(label.isBlank())continue
@@ -7995,7 +8026,19 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
 
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  val diagnosticMode=when {
+   aiVpnQuickRouteTestMode -> "quick_test"
+   aiVpnSpeedInspectionMode -> "instant_check"
+   aiVpnProfileTestMode -> "vpn_profile_test"
+   else -> "normal_route"
+  }
+  val diagnosticExecutionId=diagnosticRouteStartedAt
   val diagnosticStep=steps.optJSONObject(index)
+  val diagnosticOptions=listOf("enabled","vpnCountrySelectStep","vpnServerSelectStep","vpnOpenStep","vpnServerMenuStep","androidPermissionStep","temporaryAdProtectionStep","waitForTarget","waitForCoverToPass","coordinateOnly","captureNumericId","numberedFileByCycle","verifyAppExit")
+   .filter{diagnosticStep?.has(it)==true}
+   .joinToString(","){key->key+"="+diagnosticStep?.optBoolean(key,false)}
+  ClickNoorDiagnostics.log(this,"route_execution","step_runtime_input_received",
+   "executionId=$diagnosticExecutionId; mode=$diagnosticMode; step=${index+1}; type=${diagnosticStep?.optString("type").orEmpty()}; enabled=${diagnosticStep?.optBoolean("enabled",true)}; options=$diagnosticOptions")
   val diagnosticTarget=when{
    diagnosticStep?.optBoolean("vpnCountrySelectStep",false)==true -> "country:"+diagnosticStep.optString("vpnCountryName").take(80)
    diagnosticStep?.optBoolean("vpnServerSelectStep",false)==true -> "server:"+diagnosticStep.optString("vpnServerName").ifBlank{diagnosticStep.optString("targetLabel")}.take(80)
