@@ -32,6 +32,8 @@ object AutomaticAdUiDetector {
     private val lastScanAt = ConcurrentHashMap<String, Long>()
     private val lastState = ConcurrentHashMap<String, String>()
     private val rootRetryCount = ConcurrentHashMap<String, Int>()
+    private data class EventSignal(val state: String, val confidence: String, val evidence: String, val at: Long)
+    private val recentEventSignals = ConcurrentHashMap<String, EventSignal>()
     private val baselinePackages = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var comparisonSessionStartedAt = 0L
 
@@ -134,6 +136,59 @@ object AutomaticAdUiDetector {
         return targetPackage.isNotBlank() && pkg == targetPackage
     }
 
+    /**
+     * Accessibility events can expose the ad label or ad-view resource ID even
+     * when the later root-window traversal omits that node (common with rebuilt
+     * WebView/SDK surfaces). Keep only a short-lived, privacy-safe classification;
+     * never persist the actual UI text.
+     */
+    private fun collectEventSignal(event: AccessibilityEvent, pkg: String) {
+        val source = try { event.source } catch (_: Exception) { null }
+        var sourceClass = ""
+        var sourceId = ""
+        var sourceChildren = 0
+        var sourceVisible = true
+        try {
+            if (source != null) {
+                sourceClass = source.className?.toString().orEmpty().lowercase()
+                sourceId = source.viewIdResourceName?.lowercase().orEmpty()
+                sourceChildren = source.childCount
+                sourceVisible = source.isVisibleToUser
+            }
+        } catch (_: Exception) {
+            sourceVisible = false
+        } finally {
+            try { source?.recycle() } catch (_: Exception) { }
+        }
+        val eventClass = event.className?.toString().orEmpty().lowercase()
+        val eventText = buildString {
+            try { event.text.forEach { append(it?.toString().orEmpty()).append(' ') } } catch (_: Exception) { }
+            try { append(event.contentDescription?.toString().orEmpty()) } catch (_: Exception) { }
+        }.lowercase()
+        val combined = "$eventText $sourceClass $eventClass"
+        val labelMatch = adTextMarkers.any { combined.contains(it) }
+        val opportunityMatch = opportunityMarkers.any { combined.contains(it) }
+        val classMatch = adClassMarkers.any { sourceClass.contains(it) || eventClass.contains(it) }
+        val sdkClassMatch = adSdkClassMarkers.any { sourceClass.contains(it) || eventClass.contains(it) }
+        val idMatch = adIdMarkers.any { sourceId.contains(it) }
+        val creativeIdMatch = adCreativeIdMarkers.any { sourceId.contains(it) }
+        if (!sourceVisible && source != null) return
+
+        val signal = when {
+            labelMatch -> EventSignal("ad_visible", "high", "accessibility_event_ad_label", SystemClock.elapsedRealtime())
+            (creativeIdMatch && sourceChildren > 0) ||
+                ((classMatch || sdkClassMatch) && (sourceChildren > 0 || eventText.isNotBlank())) ->
+                EventSignal("ad_visible", "medium", "accessibility_event_populated_ad_view", SystemClock.elapsedRealtime())
+            idMatch || classMatch || sdkClassMatch ->
+                EventSignal("ad_slot_empty_or_unfilled", "medium", "accessibility_event_ad_container", SystemClock.elapsedRealtime())
+            opportunityMatch ->
+                EventSignal("rewarded_ad_action_available", "medium", "accessibility_event_rewarded_action", SystemClock.elapsedRealtime())
+            else -> null
+        } ?: return
+
+        recentEventSignals[pkg] = signal
+    }
+
     fun onAccessibilityEvent(service: AccessibilityService, event: AccessibilityEvent) {
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
@@ -145,6 +200,7 @@ object AutomaticAdUiDetector {
         }
         val pkg = event.packageName?.toString()?.trim().orEmpty()
         if (!isEligibleUserApp(service, pkg) || !belongsToCurrentComparison(service, pkg)) return
+        collectEventSignal(event, pkg)
 
         pending.remove(pkg)?.let { handler.removeCallbacks(it) }
         val task = Runnable {
@@ -338,6 +394,26 @@ object AutomaticAdUiDetector {
             }
             while (queue.isNotEmpty()) {
                 try { queue.removeFirst().first.recycle() } catch (_: Exception) { }
+            }
+
+            // Merge a recent signal from the triggering Accessibility event.
+            // Event text/resource IDs can be available even when the root tree is incomplete.
+            val eventSignal = recentEventSignals.remove(expectedPackage)
+                ?.takeIf { SystemClock.elapsedRealtime() - it.at <= 2500L }
+            when (eventSignal?.state) {
+                "ad_visible" -> {
+                    adCreative = true
+                    if (eventSignal.confidence == "high") visibleAdText = true
+                    evidence.add(eventSignal.evidence)
+                }
+                "ad_slot_empty_or_unfilled" -> {
+                    adContainer = true
+                    evidence.add(eventSignal.evidence)
+                }
+                "rewarded_ad_action_available" -> {
+                    adOpportunity = true
+                    evidence.add(eventSignal.evidence)
+                }
             }
 
             val state: String
