@@ -492,7 +492,7 @@ class ClickNoorDnsVpnService : VpnService() {
         return evidence
     }
 
-    private fun isBlocked(host: String) {
+    private fun isBlocked(host: String): Boolean {
         val normalized = host.trimEnd('.').lowercase()
         return BLOCKED.any { normalized == it || normalized.endsWith(".$it") }
     }
