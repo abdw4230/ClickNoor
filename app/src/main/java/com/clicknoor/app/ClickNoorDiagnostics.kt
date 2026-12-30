@@ -1261,9 +1261,9 @@ object ClickNoorDiagnostics {
         return JSONObject().put("packageCount", results.length()).put("packages", results)
             .put("comparisonRule", "same_package_identity; automatic_accessibility_evidence_and_explicit_user_visual_confirmation_are_separate; rewarded_action_is_not_an_impression; missing_accessibility_marker_is_not_success; DNS_is_not_attributed_to_app")
             .put("userVisualEvidenceType", "explicit_user_confirmation_same_detected_package_before_and_after")
-            .put("userVisualRemovalConfirmed", session.optJSONObject("userVisualBefore")?.optBoolean("adVisible") == true &&
-                session.optJSONObject("userVisualAfter")?.optBoolean("adVisible") == false &&
-                session.optJSONObject("userVisualBefore")?.optString("packageName") == session.optJSONObject("userVisualAfter")?.optString("packageName"))
+            .put("userVisualRemovalConfirmed", (0 until results.length()).any { index ->
+                results.optJSONObject(index)?.optString("outcome") == "user_confirmed_visual_ad_disappeared"
+            })
             .put("dnsCausalityClaimed", false)
     }
 
