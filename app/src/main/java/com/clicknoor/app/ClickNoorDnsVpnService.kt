@@ -36,11 +36,38 @@ class ClickNoorDnsVpnService : VpnService() {
         private const val TUN_IPV6 = "fd00:111:0:0:0:0:0:2"
         private const val DNS_IPV6 = "fd00:111:0:0:0:0:0:1"
         private const val UPSTREAM_DNS = "1.1.1.1"
+        // Ad-serving and ad-SDK endpoints. Match exact domains and their subdomains;
+        // do not block shared TikTok/TikTok CDN hosts or generic media delivery domains.
         private val BLOCKED = setOf(
+            // Google, programmatic, native and recommendation ads.
             "doubleclick.net", "googleadservices.com", "googlesyndication.com",
             "adservice.google.com", "adnxs.com", "adsystem.com", "adform.net",
             "taboola.com", "outbrain.com", "app-measurement.com",
-            "unity3d.com", "applovin.com", "ironsrc.com", "ironsource.com"
+            // Unity, AppLovin and ironSource.
+            "unity3d.com", "applovin.com", "ironsrc.com", "ironsource.com",
+            // ByteDance / Pangle / CSJ ad delivery and SDK endpoints.
+            "pangle.io", "pangle-b.io", "pangle.cn", "tiktokpangle.us",
+            "pangolin-sdk-toutiao.com", "pangolin-sdk-toutiao1.com",
+            "pangolin-sdk-toutiao-b.com", "pangolin-dsp-toutiao.com",
+            "pangolin-dsp-toutiao-b.com", "pangolin.snssdk.com",
+            "pangolin-hl.snssdk.com", "pangolin-lf.snssdk.com",
+            "pangolin-lq.snssdk.com", "pglstatp-sdk-toutiao.com",
+            "pglstatp-snssdk-toutiao.com", "pglstatp-toutiao.com",
+            "pglstatp-toutiao-b.com", "panplayable-toutiao.com",
+            "panplayable-toutiao-b.com", "ad.toutiao.com", "csjplatform.com",
+            "byteadverts.com", "ads3-normal.zijieapi.com",
+            "ads3-normal-hl.zijieapi.com", "ads5-normal.zijieapi.com",
+            "ads5-normal-hl.zijieapi.com", "p3-ad-sign.byteimg.com",
+            "p6-ad-sign.byteimg.com", "p9-ad-sign.byteimg.com",
+            // Vungle SDK and ad delivery.
+            "vungle.com", "vungleads.com",
+            // Other dedicated mobile-ad networks and mediation providers.
+            "adcolony.com", "inmobi.com", "mintegral.com", "mobvista.com",
+            "mbridge.com", "chartboost.com", "fyber.com", "digitalturbine.com",
+            "tapjoy.com", "startapp.com", "startappservice.com",
+            "smaato.net", "pubmatic.com", "openx.net", "rubiconproject.com",
+            "criteo.com", "smartadserver.com", "bidswitch.net",
+            "sharethrough.com", "triplelift.com", "amazon-adsystem.com"
         )
     }
 
