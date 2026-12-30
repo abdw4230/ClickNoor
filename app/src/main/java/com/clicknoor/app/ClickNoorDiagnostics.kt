@@ -1124,13 +1124,20 @@ object ClickNoorDiagnostics {
         val after = session.optJSONObject("afterByPackage") ?: JSONObject()
         val beforeStats = before.optJSONObject(targetPackage)
         val afterStats = after.optJSONObject(targetPackage)
+        val userVisualBefore = session.optJSONObject("userVisualBefore")
+            ?.takeIf { it.optString("packageName") == targetPackage }
+        val userVisualAfter = session.optJSONObject("userVisualAfter")
+            ?.takeIf { it.optString("packageName") == targetPackage }
+        val hasUserVisualPair = userVisualBefore != null && userVisualAfter != null
+        val hasAutomaticPair = beforeStats != null && beforeStats.optInt("observationCount") > 0 &&
+            afterStats != null && afterStats.optInt("observationCount") > 0
         if (targetPackage.isBlank() || beforeStats == null ||
             beforeStats.optInt("observationCount") == 0 ||
-            afterStats == null || afterStats.optInt("observationCount") == 0) {
+            (!hasAutomaticPair && !hasUserVisualPair)) {
             val reason = when {
                 targetPackage.isBlank() -> "target_app_not_detected_before_filter"
-                afterStats == null || afterStats.optInt("observationCount") == 0 -> "same_target_app_not_observed_after_filter"
-                else -> "baseline_observation_missing"
+                beforeStats == null || beforeStats.optInt("observationCount") == 0 -> "baseline_observation_missing"
+                else -> "same_target_app_needs_after_accessibility_or_visual_confirmation"
             }
             log(app, "ad_ui_comparison", "finish_blocked_waiting_for_after_observation",
                 "reason=" + reason + "; targetPackage=" + targetPackage.ifBlank { "none" } +
