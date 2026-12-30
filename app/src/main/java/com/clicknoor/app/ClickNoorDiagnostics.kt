@@ -33,6 +33,7 @@ object ClickNoorDiagnostics {
     private const val KEY_ACTIVE_AUTO_AD_COMPARISON = "active_automatic_ad_comparison"
     private const val KEY_LAST_AUTO_AD_COMPARISON = "last_automatic_ad_comparison"
     private const val KEY_AUTO_AD_COMPARISON_HISTORY = "automatic_ad_comparison_history"
+    private const val KEY_POST_FILTER_AD_EVENTS = "post_filter_ad_events"
     private val observedStores = ConcurrentHashMap.newKeySet<String>()
     // Android keeps preference listeners weakly; retain them or change monitoring silently stops.
     private val preferenceListeners = ConcurrentHashMap<String, SharedPreferences.OnSharedPreferenceChangeListener>()
@@ -973,6 +974,86 @@ object ClickNoorDiagnostics {
         return true
     }
 
+
+    /** Persistent positive ad signals collected while DNS protection is active. */
+    private fun recordPostFilterAdUiObservation(context: Context, packageName: String, state: String,
+        confidence: String, evidence: String, nodeCount: Int) {
+        val learning = context.getSharedPreferences("clicknoor_ai_learning", Context.MODE_PRIVATE)
+        if (!learning.getBoolean("clickNoorDnsVpnRunning", false)) return
+        if (state != "ad_visible" && state != "ad_slot_empty_or_unfilled") return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val appLabel = try { context.packageManager.getApplicationLabel(
+            context.packageManager.getApplicationInfo(packageName, 0)).toString().take(120)
+        } catch (_: Exception) { packageName }
+        try {
+            val old = try { JSONArray(prefs.getString(KEY_POST_FILTER_AD_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
+            val last = if (old.length() > 0) old.optJSONObject(old.length() - 1) else null
+            val duplicate = last != null && last.optString("packageName") == packageName &&
+                last.optString("state") == state && last.optString("evidence") == evidence.take(700) &&
+                now - last.optLong("detectedAt", 0L) < 8000L
+            if (duplicate) {
+                last!!.put("repeatCount", last.optInt("repeatCount", 1) + 1).put("lastRepeatedAt", now)
+            } else {
+                val record = JSONObject().put("detectedAt", now).put("appLabel", appLabel)
+                    .put("packageName", packageName.take(180)).put("state", state)
+                    .put("confidence", confidence).put("evidence", evidence.take(700))
+                    .put("nodeCount", nodeCount).put("filterRunning", true)
+                    .put("source", "continuous_accessibility_monitor").put("repeatCount", 1)
+                if (old.length() >= 250) {
+                    val trimmed = JSONArray()
+                    for (i in 1 until old.length()) trimmed.put(old.get(i))
+                    trimmed.put(record)
+                    prefs.edit().putString(KEY_POST_FILTER_AD_EVENTS, trimmed.toString()).commit()
+                } else {
+                    old.put(record)
+                    prefs.edit().putString(KEY_POST_FILTER_AD_EVENTS, old.toString()).commit()
+                }
+                val action = if (state == "ad_visible") "ad_visible_after_filter" else "ad_container_after_filter"
+                log(context, "ad_ui_monitor", action,
+                    "app=\${appLabel}; package=\${packageName}; confidence=\${confidence}; evidence=\${evidence.take(130)}")
+                return
+            }
+            prefs.edit().putString(KEY_POST_FILTER_AD_EVENTS, old.toString()).commit()
+        } catch (error: Exception) {
+            log(context, "ad_ui_monitor", "post_filter_observation_failed",
+                "package=\${packageName}; error=\${error.javaClass.simpleName}")
+        }
+    }
+
+    private fun postFilterAdMonitoringEvidence(context: Context): JSONObject {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val events = try { JSONArray(prefs.getString(KEY_POST_FILTER_AD_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
+        val learning = context.getSharedPreferences("clicknoor_ai_learning", Context.MODE_PRIVATE)
+        val byApp = JSONObject()
+        var visible = 0
+        var containers = 0
+        for (i in 0 until events.length()) {
+            val event = events.optJSONObject(i) ?: continue
+            val pkg = event.optString("packageName")
+            val app = byApp.optJSONObject(pkg) ?: JSONObject().put("packageName", pkg)
+                .put("appLabel", event.optString("appLabel")).put("adAppearanceCount", 0)
+                .put("containerSignalCount", 0)
+            if (event.optString("state") == "ad_visible") {
+                visible++
+                app.put("adAppearanceCount", app.optInt("adAppearanceCount") + event.optInt("repeatCount", 1))
+            } else {
+                containers++
+                app.put("containerSignalCount", app.optInt("containerSignalCount") + event.optInt("repeatCount", 1))
+            }
+            app.put("lastDetectedAt", maxOf(app.optLong("lastDetectedAt", 0L), event.optLong("detectedAt", 0L)))
+            byApp.put(pkg, app)
+        }
+        val latest = if (events.length() > 0) events.optJSONObject(events.length() - 1) else null
+        return JSONObject().put("enabled", learning.getBoolean("clickNoorDnsVpnRunning", false))
+            .put("mode", "continuous_post_filter_monitoring").put("requiresManualComparisonStart", false)
+            .put("detectedAdAppearanceCount", visible).put("adContainerSignalCount", containers)
+            .put("trackedAppCount", byApp.length()).put("byApplication", byApp)
+            .put("latestDetection", latest ?: JSONObject.NULL).put("events", events)
+            .put("dnsAttributionClaimed", false).put("absenceMeansNoAds", false)
+            .put("coverageNote", "Foreground apps are scanned through Android Accessibility while the filter is running. Some custom/WebView surfaces may be unobservable; DNS requests are not attributed to app UID.")
+    }
+
     /** Called by the accessibility detector after each successful tree scan. */
     fun recordAutomaticAdUiObservation(
         context: Context, packageName: String, state: String, confidence: String,
@@ -980,6 +1061,7 @@ object ClickNoorDiagnostics {
     ) {
         if (packageName.isBlank() || packageName == context.packageName) return
         val app = context.applicationContext
+        recordPostFilterAdUiObservation(app, packageName, state, confidence, evidence, nodeCount)
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_ACTIVE_AUTO_AD_COMPARISON, null) ?: return
         try {
@@ -1578,6 +1660,7 @@ object ClickNoorDiagnostics {
             .put("adBlockingVerification", buildAdBlockingVerification(events))
             .put("visualAdTestEvidence", visualAdTestEvidence(app))
             .put("automaticAdUiEvidence", buildAutomaticAdUiEvidence(events))
+            .put("automaticPostFilterAdMonitoring", postFilterAdMonitoringEvidence(app))
             .put("automaticAdComparison", automaticAdComparisonEvidence(app))
             .put("applicationDiagnosis", buildApplicationDiagnosis(events))
             .put("eventCount", events.length())
@@ -1604,6 +1687,7 @@ object ClickNoorDiagnostics {
     fun clear(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().remove(KEY_EVENTS).remove(KEY_VISUAL_TESTS).remove(KEY_ACTIVE_VISUAL_TEST)
-            .remove(KEY_ACTIVE_AUTO_AD_COMPARISON).remove(KEY_LAST_AUTO_AD_COMPARISON).remove(KEY_AUTO_AD_COMPARISON_HISTORY).commit()
+            .remove(KEY_ACTIVE_AUTO_AD_COMPARISON).remove(KEY_LAST_AUTO_AD_COMPARISON).remove(KEY_AUTO_AD_COMPARISON_HISTORY)
+            .remove(KEY_POST_FILTER_AD_EVENTS).commit()
     }
 }

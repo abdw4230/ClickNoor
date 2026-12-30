@@ -1790,12 +1790,19 @@ class MainActivity : Activity() {
             orientation = android.widget.LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        val startAutoAdComparisonButton = android.widget.Button(this).apply { text = "▶ بدء مقارنة الإعلانات قبل/بعد" }
+        val startAutoAdComparisonButton = android.widget.Button(this).apply { text = "▶ مقارنة اختيارية قبل/بعد" }
         val recordAutoVisualButton = android.widget.Button(this).apply { text = "◉ تسجيل ظهور الإعلان كما أشاهده الآن" }
         val finishAutoAdComparisonButton = android.widget.Button(this).apply { text = "✓ إنهاء المقارنة وحفظ النتيجة" }
         val copyButton = android.widget.Button(this).apply { text = "نسخ التقرير الكامل" }
         val shareButton = android.widget.Button(this).apply { text = "مشاركة التقرير" }
         val deleteButton = android.widget.Button(this).apply { text = "🗑 حذف السجل بالكامل" }
+        val autoMonitorNote = android.widget.TextView(this).apply {
+            text = "المراقبة التلقائية تعمل مع تشغيل الحجب: أي إعلان يُرصد أثناء استخدام التطبيقات يُسجَّل في التقرير دون بدء مقارنة. المقارنة اختيارية فقط لإثبات اختفاء إعلان كان ظاهرًا قبل الحجب."
+            textSize = 13f
+            setTextColor(muted)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+        }
+        panel.addView(autoMonitorNote)
         actions.addView(startAutoAdComparisonButton)
         actions.addView(recordAutoVisualButton)
         actions.addView(finishAutoAdComparisonButton)
@@ -1807,7 +1814,7 @@ class MainActivity : Activity() {
         startAutoAdComparisonButton.setOnClickListener {
             if (ClickNoorDiagnostics.startAutomaticAdComparison(this)) {
                 Toast.makeText(this,
-                    "بدأت مرحلة ما قبل الحجب. افتح التطبيق الذي تظهر فيه الإعلانات وكرر نفس الصفحة أو الإجراء. ارجع إلى التشخيص واضغط (تسجيل ظهور الإعلان كما أشاهده الآن) وسجّل أنه ظاهر. بعد ذلك فعّل الحجب، وافتح التطبيق نفسه وكرر نفس الإجراء، ثم سجّل هل الإعلان اختفى. لا تحتاج لكتابة اسم التطبيق أو الحزمة.",
+                    "بدأت مقارنة اختيارية قبل/بعد. المراقبة التلقائية تعمل بالفعل عند تشغيل الحجب ولا تحتاج هذا الزر؛ هذه المقارنة فقط لتوثيق إعلان قبل الحجب ثم إعادة فحصه بعده.",
                     Toast.LENGTH_LONG).show()
                 dialog.dismiss()
             } else {

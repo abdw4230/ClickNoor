@@ -244,6 +244,18 @@ object AutomaticAdUiDetector {
         handler.postDelayed(task, if (urgentAdSignal) AD_SIGNAL_SCAN_DELAY_MS else DEBOUNCE_MS)
     }
 
+    /** Periodic foreground sampling while DNS protection is active, without a comparison session. */
+    fun monitorForeground(service: AccessibilityService) {
+        if (!service.getSharedPreferences("clicknoor_ai_learning", android.content.Context.MODE_PRIVATE)
+                .getBoolean("clickNoorDnsVpnRunning", false)) return
+        val root = try { service.rootInActiveWindow } catch (_: Exception) { null } ?: return
+        val pkg = try { root.packageName?.toString().orEmpty() } catch (_: Exception) { "" }
+        try { root.recycle() } catch (_: Exception) { }
+        if (!isEligibleUserApp(service, pkg)) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - (lastScanAt[pkg] ?: 0L) >= 1200L) scan(service, pkg)
+    }
+
     /**
      * rootInActiveWindow can point at ClickNoor's overlay, the launcher, or a
      * transient system window even when the triggering event came from the
@@ -513,9 +525,10 @@ object AutomaticAdUiDetector {
     }
     private fun scheduleRecurringScan(service: AccessibilityService, packageName: String) {
         val prefs = service.getSharedPreferences("clicknoor_diagnostics", android.content.Context.MODE_PRIVATE)
-        val raw = prefs.getString(ACTIVE_COMPARISON_KEY, null) ?: return
-        val session = try { JSONObject(raw) } catch (_: Exception) { return }
-        if (!session.optBoolean("active", false) || session.optString("targetPackage") != packageName) return
+        val raw = prefs.getString(ACTIVE_COMPARISON_KEY, null)
+        val session = try { raw?.let { JSONObject(it) } } catch (_: Exception) { null }
+        val comparisonActive = session?.optBoolean("active", false) == true
+        if (comparisonActive && session?.optString("targetPackage") != packageName) return
         val filterRunning = service.getSharedPreferences("clicknoor_ai_learning", android.content.Context.MODE_PRIVATE)
             .getBoolean("clickNoorDnsVpnRunning", false)
         if (!filterRunning) return
