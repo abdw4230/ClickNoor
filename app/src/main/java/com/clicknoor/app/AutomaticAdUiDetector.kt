@@ -194,14 +194,24 @@ object AutomaticAdUiDetector {
         // identify which ad SDK/view generated a positive signal when the later
         // root traversal cannot retrieve the same WebView/custom node. Never
         // persist event text, descriptions, or user-entered content.
-        val safeSourceClass = sourceClass.substringAfterLast('.').take(100)
-        val safeEventClass = eventClass.substringAfterLast('.').take(100)
-        val safeSourceId = sourceId.substringAfterLast('/').take(120)
+        // Keep the package-qualified class/resource identity. Stripping the
+        // package here collapses distinct SDK surfaces (for example Google,
+        // Meta and Unity wrappers) into generic names such as FrameLayout or
+        // Activity, making a positive signal impossible to attribute later.
+        // These are framework class names and resource identifiers only; no
+        // visible text, descriptions, URLs, or user-entered content is stored.
+        val safeSourceClass = sourceClass.take(160)
+        val safeEventClass = eventClass.take(160)
+        val safeSourceId = sourceId.take(180)
+        val matchedSdk = adSdkClassMarkers.firstOrNull {
+            sourceClass.contains(it) || eventClass.contains(it)
+        }?.substringAfterLast('.')
         val structuralIdentity = listOf(
             safeSourceClass.takeIf { it.isNotBlank() }?.let { "source_class=$it" },
             safeEventClass.takeIf { it.isNotBlank() }?.let { "event_class=$it" },
-            safeSourceId.takeIf { it.isNotBlank() }?.let { "source_view_id=$it" }
-        ).filterNotNull().joinToString(";").take(300)
+            safeSourceId.takeIf { it.isNotBlank() }?.let { "source_view_id=$it" },
+            matchedSdk?.let { "sdk_hint=$it" }
+        ).filterNotNull().joinToString(";").take(520)
         val signal = when {
             labelMatch -> EventSignal("ad_visible", "high",
                 "accessibility_event_ad_label" + if (structuralIdentity.isNotBlank()) ";$structuralIdentity" else "",
