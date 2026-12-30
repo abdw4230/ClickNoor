@@ -206,7 +206,11 @@ object ClickNoorDiagnostics {
         safe = safe.replace(Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE), "<email-redacted>")
         safe = safe.replace(Regex("(?i)(token|password|secret|authorization|cookie)=?[^; ,]+")) { match -> match.groupValues[1] + "=<redacted>" }
         safe = safe.replace(Regex("\\b\\d{7,}\\b"), "<long-number>")
-        val limit = if (area == "ad_filter" && action == "dns_filter_activity") 5000 else MAX_DETAIL
+        val limit = when {
+            area == "ad_filter" && action == "dns_filter_activity" -> 5000
+            area == "ad_filter" && action == "dns_filter_self_test" -> 1400
+            else -> MAX_DETAIL
+        }
         val diagnosticLimit = when {
             area == "crash" || action.contains("exception", true) -> 6000
             area == "lifecycle" && action == "activity_resumed" -> 1200
@@ -498,6 +502,18 @@ object ClickNoorDiagnostics {
                 evidence.put("allowedForwardFailureDelta=${sf["allowedForwardFailureDelta"]}")
                 evidence.put("allowedLookupError=${sf["allowedLookupError"] ?: "unknown"}")
                 next = "افحص protect(socket) وإرسال UDP والمهلة وصحة رد الخادم؛ الحكم مبني على عدادات نافذة الاختبار نفسها."
+            }
+            self != null && !yes(sf, "systemResolverAllowedTest") &&
+                num(sf, "allowedDnsPacketDelta") > 0L &&
+                num(sf, "allowedUpstreamValidatedReplyDelta") == 0L &&
+                num(sf, "allowedForwardFailureDelta") == 0L -> {
+                code = "ALLOWED_DNS_UPSTREAM_REPLY_NOT_OBSERVED"
+                title = "وصل استعلام الاختبار المسموح لكن لم يصل رد upstream مطابق له"
+                confidence = "high"
+                evidence.put("allowedTestHost=${sf["allowedTestHost"] ?: "unknown"}")
+                evidence.put("allowedDnsPacketDelta=${sf["allowedDnsPacketDelta"] ?: "0"}")
+                evidence.put("allowedLookupError=${sf["allowedLookupError"] ?: "unknown"}")
+                next = "راجع نتيجة upstream الخاصة باسم الاختبار نفسه؛ افحص مهلة UDP والرد غير المطابق وDNS Private/Cache. لا تستخدم عدادات حركة التطبيقات العامة لإثبات نجاح هذا الاختبار."
             }
             self != null && !yes(sf, "systemResolverAllowedTest") &&
                 (sf["allowedDnsPacketDelta"]?.toLongOrNull() ?: 0L) > 0L &&
