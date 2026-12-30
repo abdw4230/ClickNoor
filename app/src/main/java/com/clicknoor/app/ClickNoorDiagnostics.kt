@@ -1612,6 +1612,137 @@ object ClickNoorDiagnostics {
             .put("limitations", "Canvas, inaccessible WebView content, unlabeled custom views, and off-tree ad rendering may not be observable. A missing marker is not proof that ads are absent or blocked.")
     }
 
+    /**
+     * Exposes the ad-source fingerprints already captured by Accessibility and
+     * the short DNS time-window tracker. DNS names remain candidates only because
+     * Android's VPN packet interface does not expose the originating app UID here.
+     */
+    private fun buildAdSourceTraceEvidence(events: JSONArray, context: Context): JSONObject {
+        val apps = JSONObject()
+        val sdkTotals = JSONObject()
+        val domainTotals = JSONObject()
+        val recent = JSONArray()
+        var traceCount = 0
+
+        fun sdkFamily(className: String): String? {
+            val value = className.lowercase()
+            return when {
+                "com.vungle" in value -> "Vungle SDK"
+                "com.bytedance.sdk.openadsdk" in value || "com.pangle" in value ||
+                    "ttfullscreen" in value || "ttrewardvideo" in value -> "ByteDance/Pangle SDK"
+                "com.facebook.ads" in value || "audiencenetworkactivity" in value -> "Meta Audience Network SDK"
+                "com.applovin" in value -> "AppLovin SDK"
+                "com.unity3d.services" in value || "unityads" in value -> "Unity Ads SDK"
+                "com.google.android.gms.ads" in value || "com.google.ads" in value -> "Google Mobile Ads SDK"
+                "com.ironsource" in value -> "ironSource SDK"
+                "com.mbridge" in value -> "Mintegral SDK"
+                else -> null
+            }
+        }
+
+        for (i in 0 until events.length()) {
+            val event = events.optJSONObject(i) ?: continue
+            if (event.optString("area") != "ad_source" ||
+                event.optString("action") != "ad_source_trace") continue
+            val detail = try { JSONObject(event.optString("detail", "{}")) } catch (_: Exception) { continue }
+            traceCount++
+            val pkg = detail.optString("appPackage", "unknown").ifBlank { "unknown" }
+            val app = apps.optJSONObject(pkg) ?: JSONObject().put("packageName", pkg)
+                .put("traceCount", 0).put("sdkFingerprints", JSONObject())
+                .put("dnsDomainCandidates", JSONObject())
+            app.put("traceCount", app.optInt("traceCount") + 1)
+            val label = try {
+                context.packageManager.getApplicationLabel(
+                    context.packageManager.getApplicationInfo(pkg, 0)
+                ).toString().take(100)
+            } catch (_: Exception) { pkg }
+            app.put("appLabel", label)
+
+            val sourceClass = detail.optString("sourceClass")
+            val eventClass = detail.optString("eventClass")
+            val sdk = sdkFamily(sourceClass).let { it ?: sdkFamily(eventClass) }
+            if (sdk != null) {
+                val perAppSdk = app.optJSONObject("sdkFingerprints") ?: JSONObject()
+                perAppSdk.put(sdk, perAppSdk.optInt(sdk) + 1)
+                app.put("sdkFingerprints", perAppSdk)
+                sdkTotals.put(sdk, sdkTotals.optInt(sdk) + 1)
+            }
+
+            val candidates = detail.optJSONArray("dnsCandidates") ?: JSONArray()
+            val perAppDomains = app.optJSONObject("dnsDomainCandidates") ?: JSONObject()
+            for (j in 0 until candidates.length()) {
+                val candidate = candidates.optJSONObject(j) ?: continue
+                val domain = candidate.optString("domain").lowercase()
+                if (domain.isBlank()) continue
+                val decisions = candidate.optString("decisions")
+                val item = perAppDomains.optJSONObject(domain) ?: JSONObject()
+                    .put("observedWithAdUiSignals", 0).put("blockedObservations", 0)
+                    .put("allowedObservations", 0)
+                item.put("observedWithAdUiSignals", item.optInt("observedWithAdUiSignals") + 1)
+                if (decisions.contains("blocked")) item.put("blockedObservations", item.optInt("blockedObservations") + 1)
+                if (decisions.contains("allowed")) item.put("allowedObservations", item.optInt("allowedObservations") + 1)
+                item.put("latestAgeMs", candidate.optLong("latestAgeMs", -1L))
+                perAppDomains.put(domain, item)
+
+                val global = domainTotals.optJSONObject(domain) ?: JSONObject()
+                    .put("apps", JSONArray()).put("observedWithAdUiSignals", 0)
+                    .put("blockedObservations", 0).put("allowedObservations", 0)
+                global.put("observedWithAdUiSignals", global.optInt("observedWithAdUiSignals") + 1)
+                if (decisions.contains("blocked")) global.put("blockedObservations", global.optInt("blockedObservations") + 1)
+                if (decisions.contains("allowed")) global.put("allowedObservations", global.optInt("allowedObservations") + 1)
+                val appNames = global.optJSONArray("apps") ?: JSONArray()
+                var seen = false
+                for (k in 0 until appNames.length()) if (appNames.optString(k) == pkg) seen = true
+                if (!seen) appNames.put(pkg)
+                global.put("apps", appNames)
+                domainTotals.put(domain, global)
+            }
+            app.put("dnsDomainCandidates", perAppDomains)
+            apps.put(pkg, app)
+
+            if (recent.length() >= 20) {
+                val trimmed = JSONArray()
+                for (k in 1 until recent.length()) trimmed.put(recent.get(k))
+                trimmed.put(JSONObject()
+                    .put("at", event.optLong("time"))
+                    .put("appPackage", pkg).put("uiState", detail.optString("uiState"))
+                    .put("uiConfidence", detail.optString("uiConfidence"))
+                    .put("eventType", detail.optInt("eventType"))
+                    .put("sourceClass", sourceClass).put("eventClass", eventClass)
+                    .put("sourceViewId", detail.optString("sourceViewId"))
+                    .put("sdkFingerprint", sdk ?: JSONObject.NULL)
+                    .put("dnsCandidates", candidates)
+                    .put("dnsWindowMs", detail.optLong("dnsWindowMs", 15000L)))
+                // Replace the current recent list without retaining unbounded history.
+                while (recent.length() > 0) recent.remove(0)
+                for (k in 0 until trimmed.length()) recent.put(trimmed.get(k))
+            } else {
+                recent.put(JSONObject()
+                    .put("at", event.optLong("time"))
+                    .put("appPackage", pkg).put("uiState", detail.optString("uiState"))
+                    .put("uiConfidence", detail.optString("uiConfidence"))
+                    .put("eventType", detail.optInt("eventType"))
+                    .put("sourceClass", sourceClass).put("eventClass", eventClass)
+                    .put("sourceViewId", detail.optString("sourceViewId"))
+                    .put("sdkFingerprint", sdk ?: JSONObject.NULL)
+                    .put("dnsCandidates", candidates)
+                    .put("dnsWindowMs", detail.optLong("dnsWindowMs", 15000L)))
+            }
+        }
+
+        return JSONObject()
+            .put("traceCount", traceCount)
+            .put("trackedAppCount", apps.length())
+            .put("byApplication", apps)
+            .put("sdkFingerprints", sdkTotals)
+            .put("dnsDomainCandidates", domainTotals)
+            .put("recentTraces", recent)
+            .put("dnsAttribution", "temporal_candidates_only_app_uid_unavailable")
+            .put("causalityProven", false)
+            .put("noScreenshot", true)
+            .put("interpretation", "SDK class fingerprints identify ad components observed in the app UI. DNS domains are only time-correlated candidates, not proof that a domain supplied that ad.")
+    }
+
     private fun visualAdTestEvidence(context: Context): JSONObject {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val tests = try { JSONArray(prefs.getString(KEY_VISUAL_TESTS, "[]")) } catch (_: Exception) { JSONArray() }
@@ -1672,6 +1803,7 @@ object ClickNoorDiagnostics {
             .put("visualAdTestEvidence", visualAdTestEvidence(app))
             .put("automaticAdUiEvidence", buildAutomaticAdUiEvidence(events))
             .put("automaticPostFilterAdMonitoring", postFilterAdMonitoringEvidence(app))
+            .put("adSourceTraceEvidence", buildAdSourceTraceEvidence(events, app))
             .put("automaticAdComparison", automaticAdComparisonEvidence(app))
             .put("applicationDiagnosis", buildApplicationDiagnosis(events))
             .put("eventCount", events.length())
