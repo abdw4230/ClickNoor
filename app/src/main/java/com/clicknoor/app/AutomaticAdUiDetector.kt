@@ -511,7 +511,7 @@ object AutomaticAdUiDetector {
         try {
             val status = ClickNoorDiagnostics.automaticAdComparisonUiStatus(service, packageName)
             val state = status.optString("status")
-            if (state == "completed_unconfirmed") { removeFloatingStatus(packageName); return }
+            if (state == "not_started") { removeFloatingStatus(packageName); return }
             val manager = service.getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager
             var panel = floatingOverlays[packageName] as? LinearLayout
             if (panel == null) {
@@ -539,7 +539,7 @@ object AutomaticAdUiDetector {
                     text = "نسخ التقرير الآن"; textSize = 12f; isAllCaps = false
                     setOnClickListener {
                         val current = ClickNoorDiagnostics.automaticAdComparisonUiStatus(service, packageName)
-                        if (current.optString("status") == "confirmed" || current.optString("status") == "visible") {
+                        if (current.optString("status") == "confirmed" || current.optString("status") == "visible" || current.optString("status") == "completed_unconfirmed") {
                             val clipboard = service.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("ClickNoor diagnostics", ClickNoorDiagnostics.export(service)))
                             text = "تم نسخ التقرير"
@@ -589,6 +589,11 @@ object AutomaticAdUiDetector {
                     title.text = "اكتملت فحوص الواجهة — جارٍ التحقق"
                     detail.text = "اكتملت الفحوص المتتالية. نتحقق الآن من الإنترنت وطلبات الحجب."
                     title.setTextColor(Color.WHITE)
+                }
+                "completed_unconfirmed" -> {
+                    title.text = "انتهى الفحص — التأكيد غير مكتمل"
+                    detail.text = "لم تتوفر كل أدلة التأكيد. يمكنك نسخ التقرير لمعرفة السبب."
+                    title.setTextColor(Color.rgb(255, 210, 120))
                 }
                 "before_phase" -> {
                     title.text = "فحص ما قبل الحجب جارٍ"
