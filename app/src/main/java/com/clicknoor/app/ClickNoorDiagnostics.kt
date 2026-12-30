@@ -1078,7 +1078,29 @@ object ClickNoorDiagnostics {
                 .put("observedAt", System.currentTimeMillis())
                 .put("source", "explicit_user_visual_confirmation")
                 .put("dnsAttribution", "not_attributed_to_app")
+            // Keep a bounded audit trail instead of silently overwriting earlier answers.
+            val visualHistory = session.optJSONArray("userVisualObservations") ?: JSONArray()
+            if (visualHistory.length() >= 40) {
+                val trimmed = JSONArray()
+                for (i in 1 until visualHistory.length()) trimmed.put(visualHistory.get(i))
+                trimmed.put(observation)
+                session.put("userVisualObservations", trimmed)
+            } else {
+                visualHistory.put(observation)
+                session.put("userVisualObservations", visualHistory)
+            }
             session.put(if (phase == "before") "userVisualBefore" else "userVisualAfter", observation)
+            val phaseItems = JSONArray()
+            val phaseKey = if (phase == "before") "userVisualBefore" else "userVisualAfter"
+            val history = session.optJSONArray("userVisualObservations") ?: JSONArray()
+            for (i in 0 until history.length()) {
+                val item = history.optJSONObject(i) ?: continue
+                if (item.optString("phase") == phase) phaseItems.put(item)
+            }
+            session.put(phaseKey + "Count", phaseItems.length())
+            session.put(phaseKey + "VisibleCount", (0 until phaseItems.length()).count {
+                phaseItems.optJSONObject(it)?.optBoolean("adVisible") == true
+            })
             if (!prefs.edit().putString(KEY_ACTIVE_AUTO_AD_COMPARISON, session.toString()).commit()) return false
             log(app, "ad_ui_comparison", "user_visual_observation_recorded",
                 "phase=$phase; package=$targetPackage; ad_visible=$adVisible; source=user_confirmation")
@@ -1157,12 +1179,27 @@ object ClickNoorDiagnostics {
                 ?.takeIf { it.optString("packageName") == name }
             val userAfter = session.optJSONObject("userVisualAfter")
                 ?.takeIf { it.optString("packageName") == name }
+            val beforeUserCount = session.optInt("userVisualBeforeCount",
+                if (userBefore != null) 1 else 0)
+            val beforeUserVisible = session.optInt("userVisualBeforeVisibleCount",
+                if (userBefore?.optBoolean("adVisible") == true) 1 else 0)
+            val afterUserCount = session.optInt("userVisualAfterCount",
+                if (userAfter != null) 1 else 0)
+            val afterUserVisible = session.optInt("userVisualAfterVisibleCount",
+                if (userAfter?.optBoolean("adVisible") == true) 1 else 0)
             val userVisualOutcome = when {
-                userBefore?.optBoolean("adVisible") == true && userAfter != null &&
-                    !userAfter.optBoolean("adVisible") -> "user_confirmed_visual_ad_disappeared"
-                userBefore?.optBoolean("adVisible") == true && userAfter?.optBoolean("adVisible") == true ->
+                beforeUserCount > 0 && beforeUserVisible == beforeUserCount &&
+                    afterUserCount > 0 && afterUserVisible == 0 ->
+                    "user_confirmed_visual_ad_disappeared"
+                beforeUserCount > 0 && beforeUserVisible == beforeUserCount &&
+                    afterUserCount > 0 && afterUserVisible == afterUserCount ->
                     "user_confirmed_visual_ad_still_visible"
-                userBefore != null && !userBefore.optBoolean("adVisible") -> "user_confirmed_no_baseline_ad"
+                beforeUserCount > 0 && beforeUserVisible == 0 ->
+                    "user_confirmed_no_baseline_ad"
+                beforeUserCount > 0 && beforeUserVisible in 1 until beforeUserCount ->
+                    "user_visual_observations_inconsistent"
+                afterUserCount > 0 && afterUserVisible in 1 until afterUserCount ->
+                    "user_visual_observations_inconsistent"
                 else -> ""
             }
             val outcome = when {
@@ -1186,6 +1223,7 @@ object ClickNoorDiagnostics {
                 "user_confirmed_visual_ad_disappeared" -> "أكّد المستخدم أنه شاهد الإعلان في التطبيق نفسه قبل الحجب، ثم لم يعد ظاهرًا بعد تشغيل الحجب. هذا دليل مقارنة مرئي أبلغ عنه المستخدم، وليس التقاطًا آليًا للصورة أو إثباتًا لنسبة طلب DNS إلى التطبيق."
                 "user_confirmed_visual_ad_still_visible" -> "أكّد المستخدم أن الإعلان كان ظاهرًا قبل الحجب وما زال ظاهرًا بعده."
                 "user_confirmed_no_baseline_ad" -> "أكّد المستخدم أنه لم يشاهد إعلانًا في مرحلة ما قبل الحجب؛ لذلك لا يمكن إثبات إزالة إعلان في هذه المقارنة."
+                "user_visual_observations_inconsistent" -> "إجابات المستخدم عن ظهور الإعلان لم تكن متطابقة داخل إحدى المرحلتين؛ لذلك اعتُبرت المقارنة المرئية غير حاسمة."
                 "baseline_not_observed" -> "لم تُسجّل ملاحظات كافية قبل الحجب."
                 "baseline_inconclusive_rewarded_action_and_unobservable" -> "قبل الحجب ظهر إجراء إعلان مكافأة، لكن معظم واجهة التطبيق لم تكن قابلة للرصد؛ لا يوجد إثبات لظهور الإعلان نفسه."
                 "baseline_inconclusive_no_visible_ad_signal" -> "الرصد قبل الحجب غير كافٍ؛ لا يمكن استنتاج عدم وجود إعلان."
@@ -1213,6 +1251,11 @@ object ClickNoorDiagnostics {
                 .put("userReportedVisualRemovalConfirmed", outcome == "user_confirmed_visual_ad_disappeared")
                 .put("userVisualBefore", userBefore ?: JSONObject.NULL)
                 .put("userVisualAfter", userAfter ?: JSONObject.NULL)
+                .put("userVisualBeforeCount", beforeUserCount)
+                .put("userVisualBeforeVisibleCount", beforeUserVisible)
+                .put("userVisualAfterCount", afterUserCount)
+                .put("userVisualAfterVisibleCount", afterUserVisible)
+                .put("userVisualEvidenceConsistent", userVisualOutcome != "user_visual_observations_inconsistent")
                 .put("dnsAttribution", "not_attributed_to_named_app"))
         }
         return JSONObject().put("packageCount", results.length()).put("packages", results)
