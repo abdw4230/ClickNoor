@@ -71,7 +71,34 @@ class ClickNoorDnsVpnService : VpnService() {
             "tapjoy.com", "startapp.com", "startappservice.com",
             "smaato.net", "pubmatic.com", "openx.net", "rubiconproject.com",
             "criteo.com", "smartadserver.com", "bidswitch.net",
-            "sharethrough.com", "triplelift.com", "amazon-adsystem.com"
+            "sharethrough.com", "triplelift.com", "amazon-adsystem.com",
+            // Additional established ad exchanges, DSPs, SSPs and measurement endpoints.
+            "adsrvr.org", "advertising.com", "adtech.com", "adserver.com",
+            "adition.com", "adzerk.net", "adkernel.com",
+            "admanmedia.com", "admarvel.com", "adpushup.com", "adroll.com",
+            "adscale.de", "adskeeper.co.uk", "adskeeper.com", "adskeeper.net",
+            "ad-stir.com", "ad-stir.jp", "ad-survey.com", "adview.cn",
+            "adverty.com", "adwhirl.com", "afy11.net", "appads.in",
+            "appnext.com", "appsflyer.com", "applift.com", "appodeal.com",
+            "bidmachine.io", "bidswitch.net", "bidvertiser.com", "brightcom.com",
+            "casalemedia.com", "contextweb.com", "conversantmedia.com",
+            "districtm.io", "e-planning.net", "emxdgt.com", "eskimi.com",
+            "freewheel.tv", "gumgum.com", "growingio.com", "imrworldwide.com",
+            "inmobi.com", "inmobi.net", "inner-active.mobi", "is.com",
+            "loopme.com", "luponmedia.com", "madisonlogic.com", "media.net",
+            "medialytics.com", "mediavine.com", "mellowads.com", "mng-ads.com",
+            "nend.net", "nexage.com", "nexxen.com", "one by AOL.com",
+            "onetag.com", "opera.com", "outbrain.com", "peak226.com",
+            "playwire.com", "popads.net", "proper.io",
+            "revcontent.com", "revjet.com", "revrtb.com", "sovrn.com",
+            "spotx.tv", "sharethrough.com", "smartyads.com", "sonobi.com",
+            "targetspot.com", "themediagrid.com", "undertone.com", "verve.com",
+            "video.unrulymedia.com", "yieldmo.com", "yieldlove.com",
+            // Dedicated ad endpoints of major social/search ad products.
+            "ads-twitter.com", "ads-api.twitter.com", "ads.snapchat.com",
+            "tr.snapchat.com", "ads.pinterest.com", "ads.reddit.com",
+            "ads.yahoo.com", "gemini.yahoo.com", "adservice.microsoft.com",
+            "bat.bing.com", "clarity.ms"
         )
     }
 
