@@ -5578,7 +5578,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
  private fun routeOptionWasExplicitlyEdited(step:org.json.JSONObject, option:String):Boolean =
   step.optJSONObject("userSelectionOverrides")?.optBoolean(option,false)==true
  private fun routeStepWasExplicitlyDisabled(step:org.json.JSONObject):Boolean =
-  routeOptionWasExplicitlyEdited(step,"enabled") && !step.optBoolean("enabled",true)
+  !step.optBoolean("enabled",true)
 
  private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
   if(steps.length()<2)return 0
