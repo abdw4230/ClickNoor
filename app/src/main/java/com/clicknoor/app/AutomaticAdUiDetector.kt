@@ -71,7 +71,9 @@ object AutomaticAdUiDetector {
         "com.facebook.ads", "com.unity3d.services.banners",
         "com.applovin", "com.ironsource", "com.startapp",
         "com.chartboost", "com.vungle", "com.mbridge",
-        "com.bytedance.sdk.openadsdk", "com.pangle", "audiencenetworkactivity"
+        "com.bytedance.sdk.openadsdk", "com.pangle", "audiencenetworkactivity",
+        "ttfullscreenexpressvideoactivity", "ttfullscreeninterstitialactivity",
+        "ttfullscreenfeedactivity", "ttrewardvideoactivity"
     )
     private val adIdMarkers = listOf(
         "ad_view", "adview", "ad_container", "adcontainer", "ad_banner",
