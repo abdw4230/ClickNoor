@@ -1003,13 +1003,14 @@ object ClickNoorDiagnostics {
                 } catch (_: Exception) { packageName })
                 .put("firstSeenAt", now).put("observationCount", 0)
                 .put("adVisibleCount", 0).put("emptySlotCount", 0)
-                .put("rewardedActionCount", 0).put("notObservableCount", 0)
+                .put("noAdMarkerCount", 0).put("rewardedActionCount", 0).put("notObservableCount", 0)
             stats.put("lastSeenAt", now)
                 .put("observationCount", stats.optInt("observationCount") + 1)
                 .put("lastState", state).put("lastConfidence", confidence).put("lastNodeCount", nodeCount)
             when (state) {
                 "ad_visible" -> stats.put("adVisibleCount", stats.optInt("adVisibleCount") + 1)
                 "ad_slot_empty_or_unfilled" -> stats.put("emptySlotCount", stats.optInt("emptySlotCount") + 1)
+                "no_ad_marker_detected" -> stats.put("noAdMarkerCount", stats.optInt("noAdMarkerCount") + 1)
                 "rewarded_ad_action_available" -> stats.put("rewardedActionCount", stats.optInt("rewardedActionCount") + 1)
                 "not_observable" -> stats.put("notObservableCount", stats.optInt("notObservableCount") + 1)
             }
@@ -1182,6 +1183,8 @@ object ClickNoorDiagnostics {
             val afterRewarded = a.optInt("rewardedActionCount")
             val beforeEmpty = b.optInt("emptySlotCount")
             val afterEmpty = a.optInt("emptySlotCount")
+            val beforeNoMarker = b.optInt("noAdMarkerCount")
+            val afterNoMarker = a.optInt("noAdMarkerCount")
             val userBefore = session.optJSONObject("userVisualBefore")
                 ?.takeIf { it.optString("packageName") == name }
             val userAfter = session.optJSONObject("userVisualAfter")
@@ -1219,6 +1222,8 @@ object ClickNoorDiagnostics {
                 beforeVisible == 0 -> "baseline_no_ad_impression_marker"
                 afterCount == 0 -> "awaiting_after_observation"
                 afterVisible > 0 -> "ad_still_visible_after_filter"
+                beforeVisible > 0 && afterNoMarker > 0 ->
+                    "ad_marker_not_detected_after_filter_not_proven"
                 afterEmpty > 0 && afterUnknown == 0 -> "visible_ad_changed_to_empty_slot"
                 afterEmpty > 0 -> "possible_empty_slot_but_after_phase_partly_unobservable"
                 afterUnknown > 0 && afterRewarded > 0 -> "inconclusive_after_filter_rewarded_action_and_unobservable"
@@ -1238,6 +1243,8 @@ object ClickNoorDiagnostics {
                 "baseline_no_ad_impression_marker" -> "لم يُرصد مؤشر ظهور إعلان قبل الحجب؛ هذا ليس إثباتًا لعدم وجود إعلانات."
                 "awaiting_after_observation" -> "لم تُجمع ملاحظات كافية بعد تشغيل الحجب."
                 "ad_still_visible_after_filter" -> "ما زال هناك مؤشر إعلان مرئي بعد تشغيل الحجب."
+                "ad_marker_not_detected_after_filter_not_proven" ->
+                    "ظهر مؤشر إعلان قبل الحجب، ثم أكمل التطبيق فحص واجهة قابلة للرصد بعد الحجب دون العثور على مؤشر مماثل؛ هذه قرينة تحسن وليست إثباتًا لاختفاء الإعلان."
                 "visible_ad_changed_to_empty_slot" -> "رُصد إعلان قبل الحجب ثم مساحة إعلان فارغة بعده؛ يحتاج ذلك إلى تحقق إضافي."
                 "possible_empty_slot_but_after_phase_partly_unobservable" -> "ظهرت علامة مساحة إعلان فارغة بعد الحجب، لكن جزءًا من الواجهة لم يكن قابلًا للرصد."
                 "inconclusive_after_filter_rewarded_action_and_unobservable" -> "بعد الحجب ظهر إجراء إعلان مكافأة، لكن الرصد غير مكتمل ولا يثبت ظهور الإعلان أو اختفاءه."
@@ -1248,10 +1255,11 @@ object ClickNoorDiagnostics {
             results.put(JSONObject().put("packageName", name)
                 .put("appLabel", b.optString("appLabel", a.optString("appLabel", name)))
                 .put("beforeObservationCount", beforeCount).put("beforeAdVisibleCount", beforeVisible)
-                .put("beforeEmptySlotCount", beforeEmpty).put("beforeRewardedActionCount", beforeRewarded)
-                .put("beforeNotObservableCount", beforeUnknown)
+                .put("beforeEmptySlotCount", beforeEmpty).put("beforeNoAdMarkerCount", beforeNoMarker)
+                .put("beforeRewardedActionCount", beforeRewarded).put("beforeNotObservableCount", beforeUnknown)
                 .put("afterObservationCount", afterCount).put("afterAdVisibleCount", afterVisible)
-                .put("afterEmptySlotCount", afterEmpty).put("afterRewardedActionCount", afterRewarded)
+                .put("afterEmptySlotCount", afterEmpty).put("afterNoAdMarkerCount", afterNoMarker)
+                .put("afterRewardedActionCount", afterRewarded)
                 .put("afterNotObservableCount", afterUnknown)
                 .put("outcome", outcome).put("outcomeDescription", description)
                 .put("adRemovalConfirmed", false)
