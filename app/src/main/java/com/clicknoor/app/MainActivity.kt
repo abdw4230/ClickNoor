@@ -1674,6 +1674,36 @@ class MainActivity : Activity() {
             }
     }
 
+    private fun promptAutomaticVisualAdObservation(details: android.widget.TextView) {
+        val filterRunning = getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE)
+            .getBoolean("clickNoorDnsVpnRunning", false)
+        val phase = if (filterRunning) "بعد الحجب" else "قبل الحجب"
+        AlertDialog.Builder(this)
+            .setTitle("تسجيل ما شاهدته $phase")
+            .setMessage(
+                if (filterRunning)
+                    "ارجع لنفس التطبيق ونفس الصفحة بعد تشغيل الحجب. هل الإعلان ظاهر أمامك الآن؟ سيتم ربط إجابتك تلقائيًا بنفس التطبيق الذي اكتشفه ClickNoor قبل الحجب."
+                else
+                    "افتح التطبيق الذي يظهر فيه الإعلان، واذهب لنفس الصفحة أو الإجراء. هل الإعلان ظاهر أمامك الآن؟ سجّل النتيجة قبل تشغيل الحجب."
+            )
+            .setItems(arrayOf("نعم، الإعلان ظاهر", "لا، الإعلان غير ظاهر")) { _, which ->
+                val visible = which == 0
+                if (ClickNoorDiagnostics.recordAutomaticAdVisualObservation(this, visible)) {
+                    details.text = "تم تسجيل الملاحظة المرئية لنفس التطبيق المكتشف تلقائيًا.\n\n" +
+                        ClickNoorDiagnostics.export(this)
+                    Toast.makeText(this,
+                        if (filterRunning) "تم تسجيل نتيجة ما بعد الحجب." else "تم تسجيل خط الأساس قبل الحجب.",
+                        Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this,
+                        "لم تُسجّل: افتح التطبيق نفسه أولًا وانتظر ظهوره في الرصد التلقائي، ثم ارجع وسجّل النتيجة في المرحلة الصحيحة.",
+                        Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
     private fun promptStartVisualAdTest(onStarted: () -> Unit) {
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1749,27 +1779,24 @@ class MainActivity : Activity() {
             orientation = android.widget.LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        val startVisualTestButton = android.widget.Button(this).apply { text = "▶ بدء اختبار تطبيق بإعلانات" }
-        val finishVisualTestButton = android.widget.Button(this).apply { text = "✓ إنهاء الاختبار وتسجيل النتيجة" }
-        val startAutoAdComparisonButton = android.widget.Button(this).apply { text = "▶ بدء مقارنة تلقائية قبل/بعد الحجب" }
+        val startAutoAdComparisonButton = android.widget.Button(this).apply { text = "▶ بدء مقارنة الإعلانات قبل/بعد" }
+        val recordAutoVisualButton = android.widget.Button(this).apply { text = "◉ تسجيل ظهور الإعلان كما أشاهده الآن" }
         val finishAutoAdComparisonButton = android.widget.Button(this).apply { text = "✓ إنهاء المقارنة وحفظ النتيجة" }
         val copyButton = android.widget.Button(this).apply { text = "نسخ التقرير الكامل" }
         val shareButton = android.widget.Button(this).apply { text = "مشاركة التقرير" }
         val deleteButton = android.widget.Button(this).apply { text = "🗑 حذف السجل بالكامل" }
-        actions.addView(startVisualTestButton)
-        actions.addView(finishVisualTestButton)
         actions.addView(startAutoAdComparisonButton)
+        actions.addView(recordAutoVisualButton)
         actions.addView(finishAutoAdComparisonButton)
         actions.addView(copyButton)
         actions.addView(shareButton)
         actions.addView(deleteButton)
         panel.addView(actions)
-        startVisualTestButton.setOnClickListener { promptStartVisualAdTest { dialog.dismiss() } }
-        finishVisualTestButton.setOnClickListener { promptFinishVisualAdTest(details) }
+        recordAutoVisualButton.setOnClickListener { promptAutomaticVisualAdObservation(details) }
         startAutoAdComparisonButton.setOnClickListener {
             if (ClickNoorDiagnostics.startAutomaticAdComparison(this)) {
                 Toast.makeText(this,
-                    "بدأت مرحلة ما قبل الحجب. افتح التطبيق الذي تظهر فيه الإعلانات واستخدم الصفحة نفسها. بعد ذلك فعّل حجب ClickNoor، وافتح التطبيق نفسه مرة أخرى وأعد نفس الإجراء. لن يسمح ClickNoor بإنهاء المقارنة قبل تسجيل مرحلة ما بعد الحجب.",
+                    "بدأت مرحلة ما قبل الحجب. افتح التطبيق الذي تظهر فيه الإعلانات وكرر نفس الصفحة أو الإجراء. ارجع إلى التشخيص واضغط (تسجيل ظهور الإعلان كما أشاهده الآن) وسجّل أنه ظاهر. بعد ذلك فعّل الحجب، وافتح التطبيق نفسه وكرر نفس الإجراء، ثم سجّل هل الإعلان اختفى. لا تحتاج لكتابة اسم التطبيق أو الحزمة.",
                     Toast.LENGTH_LONG).show()
                 dialog.dismiss()
             } else {
