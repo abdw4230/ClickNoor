@@ -561,7 +561,7 @@ object AutomaticAdUiDetector {
                     text = "نسخ التقرير الآن"; textSize = 12f; isAllCaps = false
                     setOnClickListener {
                         val current = ClickNoorDiagnostics.automaticAdComparisonUiStatus(service, packageName)
-                        if (current.optString("status") == "confirmed" || current.optString("status") == "visible" || current.optString("status") == "completed_unconfirmed") {
+                        if (current.optString("status") == "confirmed" || current.optString("status") == "visible" || current.optString("status") == "completed_unconfirmed" || current.optString("status") == "checks_done_unconfirmed") {
                             val clipboard = service.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("ClickNoor diagnostics", ClickNoorDiagnostics.export(service)))
                             text = "تم نسخ التقرير"
@@ -611,6 +611,11 @@ object AutomaticAdUiDetector {
                     title.text = "اكتملت فحوص الواجهة — جارٍ التحقق"
                     detail.text = "اكتملت الفحوص المتتالية. نتحقق الآن من الإنترنت وطلبات الحجب."
                     title.setTextColor(Color.WHITE)
+                }
+                "checks_done_unconfirmed" -> {
+                    title.text = "اكتملت الفحوص — التأكيد غير مكتمل"
+                    detail.text = "اكتملت الفحوص المطلوبة، لكن أدلة التأكيد غير كافية. انسخ التقرير الآن."
+                    title.setTextColor(Color.rgb(255, 210, 120))
                 }
                 "completed_unconfirmed" -> {
                     title.text = "انتهى الفحص — التأكيد غير مكتمل"
