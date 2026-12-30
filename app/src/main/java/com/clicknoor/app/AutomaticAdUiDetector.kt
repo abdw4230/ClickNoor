@@ -31,6 +31,7 @@ object AutomaticAdUiDetector {
     private val pending = ConcurrentHashMap<String, Runnable>()
     private val lastScanAt = ConcurrentHashMap<String, Long>()
     private val lastState = ConcurrentHashMap<String, String>()
+    private val rootRetryCount = ConcurrentHashMap<String, Int>()
     private val baselinePackages = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var comparisonSessionStartedAt = 0L
 
@@ -145,17 +146,43 @@ object AutomaticAdUiDetector {
         val root = try { service.rootInActiveWindow } catch (error: Exception) {
             ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable", "package=$expectedPackage; reason=root_access_exception; error=${error.javaClass.simpleName}; no_screenshot=true")
             null
-        } ?: run {
-            ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable", "package=$expectedPackage; reason=accessibility_root_null; no_screenshot=true")
+        }
+        if (root == null) {
+            // Android may briefly return a null active root while a window is
+            // transitioning. Retry a few times instead of immediately treating
+            // a transient gap as an unobservable sample.
+            val attempt = (rootRetryCount[expectedPackage] ?: 0) + 1
+            rootRetryCount[expectedPackage] = attempt
+            if (attempt <= 3) {
+                val retry = Runnable { pending.remove(expectedPackage); scan(service, expectedPackage) }
+                pending.put(expectedPackage, retry)?.let { handler.removeCallbacks(it) }
+                handler.postDelayed(retry, 320L)
+            } else {
+                rootRetryCount.remove(expectedPackage)
+                ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable",
+                    "package=$expectedPackage; reason=accessibility_root_null_after_retries; attempts=$attempt; no_screenshot=true")
+            }
             return
         }
+        rootRetryCount.remove(expectedPackage)
         lastScanAt[expectedPackage] = SystemClock.elapsedRealtime()
         try {
             val rootPackage = root.packageName?.toString().orEmpty()
             if (rootPackage.isNotBlank() && rootPackage != expectedPackage) {
-                ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable", "package=$expectedPackage; reason=active_window_package_mismatch; actualPackage=$rootPackage; no_screenshot=true")
+                val attempt = (rootRetryCount[expectedPackage] ?: 0) + 1
+                rootRetryCount[expectedPackage] = attempt
+                if (attempt <= 2) {
+                    val retry = Runnable { pending.remove(expectedPackage); scan(service, expectedPackage) }
+                    pending.put(expectedPackage, retry)?.let { handler.removeCallbacks(it) }
+                    handler.postDelayed(retry, 420L)
+                } else {
+                    rootRetryCount.remove(expectedPackage)
+                    ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable",
+                        "package=$expectedPackage; reason=active_window_package_mismatch_after_retries; actualPackage=$rootPackage; attempts=$attempt; no_screenshot=true")
+                }
                 return
             }
+            rootRetryCount.remove(expectedPackage)
 
             val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
             queue.add(root to 0)
