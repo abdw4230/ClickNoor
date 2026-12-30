@@ -2,6 +2,7 @@ name: Build ClickNoor APK
 # Build both complete installable APK variants from the full app source.
 # Rebuild after correcting optional network-probe classification in diagnostics.
 # Pushes to the active feature branch also produce a fresh full APK build.
+# Keep package-qualified accessibility class identity so ad SDK attribution survives diagnostics export.
 # Trigger rebuild after automatic retry-on-failure handling update.
 
 on:
