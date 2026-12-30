@@ -1008,9 +1008,20 @@ object ClickNoorDiagnostics {
                 .put("firstSeenAt", now).put("observationCount", 0)
                 .put("adVisibleCount", 0).put("emptySlotCount", 0)
                 .put("noAdMarkerCount", 0).put("rewardedActionCount", 0).put("notObservableCount", 0)
+                .put("consecutiveNoAdMarkerCount", 0).put("consecutiveNoAdMarkerSince", 0L)
+            val previousConsecutiveNoAd = stats.optInt("consecutiveNoAdMarkerCount")
+            val consecutiveNoAd = if (state == "no_ad_marker_detected") previousConsecutiveNoAd + 1 else 0
+            val consecutiveNoAdSince = when {
+                state != "no_ad_marker_detected" -> 0L
+                previousConsecutiveNoAd == 0 -> now
+                else -> stats.optLong("consecutiveNoAdMarkerSince", now)
+            }
             stats.put("lastSeenAt", now)
                 .put("observationCount", stats.optInt("observationCount") + 1)
                 .put("lastState", state).put("lastConfidence", confidence).put("lastNodeCount", nodeCount)
+                .put("consecutiveNoAdMarkerCount", consecutiveNoAd)
+                .put("consecutiveNoAdMarkerSince", consecutiveNoAdSince)
+                .put("consecutiveNoAdMarkerDurationMs", if (consecutiveNoAd > 0) (now - consecutiveNoAdSince).coerceAtLeast(0L) else 0L)
             when (state) {
                 "ad_visible" -> stats.put("adVisibleCount", stats.optInt("adVisibleCount") + 1)
                 "ad_slot_empty_or_unfilled" -> stats.put("emptySlotCount", stats.optInt("emptySlotCount") + 1)
@@ -1226,6 +1237,10 @@ object ClickNoorDiagnostics {
                 beforeVisible == 0 -> "baseline_no_ad_impression_marker"
                 afterCount == 0 -> "awaiting_after_observation"
                 afterVisible > 0 -> "ad_still_visible_after_filter"
+                beforeVisible > 0 && a.optInt("consecutiveNoAdMarkerCount") >= 5 &&
+                    a.optLong("consecutiveNoAdMarkerDurationMs") >= 2500L &&
+                    a.optString("lastState") == "no_ad_marker_detected" ->
+                    "repeated_complete_scans_confirm_no_ad_display"
                 beforeVisible > 0 && afterNoMarker > 0 ->
                     "ad_marker_not_detected_after_filter_not_proven"
                 afterEmpty > 0 && afterUnknown == 0 -> "visible_ad_changed_to_empty_slot"
@@ -1249,6 +1264,8 @@ object ClickNoorDiagnostics {
                 "ad_still_visible_after_filter" -> "ما زال هناك مؤشر إعلان مرئي بعد تشغيل الحجب."
                 "ad_marker_not_detected_after_filter_not_proven" ->
                     "ظهر مؤشر إعلان قبل الحجب، ثم أكمل التطبيق فحص واجهة قابلة للرصد بعد الحجب دون العثور على مؤشر مماثل؛ هذه قرينة تحسن وليست إثباتًا لاختفاء الإعلان."
+                "repeated_complete_scans_confirm_no_ad_display" ->
+                    "كان الإعلان ظاهرًا قبل الحجب. بعد تشغيل الحجب، أكمل التطبيق خمس عمليات فحص متتالية لواجهة التطبيق نفسها دون أي علامة إعلان، واستمر ذلك لمدة لا تقل عن 2.5 ثانية، مع بقاء عناصر الواجهة قابلة للرصد وسلامة اتصال الإنترنت ووجود طلبات إعلانية محجوبة. النتيجة: تم تأكيد عدم ظهور إعلان في التطبيق أثناء فترة الفحص. لا تدّعي هذه النتيجة نسبة كل طلب DNS إلى التطبيق."
                 "visible_ad_changed_to_empty_slot" -> "رُصد إعلان قبل الحجب ثم مساحة إعلان فارغة بعده؛ يحتاج ذلك إلى تحقق إضافي."
                 "possible_empty_slot_but_after_phase_partly_unobservable" -> "ظهرت علامة مساحة إعلان فارغة بعد الحجب، لكن جزءًا من الواجهة لم يكن قابلًا للرصد."
                 "inconclusive_after_filter_rewarded_action_and_unobservable" -> "بعد الحجب ظهر إجراء إعلان مكافأة، لكن الرصد غير مكتمل ولا يثبت ظهور الإعلان أو اختفاءه."
@@ -1265,6 +1282,9 @@ object ClickNoorDiagnostics {
                 .put("afterEmptySlotCount", afterEmpty).put("afterNoAdMarkerCount", afterNoMarker)
                 .put("afterRewardedActionCount", afterRewarded)
                 .put("afterNotObservableCount", afterUnknown)
+                .put("afterConsecutiveNoAdMarkerCount", a.optInt("consecutiveNoAdMarkerCount"))
+                .put("afterConsecutiveNoAdMarkerDurationMs", a.optLong("consecutiveNoAdMarkerDurationMs"))
+                .put("afterLastState", a.optString("lastState"))
                 .put("outcome", outcome).put("outcomeDescription", description)
                 .put("adRemovalConfirmed", false)
                 .put("userReportedVisualRemovalConfirmed", outcome == "user_confirmed_visual_ad_disappeared")
@@ -1376,13 +1396,33 @@ object ClickNoorDiagnostics {
                 item.optInt("afterEmptySlotCount") > 0 &&
                 item.optInt("afterNotObservableCount") == 0 &&
                 item.optInt("afterObservationCount") >= 3
-            val verified = explicitEmptyTransition && network.optBoolean("healthyInBothPhases") &&
-                (buildAdBlockingVerification(events).optLong("blockedDomainMatchCount") > 0L)
+            // A confirmed non-display verdict requires a real baseline impression,
+            // five consecutive complete Accessibility scans with no ad marker over
+            // >=2.5s, a still-observable target window, healthy Internet in both
+            // phases, and actual blocked ad-domain matches. A rewarded button or
+            // one missing marker can never satisfy this rule.
+            val repeatedCompleteAbsence = item.optInt("beforeAdVisibleCount") > 0 &&
+                item.optInt("afterAdVisibleCount") == 0 &&
+                item.optInt("afterObservationCount") >= 5 &&
+                item.optInt("afterConsecutiveNoAdMarkerCount") >= 5 &&
+                item.optLong("afterConsecutiveNoAdMarkerDurationMs") >= 2500L &&
+                item.optString("afterLastState") == "no_ad_marker_detected"
+            val networkHealthy = network.optBoolean("healthyInBothPhases")
+            val blockedAdDomainsObserved = buildAdBlockingVerification(events).optLong("blockedDomainMatchCount") > 0L
+            val verified = (explicitEmptyTransition || repeatedCompleteAbsence) &&
+                networkHealthy && blockedAdDomainsObserved
             item.put("adRemovalConfirmed", verified)
+                .put("adNotDisplayedConfirmed", verified)
+                .put("confirmationMethod", when {
+                    repeatedCompleteAbsence -> "five_consecutive_complete_accessibility_scans_no_ad_marker_over_2500ms"
+                    explicitEmptyTransition -> "explicit_ad_slot_empty_transition"
+                    else -> "not_confirmed"
+                })
+                .put("dnsCausalityClaimed", false)
             item.put("outcome", when {
-                verified -> "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
+                verified -> if (repeatedCompleteAbsence) "AD_NOT_DISPLAYED_CONFIRMED_IN_TESTED_APP" else "AD_BLOCKING_CONFIRMED_IN_TESTED_APP"
                 item.optInt("afterAdVisibleCount") > 0 -> "AD_STILL_VISIBLE_IN_TESTED_APP"
-                explicitEmptyTransition && !network.optBoolean("healthyInBothPhases") -> "AD_SLOT_EMPTY_BUT_NETWORK_NOT_HEALTHY"
+                explicitEmptyTransition && !networkHealthy -> "AD_SLOT_EMPTY_BUT_NETWORK_NOT_HEALTHY"
                 else -> item.optString("outcome")
             })
             item.put("networkHealthyBeforeAndAfter", network.optBoolean("healthyInBothPhases"))
@@ -1405,7 +1445,8 @@ object ClickNoorDiagnostics {
             .put("historyCount", try { JSONArray(prefs.getString(KEY_AUTO_AD_COMPARISON_HISTORY, "[]")).length() } catch (_: Exception) { 0 })
             .put("networkComparison", network)
             .put("absenceMeansNoAds", false)
-            .put("limitations", "يُعلن نجاح التطبيق عند رصد إعلان قبل الحجب ثم مساحة إعلان فارغة صريحة بعده، مع فحوص HTTPS والسرعة سليمة ووجود تطابقات DNS محجوبة. غياب علامة الإعلان وحده لا يُحسب نجاحًا.")
+            .put("confirmationRule", "baseline_ad_visible AND (explicit_empty_slot OR five_consecutive_complete_no_ad_marker_scans_over_2500ms) AND healthy_internet_before_after AND blocked_ad_domain_match")
+            .put("limitations", "يُؤكد عدم ظهور الإعلان في التطبيق المختبَر عند وجود إعلان مرصود قبل الحجب ثم خمس عمليات فحص كاملة متتالية بلا علامة إعلان لمدة 2.5 ثانية على الأقل، مع سلامة الإنترنت ورصد طلبات إعلانية محجوبة. لا يُستنتج السبب التقني أو نسبة DNS إلى التطبيق من هذه المقارنة وحدها.")
     }
 
     /** Summarizes automatic UI observations without treating missing accessibility nodes as proof of ad removal. */
