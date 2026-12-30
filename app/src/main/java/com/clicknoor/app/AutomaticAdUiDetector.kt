@@ -290,6 +290,10 @@ object AutomaticAdUiDetector {
                 handler.postDelayed(retry, 140L)
             } else {
                 rootRetryCount.remove(expectedPackage)
+                ClickNoorDiagnostics.recordAutomaticAdUiObservation(
+                    service, expectedPackage, "not_observable", "low",
+                    "accessibility_root_null_after_retries", 0
+                )
                 ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable",
                     "package=$expectedPackage; reason=accessibility_root_null_after_retries; attempts=$attempt; no_screenshot=true")
             }
@@ -307,6 +311,10 @@ object AutomaticAdUiDetector {
                     handler.postDelayed(retry, 180L)
                 } else {
                     rootRetryCount.remove(expectedPackage)
+                    ClickNoorDiagnostics.recordAutomaticAdUiObservation(
+                        service, expectedPackage, "not_observable", "low",
+                        "active_window_package_mismatch_after_retries", 0
+                    )
                     ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_unavailable",
                         "package=$expectedPackage; reason=active_window_package_mismatch_after_retries; actualPackage=$rootPackage; attempts=$attempt; no_screenshot=true")
                 }
@@ -476,6 +484,10 @@ object AutomaticAdUiDetector {
             val detail = "package=$expectedPackage; state=$transition; confidence=$confidence; previous=${previous ?: "none"}; nodes=$visited; evidence=${evidence.joinToString(",").take(600)}; no_screenshot=true"
             ClickNoorDiagnostics.log(service, "ad_ui_auto", transition, detail)
         } catch (error: Exception) {
+            ClickNoorDiagnostics.recordAutomaticAdUiObservation(
+                service, expectedPackage, "not_observable", "low",
+                "accessibility_scan_exception:${error.javaClass.simpleName}", 0
+            )
             ClickNoorDiagnostics.log(service, "ad_ui_auto", "scan_failed",
                 "package=$expectedPackage; error=${error.javaClass.simpleName}; no_screenshot=true")
         } finally {
