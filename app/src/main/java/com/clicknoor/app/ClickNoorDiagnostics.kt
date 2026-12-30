@@ -1300,7 +1300,6 @@ object ClickNoorDiagnostics {
             total++
             val action = event.optString("action", "unknown")
             counts.put(action, counts.optInt(action) + 1)
-            if (observations.length() < 100) observations.put(JSONObject(event.toString()))
         }
         return JSONObject()
             .put("observationCount", total)
@@ -1310,7 +1309,7 @@ object ClickNoorDiagnostics {
             .put("rewardedAdActionAvailable", counts.optInt("rewarded_ad_action_available"))
             .put("scanFailures", counts.optInt("scan_failed"))
             .put("transitionCounts", counts)
-            .put("observations", observations)
+            .put("observationsOmitted", true)
             .put("method", "android_accessibility_tree_no_screenshots")
             .put("absenceMeansNoAds", false)
             .put("dnsCausalityClaimed", false)
@@ -1339,8 +1338,8 @@ object ClickNoorDiagnostics {
             .put("adsStillVisibleCount", stillVisible)
             .put("noAdsAppearedCount", noAds)
             .put("inconclusiveCount", inconclusive)
-            .put("activeTest", active ?: JSONObject.NULL)
-            .put("tests", tests)
+            .put("activeTest", active?.let { JSONObject().put("active", true).put("startedAt", it.optLong("startedAt", 0L)) } ?: JSONObject.NULL)
+            .put("testDetailsOmitted", true)
             .put("evidenceType", "user_reported_visual_observation")
             .put("appIdentityNote", "The app label is user-entered; no per-app DNS attribution is claimed.")
     }
@@ -1367,9 +1366,10 @@ object ClickNoorDiagnostics {
             .put("package", app.packageName)
             .put("runtimeHealthAtExport", JSONObject(runtimeHealth(app)))
             .put("currentSnapshot", snapshot)
-            .put("snapshotHistory", history)
+            .put("snapshotHistoryCount", history.length())
             .put("featureHealth", health)
-            .put("incidents", incidents)
+            .put("incidentCount", incidents.length())
+            .put("recentIncidents", JSONArray().also { out -> for (i in (incidents.length() - 3).coerceAtLeast(0) until incidents.length()) out.put(incidents.opt(i)) })
             .put("diagnosis", buildInstantDiagnosis(events))
             .put("dnsPipelineDiagnosis", buildDnsPipelineDiagnosis(events))
             .put("adBlockingVerification", buildAdBlockingVerification(events))
@@ -1378,7 +1378,9 @@ object ClickNoorDiagnostics {
             .put("automaticAdComparison", automaticAdComparisonEvidence(app))
             .put("applicationDiagnosis", buildApplicationDiagnosis(events))
             .put("eventCount", events.length())
-            .put("events", events).toString(2)
+            .put("eventDetailsOmitted", true)
+            .put("reportMode", "compact_summary")
+            .toString()
     }
 
     fun recent(context: Context, count: Int = 80): String {
