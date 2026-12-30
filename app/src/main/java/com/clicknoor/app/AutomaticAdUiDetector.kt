@@ -359,7 +359,7 @@ object AutomaticAdUiDetector {
                         eventSignal.evidence + ";accessibility_root_unavailable_after_event", 0
                     )
                     ClickNoorDiagnostics.log(service, "ad_ui_auto", "ad_visible_event_only",
-                        "package=$expectedPackage; confidence=\${eventSignal.confidence}; evidence=\${eventSignal.evidence}; rootUnavailable=true; no_screenshot=true")
+                        "package=$expectedPackage; confidence=${eventSignal.confidence}; evidence=${eventSignal.evidence}; rootUnavailable=true; no_screenshot=true")
                 } else {
                     ClickNoorDiagnostics.recordAutomaticAdUiObservation(
                         service, expectedPackage, "not_observable", "low",
