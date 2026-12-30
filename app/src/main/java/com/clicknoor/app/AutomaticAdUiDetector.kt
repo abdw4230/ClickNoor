@@ -204,9 +204,11 @@ object AutomaticAdUiDetector {
         // identify which ad SDK/view generated a positive signal when the later
         // root traversal cannot retrieve the same WebView/custom node. Never
         // persist event text, descriptions, or user-entered content.
-        val safeSourceClass = sourceClass.substringAfterLast('.').take(100)
-        val safeEventClass = eventClass.substringAfterLast('.').take(100)
-        val safeSourceId = sourceId.substringAfterLast('/').take(120)
+        // Keep fully-qualified SDK/activity class names: package prefixes identify
+        // the component owner and are essential for later ad-source investigation.
+        val safeSourceClass = sourceClass.take(180)
+        val safeEventClass = eventClass.take(180)
+        val safeSourceId = sourceId.take(160)
         val structuralIdentity = listOf(
             safeSourceClass.takeIf { it.isNotBlank() }?.let { "source_class=$it" },
             safeEventClass.takeIf { it.isNotBlank() }?.let { "event_class=$it" },
@@ -237,6 +239,12 @@ object AutomaticAdUiDetector {
         } ?: return
 
         recentEventSignals[pkg] = signal
+        if (signal.state == "ad_visible" || signal.state == "ad_slot_empty_or_unfilled") {
+            ClickNoorAdSourceTracker.recordAdUiSignal(
+                service, pkg, signal.state, signal.confidence, signal.evidence,
+                sourceClass, eventClass, sourceId, event.eventType
+            )
+        }
     }
 
     fun onAccessibilityEvent(service: AccessibilityService, event: AccessibilityEvent) {
@@ -360,6 +368,10 @@ object AutomaticAdUiDetector {
                     )
                     ClickNoorDiagnostics.log(service, "ad_ui_auto", "ad_visible_event_only",
                         "package=$expectedPackage; confidence=${eventSignal.confidence}; evidence=${eventSignal.evidence}; rootUnavailable=true; no_screenshot=true")
+                    ClickNoorAdSourceTracker.recordAdUiSignal(
+                        service, expectedPackage, "ad_visible", eventSignal.confidence,
+                        eventSignal.evidence, "", "", "", AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                    )
                 } else {
                     ClickNoorDiagnostics.recordAutomaticAdUiObservation(
                         service, expectedPackage, "not_observable", "low",
@@ -548,6 +560,13 @@ object AutomaticAdUiDetector {
             ClickNoorDiagnostics.recordAutomaticAdUiObservation(
                 service, expectedPackage, state, confidence, evidence.joinToString(","), visited
             )
+            if (state == "ad_visible" || state == "ad_slot_empty_or_unfilled") {
+                ClickNoorAdSourceTracker.recordAdUiSignal(
+                    service, expectedPackage, state, confidence,
+                    evidence.joinToString(",").take(600), "", "", "",
+                    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                )
+            }
             updateFloatingStatus(service, expectedPackage)
             scheduleRecurringScan(service, expectedPackage)
             val previous = lastState.put(expectedPackage, state)
