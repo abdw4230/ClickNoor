@@ -1688,17 +1688,28 @@ class MainActivity : Activity() {
             )
             .setItems(arrayOf("نعم، الإعلان ظاهر", "لا، الإعلان غير ظاهر")) { _, which ->
                 val visible = which == 0
-                if (ClickNoorDiagnostics.recordAutomaticAdVisualObservation(this, visible)) {
-                    details.text = "تم تسجيل الملاحظة المرئية لنفس التطبيق المكتشف تلقائيًا.\n\n" +
-                        ClickNoorDiagnostics.export(this)
-                    Toast.makeText(this,
-                        if (filterRunning) "تم تسجيل نتيجة ما بعد الحجب." else "تم تسجيل خط الأساس قبل الحجب.",
-                        Toast.LENGTH_LONG).show()
-                } else {
-                    Toast.makeText(this,
-                        "لم تُسجّل: افتح التطبيق نفسه أولًا وانتظر ظهوره في الرصد التلقائي، ثم ارجع وسجّل النتيجة في المرحلة الصحيحة.",
-                        Toast.LENGTH_LONG).show()
-                }
+                AlertDialog.Builder(this)
+                    .setTitle("تأكيد نفس الاختبار")
+                    .setMessage("هل أنت متأكد أنك قارنت نفس التطبيق ونفس الصفحة ونفس الإجراء في هذه المرحلة؟ لا تسجل النتيجة إذا غيّرت الصفحة أو طريقة الاستخدام.")
+                    .setPositiveButton("نعم، نفس الصفحة والإجراء") { _, _ ->
+                        val currentFilterRunning = getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE)
+                            .getBoolean("clickNoorDnsVpnRunning", false)
+                        if (currentFilterRunning != filterRunning) {
+                            Toast.makeText(this, "حالة الحجب تغيّرت أثناء التسجيل. افتح التسجيل مرة أخرى للمرحلة الصحيحة.", Toast.LENGTH_LONG).show()
+                        } else if (ClickNoorDiagnostics.recordAutomaticAdVisualObservation(this, visible)) {
+                            details.text = "تم تسجيل الملاحظة المرئية لنفس التطبيق المكتشف تلقائيًا.\\n\\n" +
+                                ClickNoorDiagnostics.export(this)
+                            Toast.makeText(this,
+                                if (filterRunning) "تم تسجيل نتيجة ما بعد الحجب." else "تم تسجيل خط الأساس قبل الحجب.",
+                                Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(this,
+                                "لم تُسجّل: افتح التطبيق نفسه أولًا وانتظر ظهوره في الرصد التلقائي، ثم ارجع وسجّل النتيجة في المرحلة الصحيحة.",
+                                Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    .setNegativeButton("رجوع", null)
+                    .show()
             }
             .setNegativeButton("إلغاء", null)
             .show()
