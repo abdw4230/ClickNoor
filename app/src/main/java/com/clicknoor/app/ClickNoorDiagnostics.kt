@@ -1463,6 +1463,49 @@ object ClickNoorDiagnostics {
             .put("measurement", "same_device_before_after_validated_https_with_optional_latency_and_speed")
     }
 
+    fun automaticAdComparisonUiStatus(context: Context, packageName: String): JSONObject {
+        val evidence = automaticAdComparisonEvidence(context)
+        val active = evidence.optBoolean("active", false)
+        val comparison = evidence.optJSONObject("comparison")
+        val packages = comparison?.optJSONArray("packages")
+        var item: JSONObject? = null
+        if (packages != null) for (i in 0 until packages.length()) {
+            val candidate = packages.optJSONObject(i) ?: continue
+            if (candidate.optString("packageName") == packageName) { item = candidate; break }
+        }
+        val statsRaw = try {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val sessionRaw = prefs.getString(KEY_ACTIVE_AUTO_AD_COMPARISON, null)
+            val session = sessionRaw?.let { JSONObject(it) }
+            val after = session?.optJSONObject("afterByPackage")?.optJSONObject(packageName)
+            after ?: session?.optJSONObject("beforeByPackage")?.optJSONObject(packageName)
+        } catch (_: Exception) { null }
+        val phase = try {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            prefs.getString(KEY_ACTIVE_AUTO_AD_COMPARISON, null)?.let { JSONObject(it).optString("phase", "before") } ?: "completed"
+        } catch (_: Exception) { "unknown" }
+        val verdict = item?.optString("outcome").orEmpty()
+        val confirmed = item?.optBoolean("adNotDisplayedConfirmed", false) == true
+        val stillVisible = verdict == "AD_STILL_VISIBLE_IN_TESTED_APP"
+        val networkHealthy = item?.optBoolean("networkHealthyBeforeAndAfter", false) == true
+        val blockedMatches = evidence.optJSONObject("comparison")?.optJSONObject("networkEvidence")?.optLong("blockedDomainMatchCount", 0L) ?: 0L
+        val count = statsRaw?.optInt("consecutiveNoAdMarkerCount", 0) ?: 0
+        val duration = statsRaw?.optLong("consecutiveNoAdMarkerDurationMs", 0L) ?: 0L
+        val lastState = statsRaw?.optString("lastState").orEmpty()
+        val status = when {
+            confirmed -> "confirmed"
+            stillVisible -> "visible"
+            !active -> "completed_unconfirmed"
+            phase != "after" -> "before_phase"
+            lastState == "not_observable" -> "not_observable"
+            count >= 5 && duration >= 2500L -> "checks_done_verifying"
+            else -> "checking"
+        }
+        return JSONObject().put("status", status).put("appLabel", statsRaw?.optString("appLabel").orEmpty())
+            .put("count", count).put("durationMs", duration).put("lastState", lastState)
+            .put("networkHealthy", networkHealthy).put("blockedAdDomainMatches", blockedMatches)
+            .put("targetPackage", packageName).put("active", active)
+    }
     private fun automaticAdComparisonEvidence(context: Context): JSONObject {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
