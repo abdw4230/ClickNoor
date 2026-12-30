@@ -190,15 +190,35 @@ object AutomaticAdUiDetector {
         val creativeIdMatch = adCreativeIdMarkers.any { sourceId.contains(it) }
         if (!sourceVisible && source != null) return
 
+        // Preserve only structural identity from the event source. This helps
+        // identify which ad SDK/view generated a positive signal when the later
+        // root traversal cannot retrieve the same WebView/custom node. Never
+        // persist event text, descriptions, or user-entered content.
+        val safeSourceClass = sourceClass.substringAfterLast('.').take(100)
+        val safeEventClass = eventClass.substringAfterLast('.').take(100)
+        val safeSourceId = sourceId.substringAfterLast('/').take(120)
+        val structuralIdentity = listOf(
+            safeSourceClass.takeIf { it.isNotBlank() }?.let { "source_class=$it" },
+            safeEventClass.takeIf { it.isNotBlank() }?.let { "event_class=$it" },
+            safeSourceId.takeIf { it.isNotBlank() }?.let { "source_view_id=$it" }
+        ).filterNotNull().joinToString(";").take(300)
         val signal = when {
-            labelMatch -> EventSignal("ad_visible", "high", "accessibility_event_ad_label", SystemClock.elapsedRealtime())
+            labelMatch -> EventSignal("ad_visible", "high",
+                "accessibility_event_ad_label" + if (structuralIdentity.isNotBlank()) ";$structuralIdentity" else "",
+                SystemClock.elapsedRealtime())
             (creativeIdMatch && sourceChildren > 0) ||
                 ((classMatch || sdkClassMatch) && (sourceChildren > 0 || eventText.isNotBlank())) ->
-                EventSignal("ad_visible", "medium", "accessibility_event_populated_ad_view", SystemClock.elapsedRealtime())
+                EventSignal("ad_visible", "medium",
+                    "accessibility_event_populated_ad_view" + if (structuralIdentity.isNotBlank()) ";$structuralIdentity" else "",
+                    SystemClock.elapsedRealtime())
             idMatch || classMatch || sdkClassMatch ->
-                EventSignal("ad_slot_empty_or_unfilled", "medium", "accessibility_event_ad_container", SystemClock.elapsedRealtime())
+                EventSignal("ad_slot_empty_or_unfilled", "medium",
+                    "accessibility_event_ad_container" + if (structuralIdentity.isNotBlank()) ";$structuralIdentity" else "",
+                    SystemClock.elapsedRealtime())
             opportunityMatch ->
-                EventSignal("rewarded_ad_action_available", "medium", "accessibility_event_rewarded_action", SystemClock.elapsedRealtime())
+                EventSignal("rewarded_ad_action_available", "medium",
+                    "accessibility_event_rewarded_action" + if (structuralIdentity.isNotBlank()) ";$structuralIdentity" else "",
+                    SystemClock.elapsedRealtime())
             else -> null
         } ?: return
 
