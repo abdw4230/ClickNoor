@@ -455,7 +455,8 @@ class ClickNoorDnsVpnService : VpnService() {
                 "; allowedTestHost=" + allowedTestHost +
                 "; allowedLookupError=" + allowedLookupError +
                 "; allowedDnsPacketDelta=" + allowedPacketDelta +
-                "; allowedUpstreamValidatedReplyDelta=" + allowedUpstreamReplyDelta +\n                "; allowedTestAttempts=" + allowedAttemptCount +
+                "; allowedUpstreamValidatedReplyDelta=" + allowedUpstreamReplyDelta +
+                "; allowedTestAttempts=" + allowedAttemptCount +
                 "; allowedReplyWriteDelta=" + allowedReplyWriteDelta +
                 "; allowedForwardFailureDelta=" + allowedForwardFailureDelta +
                 "; httpsConnectivityTest=" + httpsOk +
