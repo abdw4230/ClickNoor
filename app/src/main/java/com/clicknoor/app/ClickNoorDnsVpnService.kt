@@ -43,8 +43,12 @@ class ClickNoorDnsVpnService : VpnService() {
             "doubleclick.net", "googleadservices.com", "googlesyndication.com",
             "adservice.google.com", "adnxs.com", "adsystem.com", "adform.net",
             "taboola.com", "outbrain.com", "app-measurement.com",
-            // Unity, AppLovin and ironSource.
-            "unity3d.com", "applovin.com", "ironsrc.com", "ironsource.com",
+            // Meta Audience Network dedicated ad endpoints. Keep shared fbcdn,
+            // graph and general Facebook hosts available for app content/login.
+            "an.facebook.com", "ads.facebook.com", "pixel.facebook.com",
+            "facebookads.com",
+            // Unity, AppLovin (including the observed applvn alias) and ironSource.
+            "unity3d.com", "applovin.com", "applvn.com", "ironsrc.com", "ironsource.com",
             // ByteDance / Pangle / CSJ ad delivery and SDK endpoints.
             "pangle.io", "pangle-b.io", "pangle.cn", "tiktokpangle.us",
             "pangolin-sdk-toutiao.com", "pangolin-sdk-toutiao1.com",
