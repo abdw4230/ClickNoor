@@ -5668,6 +5668,10 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    }
    if(matched!=null){
     val countryStep=steps.optJSONObject(matched)?:continue
+    if(routeOptionWasExplicitlyEdited(countryStep,"vpnCountrySelectStep")){
+     ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${matched+1}; option=vpnCountrySelectStep; selected=false; source=server_parent_country_match")
+     continue
+    }
     countryStep.put("vpnCountrySelectStep",true).put("vpnCountryName",parentName)
     if(!countryStep.has("enabled"))countryStep.put("enabled",true)
     steps.put(matched,countryStep)
