@@ -387,7 +387,8 @@ class ClickNoorDnsVpnService : VpnService() {
         } catch (e: Exception) {
             blockedLookupError = e.javaClass.simpleName
         }
-        val blockedEvidence = ClickNoorNetworkDiagnostics.selfTestDnsEvidence(blockedHost)
+        // Wait briefly for the packet-loop thread to publish the exact hostname's reply write.
+        val blockedEvidence = awaitSelfTestEvidence(blockedHost, "reply_written", 1500L)
         val blockedPacketDelta = blockedEvidence["packet_received"] ?: 0L
         val blockedMatchDelta = blockedEvidence["blocked_match"] ?: 0L
         val blockedReplyDelta = blockedEvidence["blocked_reply_built"] ?: 0L
@@ -414,7 +415,7 @@ class ClickNoorDnsVpnService : VpnService() {
                 } catch (e: Exception) {
                     allowedLookupError = e.javaClass.simpleName
                 }
-                allowedEvidence = ClickNoorNetworkDiagnostics.selfTestDnsEvidence(allowedTestHost)
+                allowedEvidence = awaitSelfTestEvidence(allowedTestHost, "reply_written", 1500L)
             }
         }
         val allowedPacketDelta = allowedEvidence["packet_received"] ?: 0L
@@ -422,7 +423,16 @@ class ClickNoorDnsVpnService : VpnService() {
         val allowedReplyWriteDelta = allowedEvidence["reply_written"] ?: 0L
         val allowedForwardFailureDelta = allowedEvidence["forward_failed"] ?: 0L
         val allowedRcode = allowedEvidence.entries.firstOrNull { it.key.startsWith("rcode_") }?.key?.removePrefix("rcode_")
-        val allowedLookupOk = allowedPacketDelta > 0L && allowedUpstreamReplyDelta > 0L && allowedReplyWriteDelta > 0L
+        // Random example.com subdomains normally return NXDOMAIN. This test validates
+        // forwarding and delivery, not whether the queried hostname has an address.
+        val allowedLookupOk = allowedPacketDelta > 0L && allowedUpstreamReplyDelta > 0L &&
+            allowedReplyWriteDelta > 0L && allowedForwardFailureDelta == 0L
+        val allowedLookupOutcome = when {
+            allowedLookupResolved -> "address_returned"
+            allowedLookupOk && allowedRcode == "3" -> "nxdomain_expected_transport_passed"
+            allowedLookupOk -> "valid_dns_response_transport_passed"
+            else -> "transport_not_verified"
+        }
 
         var httpsOk = false
         var httpsCode = -1
@@ -455,6 +465,7 @@ class ClickNoorDnsVpnService : VpnService() {
                 "; blockedReplyWriteDelta=" + blockedWriteDelta +
                 "; systemResolverAllowedTest=" + allowedLookupOk +
                 "; allowedLookupResolved=" + allowedLookupResolved +
+                "; allowedLookupOutcome=" + allowedLookupOutcome +
                 "; allowedTestHost=" + allowedTestHost +
                 "; allowedLookupError=" + allowedLookupError +
                 "; allowedDnsPacketDelta=" + allowedPacketDelta +
@@ -468,7 +479,20 @@ class ClickNoorDnsVpnService : VpnService() {
 
     }
 
-    private fun isBlocked(host: String): Boolean {
+    private fun awaitSelfTestEvidence(host: String, stage: String, timeoutMs: Long): Map<String, Long> {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        var evidence = ClickNoorNetworkDiagnostics.selfTestDnsEvidence(host)
+        while ((evidence[stage] ?: 0L) == 0L && System.nanoTime() < deadline && running.get()) {
+            try { Thread.sleep(25L) } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                break
+            }
+            evidence = ClickNoorNetworkDiagnostics.selfTestDnsEvidence(host)
+        }
+        return evidence
+    }
+
+    private fun isBlocked(host: String) {
         val normalized = host.trimEnd('.').lowercase()
         return BLOCKED.any { normalized == it || normalized.endsWith(".$it") }
     }
