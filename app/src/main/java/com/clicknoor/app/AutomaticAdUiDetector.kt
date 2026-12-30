@@ -545,6 +545,12 @@ object AutomaticAdUiDetector {
     private fun updateFloatingStatus(service: AccessibilityService, packageName: String) {
         try {
             val status = ClickNoorDiagnostics.automaticAdComparisonUiStatus(service, packageName)
+            // The floating panel is only for an explicitly active comparison.
+            // Continuous post-filter scans remain independent and keep running.
+            if (!status.optBoolean("active", false)) {
+                removeFloatingStatus(packageName)
+                return
+            }
             val state = status.optString("status")
             if (state == "not_started") { removeFloatingStatus(packageName); return }
             val manager = service.getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager
