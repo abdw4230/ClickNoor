@@ -7,7 +7,7 @@ name: Build ClickNoor APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "master", "feature/visual-long-press-replay", "rebuild-from-1904", "restore-1954-comprehensive-diagnostics", "build-2025-network-diagnostics", "fix/dns-diagnostics-and-ad-verification", "restore-2082-post-updates", "feature/automatic-ad-ui-detection", "diagnostics-decisive-ad-results", "build-2153-audience-network-ad-evidence", "build-2156-ttfullscreen-comparison-fix", "build-2166-meta-ad-network-domains", "fix/external-vpn-then-normal-route-2219" ]
+    branches: [ "main", "master", "feature/visual-long-press-replay", "rebuild-from-1904", "restore-1954-comprehensive-diagnostics", "build-2025-network-diagnostics", "fix/dns-diagnostics-and-ad-verification", "restore-2082-post-updates", "feature/automatic-ad-ui-detection", "diagnostics-decisive-ad-results", "build-2153-audience-network-ad-evidence", "build-2156-ttfullscreen-comparison-fix", "build-2166-meta-ad-network-domains", "fix/external-vpn-then-normal-route-2219", "fix/vpn-dns-cycle-open-stop-2221" ]
   pull_request:
     branches: [ "feature/visual-long-press-replay" ]
 
