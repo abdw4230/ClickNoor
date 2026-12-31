@@ -571,8 +571,6 @@ class MainActivity : Activity() {
                 addView(note("يتحكم هذا الاختيار في مواضع إعادة استخدام نقرة «اختر خادم» داخل نسخة التنفيذ فقط."))
                 addView(TextView(this@MainActivity).apply { text = "سياسة زر Open"; setTextColor(white); textSize = 15f }, full())
                 addView(openPolicy, full())
-                addView(allowWeakServerSelection, full())
-                addView(note("عند التشغيل تُقبل كل السيرفرات التي نجح اتصالها، حتى الضعيفة؛ وتظل السيرفرات التي فشل اتصالها مستبعدة دائمًا."))
                 addView(note("الوضع الذكي يتجنب تبديل اتصال VPN قائم، ويستخدم Open فقط عند الحاجة."))
                 addView(additionalVpnTapsToggle(), full())
                 addView(TextView(this@MainActivity).apply {
@@ -743,8 +741,6 @@ class MainActivity : Activity() {
                 setTextColor(white); textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD)
             }, full())
             addView(openPolicy, full())
-            addView(allowWeakServerSelection, full())
-            addView(note("عند التشغيل: رشّح القوي والمتوسط والضعيف بشرط نجاح الاتصال. عند الإيقاف: رشّح القوي والمتوسط فقط. السيرفر الفاشل مستبعد دائمًا."))
             addView(note("الوضع الافتراضي يحافظ على الفصل ثم إعادة الاتصال بعد كل دولة/سيرفر. وضع «عند الحاجة فقط» يتخطى Open إذا كان نفق VPN قائمًا بالفعل."))
             addView(Button(this@MainActivity).apply {
                 text = "＋ اختيار التطبيقات وإدارتها"
