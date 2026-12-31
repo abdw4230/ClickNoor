@@ -1881,6 +1881,32 @@ object ClickNoorDiagnostics {
             .toString()
     }
 
+    fun exportSection(context: Context, section: String): String {
+        val full = JSONObject(export(context))
+        val out = JSONObject()
+            .put("format", "clicknoor-diagnostics-section-v1")
+            .put("section", section)
+            .put("exportedAt", full.optLong("exportedAt"))
+            .put("buildId", full.optString("buildId"))
+            .put("versionName", full.optString("versionName"))
+            .put("versionCode", full.optLong("versionCode"))
+            .put("package", full.optString("package"))
+        fun copyKeys(vararg keys: String) {
+            keys.forEach { key -> if (full.has(key)) out.put(key, full.opt(key)) }
+        }
+        when (section) {
+            "overview" -> copyKeys("runtimeHealthAtExport", "currentSnapshot", "snapshotHistoryCount",
+                "featureHealth", "incidentCount", "recentIncidents", "diagnosis", "applicationDiagnosis", "eventCount")
+            "route_steps" -> copyKeys("routeSelectionExecution")
+            "network" -> copyKeys("dnsPipelineDiagnosis", "diagnosis", "runtimeHealthAtExport")
+            "ads" -> copyKeys("adBlockingVerification", "visualAdTestEvidence", "automaticAdUiEvidence",
+                "automaticPostFilterAdMonitoring", "adSourceTraceEvidence", "automaticAdComparison")
+            "events" -> out.put("recentEvents", JSONArray(recent(context, 80)))
+            else -> out.put("error", "Unknown diagnostic section")
+        }
+        return out.toString(2)
+    }
+
     fun recent(context: Context, count: Int = 80): String {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val events = try { JSONArray(prefs.getString(KEY_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
