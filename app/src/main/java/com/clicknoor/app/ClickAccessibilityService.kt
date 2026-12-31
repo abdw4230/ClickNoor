@@ -2056,19 +2056,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   // session should be abandoned. Keep the same app, server, cycle and step;
   // pause safely so the user can inspect/recover instead of silently restarting.
   if(isVpnManagedRoute(steps)){
-   val failedStep=aiPausedAtIndex.coerceIn(0,steps.length().coerceAtLeast(1)-1)
-   persistAiResumeCheckpoint(failedStep,"تعذر مطابقة مرجع الشاشة داخل مسار VPN — إيقاف آمن دون الرجوع للرئيسية")
-   aiCurrentStepIndex=failedStep
-   aiPausedAtIndex=failedStep
-   aiPlanPaused=true
-   aiPlanPauseRequested=false
-   stopAiStepTouchGuard()
-   recordAiCycleIssue(aiPlanCyclesDone+1,failedStep,"تعذر مطابقة شاشة VPN",
-    "لم يتم العثور على مرجع شاشة موثوق. تم إيقاف المسار عند نفس الخطوة دون فتح الشاشة الرئيسية أو تغيير تطبيق VPN أو الدولة أو السيرفر أو احتساب التكرار فاشلًا.",
-    steps.optJSONObject(failedStep),"paused")
-   statusLabel?.text="مسار VPN متوقف بأمان عند الخطوة "+(failedStep+1)+" — لم يتم الرجوع للرئيسية أو تغيير السيرفر"
-   countdownLabel?.text="التكرار محفوظ كما هو؛ استكمل بعد التأكد من شاشة تطبيق VPN"
-   android.widget.Toast.makeText(this,"تعذر مطابقة شاشة VPN؛ تم إيقاف المسار عند نفس الخطوة دون الرجوع للرئيسية أو تغيير السيرفر.",android.widget.Toast.LENGTH_LONG).show()
+   val first=aiPlanStartIndex.coerceIn(0,steps.length().coerceAtLeast(1)-1)
+   resetAiStepRepeatRuntime(steps,first)
+   aiCurrentStepIndex=first
+   aiPausedAtIndex=first
+   aiSkipThroughIndex=-1
+   aiLastStepStartedAt=0L
+   aiStepTimingKey=""
+   aiStepStartedAtMs=0L
+   recordAiCycleIssue(aiPlanCyclesDone+1,first,"تعذر مطابقة شاشة VPN",
+    "لم يتم العثور على مرجع شاشة موثوق؛ تمت إعادة فتح الصفحة الرئيسية لتطبيق VPN الخارجي وإعادة تنفيذ المسار من بدايته دون استخدام HOME الهاتف.",
+    steps.optJSONObject(first),"vpn_external_home_restart")
+   if(returnToExternalVpnHomeAndContinue(steps,first,"screen_reference_mismatch_restart_same_vpn_route"))return
    return
   }
   val cycleNumber=aiPlanCyclesDone+1
