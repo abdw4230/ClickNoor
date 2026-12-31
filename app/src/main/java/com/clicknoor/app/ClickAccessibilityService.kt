@@ -5325,6 +5325,23 @@ private fun returnToExternalVpnHomeAndContinue(
   return null
  }
 
+ private fun composeExternalVpnAndNormalRoute(setup:org.json.JSONArray,normal:org.json.JSONArray):org.json.JSONArray{
+  // External VPN setup is a prelude to the user's normal route, not a replacement for it.
+  // Keep the saved normal route untouched and append a single explicit phone-home boundary.
+  val combined=org.json.JSONArray(setup.toString())
+  if(setup.toString()==normal.toString())return combined
+  combined.put(org.json.JSONObject()
+   .put("type","vpn_return_home")
+   .put("targetLabel","العودة إلى الرئيسية للهاتف قبل المسار العادي")
+   .put("enabled",true)
+   .put("_vpnReturnHomeBeforeNormalRoute",true))
+  for(i in 0 until normal.length()){
+   val step=normal.optJSONObject(i)?:continue
+   combined.put(org.json.JSONObject(step.toString()))
+  }
+  return combined
+ }
+
  private fun stopDnsFilterBeforeExternalVpn(onStopped:()->Unit):Boolean{
   ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_requested","external VPN handoff")
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -6296,7 +6313,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    aiVpnBaseStartIndex=startIndex.coerceIn(0,baseSteps.length())
    var selectedVpn:Triple<org.json.JSONArray,String,Int>?=null
    if(!aiVpnProfileTestMode && !aiVpnQuickRouteTestMode) selectedVpn=prepareNextExternalVpnCycle(baseSteps,-1,aiVpnBaseStartIndex)
-   val steps=selectedVpn?.first?:baseSteps
+   val steps=if(selectedVpn!=null)composeExternalVpnAndNormalRoute(selectedVpn!!.first,baseSteps)else baseSteps
    // Runtime counters must never leak between route cycles or saved executions.
    resetAiStepRepeatRuntime(steps,startIndex.coerceIn(0,steps.length()-1))
    aiVpnProfileIndex=selectedVpn?.third?:-1
@@ -8939,11 +8956,14 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      // Same-cycle recovery does not enter this branch and keeps its current VPN profile.
      val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
      if(nextVpn!=null){
-      aiActiveSteps=nextVpn.first
+      val normalRoute=aiVpnBaseRouteSteps?:steps
+      val nextPlayback=composeExternalVpnAndNormalRoute(nextVpn.first,normalRoute)
+      aiActiveSteps=nextPlayback
       aiPlanStartIndex=0
       aiCurrentStepIndex=0
       aiVpnProfileIndex=nextVpn.third
-      launchExternalVpnProfile(nextVpn.second,nextVpn.first)
+      resetAiStepRepeatRuntime(nextPlayback,0)
+      launchExternalVpnProfile(nextVpn.second,nextPlayback)
      }else{
       h.postDelayed({
        if(aiPlanRunning){
@@ -8958,6 +8978,19 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    return
   }
   val storedStep=steps.optJSONObject(index)?:run{skipFailedAiStep(steps,index,"خطوة غير قابلة للقراءة","بيانات الخطوة تالفة أو غير مكتملة؛ تم إيقاف المسار عندها دون تخطيها");return}
+  if(storedStep.optBoolean("_vpnReturnHomeBeforeNormalRoute",false)){
+   statusLabel?.text="تم تجهيز VPN بنجاح — العودة إلى الرئيسية للهاتف ثم بدء المسار العادي"
+   ClickNoorDiagnostics.log(this,"vpn_navigation","return_to_phone_home_before_normal_route","step=${index+1}; normalSteps=${(steps.length()-index-1)}")
+   val moved=try{performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)}catch(_:Exception){false}
+   if(!moved){
+    aiPlanPaused=true;aiPausedAtIndex=index
+    statusLabel?.text="تعذر الرجوع إلى الرئيسية للهاتف — أوقفت التنفيذ قبل المسار العادي"
+    ClickNoorDiagnostics.log(this,"vpn_navigation","return_to_phone_home_failed","step=${index+1}")
+   }else{
+    h.postDelayed({if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)runAiStep(steps,index+1)},850L)
+   }
+   return
+  }
   val executionMode=storedStep.optString("executionMode","smart")
   val manualAlternative=if(executionMode=="manual")storedStep.optJSONObject("manualAlternative")else null
   val step=when {
