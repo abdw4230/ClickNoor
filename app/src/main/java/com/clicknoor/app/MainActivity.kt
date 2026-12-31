@@ -1806,7 +1806,7 @@ class MainActivity : Activity() {
         val finishAutoAdComparisonButton = android.widget.Button(this).apply { text = "✓ إنهاء المقارنة وحفظ النتيجة" }
         val sectionButtons = listOf(
             "overview" to "نسخ الملخص العام",
-            "route_steps" to "نسخ تشخيص خطوات المسار",
+            "route_steps" to "نسخ تحديدات المسار والفحص والاختبار السريع",
             "network" to "نسخ تشخيص الشبكة والاتصال",
             "ads" to "نسخ تشخيص الإعلانات والحجب",
             "events" to "نسخ آخر ٨٠ حدثًا"
