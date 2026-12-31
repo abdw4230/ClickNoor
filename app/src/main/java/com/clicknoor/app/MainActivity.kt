@@ -492,6 +492,12 @@ class MainActivity : Activity() {
         )
         val chooseServerPolicy = policySpinner("externalVpnChooseServerPolicy", chooseServerPolicyOptions, 2)
         val openPolicy = policySpinner("externalVpnOpenPolicy", openPolicyOptions, 0)
+        val allowWeakServerSelection = CheckBox(this@MainActivity).apply {
+            text = "السماح بترشيح السيرفرات الضعيفة التي ينجح اتصالها"
+            isChecked = prefs.getBoolean("externalVpnAllowWeakServers", false)
+            setTextColor(white)
+            buttonTintList = android.content.res.ColorStateList.valueOf(cyan)
+        }
         fun additionalVpnTapsToggle() = Button(this@MainActivity).apply {
             fun refreshLabel() {
                 val enabled = prefs.getBoolean("vpnAdditionalReconnectTapsEnabled", true)
@@ -563,6 +569,8 @@ class MainActivity : Activity() {
                 addView(note("يتحكم هذا الاختيار في مواضع إعادة استخدام نقرة «اختر خادم» داخل نسخة التنفيذ فقط."))
                 addView(TextView(this@MainActivity).apply { text = "سياسة زر Open"; setTextColor(white); textSize = 15f }, full())
                 addView(openPolicy, full())
+                addView(allowWeakServerSelection, full())
+                addView(note("عند التشغيل تُقبل كل السيرفرات التي نجح اتصالها، حتى الضعيفة؛ وتظل السيرفرات التي فشل اتصالها مستبعدة دائمًا."))
                 addView(note("الوضع الذكي يتجنب تبديل اتصال VPN قائم، ويستخدم Open فقط عند الحاجة."))
                 addView(additionalVpnTapsToggle(), full())
                 addView(TextView(this@MainActivity).apply {
@@ -588,6 +596,7 @@ class MainActivity : Activity() {
                         Toast.makeText(this, "المهلة يجب أن تكون من 5 إلى 120 ثانية", Toast.LENGTH_LONG).show()
                     } else {
                         prefs.edit().putLong("externalVpnServerConnectTimeoutMs", seconds * 1000L).apply()
+                        prefs.edit().putBoolean("externalVpnAllowWeakServers", allowWeakServerSelection.isChecked)
                         prefs.edit().putInt("externalVpnChooseServerPolicy", chooseServerPolicy.selectedItemPosition)
                             .putInt("externalVpnOpenPolicy", openPolicy.selectedItemPosition).apply()
                         Toast.makeText(this, "تم حفظ مهلة VPN وسياسات اختر خادم وOpen", Toast.LENGTH_LONG).show()
@@ -701,6 +710,7 @@ class MainActivity : Activity() {
                 }
             }
             prefs.edit().putLong("externalVpnServerConnectTimeoutMs", timeoutSeconds * 1000L)
+                .putBoolean("externalVpnAllowWeakServers", allowWeakServerSelection.isChecked)
                 .putInt("externalVpnChooseServerPolicy", chooseServerPolicy.selectedItemPosition)
                 .putInt("externalVpnOpenPolicy", openPolicy.selectedItemPosition)
                 .putString("externalVpnProfiles", selected.toString())
@@ -729,6 +739,8 @@ class MainActivity : Activity() {
                 setTextColor(white); textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD)
             }, full())
             addView(openPolicy, full())
+            addView(allowWeakServerSelection, full())
+            addView(note("عند التشغيل: رشّح القوي والمتوسط والضعيف بشرط نجاح الاتصال. عند الإيقاف: رشّح القوي والمتوسط فقط. السيرفر الفاشل مستبعد دائمًا."))
             addView(note("الوضع الافتراضي يحافظ على الفصل ثم إعادة الاتصال بعد كل دولة/سيرفر. وضع «عند الحاجة فقط» يتخطى Open إذا كان نفق VPN قائمًا بالفعل."))
             addView(Button(this@MainActivity).apply {
                 text = "＋ اختيار التطبيقات وإدارتها"
