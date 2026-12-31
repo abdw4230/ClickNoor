@@ -5481,6 +5481,12 @@ private fun returnToExternalVpnHomeAndContinue(
   }
   vpnPrefs.edit().putBoolean("vpnDnsSuppressedUntilNextExternalCycle",false)
    .putBoolean("vpnExternalConnectPending",false).commit()
+  if(vpnPrefs.getBoolean("vpnDnsCyclePreflightReady",false)){
+   vpnPrefs.edit().putBoolean("vpnDnsCyclePreflightReady",false).commit()
+   ClickNoorDiagnostics.log(this,"vpn_protection","dns_cycle_preflight_reused","package=$pkg; source=initial_run_preflight")
+   launchExternalVpnProfileNow(pkg,steps)
+   return
+  }
   runExternalVpnDnsCyclePreflight(pkg,steps)
  }
  private fun launchExternalVpnProfileNow(pkg:String,steps:org.json.JSONArray){
@@ -6314,7 +6320,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
 
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1,preserveActiveRouteSnapshot:Boolean=false){
   getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
-   .putBoolean("vpnDnsSuppressedUntilNextExternalCycle",false).apply()
+   .putBoolean("vpnDnsSuppressedUntilNextExternalCycle",false)
+   .putBoolean("vpnDnsCyclePreflightReady",false).apply()
   diagnosticRouteFeature = if(aiVpnProfileTestMode || aiVpnQuickRouteTestMode || aiVpnSpeedInspectionMode) "vpn_test" else "route_playback"
   diagnosticRouteStartedAt = ClickNoorDiagnostics.operationStarted(this, diagnosticRouteFeature, "executeAiPlan")
   ClickNoorDiagnostics.log(this,"route","run_started","repeatCount=$repeatCount; startIndex=$startIndex; startCycle=$startCycle; rawLength=${raw.length}")
@@ -6674,6 +6681,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
         if(!aiPlanRunning)return
         if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
          if(enableAdBlockForThisApp){
+          vpnPrefs.edit().putBoolean("vpnDnsCyclePreflightReady",true).commit()
           statusLabel?.text="تم تأكيد تشغيل الحجب — بدء خطوات تطبيق VPN"
           beginRouteExecution()
          }else{
