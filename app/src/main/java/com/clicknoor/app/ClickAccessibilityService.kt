@@ -3808,7 +3808,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    var vpnSelectionScrollReversed=true
    var vpnSelectionScrollAttempts=0
    var vpnServerSearchPass=0
-   var vpnServerCountryReopenAttempted=false
+   var true=false
    var vpnCountryFastClickSent=false
    var numberedScrollForward=true
    var numberedDirectionReversed=false
