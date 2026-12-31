@@ -5000,9 +5000,8 @@ private fun returnToExternalVpnHomeAndContinue(
    if(candidate.optBoolean("vpnServerMenuStep",false))hasMenuTemplate=true
    if(candidate.optBoolean("vpnCountrySelectStep",false)){
     val name=candidate.optString("vpnCountryName").trim().ifBlank{candidate.optString("targetLabel").trim()}.ifBlank{candidate.optString("text").trim()}
-    if(countryName.isNotBlank() && normalizeTargetLabel(name)==normalizeTargetLabel(countryName)){
+    if(countryTemplate==null && countryName.isNotBlank() && normalizeTargetLabel(name)==normalizeTargetLabel(countryName)){
      countryTemplate=org.json.JSONObject(candidate.toString())
-     break
     }
    }
   }
