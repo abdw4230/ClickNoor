@@ -5539,12 +5539,31 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       }
       var countryReselectedForThisServer=false
       if(serverCountInCountry>0){
-       // If country selection repeats, its menu belongs before that country tap.
+       // The once-only checkbox is editable on the country and server step
+       // cards. Prefer the current server's saved value when present; otherwise
+       // inherit the country template. Previously this read only the country
+       // template, so unchecking the option on a server step was silently ignored.
        val countryStep=currentCountryStep
-       if(countryStep!=null&&!countryStep.optBoolean("vpnCountryOnceForServers",false)){
+       val onceOnlyForThisServer=original.optBoolean(
+        "vpnCountryOnceForServers",
+        countryStep?.optBoolean("vpnCountryOnceForServers",false) ?: false
+       )
+       if(countryStep!=null&&!onceOnlyForThisServer){
         if(chooseServerPolicy==2 || chooseServerPolicy==3)addMenu()
         addCountry(countryStep,false)
         countryReselectedForThisServer=true
+        ClickNoorDiagnostics.log(this,"route_condition","country_reselection_policy_applied",
+         "route="+vpnPrefs.getString("activeSavedPath","").orEmpty()+
+         "; target=$assignedCountry; server="+original.optString("vpnServerName").ifBlank{original.optString("targetLabel")}+
+         "; option=vpnCountryOnceForServers; selected=false; decision=queue_country_tap_before_server; reason=server_step_overrides_once_only_policy")
+       }else if(countryStep==null){
+        ClickNoorDiagnostics.log(this,"route_condition","country_reselection_policy_applied",
+         "route="+vpnPrefs.getString("activeSavedPath","").orEmpty()+
+         "; target=$assignedCountry; option=vpnCountryOnceForServers; selected=false; decision=cannot_queue_country_tap; reason=country_selection_template_missing")
+       }else{
+        ClickNoorDiagnostics.log(this,"route_condition","country_reselection_policy_applied",
+         "route="+vpnPrefs.getString("activeSavedPath","").orEmpty()+
+         "; target=$assignedCountry; option=vpnCountryOnceForServers; selected=true; decision=skip_country_tap; reason=once_only_policy_enabled_for_server")
        }
       }
       // Menu before every server in modes 3/4. Mode 2 opens it before subsequent
