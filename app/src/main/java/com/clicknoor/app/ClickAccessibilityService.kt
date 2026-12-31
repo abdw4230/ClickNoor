@@ -5923,6 +5923,16 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
      if(isServer&&original.optBoolean("enabled",true))serverCountInCountry++
     }
+    var candidateOrder=0
+    for(i in 0 until expanded.length()){
+     val candidate=expanded.optJSONObject(i)?:continue
+     if(!candidate.optBoolean("vpnServerSelectStep",false)||!candidate.optBoolean("enabled",true))continue
+     candidateOrder++
+     val candidateCountry=candidate.optString("vpnServerCountryName").ifBlank{currentCountryName}
+     val candidateName=candidate.optString("vpnServerName").ifBlank{candidate.optString("targetLabel").ifBlank{candidate.optString("text")}}
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_server_candidate_ordered",
+      "order=$candidateOrder; country=$candidateCountry; server=$candidateName; sourceIndex="+candidate.optInt("_referenceSourceIndex",-1))
+    }
     return expanded
    }
  private fun positionVpnOpenChecksAfterSelections(source:org.json.JSONArray):org.json.JSONArray{
@@ -8894,6 +8904,55 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    return
   }
   val activeStep=steps.optJSONObject(index)
+  if(activeStep?.optBoolean("_vpnReturnHomeBeforeNormalRoute",false)==true || activeStep?.optString("type")=="vpn_return_home"){
+   if(activeStep.optBoolean("_vpnReturnHomeCompleted",false)){
+    h.post{if(aiPlanRunning&&aiCurrentStepIndex==index)runAiStep(steps,index+1)}
+    return
+   }
+   if(activeStep.optBoolean("_vpnReturnHomePending",false))return
+   activeStep.put("_vpnReturnHomePending",true);steps.put(index,activeStep)
+   val vpnProfiles=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+   val vpnPackage=vpnProfiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
+    .ifBlank{aiVpnTestPackage}
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_return_home_requested",
+    "vpnPackage=$vpnPackage; nextStep="+(index+2)+"; destination=android_home_before_normal_route")
+   statusLabel?.text="تم تأكيد اتصال VPN — الرجوع إلى الشاشة الرئيسية قبل بدء المسار العادي"
+   try{
+    val home=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    startActivity(home)
+   }catch(e:Exception){
+    activeStep.put("_vpnReturnHomePending",false);steps.put(index,activeStep)
+    aiPlanPaused=true;aiPausedAtIndex=index
+    persistAiResumeCheckpoint(index,"تعذر الرجوع للشاشة الرئيسية قبل المسار العادي")
+    statusLabel?.text="تعذر الرجوع للشاشة الرئيسية — تم إيقاف المسار دون بدء الخطوات العادية"
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_return_home_failed","cause="+e.javaClass.simpleName)
+    return
+   }
+   val homeStartedAt=android.os.SystemClock.elapsedRealtime()
+   lateinit var verifyPhoneHome:Runnable
+   verifyPhoneHome=Runnable{
+    if(!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused)return@Runnable
+    val foreground=currentForegroundPackageName()
+    val homeConfirmed=foreground.isNotBlank()&&foreground!=vpnPackage&&foreground!=packageName
+    if(homeConfirmed){
+     activeStep.put("_vpnReturnHomePending",false).put("_vpnReturnHomeCompleted",true);steps.put(index,activeStep)
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_return_home_confirmed",
+      "vpnPackage=$vpnPackage; foreground=$foreground; nextStep="+(index+2))
+     statusLabel?.text="تم تأكيد الشاشة الرئيسية — بدء المسار العادي"
+     h.postDelayed({if(aiPlanRunning&&aiCurrentStepIndex==index)runAiStep(steps,index+1)},350L)
+    }else if(android.os.SystemClock.elapsedRealtime()-homeStartedAt>=5000L){
+     activeStep.put("_vpnReturnHomePending",false);steps.put(index,activeStep)
+     aiPlanPaused=true;aiPausedAtIndex=index
+     persistAiResumeCheckpoint(index,"لم يتم تأكيد الشاشة الرئيسية قبل المسار العادي")
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_return_home_not_confirmed",
+      "vpnPackage=$vpnPackage; foreground=$foreground; waitedMs="+(android.os.SystemClock.elapsedRealtime()-homeStartedAt))
+     statusLabel?.text="لم يتم تأكيد الشاشة الرئيسية — أوقفت المسار قبل تنفيذ الخطوات العادية"
+    }else h.postDelayed(verifyPhoneHome,200L)
+   }
+   h.postDelayed(verifyPhoneHome,200L)
+   return
+  }
   val isVpnAppStep = activeStep?.optBoolean("vpnOpenStep",false)==true ||
    activeStep?.optBoolean("vpnServerSelectStep",false)==true ||
    activeStep?.optBoolean("vpnCountrySelectStep",false)==true
