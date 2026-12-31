@@ -5060,7 +5060,7 @@ private fun returnToExternalVpnHomeAndContinue(
    val label=targetName.ifBlank{description}.ifBlank{"سيرفر VPN"}
    val serverName=missingStep.optString("vpnServerName").ifBlank{label}
    val countryName=missingStep.optString("vpnServerCountryName")
-   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_server_final_not_found","country="+countryName+"; server="+serverName+"; searchPasses=2; countryReopenAttempted="+vpnServerCountryReopenAttempted+"; action=record_failure_then_try_next_server_or_country")
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_server_final_not_found","country="+countryName+"; server="+serverName+"; searchPasses=2; countryReopenPolicy=single_reopen_between_searches; action=record_failure_then_try_next_server_or_country")
    recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,label,reason,missingStep,"vpn_server_missing")
    recordAiStepVerification("failed","فشل العثور على السيرفر «"+label+"» بعد محاولتي البحث؛ تم تسجيل الفشل النهائي والبحث عن البديل")
    if(prepareVpnServerFallbackFromExternalHome(steps,stepIndex,label))return
@@ -5247,6 +5247,826 @@ private fun returnToExternalVpnHomeAndContinue(
   }
   if(skipped>0)statusLabel?.text="ترشيح VPN: تم استبعاد "+skipped+" سيرفر/دولة غير مؤهل حسب نتيجة الاتصال والسرعة"
   return route
+ }
+
+ private fun prepareNextExternalVpnCycle(base:org.json.JSONArray,afterIndex:Int,baseStartIndex:Int=0):Triple<org.json.JSONArray,String,Int>?{
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  aiVpnSetupStepsCount=0
+  if(!prefs.getBoolean("vpnManagerEnabled",true))return null
+  val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  if(profiles.length()==0)return null
+  val assignments=try{org.json.JSONObject(prefs.getString("externalVpnPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val paths=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE).getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  // Prefer profiles that passed preflight. If all configured exits are
+  // exhausted, restart at profile zero and clear the preflight exclusions.
+  for(pass in 0..1){
+   if(pass==1){
+    prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
+    val refreshed=org.json.JSONObject(tested.toString())
+    for(i in 0 until profiles.length()){
+     val oldPkg=profiles.optJSONObject(i)?.optString("package").orEmpty()
+     if(oldPkg.isNotBlank())refreshed.remove(oldPkg)
+    }
+    prefs.edit().putString("externalVpnTestedProfiles",refreshed.toString()).apply()
+   }
+   val count=profiles.length()
+   for(offset in 0 until count){
+    val index=if(pass==0)((afterIndex+1+offset)%count)else offset
+    val profile=profiles.optJSONObject(index)?:continue
+    val pkg=profile.optString("package").trim()
+    if(pkg.isBlank())continue
+    if(pass==0 && tested.has(pkg) && !tested.optBoolean(pkg,false))continue
+    val routeName=assignments.optString(pkg,"").trim()
+    val savedRoute=sanitizeVpnRouteForStorage(paths.optJSONArray(routeName)?:continue)
+    if(savedRoute.length()==0)continue
+    aiRunEditableRouteSnapshot=org.json.JSONArray(savedRoute.toString())
+    aiRunEditableRouteName=routeName
+    // A normal wrap from the last configured profile back to the first
+    // starts a fresh uniqueness round after every profile was visited.
+    if(pass==0 && index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
+    val routeWithFreshCountryGroups=org.json.JSONArray(savedRoute.toString())
+    // Rebuild country ranges from explicit country-selection markers each run.
+    autoMarkVpnCountrySegments(routeWithFreshCountryGroups)
+    autoMarkVpnOpenSteps(routeWithFreshCountryGroups)
+    autoMarkVpnChangeOpenControls(routeWithFreshCountryGroups)
+    val expandedRoute=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups))
+    // Ordinary repeated playback consumes the saved grades immediately. It does
+    // not run the 30-second per-server preflight gate; that gate is test-mode only.
+    val route=applyVpnPreflightFastSelection(expandedRoute,pkg)
+    prefs.edit().putString("activeReferenceRouteName",routeName).apply()
+    return Triple(route,pkg,index)
+   }
+  }
+  return null
+ }
+
+ private fun stopDnsFilterBeforeExternalVpn(onStopped:()->Unit):Boolean{
+  ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_requested","external VPN handoff")
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  if(!prefs.getBoolean("clickNoorDnsVpnEnabled",false))return false
+  prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false).apply()
+  try{stopService(Intent(this,ClickNoorDnsVpnService::class.java))}
+  catch(e:Exception){android.util.Log.w("ClickNoor","Unable to stop DNS filter before external VPN",e)}
+  ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_sent","external VPN handoff")
+  statusLabel?.text="إيقاف الحجب المدمج وتسليم اتصال VPN إلى التطبيق الخارجي…"
+  h.postDelayed({if(aiPlanRunning)onStopped()},700L)
+  return true
+ }
+ private fun launchExternalVpnProfile(pkg:String,steps:org.json.JSONArray){
+  if(pkg.isBlank()||!aiPlanRunning)return
+  stopAiVpnBackgroundMonitor()
+  aiVpnExternalTunnelVerified=false
+  val vpnPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val appBlockPolicies=try{org.json.JSONObject(vpnPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val appBlockEnabled=appBlockPolicies.optBoolean(pkg,true)
+  if(!appBlockEnabled){
+   // Explicit per-app opt-out: ensure the blocker is not active, then open VPN.
+   if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false) ||
+      vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
+    if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfileNow(pkg,steps)})return
+   }
+   statusLabel?.text="الحجب متوقف لهذا التطبيق حسب اختيارك — فتح تطبيق VPN دون تشغيل الحجب"
+   launchExternalVpnProfileNow(pkg,steps)
+   return
+  }
+  // Each newly selected VPN profile starts a fresh connection attempt.
+  vpnPrefs.edit().putBoolean("vpnExternalConnectPending",false).apply()
+  // Test modes may open the external VPN app only after the preflight has
+  // completed its confirmed start -> stop -> start protection cycle. Never
+  // fall through to the legacy fire-and-forget launcher in these modes.
+  if(aiVpnQuickRouteTestMode||aiVpnProfileTestMode){
+   val protectionConfirmed=vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false) &&
+    vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)
+   if(protectionConfirmed){
+    statusLabel?.text="تم تأكيد دورة الحجب — فتح تطبيق VPN الخارجي الآن"
+    launchExternalVpnProfileNow(pkg,steps)
+   }else{
+    aiPlanPaused=true
+    aiPausedAtIndex=0
+    statusLabel?.text="لم تكتمل دورة تشغيل وفصل وإعادة تشغيل الحجب — لن يُفتح VPN الخارجي"
+    android.util.Log.e("ClickNoor","Blocked external VPN launch in test mode because the DNS protection cycle was not confirmed")
+   }
+   return
+  }
+  if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
+  val protectBeforeEntering=appBlockEnabled &&
+   vpnPrefs.getBoolean("vpnManagerEnabled",true) &&
+   vpnPrefs.getBoolean("vpnFailClosedEnabled",true)
+  if(protectBeforeEntering && !vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
+   try{
+    val filter=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+    if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(filter) else startService(filter)
+    vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true)
+     .putBoolean("vpnSwitchAdProtectionActive",true).commit()
+    statusLabel?.text="تشغيل الحجب المؤقت أولاً — ثم فتح تطبيق VPN الخارجي"
+    h.postDelayed({if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)launchExternalVpnProfileNow(pkg,steps)},900L)
+   }catch(e:Exception){
+    vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",false)
+     .putBoolean("vpnSwitchAdProtectionActive",false).apply()
+    aiPlanPaused=true;aiPausedAtIndex=0
+    statusLabel?.text="تعذر تشغيل الحجب قبل فتح VPN الخارجي — تم إيقاف المسار بأمان"
+    android.util.Log.e("ClickNoor","Failed to start DNS protection before external VPN launch",e)
+   }
+   return
+  }
+  launchExternalVpnProfileNow(pkg,steps)
+ }
+ private fun launchExternalVpnProfileNow(pkg:String,steps:org.json.JSONArray){
+  if(pkg.isBlank()||!aiPlanRunning)return
+  try{
+   val launch=packageManager.getLaunchIntentForPackage(pkg)
+   if(launch==null){
+    statusLabel?.text="تطبيق VPN غير متاح — الانتقال للتطبيق التالي"
+    val next=prepareNextExternalVpnCycle(aiVpnBaseRouteSteps?:steps,aiVpnProfileIndex,aiVpnBaseStartIndex)
+    if(next!=null){
+     aiVpnProfileIndex=next.third;aiActiveSteps=next.first;aiPlanStartIndex=0;aiCurrentStepIndex=0
+     h.postDelayed({if(aiPlanRunning)launchExternalVpnProfile(next.second,next.first)},350L)
+    }else h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},350L)
+    return
+   }
+   launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+   startActivity(launch)
+   statusLabel?.text="فتح تطبيق VPN بعد تفعيل الحجب المؤقت: "+pkg
+   h.postDelayed({if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)runAiStep(steps,0)},1300L)
+  }catch(e:Exception){
+   android.util.Log.w("ClickNoor","Unable to launch external VPN profile $pkg",e)
+   statusLabel?.text="تعذر فتح تطبيق VPN — تجربة التطبيق التالي"
+   val next=prepareNextExternalVpnCycle(aiVpnBaseRouteSteps?:steps,aiVpnProfileIndex,aiVpnBaseStartIndex)
+   if(next!=null){
+    aiVpnProfileIndex=next.third;aiActiveSteps=next.first;aiPlanStartIndex=0;aiCurrentStepIndex=0
+    h.postDelayed({if(aiPlanRunning)launchExternalVpnProfile(next.second,next.first)},350L)
+   }else h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},350L)
+  }
+ }
+
+ // Verify the public exit IP and country through the VPN network itself.
+ // A failed lookup is unknown, never silently treated as a verified country.
+ private fun inspectVpnExit(network:android.net.Network,fast:Boolean=false):org.json.JSONObject{
+  val providers=if(fast)listOf("https://api.ipify.org?format=json") else listOf(
+   "https://api.ipify.org?format=json",
+   "https://ipwho.is/",
+   "https://api64.ipify.org?format=json"
+  )
+  for(endpoint in providers){
+   var connection:java.net.HttpURLConnection?=null
+   try{
+    connection=network.openConnection(java.net.URL(endpoint)) as java.net.HttpURLConnection
+    connection.connectTimeout=if(fast)1800 else 4500
+    connection.readTimeout=if(fast)1800 else 4500
+    connection.useCaches=false
+    connection.setRequestProperty("Accept","application/json")
+    connection.setRequestProperty("Cache-Control","no-store")
+    if(connection.responseCode !in 200..299)continue
+    val body=connection.inputStream.bufferedReader(Charsets.UTF_8).use{it.readText().take(32768)}
+    val json=try{org.json.JSONObject(body)}catch(_:Exception){org.json.JSONObject()}
+    val ip=(json.optString("ip").takeIf{it.isNotBlank()&&it!="null"} ?: body.trim())
+    if(ip.isBlank()||!ip.matches(Regex("[0-9a-fA-F:.]{3,64}")))continue
+    val result=org.json.JSONObject().put("exitIp",ip).put("exitCheckStatus","verified")
+     .put("exitProvider",endpoint)
+    val country=json.optString("country").trim()
+    val code=json.optString("country_code").trim().uppercase(java.util.Locale.ROOT)
+    if(country.isNotBlank()&&country!="null")result.put("exitCountry",country)
+    if(code.isNotBlank()&&code!="NULL")result.put("exitCountryCode",code)
+    return result
+   }catch(_:Exception){}finally{try{connection?.disconnect()}catch(_:Exception){}}
+  }
+  return org.json.JSONObject().put("exitCheckStatus","unavailable")
+ }
+ 
+ private fun normalizeVpnCountry(value:String):String{
+  return java.text.Normalizer.normalize(value.trim().lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
+   .replace(Regex("\\p{M}+"),"").replace(Regex("[^a-z0-9]+")," ").trim()
+ }
+
+ // Build a per-VPN ranking from measured country results. This is deliberately
+ // advisory: it never edits saved routes or marks an unmeasured country as passed.
+ private fun measureVpnThroughput(network:android.net.Network,token:String,fast:Boolean=false):org.json.JSONObject{
+  val result=org.json.JSONObject()
+  if(token.isBlank())return result.put("speedStatus","login_token_missing")
+  fun transfer(upload:Boolean,bytes:Int):Double{
+   var connection:java.net.HttpURLConnection?=null
+   try{
+    val url=URL(if(upload)"https://clicknoor-accounts.bdw423058.workers.dev/v1/speedtest/up" else "https://clicknoor-accounts.bdw423058.workers.dev/v1/speedtest/down?bytes=$bytes")
+    connection=network.openConnection(url) as java.net.HttpURLConnection
+    connection.connectTimeout=if(fast)3500 else 9000
+    connection.readTimeout=if(fast)4500 else 12000
+    connection.useCaches=false
+    connection.setRequestProperty("Authorization","Bearer $token")
+    connection.setRequestProperty("Cache-Control","no-store")
+    val started=android.os.SystemClock.elapsedRealtime()
+    if(upload){
+     val payload=ByteArray(bytes){i->((i*31+17) and 255).toByte()}
+     connection.requestMethod="POST";connection.doOutput=true
+     connection.setRequestProperty("Content-Type","application/octet-stream")
+     connection.setFixedLengthStreamingMode(bytes)
+     connection.outputStream.use{it.write(payload);it.flush()}
+     if(connection.responseCode !in 200..299)return -1.0
+     connection.inputStream.use{while(it.read()!=-1){}}
+    }else{
+     connection.requestMethod="GET"
+     if(connection.responseCode !in 200..299)return -1.0
+     var received=0
+     connection.inputStream.use{input->val buffer=ByteArray(16384);while(true){val count=input.read(buffer);if(count<0)break;received+=count}}
+     if(received!=bytes)return -1.0
+    }
+    val elapsed=(android.os.SystemClock.elapsedRealtime()-started).coerceAtLeast(1L)
+    return bytes.toDouble()*8.0/(elapsed.toDouble()/1000.0)/1_000_000.0
+   }catch(_:Exception){return -1.0}
+   finally{try{connection?.disconnect()}catch(_:Exception){}}
+  }
+  val bytes=if(fast)262144 else 524288
+  val sampleCount=if(fast)1 else 2
+  val downSamples=List(sampleCount){transfer(false,bytes)}.filter{it>0}
+  val upSamples=List(sampleCount){transfer(true,bytes)}.filter{it>0}
+  val down=if(downSamples.isNotEmpty())downSamples.average() else -1.0
+  val up=if(upSamples.isNotEmpty())upSamples.average() else -1.0
+  if(down>0)result.put("downloadMbps",down).put("downloadSamples",downSamples.size)
+  if(up>0)result.put("uploadMbps",up).put("uploadSamples",upSamples.size)
+  result.put("speedBytesPerSamplePerDirection",bytes)
+   .put("speedEndpoint","ClickNoor authenticated Worker; VPN-bound; "+sampleCount+" sample(s) per direction")
+   .put("speedStatus",if(down>0&&up>0)"complete" else if(down>0||up>0)"partial" else "unavailable")
+  return result
+ }
+
+  // Measure physical Wi-Fi/mobile directly, bypassing the active VPN tunnel.
+  private fun measurePhysicalNetworkBaseline(token:String,fast:Boolean=false):org.json.JSONObject{
+   val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+   val physical=cm.allNetworks.firstOrNull{network->
+    val caps=cm.getNetworkCapabilities(network)
+    caps!=null&&caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)&&
+     !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&
+     (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
+   }?:return org.json.JSONObject().put("baselineStatus","physical_network_unavailable")
+   val result=measureVpnThroughput(physical,token,fast)
+   val caps=cm.getNetworkCapabilities(physical)
+   result.put("baselineNetworkType",when{
+    caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true->"wifi"
+    caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)==true->"cellular"
+    else->"unknown"
+   })
+   return result
+  }
+  private fun getSavedExternalVpnPreflightBaseline(token:String,fast:Boolean=true):org.json.JSONObject{
+   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   val saved=prefs.getString("externalVpnPreflightPhysicalBaseline","").orEmpty()
+   if(saved.isNotBlank())return try{org.json.JSONObject(saved)}catch(_:Exception){org.json.JSONObject()}
+   val measured=measurePhysicalNetworkBaseline(token,fast)
+   prefs.edit().putString("externalVpnPreflightPhysicalBaseline",measured.toString())
+    .putLong("externalVpnPreflightPhysicalBaselineAt",System.currentTimeMillis()).apply()
+   return measured
+  }
+  private fun vpnRelativeSpeedPercent(vpn:org.json.JSONObject,baseline:org.json.JSONObject):Double{
+   val base=baseline.optDouble("downloadMbps",-1.0);val current=vpn.optDouble("downloadMbps",-1.0)
+   return if(base>0.0&&current>0.0)(current/base*100.0).coerceAtMost(200.0) else -1.0
+  }
+  private fun adjustVpnGradeForBaseline(grade:String,relativePercent:Double,baseline:org.json.JSONObject=org.json.JSONObject()):String{
+   val baseDownload=baseline.optDouble("downloadMbps",-1.0)
+   if(relativePercent<0 && baseDownload<=0.0 && grade=="ضعيف")return "متوسط"
+   // When the ordinary Wi-Fi/mobile connection is already slow, absolute Mbps
+   // thresholds must not blame the VPN server for the underlying network.
+   if(baseDownload>0.0 && baseDownload<2.0 && relativePercent>=70.0 && grade=="ضعيف")return "متوسط"
+   return when{relativePercent<50.0->"ضعيف";relativePercent<70.0&&grade in listOf("ممتاز","قوي")->"متوسط";else->grade}
+  }
+
+  // Expand one-time recorded VPN navigation actions into the repeated
+  // menu -> country -> server taps needed to visit every marked server.
+  // The saved route remains compact; expansion is applied only to an execution copy.
+   private fun sanitizeVpnRouteForStorage(source:org.json.JSONArray):org.json.JSONArray{
+  val cleanRoute=org.json.JSONArray()
+  for(i in 0 until source.length()){
+   val original=source.optJSONObject(i)?:continue
+   if(original.optBoolean("vpnNavigationReplayClone",false)||original.optBoolean("_vpnOpenGeneratedCheck",false))continue
+   val clean=org.json.JSONObject(original.toString())
+   if(clean.optBoolean("_vpnSkippedByPreflight",false))clean.put("enabled",true)
+   listOf("_referenceSourceIndex","_vpnExecutionCopy","vpnNavigationExpanded","vpnNavigationReplayClone",
+    "_vpnOpenGeneratedCheck","_vpnOpenCheckAfterType","_vpnOpenCheckAfterName","_vpnOpenCheckAfterSourceIndex",
+    "_vpnSkippedByPreflight","_vpnTestUnitBoundary","_vpnTestUnitName","_vpnTestUnitCountry","_vpnTestUnitKey",
+    "_vpnOpenVerificationPending","_vpnExpectedPackage","_vpnWasConnectedBeforeTap",
+    "_repeatDoneRuntime","_repeatCheckedAtNextIndex").forEach{clean.remove(it)}
+   cleanRoute.put(clean)
+  }
+  return cleanRoute
+ }
+
+private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.JSONArray{
+    // Rebuild navigation from the saved templates on every run so newly added
+    // countries/servers receive the same menu and country-selection rules.
+    // Build an execution-only copy. A disabled country step disables that
+    // country's selection and every server assigned to it; saved route data
+    // remains untouched in the route editor/library.
+    fun normalizeCountryKey(value:String)=value.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
+    val vpnPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    val chooseServerPolicy=vpnPrefs.getInt("externalVpnChooseServerPolicy",2).coerceIn(0,4)
+    val disabledCountries=HashSet<String>()
+    // Do not deduplicate by server label: two distinct saved steps may
+    // intentionally have the same visible name. Every enabled saved server
+    // entry must be replayed in source order.
+    for(i in 0 until source.length()){
+     val item=source.optJSONObject(i)?:continue
+     if(item.optBoolean("vpnCountrySelectStep",false) && !item.optBoolean("enabled",true)){
+      val name=item.optString("vpnCountryName").trim()
+       .ifBlank{item.optString("targetLabel").trim()}
+       .ifBlank{item.optString("text").trim()}
+      if(name.isNotBlank())disabledCountries.add(normalizeCountryKey(name))
+     }
+    }
+    // Track source-order grouping as well as explicit server-country metadata.
+    // A disabled country selector removes its servers even if their country
+    // field is blank or stale, without touching the following country group.
+    val base=org.json.JSONArray()
+    var inheritedCountry=""
+    var inheritedCountryDisabled=false
+    for(i in 0 until source.length()){
+     val original=source.optJSONObject(i)?:continue
+     if(original.optBoolean("vpnNavigationReplayClone",false))continue
+     val clean=org.json.JSONObject(original.toString())
+     clean.remove("vpnNavigationExpanded")
+     clean.put("_referenceSourceIndex",i).put("_vpnExecutionCopy",true)
+     if(clean.optBoolean("vpnCountrySelectStep",false)){
+      inheritedCountry=clean.optString("vpnCountryName").trim()
+       .ifBlank{clean.optString("targetLabel").trim()}
+       .ifBlank{clean.optString("text").trim()}
+      inheritedCountryDisabled=!clean.optBoolean("enabled",true) ||
+       (inheritedCountry.isNotBlank() && normalizeCountryKey(inheritedCountry) in disabledCountries)
+      if(inheritedCountryDisabled)continue
+     }else if(clean.optBoolean("vpnServerSelectStep",false)){
+      val assigned=clean.optString("vpnServerCountryName").trim()
+      // The saved route's positional country group is authoritative. Server
+      // metadata can be stale after editing/reordering and must not pull a
+      // later country's server back into an earlier (possibly disabled) group.
+      val effectiveCountry=inheritedCountry.ifBlank{assigned}
+      if(inheritedCountryDisabled ||
+       (effectiveCountry.isNotBlank() && normalizeCountryKey(effectiveCountry) in disabledCountries))continue
+     }
+     base.put(clean)
+    }
+
+    // Keep the exact saved route order. Do not regroup/sort countries or
+    // servers by metadata here: stale country labels or a disabled country
+    // must never move the remaining countries away from their recorded order.
+    fun isMenuStep(step:org.json.JSONObject):Boolean{
+     if(step.optBoolean("vpnServerMenuStep",false))return true
+     val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
+      .map{step.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
+     return listOf("اختر خادم","اختيار خادم","اختر السيرفر","اختيار السيرفر","قائمة الخوادم","قائمة السيرفرات","choose server","select server","server list","servers list")
+      .any{label.contains(it)}
+    }
+    // Required VPN order in the execution-only copy:
+    // 1) saved "choose server" menu before the first country/server;
+    // 2) country once (when its once-only option is enabled), then first server;
+    // 3) after each server's runtime Open action, insert the saved menu again
+    //    before the next server; reselect country only when once-only is OFF.
+    // The saved menu is a reusable tap template, not a new persisted route step.
+    // If no menu template was recorded, never invent a blind menu tap.
+    val menuIndex=(0 until base.length()).firstOrNull{idx->base.optJSONObject(idx)?.let{isMenuStep(it)}==true}
+    val menuTemplate=menuIndex?.let{org.json.JSONObject(base.optJSONObject(it)!!.toString()).put("vpnServerMenuStep",true)}
+    val expanded=org.json.JSONArray()
+    var menuWasAdded=false
+    var currentCountryName=""
+    var currentCountryStep:org.json.JSONObject?=null
+    var serverCountInCountry=0
+    var hasSelectedCountry=false
+    val countryTemplates=LinkedHashMap<String,org.json.JSONObject>()
+    val onceOnlyCountriesSeen=HashSet<String>()
+    fun normalizeCountry(value:String):String=value.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
+    fun countryName(step:org.json.JSONObject):String=
+     step.optString("vpnCountryName").trim().ifBlank{step.optString("targetLabel").trim()}.ifBlank{step.optString("text").trim()}
+    fun cloneStep(step:org.json.JSONObject,asNavigationClone:Boolean=false):org.json.JSONObject{
+     val copy=org.json.JSONObject(step.toString())
+     if(asNavigationClone){
+      copy.put("vpnServerMenuStep",isMenuStep(step)).put("vpnCountrySelectStep",false).put("vpnServerSelectStep",false)
+       .put("vpnNavigationReplayClone",true).put("repeatStepCount",1)
+     }
+     copy.put("vpnNavigationExpanded",true)
+     return copy
+    }
+    fun addMenu(){
+     val template=menuTemplate?:return
+     val previous=if(expanded.length()>0)expanded.optJSONObject(expanded.length()-1) else null
+     if(previous!=null && isMenuStep(previous))return
+     // The first menu tap is the saved step; all later copies exist only in
+     // this execution array and cannot change the user's saved route.
+     expanded.put(cloneStep(template,true))
+     menuWasAdded=true
+    }
+    fun addCountry(step:org.json.JSONObject,countryOnly:Boolean=false){
+     // Open follows a country only when no enabled servers belong to it.
+     expanded.put(cloneStep(step).put("vpnCountryOnlySelection",countryOnly))
+    }
+    for(i in 0 until base.length()){
+     val step=base.optJSONObject(i)?:continue
+     if(step.optBoolean("vpnCountrySelectStep",false)){
+      val key=normalizeCountry(countryName(step))
+      if(key.isNotBlank()&&!countryTemplates.containsKey(key))countryTemplates[key]=step
+     }
+    }
+    for(i in 0 until base.length()){
+     val original=base.optJSONObject(i)?:continue
+     if(isMenuStep(original)){
+      // This saved action supplies the template only. Its execution copies
+      // are placed immediately before selection boundaries, not at this stale
+      // editor position as an extra tap.
+      continue
+     }
+     val isCountry=original.optBoolean("vpnCountrySelectStep",false)
+     val isServer=original.optBoolean("vpnServerSelectStep",false)
+     if(isCountry){
+      val nextCountryName=countryName(original)
+      val nextCountryKey=normalizeCountry(nextCountryName)
+      var countryHasServers=false
+      var lookAhead=i+1
+      while(lookAhead<base.length()){
+       val candidate=base.optJSONObject(lookAhead)
+       if(candidate==null){lookAhead++;continue}
+       if(candidate.optBoolean("vpnCountrySelectStep",false))break
+       if(candidate.optBoolean("vpnServerSelectStep",false)&&candidate.optBoolean("enabled",true)){
+        countryHasServers=true
+        break
+       }
+       lookAhead++
+      }
+      // The picker policy is independent from country/server markers.
+      // Mode 0 keeps only the initial menu; mode 1 opens it before each country;
+      // mode 2 preserves the classic country + subsequent-server behavior;
+      // mode 3 opens it before every country and every server; mode 4 before servers only.
+      if(chooseServerPolicy in 1..3 || (chooseServerPolicy==0 && !menuWasAdded))addMenu()
+      val isRepeatedOnceCountry=
+       nextCountryKey.isNotBlank() &&
+       (nextCountryKey in onceOnlyCountriesSeen ||
+        (currentCountryStep!=null &&
+         nextCountryKey==normalizeCountry(currentCountryName) &&
+         currentCountryStep!!.optBoolean("vpnCountryOnceForServers",false)))
+      val onceForServers=original.optBoolean("vpnCountryOnceForServers",false)
+      val routeForPolicy=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+       .getString("activeSavedPath","").orEmpty()
+      if(isRepeatedOnceCountry){
+       // This option controls duplicate country taps across servers; it does
+       // not enable/disable the country-selection step itself.
+       ClickNoorDiagnostics.log(this,"route_condition","country_once_policy_applied",
+        "route=$routeForPolicy; target=$nextCountryName; option=vpnCountryOnceForServers; selected=true; decision=skip_duplicate_country_tap; reason=country_already_selected_for_server_group")
+       continue
+      }
+      // Mark this actual country step; do not insert a duplicate selection.
+      original.put("vpnCountryOnlySelection",!countryHasServers)
+      currentCountryName=nextCountryName
+      currentCountryStep=original
+      if(nextCountryKey.isNotBlank()&&onceForServers){
+       onceOnlyCountriesSeen.add(nextCountryKey)
+       ClickNoorDiagnostics.log(this,"route_condition","country_once_policy_applied",
+        "route=$routeForPolicy; target=$nextCountryName; option=vpnCountryOnceForServers; selected=true; decision=keep_first_country_tap; reason=first_country_occurrence_for_server_group")
+      }else if(nextCountryKey.isNotBlank()){
+       ClickNoorDiagnostics.log(this,"route_condition","country_once_policy_applied",
+        "route=$routeForPolicy; target=$nextCountryName; option=vpnCountryOnceForServers; selected=false; decision=allow_country_reselection; reason=once_only_option_disabled")
+      }
+      serverCountInCountry=0
+      hasSelectedCountry=true
+     }else if(isServer){
+      val assignedCountry=original.optString("vpnServerCountryName").trim()
+      val wantedKey=normalizeCountry(assignedCountry)
+      // Server metadata is only a fallback before any country is selected.
+      // Never jump backwards from the current source-order group on stale metadata.
+      if(currentCountryName.isBlank()&&wantedKey.isNotBlank()){
+       val template=countryTemplates[wantedKey]
+       if(template!=null){
+        addCountry(template,false)
+        currentCountryName=assignedCountry
+        currentCountryStep=template
+        serverCountInCountry=0
+        hasSelectedCountry=true
+       }
+      }
+      var countryReselectedForThisServer=false
+      if(serverCountInCountry>0){
+       // The country-level once-only setting applies to every server in
+       // that country group. A server card's default false must not cancel
+       // an enabled country-level policy; an explicit true on the server also
+       // enables the policy for that server.
+       val countryStep=currentCountryStep
+       val onceOnlyForThisServer=
+        original.optBoolean("vpnCountryOnceForServers",false) ||
+        (countryStep?.optBoolean("vpnCountryOnceForServers",false) == true)
+       if(countryStep!=null&&!onceOnlyForThisServer){
+        if(chooseServerPolicy==2 || chooseServerPolicy==3)addMenu()
+        addCountry(countryStep,false)
+        countryReselectedForThisServer=true
+        ClickNoorDiagnostics.log(this,"route_condition","country_reselection_policy_applied",
+         "route="+vpnPrefs.getString("activeSavedPath","").orEmpty()+
+         "; target=$assignedCountry; server="+original.optString("vpnServerName").ifBlank{original.optString("targetLabel")}+
+         "; option=vpnCountryOnceForServers; selected=false; decision=queue_country_tap_before_server; reason=server_step_overrides_once_only_policy")
+       }else if(countryStep==null){
+        ClickNoorDiagnostics.log(this,"route_condition","country_reselection_policy_applied",
+         "route="+vpnPrefs.getString("activeSavedPath","").orEmpty()+
+         "; target=$assignedCountry; option=vpnCountryOnceForServers; selected=false; decision=cannot_queue_country_tap; reason=country_selection_template_missing")
+       }else{
+        ClickNoorDiagnostics.log(this,"route_condition","country_reselection_policy_applied",
+         "route="+vpnPrefs.getString("activeSavedPath","").orEmpty()+
+         "; target=$assignedCountry; option=vpnCountryOnceForServers; selected=true; decision=skip_country_tap; reason=once_only_policy_enabled_for_server")
+       }
+      }
+      // Menu before every server in modes 3/4. Mode 2 opens it before subsequent
+      // servers only when the country itself is not being reselected.
+      if(chooseServerPolicy==3 || chooseServerPolicy==4 ||
+       (chooseServerPolicy==2 && serverCountInCountry>0 && !countryReselectedForThisServer) ||
+       (chooseServerPolicy==0 && !menuWasAdded))addMenu()
+     }
+     expanded.put(cloneStep(original).put("_referenceSourceIndex",i))
+     if(isServer&&original.optBoolean("enabled",true))serverCountInCountry++
+    }
+    return expanded
+   }
+ private fun positionVpnOpenChecksAfterSelections(source:org.json.JSONArray):org.json.JSONArray{
+  // Keep the user's single recorded Open action as a runtime template. Attach
+  // its data to the existing server/country selection step; never insert an
+  // Open step (or a clone) into the route execution array.
+  val route=org.json.JSONArray(source.toString())
+  val openTemplateIndex=(0 until route.length()).firstOrNull{i->
+   route.optJSONObject(i)?.optBoolean("vpnOpenStep",false)==true
+  }?:return route
+  val template=org.json.JSONObject(route.optJSONObject(openTemplateIndex)!!.toString())
+  val openPolicy=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+   .getInt("externalVpnOpenPolicy",0).coerceIn(0,4)
+  val hasSelection=(0 until route.length()).any{i->
+   val step=route.optJSONObject(i)?:return@any false
+   step.optBoolean("vpnServerSelectStep",false)||step.optBoolean("vpnCountrySelectStep",false)
+  }
+  if(!hasSelection)return route
+  val positioned=org.json.JSONArray()
+  var firstOpenAssigned=false
+  for(i in 0 until route.length()){
+   val original=route.optJSONObject(i)?:continue
+   // The saved Open step is retained as a template only. Its recorded position
+   // is not replayed; the runtime action is invoked after each eligible unit.
+   if(original.optBoolean("vpnOpenStep",false))continue
+   val step=org.json.JSONObject(original.toString())
+   var trigger=false
+   if(step.optBoolean("vpnServerSelectStep",false)){
+    trigger=step.optBoolean("enabled",true)
+   }else if(step.optBoolean("vpnCountrySelectStep",false)){
+    // Country Open is reserved for countries with no enabled servers.
+    trigger=step.optBoolean("enabled",true)&&step.optBoolean("vpnCountryOnlySelection",false)
+   }
+   if(trigger){
+    val assignOpen=when(openPolicy){
+     2 -> !firstOpenAssigned
+     3 -> step.optBoolean("vpnServerSelectStep",false)
+     else -> true
+    }
+    if(assignOpen){
+     val runtimeTemplate=org.json.JSONObject(template.toString())
+     // Keep the original Open tap as a runtime-only template; never add it to
+     // the saved route or alter its recorded position.
+     runtimeTemplate.put("coordinateOnly",true).put("monitor",false)
+     // Modes 1 and 4 are connection-aware: never toggle an already active tunnel.
+     // Mode 3 deliberately runs only after server steps, not country-only steps.
+     val runtimePolicy=when(openPolicy){1->1;4->if(firstOpenAssigned)1 else 0;else->0}
+     runtimeTemplate.put("vpnOpenPolicy",runtimePolicy)
+     step.put("_vpnRuntimeOpenTemplate",runtimeTemplate)
+     firstOpenAssigned=true
+    }
+   }
+   positioned.put(step)
+  }
+  return positioned
+ }
+ private fun routeOptionWasExplicitlyEdited(step:org.json.JSONObject, option:String):Boolean =
+  step.optJSONObject("userSelectionOverrides")?.optBoolean(option,false)==true
+ private fun routeStepWasExplicitlyDisabled(step:org.json.JSONObject):Boolean =
+  !step.optBoolean("enabled",true)
+
+ private fun autoMarkVpnCountrySegments(steps:org.json.JSONArray):Int{
+  if(steps.length()<2)return 0
+  // Boundary markers are positional; clear stale positions after route edits.
+  for(i in 0 until steps.length()){
+   val item=steps.optJSONObject(i)?:continue
+   item.remove("vpnCountryBoundary")
+   steps.put(i,item)
+  }
+  val hasVpnContext=(0 until steps.length()).any{i->
+   val item=steps.optJSONObject(i)?:return@any false
+   item.optBoolean("vpnServerMenuStep",false)||item.optBoolean("vpnServerSelectStep",false)||
+    item.optBoolean("vpnCountrySelectStep",false)||
+    listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel")
+     .any{item.optString(it).contains("vpn",true)}
+  }
+  if(hasVpnContext){
+   for(i in 0 until steps.length()){
+    val item=steps.optJSONObject(i)?:continue
+    if(item.optBoolean("vpnCountrySelectStep",false))continue
+    if(routeOptionWasExplicitlyEdited(item,"vpnCountrySelectStep")){
+     ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${i+1}; option=vpnCountrySelectStep; selected=false; source=country_label_heuristic")
+     continue
+    }
+    val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel")
+     .map{item.optString(it).orEmpty()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
+    val countryPicker=listOf("choose country","select country","country selection","الدولة","اختار الدولة","اختر الدولة","اختيار الدولة")
+     .any{label.contains(it)}
+    if(countryPicker){
+     item.put("vpnCountrySelectStep",true)
+     if(!item.has("enabled"))item.put("enabled",true)
+     steps.put(i,item)
+    }
+   }
+  }
+  // Explicit editor markers take precedence over name/image heuristics. The
+  // marked tap itself selects the VPN country; following steps belong to it
+  // until the next marked country-selection step.
+  var hasExplicitBoundaries=false
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   if(step.optString("vpnCountryBoundary")=="start"||step.optString("vpnCountryBoundary")=="end")hasExplicitBoundaries=true
+  }
+  val explicitSelections=ArrayList<Pair<Int,String>>()
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   if(step.optBoolean("vpnNavigationReplayClone",false))continue
+   if(!step.optBoolean("vpnCountrySelectStep",false))continue
+   // Preserve the editor's enabled checkbox during automatic boundary detection.
+   steps.put(i,step)
+   val rawName=step.optString("vpnCountryName").trim()
+    .ifBlank{step.optString("targetLabel").trim()}
+    .ifBlank{step.optString("text").trim()}
+   val fallback="VPN country ${explicitSelections.size+1}"
+   val name=rawName.ifBlank{fallback}
+   explicitSelections.add(i to name)
+  }
+  // Explicit country markers are authoritative, but they must not suppress
+  // discovery of later country steps that were added without the editor marker.
+  // Merge the explicit selections with country-name detection below, preserving
+  // source order. Server-marked steps are excluded from inferred country matches.
+  // Dynamic country discovery: newly added countries need not exist in the
+  // built-in country-name list. The server's saved parent-country field is
+  // authoritative: match it to the nearest preceding recorded country tap,
+  // then mark that tap as a country selector before building country groups.
+  fun countryKey(value:String)=value.trim().lowercase(java.util.Locale.ROOT)
+   .replace(Regex("[\\p{Punct}\\s\\u200e\\u200f\\u061c]+"),"")
+  val knownSelectionIndexes=explicitSelections.map{it.first}.toMutableSet()
+  for(serverIndex in 0 until steps.length()){
+   val serverStep=steps.optJSONObject(serverIndex)?:continue
+   if(!serverStep.optBoolean("vpnServerSelectStep",false))continue
+   val parentName=serverStep.optString("vpnServerCountryName").trim()
+   if(parentName.isBlank())continue
+   val wanted=countryKey(parentName)
+   if(wanted.isBlank())continue
+   val matched=(serverIndex-1 downTo 0).firstOrNull{candidateIndex->
+    if(candidateIndex in knownSelectionIndexes)return@firstOrNull false
+    val candidate=steps.optJSONObject(candidateIndex)?:return@firstOrNull false
+    if(candidate.optBoolean("vpnServerSelectStep",false)||
+       candidate.optBoolean("vpnServerMenuStep",false)||
+       candidate.optBoolean("vpnOpenStep",false)||
+       candidate.optBoolean("vpnNavigationReplayClone",false))return@firstOrNull false
+    val label=listOf("vpnCountryName","targetLabel","text","contentDescription","label",
+      "recognizedImageName","imageLabel","visualLabel","name")
+     .map{candidate.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
+    countryKey(label)==wanted
+   }
+   if(matched!=null){
+    val countryStep=steps.optJSONObject(matched)?:continue
+    if(routeOptionWasExplicitlyEdited(countryStep,"vpnCountrySelectStep")){
+     ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${matched+1}; option=vpnCountrySelectStep; selected=false; source=server_parent_country_match")
+     continue
+    }
+    countryStep.put("vpnCountrySelectStep",true).put("vpnCountryName",parentName)
+    if(!countryStep.has("enabled"))countryStep.put("enabled",true)
+    steps.put(matched,countryStep)
+    knownSelectionIndexes.add(matched)
+    explicitSelections.add(matched to parentName)
+   }
+  }
+  if(steps.length()<3 && explicitSelections.isEmpty())return 0
+  val names="Afghanistan|Albania|Algeria|Andorra|Angola|Antigua and Barbuda|Argentina|Armenia|Australia|Austria|Azerbaijan|Bahamas|Bahrain|Bangladesh|Barbados|Belarus|Belgium|Belize|Benin|Bhutan|Bolivia|Bosnia and Herzegovina|Botswana|Brazil|Brunei|Bulgaria|Burkina Faso|Burundi|Cabo Verde|Cambodia|Cameroon|Canada|Central African Republic|Chad|Chile|China|Colombia|Comoros|Congo|Costa Rica|Côte d'Ivoire|Croatia|Cuba|Cyprus|Czechia|Democratic Republic of the Congo|Denmark|Djibouti|Dominica|Dominican Republic|Ecuador|Egypt|El Salvador|Equatorial Guinea|Eritrea|Estonia|Eswatini|Ethiopia|Fiji|Finland|France|Gabon|Gambia|Georgia|Germany|Ghana|Greece|Grenada|Guatemala|Guinea|Guinea-Bissau|Guyana|Haiti|Honduras|Hungary|Iceland|India|Indonesia|Iran|Iraq|Ireland|Israel|Italy|Jamaica|Japan|Jordan|Kazakhstan|Kenya|Kiribati|Kuwait|Kyrgyzstan|Laos|Latvia|Lebanon|Lesotho|Liberia|Libya|Liechtenstein|Lithuania|Luxembourg|Madagascar|Malawi|Malaysia|Maldives|Mali|Malta|Marshall Islands|Mauritania|Mauritius|Mexico|Micronesia|Moldova|Monaco|Mongolia|Montenegro|Morocco|Mozambique|Myanmar|Namibia|Nauru|Nepal|Netherlands|New Zealand|Nicaragua|Niger|Nigeria|North Korea|North Macedonia|Norway|Oman|Pakistan|Palau|Palestine|Panama|Papua New Guinea|Paraguay|Peru|Philippines|Poland|Portugal|Qatar|Romania|Russia|Rwanda|Saint Kitts and Nevis|Saint Lucia|Saint Vincent and the Grenadines|Samoa|San Marino|Sao Tome and Principe|Saudi Arabia|Senegal|Serbia|Seychelles|Sierra Leone|Singapore|Slovakia|Slovenia|Solomon Islands|Somalia|South Africa|South Korea|South Sudan|Spain|Sri Lanka|Sudan|Suriname|Sweden|Switzerland|Syria|Taiwan|Tajikistan|Tanzania|Thailand|Timor-Leste|Togo|Tonga|Trinidad and Tobago|Tunisia|Turkey|Turkmenistan|Tuvalu|Uganda|Ukraine|United Arab Emirates|United Kingdom|United States|Uruguay|Uzbekistan|Vanuatu|Vatican City|Venezuela|Vietnam|Yemen|Zambia|Zimbabwe".split("|")
+  val arabic=listOf("الولايات المتحدة","المملكة المتحدة","الإمارات","السعودية","مصر","ألمانيا","فرنسا","هولندا","تركيا","كندا","أستراليا","اليابان","سنغافورة","الهند","البرازيل","إسبانيا","إيطاليا","السويد","النرويج","سويسرا","كوريا الجنوبية","هونغ كونغ","تايوان","إندونيسيا","ماليزيا","تايلاند","فيتنام","باكستان","جنوب أفريقيا","المكسيك","أيرلندا","البرتغال","اليونان","فنلندا","الدنمارك","النمسا","التشيك","نيوزيلندا","قطر","الكويت","البحرين")
+  val selections=ArrayList<Pair<Int,String>>()
+  selections.addAll(explicitSelections)
+  val explicitSelectionIndexes=explicitSelections.map{it.first}.toHashSet()
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   if(i in explicitSelectionIndexes || step.optBoolean("vpnServerSelectStep",false) ||
+      step.optBoolean("vpnServerMenuStep",false) || step.optBoolean("vpnOpenStep",false))continue
+   val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
+    .map{step.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
+   if(label.isBlank())continue
+   val en=names.firstOrNull{Regex("(^|[^a-z])"+Regex.escape(it.lowercase(java.util.Locale.ROOT))+"([^a-z]|$)").containsMatchIn(label)}
+   val ar=arabic.firstOrNull{label.contains(it)}
+   val found=en?:when(ar){ "الولايات المتحدة"->"United States";"المملكة المتحدة"->"United Kingdom";"الإمارات"->"United Arab Emirates";"السعودية"->"Saudi Arabia";"مصر"->"Egypt";"ألمانيا"->"Germany";"فرنسا"->"France";"هولندا"->"Netherlands";"تركيا"->"Turkey";"كندا"->"Canada";"أستراليا"->"Australia";"اليابان"->"Japan";"سنغافورة"->"Singapore";"الهند"->"India";"البرازيل"->"Brazil";"إسبانيا"->"Spain";"إيطاليا"->"Italy";"السويد"->"Sweden";"النرويج"->"Norway";"سويسرا"->"Switzerland";"كوريا الجنوبية"->"South Korea";"هونغ كونغ"->"Hong Kong";"تايوان"->"Taiwan";"إندونيسيا"->"Indonesia";"ماليزيا"->"Malaysia";"تايلاند"->"Thailand";"فيتنام"->"Vietnam";"باكستان"->"Pakistan";"جنوب أفريقيا"->"South Africa";"المكسيك"->"Mexico";"أيرلندا"->"Ireland";"البرتغال"->"Portugal";"اليونان"->"Greece";"فنلندا"->"Finland";"الدنمارك"->"Denmark";"النمسا"->"Austria";"التشيك"->"Czechia";"نيوزيلندا"->"New Zealand";"قطر"->"Qatar";"الكويت"->"Kuwait";"البحرين"->"Bahrain";else->null}
+   if(found!=null&&(selections.isEmpty()||!selections.last().second.equals(found,true)))selections.add(i to found)
+  }
+  if(selections.isEmpty())return 0
+  for((selected,country) in selections){
+   val countryStep=steps.optJSONObject(selected)?:continue
+   if(routeOptionWasExplicitlyEdited(countryStep,"vpnCountrySelectStep")){
+    ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${selected+1}; option=vpnCountrySelectStep; selected=false; source=country_name_detection")
+    continue
+   }
+   countryStep.put("vpnCountrySelectStep",true).put("vpnCountryName",country)
+   // Default the once-only policy only for legacy steps that never stored it.
+   // Never overwrite an explicit user choice (especially false) during auto-detection.
+   if(!countryStep.has("vpnCountryOnceForServers")){
+    countryStep.put("vpnCountryOnceForServers",true)
+    ClickNoorDiagnostics.log(this,"route_condition","country_once_policy_defaulted",
+     "step=\${selected+1}; target=$country; option=vpnCountryOnceForServers; selected=true; reason=legacy_step_missing_saved_value")
+   }else{
+    ClickNoorDiagnostics.log(this,"route_condition","country_once_policy_preserved",
+     "step=\${selected+1}; target=$country; option=vpnCountryOnceForServers; selected="+countryStep.optBoolean("vpnCountryOnceForServers",true)+
+     "; reason=explicit_saved_user_value_not_overwritten")
+   }
+   // Preserve the editor checkbox. Only initialize enabled for legacy steps
+   // that never stored this field; never re-enable a deliberately disabled country.
+   if(!countryStep.has("enabled"))countryStep.put("enabled",true)
+   steps.put(selected,countryStep)
+  }
+  if(hasExplicitBoundaries)return 0
+  var marked=0
+  for(n in selections.indices){
+   val selected=selections[n].first
+   val country=selections[n].second
+   val start=(selected+1).coerceAtMost(steps.length()-1)
+   val end=if(n+1<selections.size)selections[n+1].first-1 else steps.length()-1
+   if(start>end)continue
+   steps.optJSONObject(start)?.put("vpnCountryBoundary","start")?.put("vpnCountryName",country)
+   steps.optJSONObject(end)?.put("vpnCountryBoundary","end")?.put("vpnCountryName",country)
+   marked++
+  }
+  return marked
+ }
+
+ // Some VPN apps expose only two controls: Change and Open/Connect.
+ // Treat Change as the server-rotation action and Open as the connect action.
+ // The normal Open guard still skips Open whenever an external VPN is connected.
+ private fun autoMarkVpnChangeOpenControls(steps:org.json.JSONArray):Int{
+  val hasCountryOrServer=(0 until steps.length()).any{i->
+   val st=steps.optJSONObject(i)?:return@any false
+   st.optBoolean("vpnServerMenuStep",false)||st.optBoolean("vpnServerSelectStep",false)||
+    st.optBoolean("vpnCountrySelectStep",false)||st.optString("vpnCountryBoundary").isNotBlank()
+  }
+  if(hasCountryOrServer)return 0
+  fun label(st:org.json.JSONObject):String=
+   listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
+    .map{st.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").trim().lowercase(java.util.Locale.ROOT)
+  val changeWords=listOf("change","تغيير","تبديل","تغيير الخادم","تغيير السيرفر","خادم آخر","سيرفر آخر")
+  val openWords=listOf("open","connect","start","اتصال","توصيل","تشغيل vpn","فتح الاتصال","ابدأ الاتصال")
+  val changeIndexes=ArrayList<Int>()
+  val openIndexes=ArrayList<Int>()
+  for(i in 0 until steps.length()){
+   val st=steps.optJSONObject(i)?:continue
+   if(st.optBoolean("vpnNavigationReplayClone",false))continue
+   val value=label(st)
+   if(value.isBlank())continue
+   if(changeWords.any{word->if(word.all{it.code<128})Regex("(^|[^a-z])"+Regex.escape(word)+"([^a-z]|$)").containsMatchIn(value) else value.contains(word)})changeIndexes.add(i)
+   if(openWords.any{word->if(word.all{it.code<128})Regex("(^|[^a-z])"+Regex.escape(word)+"([^a-z]|$)").containsMatchIn(value) else value.contains(word)})openIndexes.add(i)
+  }
+  if(changeIndexes.isEmpty()||openIndexes.isEmpty())return 0
+  var marked=0
+  for(i in changeIndexes){
+   val st=steps.optJSONObject(i)?:continue
+   if(routeOptionWasExplicitlyEdited(st,"vpnServerSelectStep") || routeStepWasExplicitlyDisabled(st)){
+    ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${i+1}; option=vpnServerSelectStep; selected=${st.optBoolean("vpnServerSelectStep",false)}; enabled=${st.optBoolean("enabled",true)}; source=change_open_heuristic")
+    continue
+   }
+   st.put("vpnServerSelectStep",true).put("vpnServerName","تغيير تلقائي").put("vpnChangeOnlyMode",true)
+   if(!st.has("enabled"))st.put("enabled",true)
+   steps.put(i,st);marked++
+  }
+  for(i in openIndexes){
+   val st=steps.optJSONObject(i)?:continue
+   if(routeOptionWasExplicitlyEdited(st,"vpnOpenStep") || routeStepWasExplicitlyDisabled(st)){
+    ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${i+1}; option=vpnOpenStep; selected=${st.optBoolean("vpnOpenStep",false)}; enabled=${st.optBoolean("enabled",true)}; source=change_open_heuristic")
+    continue
+   }
+   st.put("vpnOpenStep",true).put("vpnOpenOncePerEntry",true)
+   if(!st.has("enabled"))st.put("enabled",true)
+   steps.put(i,st);marked++
+  }
+  return marked
+ }
+
+ private fun autoMarkVpnOpenSteps(steps:org.json.JSONArray):Int{
+  val hasVpnCountryOrServer=(0 until steps.length()).any{i->
+   val step=steps.optJSONObject(i)?:return@any false
+   step.optBoolean("vpnServerMenuStep",false)||step.optBoolean("vpnServerSelectStep",false)||
+    step.optBoolean("vpnCountrySelectStep",false)||step.optString("vpnCountryBoundary").isNotBlank()
+  }
+  if(!hasVpnCountryOrServer)return 0
+  var marked=0
+  for(i in 0 until steps.length()){
+   val step=steps.optJSONObject(i)?:continue
+   if(step.optBoolean("vpnOpenStep",false))continue
+   if(routeOptionWasExplicitlyEdited(step,"vpnOpenStep") || routeStepWasExplicitlyDisabled(step)){
+    ClickNoorDiagnostics.log(this,"route_condition","auto_mark_suppressed_by_user_override","step=${i+1}; option=vpnOpenStep; selected=${step.optBoolean("vpnOpenStep",false)}; enabled=${step.optBoolean("enabled",true)}; source=open_label_heuristic")
+    continue
+   }
+   val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
+    .map{step.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").trim().lowercase(java.util.Locale.ROOT)
+   if(label.isBlank())continue
+   val openWord=Regex("(^|[^a-z])(open|connect|start)([^a-z]|$)").containsMatchIn(label)
+   val arabicOpen=listOf("اتصال","توصيل","تشغيل vpn","فتح الاتصال","ابدأ الاتصال").any{label.contains(it)}
+   if(openWord||arabicOpen){
+    step.put("vpnOpenStep",true).put("vpnOpenOncePerEntry",true).put("enabled",true)
+    steps.put(i,step)
+    marked++
+   }
+  }
+  return marked
  }
 
  private fun refreshExternalVpnCountryRanking(pkg:String){
