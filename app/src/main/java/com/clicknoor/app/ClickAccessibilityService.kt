@@ -4906,18 +4906,22 @@ private fun returnToExternalVpnHomeAndContinue(
     val rebuilt=org.json.JSONArray()
     for(i in 0 until steps.length()){
      if(i==safeResume){
-      rebuilt.put(org.json.JSONObject(menuTemplate.toString())
-       .put("vpnServerMenuStep",true).put("vpnNavigationReplayClone",true)
-       .put("vpnFailureRecoveryMenu",true).put("enabled",true).put("repeatStepCount",1)
-       .remove("_vpnSkippedByPreflight"))
+      val recoveryMenu=org.json.JSONObject(menuTemplate.toString()).apply{
+       put("vpnServerMenuStep",true).put("vpnNavigationReplayClone",true)
+       put("vpnFailureRecoveryMenu",true).put("enabled",true).put("repeatStepCount",1)
+       remove("_vpnSkippedByPreflight")
+      }
+      rebuilt.put(recoveryMenu)
      }
      rebuilt.put(org.json.JSONObject(steps.optJSONObject(i).toString()))
     }
     if(safeResume>=steps.length()){
-     rebuilt.put(org.json.JSONObject(menuTemplate.toString())
-      .put("vpnServerMenuStep",true).put("vpnNavigationReplayClone",true)
-      .put("vpnFailureRecoveryMenu",true).put("enabled",true).put("repeatStepCount",1)
-      .remove("_vpnSkippedByPreflight"))
+     val recoveryMenu=org.json.JSONObject(menuTemplate.toString()).apply{
+      put("vpnServerMenuStep",true).put("vpnNavigationReplayClone",true)
+      put("vpnFailureRecoveryMenu",true).put("enabled",true).put("repeatStepCount",1)
+      remove("_vpnSkippedByPreflight")
+     }
+     rebuilt.put(recoveryMenu)
     }
     executionSteps=rebuilt
     aiActiveSteps=executionSteps
