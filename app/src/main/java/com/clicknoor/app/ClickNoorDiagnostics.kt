@@ -1780,6 +1780,8 @@ object ClickNoorDiagnostics {
         val runtimeInputs = JSONArray()
         val dispatches = JSONArray()
         val conditions = JSONArray()
+        val countryOncePolicyDecisions = JSONArray()
+        var countryOncePolicyDecisionCount = 0
         val byMode = JSONObject()
         var selectionChangeCount = 0
         var runtimeInputCount = 0
@@ -1816,6 +1818,14 @@ object ClickNoorDiagnostics {
                     if (dispatches.length() < 160) dispatches.put(JSONObject()
                         .put("at", event.optLong("time")).put("mode", mode).put("detail", detail))
                 }
+                area == "route_condition" && action == "country_once_policy_applied" -> {
+                    conditionCount++
+                    countryOncePolicyDecisionCount++
+                    if (countryOncePolicyDecisions.length() < 160) countryOncePolicyDecisions.put(JSONObject()
+                        .put("at", event.optLong("time")).put("decision", detail))
+                    if (conditions.length() < 200) conditions.put(JSONObject()
+                        .put("at", event.optLong("time")).put("area", area).put("action", action).put("detail", detail))
+                }
                 area == "route_condition" || (area == "route_step" && action in setOf("step_disabled_by_user_selection", "step_enabled_by_user_selection", "step_started", "step_completed", "step_failed", "step_skipped")) -> {
                     conditionCount++
                     if (conditions.length() < 200) conditions.put(JSONObject()
@@ -1834,6 +1844,8 @@ object ClickNoorDiagnostics {
             .put("dispatchCandidates", dispatches)
             .put("conditionEvidenceCount", conditionCount)
             .put("conditionEvidence", conditions)
+            .put("countryOncePolicyDecisionCount", countryOncePolicyDecisionCount)
+            .put("countryOncePolicyDecisions", countryOncePolicyDecisions)
             .put("modeNames", JSONArray().put("normal_route").put("instant_check").put("quick_test").put("vpn_profile_test"))
             .put("sectionTitle", "تحديدات المسار والفحص الفوري والاختبار السريع")
             .put("executionCompletionProven", false)
