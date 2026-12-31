@@ -705,9 +705,10 @@ class MainActivity : Activity() {
             while (countryKeys.hasNext()) {
                 val key = countryKeys.next()
                 val pkg = key.substringBefore("|")
-                if (assignments.has(pkg) && oldAssignments.optString(pkg) == assignments.optString(pkg) && oldCountries == normalizedCountries) {
-                    retainedCountryResults.put(key, oldCountryResults.get(key))
-                }
+                // Historical country/server measurements are durable records.
+                // Editing route assignments must not erase them; a later scan
+                // replaces only the exact package/country/server key it measures.
+                retainedCountryResults.put(key, oldCountryResults.get(key))
             }
             prefs.edit().putLong("externalVpnServerConnectTimeoutMs", timeoutSeconds * 1000L)
                 .putBoolean("externalVpnAllowWeakServers", allowWeakServerSelection.isChecked)
@@ -779,8 +780,9 @@ class MainActivity : Activity() {
                     prefs.edit().remove("externalVpnPreflightPhysicalBaseline")
                         .remove("externalVpnPreflightPhysicalBaselineAt")
                         .putString("externalVpnPreflightQueue", queue.toString()).putInt("externalVpnPreflightIndex", 0)
-                        .putString("externalVpnPreflightResults", "{}").putString("externalVpnTestedProfiles", "{}")
-                        .putString("externalVpnCountryPreflightResults", "{}").apply()
+                        .putString("externalVpnPreflightResults", "{}").putString("externalVpnTestedProfiles", "{}").apply()
+                    // Do not clear externalVpnCountryPreflightResults here:
+                    // each new measurement overwrites only its own server/country key.
                     runVpnRouteTest(firstPkg, firstRoute, 0, speedInspection = true)
                     Toast.makeText(this@MainActivity, "بدأ الفحص المتتابع. اترك التطبيقات مفتوحة أثناء الاختبار.", Toast.LENGTH_LONG).show()
                 }
