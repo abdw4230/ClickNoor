@@ -3163,11 +3163,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    saveResult(true)
    if(aiVpnQuickRouteTestMode)aiVpnQuickVerifiedOpenCount++
    if(aiPlanRunning&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0)aiVpnExternalTunnelVerified=true
-   // No post-Open internet/IP/speed checks during route execution.
+   // Open is the permanent DNS handoff point for this repeat. Stop ClickNoor's
+   // tunnel now and latch it off until the next external-VPN repeat begins.
    statusLabel?.text=if(wasConnectedBefore)
-    "تم تأكيد فصل اتصال VPN القديم وإعادة تشغيله — نفق VPN نشط في أندرويد"
-    else "تم تأكيد نفق VPN في أندرويد بعد خطوة Open"
-   onVerified()
+    "تم تأكيد فصل اتصال VPN القديم وإعادة تشغيله — إيقاف حجب ClickNoor لهذا التكرار"
+    else "تم تأكيد نفق VPN بعد Open — إيقاف حجب ClickNoor لهذا التكرار"
+   stopDnsFilterAfterExternalVpnOpen{onVerified()}
   }
   fun tapOpenAgain(onComplete:(Boolean)->Unit){
    // Replay the same dispatch mode as the saved Open step. Coordinate-only
@@ -5342,6 +5343,41 @@ private fun returnToExternalVpnHomeAndContinue(
   return combined
  }
 
+ private fun stopDnsFilterAfterExternalVpnOpen(onStopped:()->Unit){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  prefs.edit().putBoolean("vpnDnsSuppressedUntilNextExternalCycle",true)
+   .putBoolean("clickNoorDnsVpnEnabled",false)
+   .putBoolean("vpnSwitchAdProtectionActive",false)
+   .putBoolean("vpnExternalConnectPending",false).commit()
+  ClickNoorDiagnostics.log(this,"vpn_protection","dns_disabled_after_open_for_cycle","repeat="+(aiPlanCyclesDone+1)+"; no_restart_until_next_repeat=true")
+  val wasRunning=prefs.getBoolean("clickNoorDnsVpnRunning",false)
+  if(!wasRunning){
+   ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_after_open_confirmed","running=false; already_stopped=true")
+   onStopped()
+   return
+  }
+  try{
+   startService(Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))
+  }catch(e:Exception){
+   android.util.Log.e("ClickNoor","Unable to stop DNS filter after external VPN Open",e)
+  }
+  val deadline=android.os.SystemClock.elapsedRealtime()+8000L
+  val waitStop=object:Runnable{
+   override fun run(){
+    if(!aiPlanRunning)return
+    if(!prefs.getBoolean("clickNoorDnsVpnRunning",false)){
+     ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_protection","dns_stop_after_open_confirmed","running=false; repeat="+(aiPlanCyclesDone+1))
+     statusLabel?.text="تم إيقاف الحجب بعد Open — لن يعمل مجددًا حتى التكرار التالي"
+     onStopped()
+    }else if(android.os.SystemClock.elapsedRealtime()>=deadline){
+     aiPlanPaused=true;aiPausedAtIndex=aiCurrentStepIndex
+     ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_protection","dns_stop_after_open_timeout","repeat="+(aiPlanCyclesDone+1)+"; running=true")
+     statusLabel?.text="لم يتأكد فصل الحجب بعد Open — أوقفت المسار لمنع إعادة تشغيله"
+    }else h.postDelayed(this,150L)
+   }
+  }
+  h.post(waitStop)
+ }
  private fun stopDnsFilterBeforeExternalVpn(onStopped:()->Unit):Boolean{
   ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_requested","external VPN handoff")
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
@@ -5354,6 +5390,65 @@ private fun returnToExternalVpnHomeAndContinue(
   h.postDelayed({if(aiPlanRunning)onStopped()},700L)
   return true
  }
+ private fun runExternalVpnDnsCyclePreflight(pkg:String,steps:org.json.JSONArray){
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val timeoutMs=10000L
+  fun pause(reason:String,error:Exception?=null){
+   if(error!=null)android.util.Log.e("ClickNoor",reason,error)
+   prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false)
+    .putBoolean("vpnSwitchAdProtectionActive",false).apply()
+   aiPlanPaused=true;aiPausedAtIndex=0
+   ClickNoorDiagnostics.log(this,"vpn_protection","dns_cycle_preflight_failed","package=$pkg; reason=$reason")
+   statusLabel?.text=reason+" — أُوقف المسار لمنع دخول VPN دون دورة حجب مؤكدة"
+  }
+  fun poll(expectedRunning:Boolean,stage:String,onReady:()->Unit){
+   val deadline=android.os.SystemClock.elapsedRealtime()+timeoutMs
+   val check=object:Runnable{
+    override fun run(){
+     if(!aiPlanRunning||aiPlanPaused)return
+     val running=prefs.getBoolean("clickNoorDnsVpnRunning",false)
+     if(running==expectedRunning){
+      ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_protection","dns_cycle_stage_confirmed","package=$pkg; stage=$stage; running=$running")
+      onReady()
+     }else if(android.os.SystemClock.elapsedRealtime()>=deadline){
+      pause("لم يتأكد "+(if(expectedRunning)"تشغيل" else "فصل")+" الحجب في مرحلة "+stage)
+     }else h.postDelayed(this,200L)
+    }
+   }
+   h.post(check)
+  }
+  fun startStage(stage:String,onReady:()->Unit){
+   try{
+    prefs.edit().putBoolean("clickNoorDnsVpnEnabled",true)
+     .putBoolean("vpnSwitchAdProtectionActive",true).commit()
+    val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
+    if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
+    statusLabel?.text="دورة الحجب قبل VPN: تشغيل "+stage
+    poll(true,stage,onReady)
+   }catch(e:Exception){pause("تعذر إرسال أمر تشغيل الحجب: "+stage,e)}
+  }
+  fun stopStage(onReady:()->Unit){
+   try{
+    prefs.edit().putBoolean("clickNoorDnsVpnEnabled",false)
+     .putBoolean("vpnSwitchAdProtectionActive",false).commit()
+    startService(Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))
+    statusLabel?.text="دورة الحجب قبل VPN: فصل الحجب والتحقق من إغلاق النفق"
+    poll(false,"stop_between_starts",onReady)
+   }catch(e:Exception){pause("تعذر إرسال أمر فصل الحجب",e)}
+  }
+  ClickNoorDiagnostics.log(this,"vpn_protection","dns_cycle_preflight_started","package=$pkg; sequence=start_stop_start")
+  startStage("الأول"){
+   stopStage{
+    startStage("الثاني"){
+     if(!aiPlanRunning||aiPlanPaused)return@startStage
+     prefs.edit().putBoolean("vpnExternalConnectPending",false).commit()
+     ClickNoorDiagnostics.log(this,"vpn_protection","dns_cycle_preflight_completed","package=$pkg; sequence=start_stop_start")
+     statusLabel?.text="اكتملت دورة تشغيل وفصل وتشغيل الحجب — فتح تطبيق VPN الخارجي"
+     launchExternalVpnProfileNow(pkg,steps)
+    }
+   }
+  }
+ }
  private fun launchExternalVpnProfile(pkg:String,steps:org.json.JSONArray){
   if(pkg.isBlank()||!aiPlanRunning)return
   stopAiVpnBackgroundMonitor()
@@ -5362,20 +5457,15 @@ private fun returnToExternalVpnHomeAndContinue(
   val appBlockPolicies=try{org.json.JSONObject(vpnPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val appBlockEnabled=appBlockPolicies.optBoolean(pkg,true)
   if(!appBlockEnabled){
-   // Explicit per-app opt-out: ensure the blocker is not active, then open VPN.
-   if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false) ||
-      vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
-    if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfileNow(pkg,steps)})return
+   vpnPrefs.edit().putBoolean("vpnDnsSuppressedUntilNextExternalCycle",true)
+    .putBoolean("clickNoorDnsVpnEnabled",false).putBoolean("vpnSwitchAdProtectionActive",false).commit()
+   if(vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false)){
+    try{startService(Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_STOP))}catch(_:Exception){}
    }
    statusLabel?.text="الحجب متوقف لهذا التطبيق حسب اختيارك — فتح تطبيق VPN دون تشغيل الحجب"
    launchExternalVpnProfileNow(pkg,steps)
    return
   }
-  // Each newly selected VPN profile starts a fresh connection attempt.
-  vpnPrefs.edit().putBoolean("vpnExternalConnectPending",false).apply()
-  // Test modes may open the external VPN app only after the preflight has
-  // completed its confirmed start -> stop -> start protection cycle. Never
-  // fall through to the legacy fire-and-forget launcher in these modes.
   if(aiVpnQuickRouteTestMode||aiVpnProfileTestMode){
    val protectionConfirmed=vpnPrefs.getBoolean("clickNoorDnsVpnRunning",false) &&
     vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)
@@ -5383,35 +5473,15 @@ private fun returnToExternalVpnHomeAndContinue(
     statusLabel?.text="تم تأكيد دورة الحجب — فتح تطبيق VPN الخارجي الآن"
     launchExternalVpnProfileNow(pkg,steps)
    }else{
-    aiPlanPaused=true
-    aiPausedAtIndex=0
+    aiPlanPaused=true;aiPausedAtIndex=0
     statusLabel?.text="لم تكتمل دورة تشغيل وفصل وإعادة تشغيل الحجب — لن يُفتح VPN الخارجي"
     android.util.Log.e("ClickNoor","Blocked external VPN launch in test mode because the DNS protection cycle was not confirmed")
    }
    return
   }
-  if(stopDnsFilterBeforeExternalVpn{launchExternalVpnProfile(pkg,steps)})return
-  val protectBeforeEntering=appBlockEnabled &&
-   vpnPrefs.getBoolean("vpnManagerEnabled",true) &&
-   vpnPrefs.getBoolean("vpnFailClosedEnabled",true)
-  if(protectBeforeEntering && !vpnPrefs.getBoolean("vpnSwitchAdProtectionActive",false)){
-   try{
-    val filter=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
-    if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(filter) else startService(filter)
-    vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",true)
-     .putBoolean("vpnSwitchAdProtectionActive",true).commit()
-    statusLabel?.text="تشغيل الحجب المؤقت أولاً — ثم فتح تطبيق VPN الخارجي"
-    h.postDelayed({if(aiPlanRunning&&!aiPlanPaused&&!aiPlanPauseRequested)launchExternalVpnProfileNow(pkg,steps)},900L)
-   }catch(e:Exception){
-    vpnPrefs.edit().putBoolean("clickNoorDnsVpnEnabled",false)
-     .putBoolean("vpnSwitchAdProtectionActive",false).apply()
-    aiPlanPaused=true;aiPausedAtIndex=0
-    statusLabel?.text="تعذر تشغيل الحجب قبل فتح VPN الخارجي — تم إيقاف المسار بأمان"
-    android.util.Log.e("ClickNoor","Failed to start DNS protection before external VPN launch",e)
-   }
-   return
-  }
-  launchExternalVpnProfileNow(pkg,steps)
+  vpnPrefs.edit().putBoolean("vpnDnsSuppressedUntilNextExternalCycle",false)
+   .putBoolean("vpnExternalConnectPending",false).commit()
+  runExternalVpnDnsCyclePreflight(pkg,steps)
  }
  private fun launchExternalVpnProfileNow(pkg:String,steps:org.json.JSONArray){
   if(pkg.isBlank()||!aiPlanRunning)return
@@ -6243,6 +6313,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
  private fun currentRouteDiagnosticMode():String=when{aiVpnQuickRouteTestMode->"quick_test";aiVpnSpeedInspectionMode->"instant_check";aiVpnProfileTestMode->"vpn_profile_test";else->"normal_route"}
 
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1,preserveActiveRouteSnapshot:Boolean=false){
+  getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+   .putBoolean("vpnDnsSuppressedUntilNextExternalCycle",false).apply()
   diagnosticRouteFeature = if(aiVpnProfileTestMode || aiVpnQuickRouteTestMode || aiVpnSpeedInspectionMode) "vpn_test" else "route_playback"
   diagnosticRouteStartedAt = ClickNoorDiagnostics.operationStarted(this, diagnosticRouteFeature, "executeAiPlan")
   ClickNoorDiagnostics.log(this,"route","run_started","repeatCount=$repeatCount; startIndex=$startIndex; startCycle=$startCycle; rawLength=${raw.length}")
@@ -8605,7 +8677,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     return
    }
   }
-  if(vpnNavigationStep && vpnProtectionRequired && !vpnSwitchFilterActive && !vpnExternalConnectPending){
+  val dnsSuppressedForThisRepeat=runPrefs.getBoolean("vpnDnsSuppressedUntilNextExternalCycle",false)
+  if(vpnNavigationStep && vpnProtectionRequired && !vpnSwitchFilterActive && !vpnExternalConnectPending && !dnsSuppressedForThisRepeat){
    try{
     val start=Intent(this,ClickNoorDnsVpnService::class.java).setAction(ClickNoorDnsVpnService.ACTION_START)
     if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(start) else startService(start)
@@ -8963,6 +9036,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
       aiCurrentStepIndex=0
       aiVpnProfileIndex=nextVpn.third
       resetAiStepRepeatRuntime(nextPlayback,0)
+      getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
+       .putBoolean("vpnDnsSuppressedUntilNextExternalCycle",false).apply()
       launchExternalVpnProfile(nextVpn.second,nextPlayback)
      }else{
       h.postDelayed({
