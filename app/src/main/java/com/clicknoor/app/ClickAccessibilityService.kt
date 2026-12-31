@@ -3131,6 +3131,10 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   aiVpnExternalTunnelVerified=false
   val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
   var phaseStarted=android.os.SystemClock.elapsedRealtime()
+  // Each selected server gets exactly the timeout configured in VPN Manager.
+  // For an already-connected tunnel, start its connection deadline only after
+  // the reconnect tap is sent (the initial Open tap is the disconnect toggle).
+  var connectionDeadlineAt=if(wasConnectedBefore)0L else phaseStarted+timeout
   var disconnectConfirmedPolls=0
   var reconnectTapSent=false
   var reconnectTapInFlight=false
@@ -3282,6 +3286,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      reconnectTapInFlight=false
      if(!sent){retrySameOpen("reconnect_tap_failed");return@tapOpenAgain}
      reconnectTapSent=true
+     connectionDeadlineAt=android.os.SystemClock.elapsedRealtime()+timeout
      phase="post_reconnect_settling"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
      statusLabel?.text="تم إرسال نقرة التشغيل الأساسية — انتظار 3 ثوانٍ للتحقق"
@@ -3315,7 +3320,15 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      return
     }
     val connected=isAndroidVpnTransportActive()
-    val elapsed=android.os.SystemClock.elapsedRealtime()-phaseStarted
+    val now=android.os.SystemClock.elapsedRealtime()
+    val elapsed=now-phaseStarted
+    // The VPN Manager timeout is the total connection budget for this server,
+    // including the optional extra taps and their settling windows. Never fail
+    // early just because the bounded extra-tap sequence ended.
+    if(!connected&&connectionDeadlineAt>0L&&now>=connectionDeadlineAt){
+     retrySameOpen("vpn_manager_connection_timeout_"+timeout+"ms")
+     return
+    }
     // Do not let the normal route poll complete Open early during either fixed 3-second window.
     if(phase=="settling"||phase=="post_reconnect_settling"||phase=="additional_tap"||phase=="additional_settling"){
      h.postDelayed(this,10L)
@@ -3336,7 +3349,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      return
     }
     if(connected){finishVerified();return}
-    if(elapsed>=timeout)retrySameOpen("new_vpn_tunnel_not_detected")
+    if(connectionDeadlineAt>0L&&now>=connectionDeadlineAt)retrySameOpen("vpn_manager_connection_timeout_"+timeout+"ms")
     else h.postDelayed(this,10L)
    }
   }
