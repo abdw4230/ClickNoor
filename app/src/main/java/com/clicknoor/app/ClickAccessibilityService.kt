@@ -5761,7 +5761,17 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     continue
    }
    countryStep.put("vpnCountrySelectStep",true).put("vpnCountryName",country)
-    .put("vpnCountryOnceForServers",true)
+   // Default the once-only policy only for legacy steps that never stored it.
+   // Never overwrite an explicit user choice (especially false) during auto-detection.
+   if(!countryStep.has("vpnCountryOnceForServers")){
+    countryStep.put("vpnCountryOnceForServers",true)
+    ClickNoorDiagnostics.log(this,"route_condition","country_once_policy_defaulted",
+     "step=\${selected+1}; target=$country; option=vpnCountryOnceForServers; selected=true; reason=legacy_step_missing_saved_value")
+   }else{
+    ClickNoorDiagnostics.log(this,"route_condition","country_once_policy_preserved",
+     "step=\${selected+1}; target=$country; option=vpnCountryOnceForServers; selected="+countryStep.optBoolean("vpnCountryOnceForServers",true)+
+     "; reason=explicit_saved_user_value_not_overwritten")
+   }
    // Preserve the editor checkbox. Only initialize enabled for legacy steps
    // that never stored this field; never re-enable a deliberately disabled country.
    if(!countryStep.has("enabled"))countryStep.put("enabled",true)
