@@ -5071,9 +5071,10 @@ private fun returnToExternalVpnHomeAndContinue(
   for(i in 0 until rebuilt.length())steps.put(rebuilt.opt(i))
   if(fallbackStart<0)return false
   val nextServerName=server.optString("vpnServerName").ifBlank{server.optString("targetLabel")}
-  val countryInserted=existingCountryIndex==null
+  val countryInserted=shouldTapCountry && existingCountryIndex==null
+  val countryTapAction=when{!shouldTapCountry->"skip_same_country_once_policy";existingCountryIndex!=null->"reuse_next_country_step_once";else->"insert_country_once"}
   val reason="server_not_found_after_two_searches; failedServer="+failedLabel+"; nextServer="+nextServerName+"; country="+countryName+"; restart_from_external_vpn_home"
-  ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_cycle_prepared",reason+"; countryTap="+(if(countryInserted)"once_for_new_recovery_cycle" else "reuse_next_country_step_once")+"; chooseServerMenu=required; menuAlreadyQueued="+(existingMenuIndex!=null))
+  ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_cycle_prepared",reason+"; sameCountry="+sameCountry+"; onceOnly="+onceOnlyForCountry+"; countryTap="+countryTapAction+"; countryInserted="+countryInserted+"; chooseServerMenu=required; menuAlreadyQueued="+(existingMenuIndex!=null))
   returnToExternalVpnHomeAndContinue(steps,fallbackStart,reason)
   return true
  }
