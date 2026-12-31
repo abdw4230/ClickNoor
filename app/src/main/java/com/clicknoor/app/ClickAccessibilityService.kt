@@ -8904,7 +8904,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    return
   }
   val activeStep=steps.optJSONObject(index)
-  if(activeStep?.optBoolean("_vpnReturnHomeBeforeNormalRoute",false)==true || activeStep?.optString("type")=="vpn_return_home"){
+  if(activeStep!=null && (activeStep.optBoolean("_vpnReturnHomeBeforeNormalRoute",false) || activeStep.optString("type")=="vpn_return_home")){
    if(activeStep.optBoolean("_vpnReturnHomeCompleted",false)){
     h.post{if(aiPlanRunning&&aiCurrentStepIndex==index)runAiStep(steps,index+1)}
     return
