@@ -1077,6 +1077,18 @@ class MainActivity : Activity() {
         val launch = packageManager.getLaunchIntentForPackage(chosenPackage)
         if (launch == null) { Toast.makeText(this, "تعذر فتح تطبيق VPN", Toast.LENGTH_LONG).show(); return }
         ClickNoorDiagnostics.log(this, "vpn_ui", "vpn_route_request", "package=$chosenPackage; route=$chosenRoute; quickTest=$quickRoute; speedInspection=$speedInspection; nextApp=$nextApp")
+        // Only a genuine speed-and-quality inspection starts a fresh result set.
+        // Quick tests, full route tests, app restarts and ordinary playback keep
+        // the last completed measurements visible. In all-app inspection this
+        // runs only for the first queued app; later apps add their fresh rows.
+        if (speedInspection && nextApp != 1) {
+            learning.edit()
+                .putString("externalVpnCountryPreflightResults", "{}")
+                .putString("externalVpnCountryRanking", "{}")
+                .apply()
+            ClickNoorDiagnostics.log(this, "vpn_test", "country_server_results_reset_for_real_scan",
+                "package=$chosenPackage; route=$chosenRoute; scan=instant_speed_inspection; nextApp=$nextApp")
+        }
         learning.edit().putString("externalVpnTestPackage", chosenPackage).putString("externalVpnTestPath", chosenRoute)
             .putString("activeReferenceRouteName", chosenRoute)
             .putBoolean("externalVpnTestPending", true).putBoolean("externalVpnTestPassed", false).apply()
