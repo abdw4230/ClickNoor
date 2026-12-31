@@ -4881,8 +4881,9 @@ private fun returnToExternalVpnHomeAndContinue(
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   val profilePackage=profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty().trim()
-  val candidates=listOf(currentForegroundPackageName(),aiVpnTestPackage,profilePackage,
-   prefs.getString("interruptedRunPackage","").orEmpty()).map{it.trim()}
+  // Resolve only from the selected/tested external VPN profile first.
+  // Never mistake Android's launcher or HOME package for the VPN application.
+  val candidates=listOf(aiVpnTestPackage,profilePackage).map{it.trim()}
    .filter{it.isNotBlank()&&it!=packageName}.distinct()
   val vpnPackage=candidates.firstOrNull{packageManager.getLaunchIntentForPackage(it)!=null}
   if(vpnPackage.isNullOrBlank()){
@@ -4907,14 +4908,16 @@ private fun returnToExternalVpnHomeAndContinue(
      if(i==safeResume){
       rebuilt.put(org.json.JSONObject(menuTemplate.toString())
        .put("vpnServerMenuStep",true).put("vpnNavigationReplayClone",true)
-       .put("vpnFailureRecoveryMenu",true).put("repeatStepCount",1))
+       .put("vpnFailureRecoveryMenu",true).put("enabled",true).put("repeatStepCount",1)
+       .remove("_vpnSkippedByPreflight"))
      }
      rebuilt.put(org.json.JSONObject(steps.optJSONObject(i).toString()))
     }
     if(safeResume>=steps.length()){
      rebuilt.put(org.json.JSONObject(menuTemplate.toString())
       .put("vpnServerMenuStep",true).put("vpnNavigationReplayClone",true)
-      .put("vpnFailureRecoveryMenu",true).put("repeatStepCount",1))
+      .put("vpnFailureRecoveryMenu",true).put("enabled",true).put("repeatStepCount",1)
+      .remove("_vpnSkippedByPreflight"))
     }
     executionSteps=rebuilt
     aiActiveSteps=executionSteps
