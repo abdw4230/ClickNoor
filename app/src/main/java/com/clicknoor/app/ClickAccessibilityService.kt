@@ -8717,7 +8717,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    return
   }
   if(currentVpnStep?.optBoolean("temporaryAdProtectionStep",false)==true &&
-     !runPrefs.getBoolean("vpnAdProtectionStepActive",false)){
+     !runPrefs.getBoolean("vpnAdProtectionStepActive",false) &&
+     !dnsSuppressedForThisRepeat){
    if(!routeUsesExternalVpn){
     aiPlanPaused=true;aiPausedAtIndex=index
     statusLabel?.text="خطوة الحجب المؤقت تتطلب تشغيل ملف VPN خارجي في هذا المسار"
