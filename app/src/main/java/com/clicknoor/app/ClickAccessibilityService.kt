@@ -4936,14 +4936,27 @@ private fun returnToExternalVpnHomeAndContinue(
    startActivity(launch)
    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_external_home_return_sent",
     "package=$vpnPackage; destination=external_vpn_home; resumeIndex=$safeResume")
-   h.postDelayed({
-    if(aiPlanRunning&&!aiPlanPaused){
+   var homeChecks=0
+   lateinit var verifyExternalHome:Runnable
+   verifyExternalHome=Runnable{
+    if(!aiPlanRunning||aiPlanPaused)return@Runnable
+    val foreground=currentForegroundPackageName()
+    if(foreground==vpnPackage){
      aiCurrentStepIndex=safeResume
      ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_external_home_return_resumed",
-      "package=$vpnPackage; resumeIndex=$safeResume; reason=$reason")
+      "package=$vpnPackage; foreground=$foreground; resumeIndex=$safeResume; reason=$reason")
      runAiStep(executionSteps,safeResume)
+    }else if(++homeChecks<16){
+     h.postDelayed(verifyExternalHome,250L)
+    }else{
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_external_home_return_not_confirmed",
+      "package=$vpnPackage; foreground=$foreground; resumeIndex=$safeResume; checks=$homeChecks; reason=$reason")
+     aiPausedAtIndex=safeResume;aiCurrentStepIndex=safeResume
+     aiPlanPaused=true;aiPlanPauseRequested=false;persistAiResumeCheckpoint(safeResume,"تعذر تأكيد الصفحة الرئيسية لتطبيق VPN الخارجي")
+     statusLabel?.text="لم يتم تأكيد الصفحة الرئيسية لتطبيق VPN الخارجي — تم إيقاف التنفيذ الآمن"
     }
-   },1200L)
+   }
+   h.postDelayed(verifyExternalHome,250L)
    true
   }catch(e:Exception){
    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_external_home_return_failed",
@@ -4955,7 +4968,7 @@ private fun returnToExternalVpnHomeAndContinue(
   }
  }
 
- private fun restartVpnServerFallbackFromExternalVpnHome(steps:org.json.JSONArray,failedIndex:Int,failedStep:org.json.JSONObject,failedLabel:String):Boolean{
+ private fun prepareVpnServerFallbackFromExternalHome(steps:org.json.JSONArray,failedIndex:Int,failedLabel:String):Boolean{
   if(aiVpnProfileTestMode || aiVpnQuickRouteTestMode || aiVpnSpeedInspectionMode)return false
   val nextServerIndex=(failedIndex+1 until steps.length()).firstOrNull{idx->
    val candidate=steps.optJSONObject(idx)
@@ -4973,41 +4986,26 @@ private fun returnToExternalVpnHomeAndContinue(
    }
    found
   }
-  if(countryName.isBlank()){
-   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_skipped","failedServer="+failedLabel+"; nextServer="+server.optString("vpnServerName")+"; reason=next_server_country_missing")
-   return false
-  }
-  var menuTemplate:org.json.JSONObject?=null
   var countryTemplate:org.json.JSONObject?=null
+  var hasMenuTemplate=false
   for(i in 0 until steps.length()){
    val candidate=steps.optJSONObject(i)?:continue
-   if(menuTemplate==null && candidate.optBoolean("vpnServerMenuStep",false))menuTemplate=org.json.JSONObject(candidate.toString())
+   if(candidate.optBoolean("vpnServerMenuStep",false))hasMenuTemplate=true
    if(candidate.optBoolean("vpnCountrySelectStep",false)){
     val name=candidate.optString("vpnCountryName").trim().ifBlank{candidate.optString("targetLabel").trim()}.ifBlank{candidate.optString("text").trim()}
-    if(normalizeTargetLabel(name)==normalizeTargetLabel(countryName)){countryTemplate=org.json.JSONObject(candidate.toString());break}
+    if(countryName.isNotBlank() && normalizeTargetLabel(name)==normalizeTargetLabel(countryName)){
+     countryTemplate=org.json.JSONObject(candidate.toString())
+     break
+    }
    }
   }
-  if(menuTemplate==null || countryTemplate==null){
-   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_skipped","failedServer="+failedLabel+"; nextServer="+server.optString("vpnServerName")+"; country="+countryName+"; reason="+if(menuTemplate==null)"choose_server_menu_template_missing" else "country_template_missing")
-   return false
-  }
-  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-  val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-  val configuredPackage=profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
-  val vpnPackage=currentForegroundPackageName().ifBlank{failedStep.optString("_vpnExpectedPackage")}.ifBlank{configuredPackage}.ifBlank{aiVpnTestPackage}
-  if(vpnPackage.isBlank() || vpnPackage==packageName){
-   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_skipped","failedServer="+failedLabel+"; nextServer="+server.optString("vpnServerName")+"; reason=external_vpn_package_not_confirmed")
-   return false
-  }
-  val launch=try{packageManager.getLaunchIntentForPackage(vpnPackage)}catch(_:Exception){null}
-  if(launch==null){
-   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_failed","package="+vpnPackage+"; failedServer="+failedLabel+"; nextServer="+server.optString("vpnServerName")+"; reason=launch_intent_missing")
-   return false
-  }
-  val menu=menuTemplate!!.apply{
-   put("vpnServerMenuStep",true).put("vpnCountrySelectStep",false).put("vpnServerSelectStep",false)
-   put("vpnNavigationReplayClone",true).put("enabled",true).put("repeatStepCount",1)
-   remove("_vpnSkippedByPreflight")
+  if(countryName.isBlank() || countryTemplate==null || !hasMenuTemplate){
+   val why=if(countryName.isBlank())"next_server_country_missing" else if(countryTemplate==null)"country_template_missing" else "choose_server_menu_template_missing"
+   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_skipped","failedServer="+failedLabel+"; nextServer="+server.optString("vpnServerName")+"; country="+countryName+"; reason="+why)
+   aiPausedAtIndex=failedIndex;aiCurrentStepIndex=failedIndex;aiPlanPaused=true;aiPlanPauseRequested=false
+   persistAiResumeCheckpoint(failedIndex,"تعذر تجهيز دورة بديلة آمنة من الصفحة الرئيسية لتطبيق VPN")
+   statusLabel?.text="تعذر تجهيز قائمة الدولة أو «اختار خادم» للبديل — تم إيقاف المسار بأمان"
+   return true
   }
   val country=countryTemplate!!.apply{
    put("vpnCountrySelectStep",true).put("vpnServerSelectStep",false).put("vpnServerMenuStep",false)
@@ -5019,7 +5017,6 @@ private fun returnToExternalVpnHomeAndContinue(
   for(i in 0 until steps.length()){
    if(i==nextServerIndex){
     fallbackStart=rebuilt.length()
-    rebuilt.put(org.json.JSONObject(menu.toString()))
     rebuilt.put(org.json.JSONObject(country.toString()))
    }
    rebuilt.put(org.json.JSONObject(steps.optJSONObject(i)?.toString()?: "{}"))
@@ -5028,37 +5025,12 @@ private fun returnToExternalVpnHomeAndContinue(
   for(i in 0 until rebuilt.length())steps.put(rebuilt.opt(i))
   if(fallbackStart<0)return false
   val nextServerName=server.optString("vpnServerName").ifBlank{server.optString("targetLabel")}
-  ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_requested","package="+vpnPackage+"; failedServer="+failedLabel+"; nextServer="+nextServerName+"; country="+countryName+"; reason=second_search_failed; restart=app_launcher_to_choose_server_then_country_then_server")
-  // CLEAR_TASK recreates the external VPN app's launcher activity as its own task.
-  // It never invokes Android's phone HOME action.
-  launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-  return try{
-   startActivity(launch)
-   var checks=0
-   lateinit var verifyHome:Runnable
-   verifyHome=Runnable{
-    if(!aiPlanRunning)return@Runnable
-    val foreground=currentForegroundPackageName()
-    if(foreground==vpnPackage){
-     ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_confirmed","package="+vpnPackage+"; failedServer="+failedLabel+"; nextServer="+nextServerName+"; country="+countryName+"; nextStep=choose_server_menu")
-     statusLabel?.text="عاد إلى الصفحة الرئيسية لتطبيق VPN — بدء اختيار «اختر خادم» للدولة "+countryName+" والسيرفر البديل"
-     h.postDelayed({if(aiPlanRunning)runAiStep(steps,fallbackStart)},700L)
-    }else if(++checks<16){
-     h.postDelayed(verifyHome,250L)
-    }else{
-     ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_not_confirmed","package="+vpnPackage+"; foreground="+foreground+"; failedServer="+failedLabel+"; nextServer="+nextServerName+"; country="+countryName+"; checks="+checks)
-     aiPlanPaused=true;aiPausedAtIndex=failedIndex;persistAiResumeCheckpoint(failedIndex,"تعذر تأكيد الصفحة الرئيسية لتطبيق VPN بعد فشل السيرفر")
-     statusLabel?.text="تعذر تأكيد الرجوع إلى الصفحة الرئيسية لتطبيق VPN — تم إيقاف التنفيذ الآمن بدل النقر في صفحة غير مؤكدة"
-    }
-   }
-   h.postDelayed(verifyHome,250L)
-   true
-  }catch(e:Exception){
-   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_failed","package="+vpnPackage+"; failedServer="+failedLabel+"; nextServer="+nextServerName+"; country="+countryName+"; reason="+e.javaClass.simpleName)
-   false
-  }
+  val reason="server_not_found_after_two_searches; failedServer="+failedLabel+"; nextServer="+nextServerName+"; country="+countryName+"; restart_from_external_vpn_home"
+  ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_cycle_prepared",reason+"; countryTap=once_for_new_cycle; chooseServerMenu=required")
+  returnToExternalVpnHomeAndContinue(steps,fallbackStart,reason)
+  return true
  }
- private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
+  private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
   val reason="لم يظهر الهدف خلال البحث النصي والتمرير وإعادة فتح الدولة مرة واحدة"
   val missingStep=steps.optJSONObject(stepIndex)
   if(missingStep?.optBoolean("vpnServerSelectStep",false)==true){
@@ -5068,7 +5040,7 @@ private fun returnToExternalVpnHomeAndContinue(
    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_server_final_not_found","country="+countryName+"; server="+serverName+"; searchPasses=2; countryReopenAttempted="+vpnServerCountryReopenAttempted+"; action=record_failure_then_try_next_server_or_country")
    recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,label,reason,missingStep,"vpn_server_missing")
    recordAiStepVerification("failed","فشل العثور على السيرفر «"+label+"» بعد محاولتي البحث؛ تم تسجيل الفشل النهائي والبحث عن البديل")
-   if(restartVpnServerFallbackFromExternalVpnHome(steps,stepIndex,missingStep,label))return
+   if(prepareVpnServerFallbackFromExternalHome(steps,stepIndex,label))return
    val nextIndex=stepIndex+1
    statusLabel?.text="تعذر العثور على السيرفر «"+label+"» بعد محاولتين — تم تسجيل الفشل والانتقال للبديل التالي"
    h.post{if(aiPlanRunning && aiCurrentStepIndex==stepIndex)runAiStep(steps,nextIndex)}
