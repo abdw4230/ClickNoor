@@ -6302,7 +6302,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      .ifBlank{originalActiveRoute}
    }else originalActiveRoute
    learningPrefs.edit().putString("activeReferenceRouteName",referenceRoute).apply()
-   aiVpnBaseRouteSteps=org.json.JSONArray(originalSteps.toString())
+   aiVpnBaseRouteSteps=org.json.JSONArray(baseSteps.toString())
    aiVpnCountryCheckKeys.clear()
    if(aiVpnQuickRouteTestMode){
     val oldResults=try{org.json.JSONObject(learningPrefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
@@ -8981,7 +8981,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   if(storedStep.optBoolean("_vpnReturnHomeBeforeNormalRoute",false)){
    statusLabel?.text="تم تجهيز VPN بنجاح — العودة إلى الرئيسية للهاتف ثم بدء المسار العادي"
    ClickNoorDiagnostics.log(this,"vpn_navigation","return_to_phone_home_before_normal_route","step=${index+1}; normalSteps=${(steps.length()-index-1)}")
-   val moved=try{performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)}catch(_:Exception){false}
+   val moved=try{performGlobalAction(GLOBAL_ACTION_HOME)}catch(_:Exception){false}
    if(!moved){
     aiPlanPaused=true;aiPausedAtIndex=index
     statusLabel?.text="تعذر الرجوع إلى الرئيسية للهاتف — أوقفت التنفيذ قبل المسار العادي"
