@@ -3189,16 +3189,35 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   fun retrySameOpen(reason:String){
    if(finished)return
-   // Open is a strict two-tap sequence: one tap to disconnect and one tap
-   // to reconnect. A timeout must never cause another toggle tap or restart
-   // the sequence; stop here and ask for confirmation instead.
+   // Never send another Open toggle after the bounded verification attempts.
+   // A failed server must be recorded and the next saved server tried in the
+   // same repeat; the ClickNoor DNS tunnel remains suppressed after Open.
    finished=true
    vpnAdditionalTapCancellationAvailable=false
    unregisterNetworkWatcher()
    releaseVerificationLock()
    saveResult(false,reason+"_no_extra_open_taps")
-   statusLabel?.text="لم يتم تأكيد حالة VPN بعد النقرَتين — لم تُرسل أي نقرة إضافية"
-   pauseAiStepForConfirmation(steps,index,"Open","لم يتم تأكيد فصل/اتصال VPN بعد النقرَتين. لم يتم إرسال نقرات أخرى ولم يتم تغيير السيرفر.")
+   val failedLabel=step.optString("vpnServerName").trim()
+    .ifBlank{step.optString("targetLabel").trim()}
+    .ifBlank{step.optString("text").trim()}
+    .ifBlank{"خادم VPN في الخطوة "+(index+1)}
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_server_connection_failed",
+    "server=$failedLabel; package=$expectedPackage; reason=$reason; action=try_next_saved_server_in_same_repeat")
+   recordAiCycleIssue(aiPlanCyclesDone+1,index,failedLabel,
+    "فشل اتصال VPN بالخادم «$failedLabel» بعد انتهاء مهلة التحقق: $reason؛ سيتم تجربة الخادم البديل داخل نفس التكرار",
+    step,"vpn_server_connection_failed")
+   statusLabel?.text="فشل الاتصال بالخادم «"+failedLabel+"» — إيقاف الحجب وتجهيز الخادم البديل"
+   stopDnsFilterAfterExternalVpnOpen{
+    if(!aiPlanRunning)return@stopDnsFilterAfterExternalVpnOpen
+    val moved=prepareVpnServerFallbackFromExternalHome(
+     steps,index,failedLabel,"server_connection_failed_after_timeout:$reason")
+    if(moved)return@stopDnsFilterAfterExternalVpnOpen
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_server_no_alternative_available",
+     "server=$failedLabel; package=$expectedPackage; reason=$reason; action=pause_without_claiming_connection")
+    statusLabel?.text="فشل الاتصال بالخادم «"+failedLabel+"» — لا يوجد خادم بديل محفوظ بعده؛ المسار متوقف"
+    pauseAiStepForConfirmation(steps,index,"Open",
+     "فشل الاتصال بالخادم «$failedLabel» بعد انتهاء مهلة التحقق، ولم يوجد خادم بديل محفوظ بعده. لم يتم اعتبار الاتصال ناجحًا ولم يتم الانتقال إلى المسار العادي.")
+   }
   }
   fun sendAdditionalReconnectTap(attempt:Int){
    if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return
@@ -4976,7 +4995,7 @@ private fun returnToExternalVpnHomeAndContinue(
   }
  }
 
- private fun prepareVpnServerFallbackFromExternalHome(steps:org.json.JSONArray,failedIndex:Int,failedLabel:String):Boolean{
+ private fun prepareVpnServerFallbackFromExternalHome(steps:org.json.JSONArray,failedIndex:Int,failedLabel:String,failureReason:String="server_not_found_after_two_searches"):Boolean{
   if(aiVpnProfileTestMode || aiVpnQuickRouteTestMode || aiVpnSpeedInspectionMode)return false
   val nextServerIndex=(failedIndex+1 until steps.length()).firstOrNull{idx->
    val candidate=steps.optJSONObject(idx)
@@ -5073,7 +5092,7 @@ private fun returnToExternalVpnHomeAndContinue(
   val nextServerName=server.optString("vpnServerName").ifBlank{server.optString("targetLabel")}
   val countryInserted=shouldTapCountry && existingCountryIndex==null
   val countryTapAction=when{!shouldTapCountry->"skip_same_country_once_policy";existingCountryIndex!=null->"reuse_next_country_step_once";else->"insert_country_once"}
-  val reason="server_not_found_after_two_searches; failedServer="+failedLabel+"; nextServer="+nextServerName+"; country="+countryName+"; restart_from_external_vpn_home"
+  val reason=failureReason+"; failedServer="+failedLabel+"; nextServer="+nextServerName+"; country="+countryName+"; restart_from_external_vpn_home"
   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_cycle_prepared",reason+"; sameCountry="+sameCountry+"; onceOnly="+onceOnlyForCountry+"; countryTap="+countryTapAction+"; countryInserted="+countryInserted+"; chooseServerMenu=required; menuAlreadyQueued="+(existingMenuIndex!=null))
   returnToExternalVpnHomeAndContinue(steps,fallbackStart,reason)
   return true
