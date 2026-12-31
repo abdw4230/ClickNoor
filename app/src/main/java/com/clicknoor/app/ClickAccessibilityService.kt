@@ -4008,13 +4008,12 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      // Country steps are intentionally stricter than ordinary named taps:
      // only a unique exact leaf-node match may be tapped. If it is not present,
      // keep searching vertically; never promote a clickable ancestor or old point.
-     val onceOnlyForServer=serverCountryUsesOncePolicy(steps,index,step)
      val scrollNow=android.os.SystemClock.elapsedRealtime()
      // A VPN app may keep changing its accessibility signature while scrolling,
      // so the unchanged-signature detector is not sufficient to finish a scan.
      // Enforce the same two-pass recovery when the bounded gesture count is hit.
      if(!wantedVisible && step.optBoolean("vpnServerSelectStep",false) && vpnSelectionScrollAttempts>=80){
-      if(!vpnServerCountryReopenAttempted && !onceOnlyForServer){
+      if(!vpnServerCountryReopenAttempted){
        var countryName=step.optString("vpnServerCountryName").trim()
        if(countryName.isBlank()){
         for(countryIndex in index-1 downTo 0){
@@ -4043,19 +4042,6 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
        statusLabel?.text="انتهى حد التمرير في البحث الأول — أعيد فتح الدولة «"+countryName+"» وأبدأ البحث الثاني عن السيرفر"
        h.postDelayed(this,550L)
        return
-      }else if(onceOnlyForServer){
-       vpnServerCountryReopenAttempted=true
-       ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","server_country_reopen_skipped_once_policy",
-        "country="+step.optString("vpnServerCountryName")+"; decision=keep_country_selected; reason=once_only_policy_for_country_group")
-       vpnServerSearchPass=1
-       vpnSelectionScrollReversed=true
-       vpnSelectionScrollAttempts=0
-       unchangedVpnSelectionPolls=0
-       lastVpnSelectionSignature=""
-       lastVpnSelectionScrollAt=scrollNow
-       statusLabel?.text="سياسة اختيار الدولة مرة واحدة مفعّلة — أواصل البحث الثاني عن الخادم دون إعادة نقر الدولة"
-       h.postDelayed(this,450L)
-       return
       }else{
        skipMissingTargetCycle(steps,index,description,"لم يظهر السيرفر «"+semanticLabels.first()+"» بعد إعادة فتح الدولة وإكمال البحث الثاني")
        return
@@ -4074,7 +4060,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
        // A complete down+up scan did not reveal the server. Re-tap the
        // explicitly associated country once (some VPN apps close the server
        // list when returning to the screen), then perform one full second scan.
-       if(!vpnServerCountryReopenAttempted && !onceOnlyForServer){
+       if(!vpnServerCountryReopenAttempted){
         var countryName=step.optString("vpnServerCountryName").trim()
         if(countryName.isBlank()){
          for(countryIndex in index-1 downTo 0){
@@ -4106,19 +4092,6 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
         unchangedVpnSelectionPolls=0
         lastVpnSelectionSignature=""
         lastVpnSelectionScrollAt=scrollNow
-        h.postDelayed(this,450L)
-        return
-       }else if(onceOnlyForServer){
-        vpnServerCountryReopenAttempted=true
-        ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","server_country_reopen_skipped_once_policy",
-         "country="+step.optString("vpnServerCountryName")+"; decision=keep_country_selected; reason=once_only_policy_for_country_group")
-        vpnServerSearchPass=1
-        vpnSelectionScrollReversed=true
-        vpnSelectionScrollAttempts=0
-        unchangedVpnSelectionPolls=0
-        lastVpnSelectionSignature=""
-        lastVpnSelectionScrollAt=scrollNow
-        statusLabel?.text="سياسة اختيار الدولة مرة واحدة مفعّلة — أواصل البحث الثاني عن الخادم دون إعادة نقر الدولة"
         h.postDelayed(this,450L)
         return
        }else{
@@ -5608,27 +5581,6 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     }
     return expanded
    }
- private fun serverCountryUsesOncePolicy(
-  steps:org.json.JSONArray,
-  serverIndex:Int,
-  serverStep:org.json.JSONObject
- ):Boolean{
-  if(serverStep.optBoolean("vpnCountryOnceForServers",false))return true
-  val expected=serverStep.optString("vpnServerCountryName").trim()
-   .lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
-  for(i in serverIndex-1 downTo 0){
-   val candidate=steps.optJSONObject(i)?:continue
-   if(!candidate.optBoolean("vpnCountrySelectStep",false))continue
-   val country=candidate.optString("vpnCountryName").trim()
-    .ifBlank{candidate.optString("targetLabel").trim()}
-    .ifBlank{candidate.optString("text").trim()}
-   val key=country.lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")
-   if(expected.isBlank() || key.isBlank() || key==expected){
-    return candidate.optBoolean("vpnCountryOnceForServers",false)
-   }
-  }
-  return false
- }
  private fun positionVpnOpenChecksAfterSelections(source:org.json.JSONArray):org.json.JSONArray{
   // Keep the user's single recorded Open action as a runtime template. Attach
   // its data to the existing server/country selection step; never insert an
