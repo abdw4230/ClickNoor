@@ -1850,8 +1850,7 @@ class MainActivity : Activity() {
         }
         finishAutoAdComparisonButton.setOnClickListener {
             if (ClickNoorDiagnostics.finishAutomaticAdComparison(this)) {
-                details.text = "تم حفظ المقارنة التلقائية. التقرير الكامل يتضمن نتيجة كل تطبيق تم التعرف عليه تلقائيًا:\n\n" +
-                    ClickNoorDiagnostics.export(this)
+                details.text = "تم حفظ المقارنة التلقائية بنجاح. يمكنك نسخ نتيجتها وحدها من قسم «تشخيص الإعلانات والحجب»."
                 Toast.makeText(this, "تم حفظ مقارنة قبل/بعد في تقرير التشخيص.", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this,
