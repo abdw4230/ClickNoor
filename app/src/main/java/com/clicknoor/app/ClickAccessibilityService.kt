@@ -4170,7 +4170,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      else -> "normal_route"
     }
     val dispatchStepType = step.optString("type")
-    ClickNoorDiagnostics.log(this,"route_execution","step_conditions_passed_dispatching",
+    ClickNoorDiagnostics.log(this@ClickAccessibilityService,"route_execution","step_conditions_passed_dispatching",
      "executionId=$diagnosticRouteStartedAt; mode=$dispatchDiagnosticMode; step=${index+1}; type=$dispatchStepType; enabled=true")
   aiStepEventBaseline=aiStepUiEventCount;aiStepLocalBaselineSignature=aiWindowLocalSignature()
     aiStepLastEventType=""
