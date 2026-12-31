@@ -4027,7 +4027,12 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
         }
        }
        vpnServerCountryReopenAttempted=true
-       if(countryName.isNotBlank())dispatchAiResolvedTargetTap(countryName)
+       if(countryName.isNotBlank()){
+         val reopened=dispatchExactVpnCountryNodeClick(countryName)
+         ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation",
+          if(reopened)"server_country_reopen_exact_click_sent" else "server_country_reopen_exact_click_skipped",
+          "country=$countryName; reason=server_not_found_after_first_scroll_pass; exact_unique_visible_country_row_required")
+        }
        vpnServerSearchPass=1
        vpnSelectionScrollReversed=true
        vpnSelectionScrollAttempts=0
@@ -4069,7 +4074,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
          }
         }
         vpnServerCountryReopenAttempted=true
-        if(countryName.isNotBlank() && dispatchAiResolvedTargetTap(countryName)){
+        if(countryName.isNotBlank() && dispatchExactVpnCountryNodeClick(countryName)){
          vpnServerSearchPass=1
          vpnSelectionScrollReversed=true
          vpnSelectionScrollAttempts=0
