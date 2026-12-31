@@ -3747,6 +3747,9 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      postVpnFixedDelay(3000L){dispatchRuntimeOpen.run()}
      }
     }else if(step.optBoolean("vpnCountrySelectStep",false)){
+     val countryRoute=aiRunEditableRouteName.ifBlank{getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty()}
+     val countryStepId=step.optString("diagnosticStepId").ifBlank{"sig:"+listOf(step.optString("type"),step.optString("targetLabel"),step.optString("text"),step.optString("x"),step.optString("y")).joinToString("|").hashCode().toUInt().toString(16)}
+     ClickNoorDiagnostics.log(this,"route_step","step_started","executionId=$diagnosticRouteStartedAt; mode=${currentRouteDiagnosticMode()}; route=$countryRoute; step=${index+1}; stepId=$countryStepId; type=${step.optString("type")}; target=${step.optString("vpnCountryName")}; result=country_tap_sent_waiting_for_server_list")
      // Do not advance to the server step until its exact name is visible in the
      // newly opened list. This prevents a country tap that returned to VPN home
      // from being mistaken for a successful navigation.
@@ -3755,6 +3758,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      val expectedServer=serverStep?.optString("vpnServerName").orEmpty().trim()
      if(serverStep==null || expectedServer.isBlank()){
       ClickNoorDiagnostics.log(this,"vpn_navigation","country_selected_no_server_target","index=$index; country="+step.optString("vpnCountryName"))
+      ClickNoorDiagnostics.log(this,"route_step","step_completed","executionId=$diagnosticRouteStartedAt; mode=${currentRouteDiagnosticMode()}; route=$countryRoute; step=${index+1}; stepId=$countryStepId; type=${step.optString("type")}; result=country_selection_completed_without_server_step")
       runAiStep(steps,index+1)
      }else{
       ClickNoorDiagnostics.log(this,"vpn_navigation","country_click_dispatched","index=$index; country="+step.optString("vpnCountryName")+"; expectedServer=$expectedServer")
@@ -3767,6 +3771,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
          serverStep.optString("viewIdResourceName").ifBlank{serverStep.optString("viewId")})!=null
         if(serverVisible){
          ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","server_list_confirmed","index=$index; country="+step.optString("vpnCountryName")+"; server=$expectedServer; attempts=$confirmAttempts")
+         ClickNoorDiagnostics.log(this@ClickAccessibilityService,"route_step","step_completed","executionId=$diagnosticRouteStartedAt; mode=${currentRouteDiagnosticMode()}; route=$countryRoute; step=${index+1}; stepId=$countryStepId; type=${step.optString("type")}; result=country_and_server_list_confirmed")
          statusLabel?.text="قائمة سيرفرات الدولة ظهرت — البحث عن السيرفر بالاسم المطابق"
          runAiStep(steps,index+1)
          return
