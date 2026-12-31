@@ -5349,11 +5349,11 @@ private fun returnToExternalVpnHomeAndContinue(
   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val paths=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE).getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   var cursors=try{org.json.JSONObject(prefs.getString("externalVpnProfileCandidateCursors","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  fun buildProfile(index:Int):Triple<org.json.JSONArray,String,Int>?{
+  fun buildProfile(index:Int,ignoreTested:Boolean=false):Triple<org.json.JSONArray,String,Int>?{
    val profile=profiles.optJSONObject(index)?:return null
    val pkg=profile.optString("package").trim()
    if(pkg.isBlank())return null
-   if(tested.has(pkg)&&!tested.optBoolean(pkg,false))return null
+   if(!ignoreTested&&tested.has(pkg)&&!tested.optBoolean(pkg,false))return null
    val routeName=assignments.optString(pkg,"").trim()
    val stored=paths.optJSONArray(routeName)?:return null
    val savedRoute=sanitizeVpnRouteForStorage(stored)
@@ -5386,6 +5386,11 @@ private fun returnToExternalVpnHomeAndContinue(
     else if(step.optBoolean("vpnCountrySelectStep",false)&&step.optBoolean("vpnCountryOnlySelection",false)&&step.optBoolean("enabled",true))step
     else null
    }
+   if(rotated.second>0&&chosen==null){
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_profile_has_no_eligible_repeat_candidate",
+     "package=$pkg; route=$routeName; candidateCursor=$cursor; candidateCount="+rotated.second)
+    return null
+   }
    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_repeat_candidate_selected",
     "package=$pkg; profileIndex=$index; candidate="+(cursor+1)+"; candidateCount=$candidateCount; country="+chosen?.optString("vpnCountryName").orEmpty()+
      "; server="+chosen?.optString("vpnServerName").orEmpty()+"; route=$routeName")
@@ -5417,7 +5422,7 @@ private fun returnToExternalVpnHomeAndContinue(
    for(offset in 1..count){
     val index=if(afterIndex<0)(offset-1)else((afterIndex+offset)%count)
     if(pass==0&&afterIndex>=0&&index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
-    val next=buildProfile(index)
+    val next=buildProfile(index,ignoreTested=pass==1)
     if(next!=null)return next
    }
   }
