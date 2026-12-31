@@ -5372,14 +5372,14 @@ private fun returnToExternalVpnHomeAndContinue(
      routeWithFreshCountryGroups.put(i,item)
     }
    }
-   val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups))
+   val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups,forceMenuBeforeEachCandidate=true),forceOpenEverySelection=true)
    val eligible=applyVpnPreflightFastSelection(expanded,pkg)
    val cursor=cursors.optInt(pkg,0).coerceAtLeast(0)
    val rotated=applyVpnCandidateCursor(eligible,cursor)
    val candidateCount=rotated.second.coerceAtLeast(1)
    if(cursor>=candidateCount)return null
    // Advance only after Android confirms this selected candidate connected.
-    .putString("activeReferenceRouteName",routeName).apply()
+   prefs.edit().putString("activeReferenceRouteName",routeName).apply()
    val chosen=(0 until rotated.first.length()).firstNotNullOfOrNull{stepIndex->
     val step=rotated.first.optJSONObject(stepIndex)?:return@firstNotNullOfOrNull null
     if(step.optBoolean("vpnServerSelectStep",false)&&step.optBoolean("enabled",true))step
@@ -5800,7 +5800,7 @@ private fun returnToExternalVpnHomeAndContinue(
   return cleanRoute
  }
 
-private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.JSONArray{
+private fun expandVpnServerNavigationSteps(source:org.json.JSONArray,forceMenuBeforeEachCandidate:Boolean=false):org.json.JSONArray{
     // Rebuild navigation from the saved templates on every run so newly added
     // countries/servers receive the same menu and country-selection rules.
     // Build an execution-only copy. A disabled country step disables that
@@ -5874,6 +5874,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     val menuTemplate=menuIndex?.let{org.json.JSONObject(base.optJSONObject(it)!!.toString()).put("vpnServerMenuStep",true)}
     val expanded=org.json.JSONArray()
     var menuWasAdded=false
+    var menuAddedForCurrentCountry=false
     var currentCountryName=""
     var currentCountryStep:org.json.JSONObject?=null
     var serverCountInCountry=0
@@ -5895,11 +5896,12 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     fun addMenu(){
      val template=menuTemplate?:return
      val previous=if(expanded.length()>0)expanded.optJSONObject(expanded.length()-1) else null
-     if(previous!=null && isMenuStep(previous))return
+     if(previous!=null && isMenuStep(previous)){menuAddedForCurrentCountry=true;return}
      // The first menu tap is the saved step; all later copies exist only in
      // this execution array and cannot change the user's saved route.
      expanded.put(cloneStep(template,true))
      menuWasAdded=true
+     menuAddedForCurrentCountry=true
     }
     fun addCountry(step:org.json.JSONObject,countryOnly:Boolean=false){
      // Open follows a country only when no enabled servers belong to it.
@@ -5941,7 +5943,8 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       // Mode 0 keeps only the initial menu; mode 1 opens it before each country;
       // mode 2 preserves the classic country + subsequent-server behavior;
       // mode 3 opens it before every country and every server; mode 4 before servers only.
-      if(chooseServerPolicy in 1..3 || (chooseServerPolicy==0 && !menuWasAdded))addMenu()
+      menuAddedForCurrentCountry=false
+      if(forceMenuBeforeEachCandidate || chooseServerPolicy in 1..3 || (chooseServerPolicy==0 && !menuWasAdded))addMenu()
       val isRepeatedOnceCountry=
        nextCountryKey.isNotBlank() &&
        (nextCountryKey in onceOnlyCountriesSeen ||
@@ -5981,6 +5984,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       if(currentCountryName.isBlank()&&wantedKey.isNotBlank()){
        val template=countryTemplates[wantedKey]
        if(template!=null){
+        if(forceMenuBeforeEachCandidate)addMenu()
         addCountry(template,false)
         currentCountryName=assignedCountry
         currentCountryStep=template
@@ -5999,7 +6003,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
         original.optBoolean("vpnCountryOnceForServers",false) ||
         (countryStep?.optBoolean("vpnCountryOnceForServers",false) == true)
        if(countryStep!=null&&!onceOnlyForThisServer){
-        if(chooseServerPolicy==2 || chooseServerPolicy==3)addMenu()
+        if(forceMenuBeforeEachCandidate || chooseServerPolicy==2 || chooseServerPolicy==3)addMenu()
         addCountry(countryStep,false)
         countryReselectedForThisServer=true
         ClickNoorDiagnostics.log(this,"route_condition","country_reselection_policy_applied",
@@ -6018,7 +6022,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
       }
       // Menu before every server in modes 3/4. Mode 2 opens it before subsequent
       // servers only when the country itself is not being reselected.
-      if(chooseServerPolicy==3 || chooseServerPolicy==4 ||
+      if((forceMenuBeforeEachCandidate && !menuAddedForCurrentCountry) || chooseServerPolicy==3 || chooseServerPolicy==4 ||
        (chooseServerPolicy==2 && serverCountInCountry>0 && !countryReselectedForThisServer) ||
        (chooseServerPolicy==0 && !menuWasAdded))addMenu()
      }
@@ -6037,7 +6041,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     }
     return expanded
    }
- private fun positionVpnOpenChecksAfterSelections(source:org.json.JSONArray):org.json.JSONArray{
+ private fun positionVpnOpenChecksAfterSelections(source:org.json.JSONArray,forceOpenEverySelection:Boolean=false):org.json.JSONArray{
   // Keep the user's single recorded Open action as a runtime template. Attach
   // its data to the existing server/country selection step; never insert an
   // Open step (or a clone) into the route execution array.
@@ -6069,7 +6073,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
     trigger=step.optBoolean("enabled",true)&&step.optBoolean("vpnCountryOnlySelection",false)
    }
    if(trigger){
-    val assignOpen=when(openPolicy){
+    val assignOpen=if(forceOpenEverySelection)true else when(openPolicy){
      2 -> !firstOpenAssigned
      3 -> step.optBoolean("vpnServerSelectStep",false)
      else -> true
@@ -6081,7 +6085,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      runtimeTemplate.put("coordinateOnly",true).put("monitor",false)
      // Modes 1 and 4 are connection-aware: never toggle an already active tunnel.
      // Mode 3 deliberately runs only after server steps, not country-only steps.
-     val runtimePolicy=when(openPolicy){1->1;4->if(firstOpenAssigned)1 else 0;else->0}
+     val runtimePolicy=if(forceOpenEverySelection)0 else when(openPolicy){1->1;4->if(firstOpenAssigned)1 else 0;else->0}
      runtimeTemplate.put("vpnOpenPolicy",runtimePolicy)
      step.put("_vpnRuntimeOpenTemplate",runtimeTemplate)
      firstOpenAssigned=true
