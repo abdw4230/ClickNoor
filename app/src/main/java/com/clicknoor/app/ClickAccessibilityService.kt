@@ -5016,9 +5016,11 @@ private fun returnToExternalVpnHomeAndContinue(
    val name=candidate.optString("vpnCountryName").trim().ifBlank{candidate.optString("targetLabel").trim()}.ifBlank{candidate.optString("text").trim()}
    normalizeTargetLabel(name)==normalizeTargetLabel(countryName)
   }
-  val existingMenuIndex=(failedIndex+1 until nextServerIndex).firstOrNull{idx->
+  val rawMenuIndex=(failedIndex+1 until nextServerIndex).firstOrNull{idx->
    steps.optJSONObject(idx)?.optBoolean("vpnServerMenuStep",false)==true
-  }?.takeIf{existingCountryIndex==null || it<existingCountryIndex}
+  }
+  val existingMenuIndex=rawMenuIndex?.takeIf{existingCountryIndex==null || it<existingCountryIndex}
+  val lateDuplicateMenuIndex=rawMenuIndex?.takeIf{existingCountryIndex!=null && it>existingCountryIndex}
   val country=countryTemplate!!.apply{
    put("vpnCountrySelectStep",true).put("vpnServerSelectStep",false).put("vpnServerMenuStep",false)
    put("enabled",true).put("vpnNavigationReplayClone",false).put("repeatStepCount",1)
@@ -5034,7 +5036,12 @@ private fun returnToExternalVpnHomeAndContinue(
    if(i==existingMenuIndex || i==existingCountryIndex){
     if(fallbackStart<0)fallbackStart=rebuilt.length()
    }
-   rebuilt.put(org.json.JSONObject(steps.optJSONObject(i)?.toString()?: "{}"))
+   val originalStep=org.json.JSONObject(steps.optJSONObject(i)?.toString()?: "{}")
+   if(i==lateDuplicateMenuIndex){
+    originalStep.put("enabled",false).put("_vpnRecoveryDuplicateMenuSkipped",true)
+    ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_duplicate_menu_skipped","country="+countryName+"; reason=recovery_menu_was_inserted_before_country")
+   }
+   rebuilt.put(originalStep)
   }
   while(steps.length()>0)steps.remove(steps.length()-1)
   for(i in 0 until rebuilt.length())steps.put(rebuilt.opt(i))
