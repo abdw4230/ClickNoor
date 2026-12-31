@@ -5095,10 +5095,7 @@ class MainActivity : Activity() {
                 "vpnServerSelectStep" to vpnServerSelectStep.isChecked,
                 "temporaryAdProtectionStep" to temporaryAdProtectionStep.isChecked,
                 "waitForTarget" to waitForTarget.isChecked,
-                "waitForCoverToPass" to waitForCover.isChecked,
-                "captureNumericId" to captureNumericId.isChecked,
-                "numberedFileByCycle" to numberedFileByCycle.isChecked,
-                "verifyAppExit" to verifyAppExit.isChecked
+                // Advanced controls are not rendered in this alternate editor; keep their saved values untouched.
             )
             val diagnosticOverrides = step.optJSONObject("userSelectionOverrides") ?: JSONObject()
             diagnosticSelectionFields.forEach { (option, checked) ->
