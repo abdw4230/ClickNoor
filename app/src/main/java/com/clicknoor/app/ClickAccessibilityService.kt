@@ -4991,7 +4991,10 @@ private fun returnToExternalVpnHomeAndContinue(
    ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_skipped","failedServer="+failedLabel+"; nextServer="+server.optString("vpnServerName")+"; country="+countryName+"; reason="+if(menuTemplate==null)"choose_server_menu_template_missing" else "country_template_missing")
    return false
   }
-  val vpnPackage=currentForegroundPackageName().ifBlank{failedStep.optString("_vpnExpectedPackage").ifBlank{aiVpnTestPackage}}
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  val configuredPackage=profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
+  val vpnPackage=currentForegroundPackageName().ifBlank{failedStep.optString("_vpnExpectedPackage")}.ifBlank{configuredPackage}.ifBlank{aiVpnTestPackage}
   if(vpnPackage.isBlank() || vpnPackage==packageName){
    ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_skipped","failedServer="+failedLabel+"; nextServer="+server.optString("vpnServerName")+"; reason=external_vpn_package_not_confirmed")
    return false
@@ -5026,7 +5029,9 @@ private fun returnToExternalVpnHomeAndContinue(
   if(fallbackStart<0)return false
   val nextServerName=server.optString("vpnServerName").ifBlank{server.optString("targetLabel")}
   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_requested","package="+vpnPackage+"; failedServer="+failedLabel+"; nextServer="+nextServerName+"; country="+countryName+"; reason=second_search_failed; restart=app_launcher_to_choose_server_then_country_then_server")
-  launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+  // CLEAR_TASK recreates the external VPN app's launcher activity as its own task.
+  // It never invokes Android's phone HOME action.
+  launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
   return try{
    startActivity(launch)
    var checks=0
