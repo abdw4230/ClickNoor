@@ -5273,6 +5273,21 @@ private fun returnToExternalVpnHomeAndContinue(
   return route
  }
 
+ private fun composeExternalVpnSetupWithMainRoute(setup:org.json.JSONArray,main:org.json.JSONArray):org.json.JSONArray{
+  val combined=org.json.JSONArray(setup.toString())
+  if(combined.length()==0)return org.json.JSONArray(main.toString())
+  // After VPN setup and its confirmed Open step, return to phone HOME and
+  // continue the user's original route. Never substitute the VPN setup for it.
+  val last=combined.optJSONObject(combined.length()-1)?:org.json.JSONObject()
+  last.put("_returnPhoneHomeBeforeMainRoute",true)
+  combined.put(combined.length()-1,last)
+  for(i in 0 until main.length()){
+   val step=main.optJSONObject(i)?:continue
+   combined.put(org.json.JSONObject(step.toString()))
+  }
+  return combined
+ }
+
  private fun prepareNextExternalVpnCycle(base:org.json.JSONArray,afterIndex:Int,baseStartIndex:Int=0):Triple<org.json.JSONArray,String,Int>?{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   aiVpnSetupStepsCount=0
@@ -5404,8 +5419,9 @@ private fun returnToExternalVpnHomeAndContinue(
     statusLabel?.text="تطبيق VPN غير متاح — الانتقال للتطبيق التالي"
     val next=prepareNextExternalVpnCycle(aiVpnBaseRouteSteps?:steps,aiVpnProfileIndex,aiVpnBaseStartIndex)
     if(next!=null){
-     aiVpnProfileIndex=next.third;aiActiveSteps=next.first;aiPlanStartIndex=0;aiCurrentStepIndex=0
-     h.postDelayed({if(aiPlanRunning)launchExternalVpnProfile(next.second,next.first)},350L)
+     val nextCycleSteps=composeExternalVpnSetupWithMainRoute(next.first,aiVpnBaseRouteSteps?:steps)
+     aiVpnProfileIndex=next.third;aiActiveSteps=nextCycleSteps;aiPlanStartIndex=0;aiCurrentStepIndex=0
+     h.postDelayed({if(aiPlanRunning)launchExternalVpnProfile(next.second,nextCycleSteps)},350L)
     }else h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},350L)
     return
    }
@@ -5418,8 +5434,9 @@ private fun returnToExternalVpnHomeAndContinue(
    statusLabel?.text="تعذر فتح تطبيق VPN — تجربة التطبيق التالي"
    val next=prepareNextExternalVpnCycle(aiVpnBaseRouteSteps?:steps,aiVpnProfileIndex,aiVpnBaseStartIndex)
    if(next!=null){
-    aiVpnProfileIndex=next.third;aiActiveSteps=next.first;aiPlanStartIndex=0;aiCurrentStepIndex=0
-    h.postDelayed({if(aiPlanRunning)launchExternalVpnProfile(next.second,next.first)},350L)
+    val nextCycleSteps=composeExternalVpnSetupWithMainRoute(next.first,aiVpnBaseRouteSteps?:steps)
+    aiVpnProfileIndex=next.third;aiActiveSteps=nextCycleSteps;aiPlanStartIndex=0;aiCurrentStepIndex=0
+    h.postDelayed({if(aiPlanRunning)launchExternalVpnProfile(next.second,nextCycleSteps)},350L)
    }else h.postDelayed({if(aiPlanRunning)runAiStep(steps,aiPlanStartIndex)},350L)
   }
  }
@@ -6296,7 +6313,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    aiVpnBaseStartIndex=startIndex.coerceIn(0,baseSteps.length())
    var selectedVpn:Triple<org.json.JSONArray,String,Int>?=null
    if(!aiVpnProfileTestMode && !aiVpnQuickRouteTestMode) selectedVpn=prepareNextExternalVpnCycle(baseSteps,-1,aiVpnBaseStartIndex)
-   val steps=selectedVpn?.first?:baseSteps
+   val steps=selectedVpn?.let{composeExternalVpnSetupWithMainRoute(it.first,baseSteps)}?:baseSteps
    // Runtime counters must never leak between route cycles or saved executions.
    resetAiStepRepeatRuntime(steps,startIndex.coerceIn(0,steps.length()-1))
    aiVpnProfileIndex=selectedVpn?.third?:-1
@@ -8315,6 +8332,26 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
 
  private fun runAiStep(steps:org.json.JSONArray,index:Int){
   if(!aiPlanRunning)return
+  // One-shot handoff from VPN setup to the original normal route.
+  if(index>0){
+   val completedSetup=steps.optJSONObject(index-1)
+   if(completedSetup?.optBoolean("_returnPhoneHomeBeforeMainRoute",false)==true &&
+      !completedSetup.optBoolean("_phoneHomeHandoffDone",false)){
+    completedSetup.put("_phoneHomeHandoffDone",true)
+    steps.put(index-1,completedSetup)
+    ClickNoorDiagnostics.log(this,"vpn_navigation","external_vpn_setup_completed_return_phone_home",
+     "nextStep=${index+1}; action=GLOBAL_ACTION_HOME; mainRouteResumes=true")
+    statusLabel?.text="تم تجهيز VPN — الرجوع لرئيسية الهاتف ثم استكمال المسار العادي"
+    if(!performGlobalAction(GLOBAL_ACTION_HOME)){
+     aiPlanPaused=true;aiPausedAtIndex=index
+     statusLabel?.text="تعذر الرجوع لرئيسية الهاتف بعد تجهيز VPN — تم إيقاف المسار بأمان"
+     ClickNoorDiagnostics.log(this,"vpn_navigation","phone_home_handoff_failed","nextStep=${index+1}")
+     return
+    }
+    h.postDelayed({if(aiPlanRunning&&!aiPlanPaused)runAiStep(steps,index)},900L)
+    return
+   }
+  }
   val diagnosticMode=when {
    aiVpnQuickRouteTestMode -> "quick_test"
    aiVpnSpeedInspectionMode -> "instant_check"
@@ -8939,11 +8976,12 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      // Same-cycle recovery does not enter this branch and keeps its current VPN profile.
      val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
      if(nextVpn!=null){
-      aiActiveSteps=nextVpn.first
+      val nextCycleSteps=composeExternalVpnSetupWithMainRoute(nextVpn.first,baseForNext)
+      aiActiveSteps=nextCycleSteps
       aiPlanStartIndex=0
       aiCurrentStepIndex=0
       aiVpnProfileIndex=nextVpn.third
-      launchExternalVpnProfile(nextVpn.second,nextVpn.first)
+      launchExternalVpnProfile(nextVpn.second,nextCycleSteps)
      }else{
       h.postDelayed({
        if(aiPlanRunning){
