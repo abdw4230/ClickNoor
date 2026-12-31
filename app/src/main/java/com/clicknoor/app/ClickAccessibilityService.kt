@@ -5002,35 +5002,37 @@ private fun returnToExternalVpnHomeAndContinue(
     }
    }
   }
-  val previousCountryName=(failedIndex-1 downTo 0).firstNotNullOfOrNull{idx->
-   val candidate=steps.optJSONObject(idx)
-   if(candidate?.optBoolean("vpnCountrySelectStep",false)==true)
-    candidate.optString("vpnCountryName").trim().ifBlank{candidate.optString("targetLabel").trim()}.ifBlank{candidate.optString("text").trim()}
-   else null
-  }.orEmpty()
-  val sameCountry=countryName.isNotBlank() && normalizeTargetLabel(previousCountryName)==normalizeTargetLabel(countryName)
-  val onceOnlyForCountry=(countryTemplate?.optBoolean("vpnCountryOnceForServers",false)==true) ||
-   server.optBoolean("vpnCountryOnceForServers",false)
-  val shouldTapCountry=!(sameCountry && onceOnlyForCountry)
-  if(countryName.isBlank() || !hasMenuTemplate || (shouldTapCountry && countryTemplate==null)){
-   val why=if(countryName.isBlank())"next_server_country_missing" else if(!hasMenuTemplate)"choose_server_menu_template_missing" else "country_template_missing"
-   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_skipped","failedServer="+failedLabel+"; nextServer="+server.optString("vpnServerName")+"; country="+countryName+"; sameCountry="+sameCountry+"; onceOnly="+onceOnlyForCountry+"; reason="+why)
+  if(countryName.isBlank() || countryTemplate==null || !hasMenuTemplate){
+   val why=if(countryName.isBlank())"next_server_country_missing" else if(countryTemplate==null)"country_template_missing" else "choose_server_menu_template_missing"
+   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_skipped","failedServer="+failedLabel+"; nextServer="+server.optString("vpnServerName")+"; country="+countryName+"; reason="+why)
    aiPausedAtIndex=failedIndex;aiCurrentStepIndex=failedIndex;aiPlanPaused=true;aiPlanPauseRequested=false
    persistAiResumeCheckpoint(failedIndex,"تعذر تجهيز دورة بديلة آمنة من الصفحة الرئيسية لتطبيق VPN")
-   statusLabel?.text="تعذر تجهيز قائمة «اختار خادم» أو الدولة البديلة — تم إيقاف المسار بأمان"
+   statusLabel?.text="تعذر تجهيز قائمة الدولة أو «اختار خادم» للبديل — تم إيقاف المسار بأمان"
    return true
   }
-  val country=if(shouldTapCountry)countryTemplate!!.apply{
+  val existingCountryIndex=(failedIndex+1 until nextServerIndex).firstOrNull{idx->
+   val candidate=steps.optJSONObject(idx)?:return@firstOrNull false
+   if(!candidate.optBoolean("vpnCountrySelectStep",false) || !candidate.optBoolean("enabled",true))return@firstOrNull false
+   val name=candidate.optString("vpnCountryName").trim().ifBlank{candidate.optString("targetLabel").trim()}.ifBlank{candidate.optString("text").trim()}
+   normalizeTargetLabel(name)==normalizeTargetLabel(countryName)
+  }
+  val existingMenuIndex=(failedIndex+1 until nextServerIndex).firstOrNull{idx->
+   steps.optJSONObject(idx)?.optBoolean("vpnServerMenuStep",false)==true
+  }?.takeIf{existingCountryIndex==null || it<existingCountryIndex}
+  val country=countryTemplate!!.apply{
    put("vpnCountrySelectStep",true).put("vpnServerSelectStep",false).put("vpnServerMenuStep",false)
    put("enabled",true).put("vpnNavigationReplayClone",false).put("repeatStepCount",1)
    remove("_vpnSkippedByPreflight");remove("_vpnRuntimeOpenTemplate")
-  }else null
+  }
   val rebuilt=org.json.JSONArray()
   var fallbackStart=-1
   for(i in 0 until steps.length()){
-   if(i==nextServerIndex){
-    fallbackStart=rebuilt.length()
-    if(country!=null)rebuilt.put(org.json.JSONObject(country.toString()))
+   if(i==nextServerIndex && existingCountryIndex==null){
+    if(fallbackStart<0)fallbackStart=rebuilt.length()
+    rebuilt.put(org.json.JSONObject(country.toString()))
+   }
+   if(i==existingMenuIndex || i==existingCountryIndex){
+    if(fallbackStart<0)fallbackStart=rebuilt.length()
    }
    rebuilt.put(org.json.JSONObject(steps.optJSONObject(i)?.toString()?: "{}"))
   }
@@ -5038,12 +5040,13 @@ private fun returnToExternalVpnHomeAndContinue(
   for(i in 0 until rebuilt.length())steps.put(rebuilt.opt(i))
   if(fallbackStart<0)return false
   val nextServerName=server.optString("vpnServerName").ifBlank{server.optString("targetLabel")}
+  val countryInserted=existingCountryIndex==null
   val reason="server_not_found_after_two_searches; failedServer="+failedLabel+"; nextServer="+nextServerName+"; country="+countryName+"; restart_from_external_vpn_home"
-  ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_cycle_prepared",reason+"; sameCountry="+sameCountry+"; onceOnly="+onceOnlyForCountry+"; countryTap="+shouldTapCountry+"; chooseServerMenu=required")
+  ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_cycle_prepared",reason+"; countryTap="+(if(countryInserted)"once_for_new_recovery_cycle" else "reuse_next_country_step_once")+"; chooseServerMenu=required; menuAlreadyQueued="+(existingMenuIndex!=null))
   returnToExternalVpnHomeAndContinue(steps,fallbackStart,reason)
   return true
  }
-  private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
+ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
   val reason="لم يظهر الهدف خلال البحث النصي والتمرير وإعادة فتح الدولة مرة واحدة"
   val missingStep=steps.optJSONObject(stepIndex)
   if(missingStep?.optBoolean("vpnServerSelectStep",false)==true){
