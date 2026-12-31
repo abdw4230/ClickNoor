@@ -1816,7 +1816,7 @@ object ClickNoorDiagnostics {
                     if (dispatches.length() < 160) dispatches.put(JSONObject()
                         .put("at", event.optLong("time")).put("mode", mode).put("detail", detail))
                 }
-                area == "route_condition" || (area == "route_step" && action in setOf("step_disabled_by_user_selection", "step_enabled_by_user_selection", "step_failed", "step_skipped")) -> {
+                area == "route_condition" || (area == "route_step" && action in setOf("step_disabled_by_user_selection", "step_enabled_by_user_selection", "step_started", "step_completed", "step_failed", "step_skipped")) -> {
                     conditionCount++
                     if (conditions.length() < 200) conditions.put(JSONObject()
                         .put("at", event.optLong("time")).put("area", area).put("action", action).put("detail", detail))
@@ -1835,8 +1835,9 @@ object ClickNoorDiagnostics {
             .put("conditionEvidenceCount", conditionCount)
             .put("conditionEvidence", conditions)
             .put("modeNames", JSONArray().put("normal_route").put("instant_check").put("quick_test").put("vpn_profile_test"))
+            .put("sectionTitle", "تحديدات المسار والفحص الفوري والاختبار السريع")
             .put("executionCompletionProven", false)
-            .put("interpretation", "Runtime input and condition-passed dispatch are distinct. A dispatch candidate proves the selected step passed pre-dispatch conditions, not that the external UI action completed. Completion must be matched to the downstream action result event.")
+            .put("interpretation", "This section combines user selections, runtime inputs, dispatch decisions, and step lifecycle evidence for normal_route, instant_check, and quick_test (plus vpn_profile_test when used). step_started/step_completed/step_failed/step_skipped events show the recorded execution outcome; dispatch alone is not proof of completion.")
     }
 
     fun export(context: Context): String {
