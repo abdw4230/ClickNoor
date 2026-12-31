@@ -5316,9 +5316,9 @@ private fun returnToExternalVpnHomeAndContinue(
   var candidateOrder=0
   for(i in firstSelection until route.length()){
    val candidate=route.optJSONObject(i)?:continue
-   val isServer=candidate.optBoolean("vpnServerSelectStep",false)&&candidate.optBoolean("enabled",true)
+   val isServer=candidate.optBoolean("vpnServerSelectStep",false)
    val isCountryOnly=candidate.optBoolean("vpnCountrySelectStep",false)&&
-    candidate.optBoolean("vpnCountryOnlySelection",false)&&candidate.optBoolean("enabled",true)
+    candidate.optBoolean("vpnCountryOnlySelection",false)
    if(!isServer&&!isCountryOnly)continue
    if(candidateOrder<cursor){
     for(j in groupStart..i){
@@ -5626,7 +5626,7 @@ private fun returnToExternalVpnHomeAndContinue(
   }catch(e:Exception){
    android.util.Log.w("ClickNoor","Unable to launch external VPN profile $pkg",e)
    statusLabel?.text="تعذر فتح تطبيق VPN — تجربة التطبيق التالي"
-   val next=prepareNextExternalVpnCycle(aiVpnBaseRouteSteps?:steps,aiVpnProfileIndex,aiVpnBaseStartIndex)
+   val next=prepareNextExternalVpnCycle(aiVpnBaseRouteSteps?:steps,aiVpnProfileIndex,aiVpnBaseStartIndex,skipCurrentProfile=true)
    if(next!=null){
     aiVpnProfileIndex=next.third;aiActiveSteps=next.first;aiPlanStartIndex=0;aiCurrentStepIndex=0
     h.postDelayed({if(aiPlanRunning)launchExternalVpnProfile(next.second,next.first)},350L)
