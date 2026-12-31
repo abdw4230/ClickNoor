@@ -1800,7 +1800,7 @@ object ClickNoorDiagnostics {
                     runtimeInputCount++
                     val mode = Regex("(?:^|; )mode=([^;]+)").find(detail)?.groupValues?.get(1) ?: "unknown"
                     val summary = byMode.optJSONObject(mode) ?: JSONObject()
-                        .put("runtimeInputs", 0).put("dispatches", 0).put("conditions", 0)
+                        .put("runtimeInputs", 0).put("dispatches", 0)
                     summary.put("runtimeInputs", summary.optInt("runtimeInputs") + 1)
                     byMode.put(mode, summary)
                     if (runtimeInputs.length() < 160) runtimeInputs.put(JSONObject()
@@ -1810,7 +1810,7 @@ object ClickNoorDiagnostics {
                     dispatchCount++
                     val mode = Regex("(?:^|; )mode=([^;]+)").find(detail)?.groupValues?.get(1) ?: "unknown"
                     val summary = byMode.optJSONObject(mode) ?: JSONObject()
-                        .put("runtimeInputs", 0).put("dispatches", 0).put("conditions", 0)
+                        .put("runtimeInputs", 0).put("dispatches", 0)
                     summary.put("dispatches", summary.optInt("dispatches") + 1)
                     byMode.put(mode, summary)
                     if (dispatches.length() < 160) dispatches.put(JSONObject()
