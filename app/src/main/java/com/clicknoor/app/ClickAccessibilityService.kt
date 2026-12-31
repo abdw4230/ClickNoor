@@ -3806,7 +3806,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      if(serverStep==null || expectedServer.isBlank()){
       ClickNoorDiagnostics.log(this,"vpn_navigation","country_selected_no_server_target","index=$index; country="+step.optString("vpnCountryName"))
       ClickNoorDiagnostics.log(this,"route_step","step_completed","executionId=$diagnosticRouteStartedAt; mode=${currentRouteDiagnosticMode()}; route=$countryRoute; step=${index+1}; stepId=$countryStepId; type=${step.optString("type")}; result=country_selection_completed_without_server_step")
-      runAiStep(steps,index+1)
+      if(runtimeOpenTemplate!=null)advanceAfterSuccessfulTap() else runAiStep(steps,index+1)
      }else{
       ClickNoorDiagnostics.log(this,"vpn_navigation","country_click_dispatched","index=$index; country="+step.optString("vpnCountryName")+"; expectedServer=$expectedServer")
       statusLabel?.text="تم اختيار الدولة — التحقق من ظهور قائمة سيرفرات الدولة قبل أي نقرة أخرى"
