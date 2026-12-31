@@ -4135,7 +4135,7 @@ class MainActivity : Activity() {
                         if (oldValue != checked) {
                             userSelectionOverrides.put(key, true)
                             ClickNoorDiagnostics.log(this@MainActivity, "route_editor",
-                                "step_selection_changed", "route=" + savedName.orEmpty() + "; step=" + (index + 1) +
+                                "step_selection_changed", "route=" + savedName.orEmpty().ifBlank { getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).getString("activeSavedPath", "").orEmpty() } + "; step=" + (index + 1) +
                                     "; target=" + learnedLabel.take(80) + "; option=" + key + "; old=" + oldValue + "; new=" + checked)
                         }
                     }
@@ -4144,7 +4144,7 @@ class MainActivity : Activity() {
                     val oldPresent = step.optString("skipIfWordPresent")
                     if (oldMissing != skipWord.text.toString().trim() || oldPresent != skipPresentWord.text.toString().trim()) {
                         ClickNoorDiagnostics.log(this@MainActivity, "route_editor", "step_conditions_changed",
-                            "route=" + savedName.orEmpty() + "; step=" + (index + 1) +
+                            "route=" + savedName.orEmpty().ifBlank { getSharedPreferences("clicknoor_ai_learning", MODE_PRIVATE).getString("activeSavedPath", "").orEmpty() } + "; step=" + (index + 1) +
                                 "; required=" + skipWord.text.toString().trim().take(70) +
                                 "; forbidden=" + skipPresentWord.text.toString().trim().take(70))
                     }
