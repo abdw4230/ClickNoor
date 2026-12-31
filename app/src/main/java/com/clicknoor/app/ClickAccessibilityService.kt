@@ -5317,9 +5317,9 @@ private fun returnToExternalVpnHomeAndContinue(
   for(i in firstSelection until route.length()){
    val candidate=route.optJSONObject(i)?:continue
    val isServer=candidate.optBoolean("vpnServerSelectStep",false)
-   val isCountryOnly=candidate.optBoolean("vpnCountrySelectStep",false)&&
-    candidate.optBoolean("vpnCountryOnlySelection",false)
+   val isCountryOnly=candidate.optBoolean("vpnCountrySelectStep",false)&&candidate.optBoolean("vpnCountryOnlySelection",false)
    if(!isServer&&!isCountryOnly)continue
+   candidate.put("_vpnRotationCandidateOrdinal",candidateOrder)
    if(candidateOrder<cursor){
     for(j in groupStart..i){
      val consumed=route.optJSONObject(j)?:continue
@@ -5327,6 +5327,7 @@ private fun returnToExternalVpnHomeAndContinue(
      route.put(j,consumed)
     }
    }
+   route.put(i,candidate)
    candidateOrder++
    groupStart=i+1
   }
@@ -5377,8 +5378,7 @@ private fun returnToExternalVpnHomeAndContinue(
    val rotated=applyVpnCandidateCursor(eligible,cursor)
    val candidateCount=rotated.second.coerceAtLeast(1)
    if(cursor>=candidateCount)return null
-   cursors.put(pkg,cursor+1)
-   prefs.edit().putString("externalVpnProfileCandidateCursors",cursors.toString())
+   // Advance only after Android confirms this selected candidate connected.
     .putString("activeReferenceRouteName",routeName).apply()
    val chosen=(0 until rotated.first.length()).firstNotNullOfOrNull{stepIndex->
     val step=rotated.first.optJSONObject(stepIndex)?:return@firstNotNullOfOrNull null
@@ -5446,6 +5446,18 @@ private fun returnToExternalVpnHomeAndContinue(
     steps.optJSONObject(next)?.optBoolean("_vpnReturnHomeBeforeNormalRoute",false)==true
    }
    if(boundary!=null){
+    val selectedStep=steps.optJSONObject(index)
+    val selectedOrdinal=selectedStep?.optInt("_vpnRotationCandidateOrdinal",-1)?:-1
+    val profiles=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+    val pkg=profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty()
+    if(pkg.isNotBlank()&&selectedOrdinal>=0){
+     val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+     val cursors=try{org.json.JSONObject(prefs.getString("externalVpnProfileCandidateCursors","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+     cursors.put(pkg,maxOf(cursors.optInt(pkg,0),selectedOrdinal+1))
+     prefs.edit().putString("externalVpnProfileCandidateCursors",cursors.toString()).apply()
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_repeat_candidate_consumed",
+      "package=$pkg; candidate="+(selectedOrdinal+1)+"; nextCandidate="+(selectedOrdinal+2))
+    }
     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_success_skips_remaining_candidates",
      "repeat="+(aiPlanCyclesDone+1)+"; successfulStep="+(index+1)+"; homeBoundary="+(boundary+1))
     runAiStep(steps,boundary)
