@@ -4873,25 +4873,114 @@ private fun clearDeferredAiTarget(){
   aiDeferredTargetIndex=-1
   aiDeferredTargetReady=false
  }
-private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
-  val reason="لم يظهر الهدف خلال البحث النصي والتمرير وإعادة فتح الدولة مرة واحدة"
+private fun returnToExternalVpnHomeAndContinue(
+  steps:org.json.JSONArray,
+  resumeIndex:Int,
+  reason:String
+ ):Boolean{
+  if(!aiPlanRunning)return false
+  val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  val profilePackage=profiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty().trim()
+  val candidates=listOf(currentForegroundPackageName(),aiVpnTestPackage,profilePackage,
+   prefs.getString("interruptedRunPackage","").orEmpty()).map{it.trim()}
+   .filter{it.isNotBlank()&&it!=packageName}.distinct()
+  val vpnPackage=candidates.firstOrNull{packageManager.getLaunchIntentForPackage(it)!=null}
+  if(vpnPackage.isNullOrBlank()){
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_external_home_return_failed",
+    "reason=$reason; candidates="+candidates.joinToString(",")+"; cause=external_vpn_launcher_not_found")
+   aiPausedAtIndex=resumeIndex.coerceIn(0,(steps.length()-1).coerceAtLeast(0))
+   aiCurrentStepIndex=aiPausedAtIndex
+   aiPlanPaused=true;aiPlanPauseRequested=false;stopAiStepTouchGuard()
+   statusLabel?.text="تعذر فتح الصفحة الرئيسية لتطبيق VPN الخارجي؛ تم إيقاف المسار بأمان دون فتح الصفحة الرئيسية للهاتف"
+   return false
+  }
+  var executionSteps=steps
+  var safeResume=resumeIndex.coerceIn(0,steps.length())
+  val next=steps.optJSONObject(safeResume)
+  if(next!=null&&!next.optBoolean("vpnServerMenuStep",false)){
+   val menuTemplate=(0 until steps.length()).firstNotNullOfOrNull{idx->
+    steps.optJSONObject(idx)?.takeIf{it.optBoolean("vpnServerMenuStep",false)}
+   }
+   if(menuTemplate!=null){
+    val rebuilt=org.json.JSONArray()
+    for(i in 0 until steps.length()){
+     if(i==safeResume){
+      rebuilt.put(org.json.JSONObject(menuTemplate.toString())
+       .put("vpnServerMenuStep",true).put("vpnNavigationReplayClone",true)
+       .put("vpnFailureRecoveryMenu",true).put("repeatStepCount",1))
+     }
+     rebuilt.put(org.json.JSONObject(steps.optJSONObject(i).toString()))
+    }
+    if(safeResume>=steps.length()){
+     rebuilt.put(org.json.JSONObject(menuTemplate.toString())
+      .put("vpnServerMenuStep",true).put("vpnNavigationReplayClone",true)
+      .put("vpnFailureRecoveryMenu",true).put("repeatStepCount",1))
+    }
+    executionSteps=rebuilt
+    aiActiveSteps=executionSteps
+    prefs.edit().putString("interruptedRunSteps",executionSteps.toString()).apply()
+   }
+  }
+  ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_external_home_return_requested",
+   "package=$vpnPackage; resumeIndex=$safeResume; reason=$reason; destination=external_vpn_launcher_not_android_home")
+  aiPlanPaused=false;aiPlanPauseRequested=false;aiWaitingForInternet=false
+  aiLastStepStartedAt=0L;aiStepTimingKey="";aiStepStartedAtMs=0L
+  aiSkipThroughIndex=-1
+  aiCurrentStepIndex=safeResume
+  aiPausedAtIndex=safeResume
+  persistAiResumeCheckpoint(safeResume,"الرجوع إلى الصفحة الرئيسية لتطبيق VPN الخارجي ثم متابعة البديل: $reason")
+  return try{
+   val launch=packageManager.getLaunchIntentForPackage(vpnPackage)
+    ?:throw IllegalStateException("VPN launcher intent unavailable")
+   launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+   startActivity(launch)
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_external_home_return_sent",
+    "package=$vpnPackage; destination=external_vpn_home; resumeIndex=$safeResume")
+   h.postDelayed({
+    if(aiPlanRunning&&!aiPlanPaused){
+     aiCurrentStepIndex=safeResume
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_external_home_return_resumed",
+      "package=$vpnPackage; resumeIndex=$safeResume; reason=$reason")
+     runAiStep(executionSteps,safeResume)
+    }
+   },1200L)
+   true
+  }catch(e:Exception){
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_external_home_return_failed",
+    "package=$vpnPackage; reason=$reason; cause="+e.javaClass.simpleName)
+   aiPausedAtIndex=safeResume;aiCurrentStepIndex=safeResume
+   aiPlanPaused=true;aiPlanPauseRequested=false;stopAiStepTouchGuard()
+   statusLabel?.text="تعذر الرجوع إلى الصفحة الرئيسية لتطبيق VPN الخارجي؛ تم حفظ الخطوة دون فتح الصفحة الرئيسية للهاتف"
+   false
+  }
+ }
+
+ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
+  val reason="لم يظهر السيرفر بعد محاولتي البحث الكاملتين؛ المحاولة الثانية جاءت بعد إعادة فتح الدولة مرة واحدة"
   val missingStep=steps.optJSONObject(stepIndex)
-  // A VPN server that is still absent after the complete two-pass search is a
-  // per-server failure, not a failed route cycle. Record it and continue to the
-  // next server immediately; do not restart the route or reopen the picker.
   if(missingStep?.optBoolean("vpnServerSelectStep",false)==true){
    val label=targetName.ifBlank{description}.ifBlank{"سيرفر VPN"}
+   val country=missingStep.optString("vpnServerCountryName").trim()
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_server_final_not_found",
+    "server=$label; country=$country; attempts=2; firstSearch=scroll_both_directions; countryReopenedOnce=true; action=try_next_alternative")
    recordAiCycleIssue(aiPlanCyclesDone+1,stepIndex,label,reason,missingStep,"vpn_server_missing")
-   recordAiStepVerification("failed","فشل السيرفر «"+label+"» بعد البحث في الاتجاهين وإعادة فتح الدولة مرة واحدة؛ الانتقال للسيرفر التالي دون إعادة اختيار «اختر خادم»")
-   var nextIndex=stepIndex+1
-   // Some generated VPN sequences put the picker step immediately before each
-   // server. Since the list is already open after the failed search, suppress
-   // that one redundant picker tap and try the next server in the same list.
-   if(nextIndex<steps.length() && steps.optJSONObject(nextIndex)?.optBoolean("vpnServerMenuStep",false)==true){
-    nextIndex++
+   recordAiStepVerification("failed","فشل العثور على السيرفر «"+label+"» في المحاولتين؛ تم تسجيل الفشل النهائي والانتقال إلى البديل")
+   val nextIndex=stepIndex+1
+   val hasAlternative=(nextIndex until steps.length()).any{idx->
+    val candidate=steps.optJSONObject(idx)?:return@any false
+    candidate.optBoolean("enabled",true)&&(
+     candidate.optBoolean("vpnServerSelectStep",false)||
+      candidate.optBoolean("vpnCountrySelectStep",false))
    }
-   statusLabel?.text="تعذر العثور على السيرفر «"+label+"» — تم تسجيل الفشل والانتقال مباشرة للسيرفر التالي دون نقرة «اختر خادم»"
-   h.post{if(aiPlanRunning && aiCurrentStepIndex==stepIndex)runAiStep(steps,nextIndex)}
+   if(hasAlternative){
+    val resumed=returnToExternalVpnHomeAndContinue(steps,nextIndex,
+     "server_not_found_twice; failedServer=$label; failedCountry=$country")
+    if(!resumed)return
+   }else{
+    statusLabel?.text="تعذر العثور على السيرفر «"+label+"» بعد محاولتين؛ لا توجد بدائل أخرى في هذا المسار"
+    h.post{if(aiPlanRunning&&aiCurrentStepIndex==stepIndex)runAiStep(steps,nextIndex)}
+   }
    return
   }
   if(startMissingTargetFallback(steps,stepIndex,missingStep,description.ifBlank{targetName},reason))return
@@ -5010,10 +5099,21 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
  private fun applyVpnPreflightFastSelection(source:org.json.JSONArray,pkg:String):org.json.JSONArray{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val results=try{org.json.JSONObject(prefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  val allowWeak=prefs.getBoolean("externalVpnAllowWeakServers",false)
   val route=org.json.JSONArray(source.toString())
   if(pkg.isBlank()||results.length()==0)return route
   var country=""
   var skipped=0
+  fun eligible(result:org.json.JSONObject?):Boolean{
+   if(result==null)return true
+   if(!result.optBoolean("passed",false))return false
+   val grade=result.optString("grade").trim()
+   if(grade in listOf("ممتاز","قوي","متوسط"))return true
+   // The opt-in admits every weak/unknown-speed result only when the actual
+   // VPN connection and internet validation passed. A failed connection is
+   // never admitted, regardless of its old speed grade.
+   return allowWeak
+  }
   for(i in 0 until route.length()){
    val step=route.optJSONObject(i)?:continue
    if(step.optString("vpnCountryBoundary")=="start")country=step.optString("vpnCountryName").trim()
@@ -5024,8 +5124,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     val hasServers=if(countryStart>=0&&countryEnd>countryStart)(countryStart..countryEnd).any{j->route.optJSONObject(j)?.optBoolean("vpnServerSelectStep",false)==true}else false
     if(!hasServers){
      val countryResult=results.optJSONObject("$pkg|$selectedCountry|country-only")
-     val countryGrade=countryResult?.optString("grade").orEmpty()
-     if(countryGrade.isNotBlank() && countryGrade !in listOf("ممتاز","قوي","متوسط")){
+     if(!eligible(countryResult)){
       step.put("enabled",false).put("_vpnSkippedByPreflight",true);route.put(i,step);skipped++
      }
     }
@@ -5033,8 +5132,7 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
    if(step.optBoolean("vpnServerSelectStep",false)){
     val key="$pkg|$country|server:$i"
     val result=results.optJSONObject(key)?:continue
-    val grade=result.optString("grade").trim()
-    if(grade in listOf("ممتاز","قوي","متوسط"))continue
+    if(eligible(result))continue
     step.put("enabled",false).put("_vpnSkippedByPreflight",true)
     route.put(i,step)
     var trigger=-1
@@ -5051,7 +5149,9 @@ private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,descri
     skipped++
    }
   }
-  if(skipped>0)statusLabel?.text="تشغيل سريع: تم تجاوز $skipped سيرفر ضعيف أو فاشل حسب آخر فحص"
+  if(skipped>0)statusLabel?.text=if(allowWeak)
+   "ترشيح VPN: تم استبعاد $skipped سيرفر فشل اتصاله؛ الضعيف الناجح مسموح"
+   else "ترشيح VPN: تم استبعاد $skipped سيرفر ضعيف أو فاشل حسب آخر فحص"
   return route
  }
 
