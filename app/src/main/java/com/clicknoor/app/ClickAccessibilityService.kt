@@ -5758,7 +5758,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
      if(step.optBoolean("vpnServerMenuStep",false))return true
      val label=listOf("targetLabel","text","contentDescription","label","recognizedImageName","imageLabel","visualLabel","name")
       .map{step.optString(it).orEmpty()}.filter{it.isNotBlank()}.joinToString(" ").lowercase(java.util.Locale.ROOT)
-     return listOf("اختر خادم","اختيار خادم","اختر السيرفر","اختيار السيرفر","قائمة الخوادم","قائمة السيرفرات","choose server","select server","server list","servers list")
+     return listOf("اختر خادم","اختيار خادم","اختر الخادم","اختيار الخادم","اختر السيرفر","اختيار السيرفر","اختر السيرفرات","اختيار السيرفرات","قائمة الخوادم","قائمة السيرفرات","choose server","select server","server list","servers list")
       .any{label.contains(it)}
     }
     // Required VPN order in the execution-only copy:
@@ -5847,8 +5847,9 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
          nextCountryKey==normalizeCountry(currentCountryName) &&
          currentCountryStep!!.optBoolean("vpnCountryOnceForServers",false)))
       val onceForServers=original.optBoolean("vpnCountryOnceForServers",false)
-      val routeForPolicy=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
-       .getString("activeSavedPath","").orEmpty()
+      val routeForPolicy=aiRunEditableRouteName.ifBlank{
+       getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty()
+      }
       if(isRepeatedOnceCountry){
        // This option controls duplicate country taps across servers; it does
        // not enable/disable the country-selection step itself.
@@ -6415,12 +6416,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    learningPrefs.edit().putString("activeReferenceRouteName",referenceRoute).apply()
    aiVpnBaseRouteSteps=org.json.JSONArray(baseSteps.toString())
    aiVpnCountryCheckKeys.clear()
-   if(aiVpnQuickRouteTestMode){
-    val oldResults=try{org.json.JSONObject(learningPrefs.getString("externalVpnCountryPreflightResults","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-    val oldKeys=oldResults.keys().asSequence().toList()
-    oldKeys.forEach{key->if(oldResults.optJSONObject(key)?.optString("unitKey").orEmpty().startsWith(aiVpnTestPackage+"|"))oldResults.remove(key)}
-    learningPrefs.edit().putString("externalVpnCountryPreflightResults",oldResults.toString()).apply()
-   }
+   // Keep previous VPN quality records. A new completed scan replaces only its own unit keys.
    aiVpnBaseStartIndex=startIndex.coerceIn(0,baseSteps.length())
    var selectedVpn:Triple<org.json.JSONArray,String,Int>?=null
    if(!aiVpnProfileTestMode && !aiVpnQuickRouteTestMode) selectedVpn=prepareNextExternalVpnCycle(baseSteps,-1,aiVpnBaseStartIndex)
