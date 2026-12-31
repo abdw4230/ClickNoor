@@ -5002,25 +5002,35 @@ private fun returnToExternalVpnHomeAndContinue(
     }
    }
   }
-  if(countryName.isBlank() || countryTemplate==null || !hasMenuTemplate){
-   val why=if(countryName.isBlank())"next_server_country_missing" else if(countryTemplate==null)"country_template_missing" else "choose_server_menu_template_missing"
-   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_skipped","failedServer="+failedLabel+"; nextServer="+server.optString("vpnServerName")+"; country="+countryName+"; reason="+why)
+  val previousCountryName=(failedIndex-1 downTo 0).firstNotNullOfOrNull{idx->
+   val candidate=steps.optJSONObject(idx)
+   if(candidate?.optBoolean("vpnCountrySelectStep",false)==true)
+    candidate.optString("vpnCountryName").trim().ifBlank{candidate.optString("targetLabel").trim()}.ifBlank{candidate.optString("text").trim()}
+   else null
+  }.orEmpty()
+  val sameCountry=countryName.isNotBlank() && normalizeTargetLabel(previousCountryName)==normalizeTargetLabel(countryName)
+  val onceOnlyForCountry=(countryTemplate?.optBoolean("vpnCountryOnceForServers",false)==true) ||
+   server.optBoolean("vpnCountryOnceForServers",false)
+  val shouldTapCountry=!(sameCountry && onceOnlyForCountry)
+  if(countryName.isBlank() || !hasMenuTemplate || (shouldTapCountry && countryTemplate==null)){
+   val why=if(countryName.isBlank())"next_server_country_missing" else if(!hasMenuTemplate)"choose_server_menu_template_missing" else "country_template_missing"
+   ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_home_skipped","failedServer="+failedLabel+"; nextServer="+server.optString("vpnServerName")+"; country="+countryName+"; sameCountry="+sameCountry+"; onceOnly="+onceOnlyForCountry+"; reason="+why)
    aiPausedAtIndex=failedIndex;aiCurrentStepIndex=failedIndex;aiPlanPaused=true;aiPlanPauseRequested=false
    persistAiResumeCheckpoint(failedIndex,"تعذر تجهيز دورة بديلة آمنة من الصفحة الرئيسية لتطبيق VPN")
-   statusLabel?.text="تعذر تجهيز قائمة الدولة أو «اختار خادم» للبديل — تم إيقاف المسار بأمان"
+   statusLabel?.text="تعذر تجهيز قائمة «اختار خادم» أو الدولة البديلة — تم إيقاف المسار بأمان"
    return true
   }
-  val country=countryTemplate!!.apply{
+  val country=if(shouldTapCountry)countryTemplate!!.apply{
    put("vpnCountrySelectStep",true).put("vpnServerSelectStep",false).put("vpnServerMenuStep",false)
    put("enabled",true).put("vpnNavigationReplayClone",false).put("repeatStepCount",1)
    remove("_vpnSkippedByPreflight");remove("_vpnRuntimeOpenTemplate")
-  }
+  }else null
   val rebuilt=org.json.JSONArray()
   var fallbackStart=-1
   for(i in 0 until steps.length()){
    if(i==nextServerIndex){
     fallbackStart=rebuilt.length()
-    rebuilt.put(org.json.JSONObject(country.toString()))
+    if(country!=null)rebuilt.put(org.json.JSONObject(country.toString()))
    }
    rebuilt.put(org.json.JSONObject(steps.optJSONObject(i)?.toString()?: "{}"))
   }
@@ -5029,7 +5039,7 @@ private fun returnToExternalVpnHomeAndContinue(
   if(fallbackStart<0)return false
   val nextServerName=server.optString("vpnServerName").ifBlank{server.optString("targetLabel")}
   val reason="server_not_found_after_two_searches; failedServer="+failedLabel+"; nextServer="+nextServerName+"; country="+countryName+"; restart_from_external_vpn_home"
-  ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_cycle_prepared",reason+"; countryTap=once_for_new_cycle; chooseServerMenu=required")
+  ClickNoorDiagnostics.log(this,"vpn_navigation","server_fallback_cycle_prepared",reason+"; sameCountry="+sameCountry+"; onceOnly="+onceOnlyForCountry+"; countryTap="+shouldTapCountry+"; chooseServerMenu=required")
   returnToExternalVpnHomeAndContinue(steps,fallbackStart,reason)
   return true
  }
@@ -5181,9 +5191,14 @@ private fun returnToExternalVpnHomeAndContinue(
     if(!hasServers){
      val countryResult=results.optJSONObject("$pkg|$selectedCountry|country-only")
      val countryGrade=countryResult?.optString("grade").orEmpty()
-     if(countryResult!=null && (!countryResult.optBoolean("passed",false) || countryGrade !in listOf("ممتاز","قوي","متوسط"))){
+     val countryPassed=countryResult?.optBoolean("passed",false)==true
+     val countryEligible=countryPassed && (countryGrade in listOf("ممتاز","قوي","متوسط") || (allowWeak && countryGrade=="ضعيف"))
+     if(countryResult!=null && !countryEligible){
       step.put("enabled",false).put("_vpnSkippedByPreflight",true);route.put(i,step);skipped++
-      ClickNoorDiagnostics.log(this,"vpn_speed","vpn_country_excluded_by_preflight","package="+pkg+"; country="+selectedCountry+"; passed="+countryResult.optBoolean("passed",false)+"; grade="+countryGrade)
+      val exclusion=if(!countryPassed)"connection_failed" else if(countryGrade=="ضعيف"&&!allowWeak)"weak_server_toggle_disabled" else "grade_not_eligible"
+      ClickNoorDiagnostics.log(this,"vpn_speed","vpn_country_excluded_by_preflight","package="+pkg+"; country="+selectedCountry+"; passed="+countryPassed+"; grade="+countryGrade+"; weakAllowed="+allowWeak+"; reason="+exclusion)
+     }else if(countryResult!=null && countryGrade=="ضعيف"){
+      ClickNoorDiagnostics.log(this,"vpn_speed","vpn_weak_country_eligible_by_preflight","package="+pkg+"; country="+selectedCountry+"; passed=true; grade=ضعيف; weakAllowed=true")
      }
     }
    }
