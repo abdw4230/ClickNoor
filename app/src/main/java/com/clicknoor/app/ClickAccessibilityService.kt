@@ -3709,7 +3709,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
     val completedRoute=aiRunEditableRouteName.ifBlank{getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty()}
     val completedType=step.optString("type")
     val completedId=step.optString("diagnosticStepId").ifBlank{"sig:"+listOf(completedType,step.optString("targetLabel"),step.optString("text"),step.optString("x"),step.optString("y")).joinToString("|").hashCode().toUInt().toString(16)}
-    ClickNoorDiagnostics.log(this,"route_step","step_completed","executionId=$diagnosticRouteStartedAt; mode=$diagnosticMode; route=$completedRoute; step=${index+1}; stepId=$completedId; type=$completedType; result=success_callback_confirmed")
+    ClickNoorDiagnostics.log(this,"route_step","step_completed","executionId=$diagnosticRouteStartedAt; mode=${currentRouteDiagnosticMode()}; route=$completedRoute; step=${index+1}; stepId=$completedId; type=$completedType; result=success_callback_confirmed")
    }
    val advanceAfterSuccessfulTap:()->Unit={
     if(openVpnStep){
@@ -3718,6 +3718,9 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
     }else if(runtimeOpenTemplate!=null){
      val openPolicy=runtimeOpenTemplate.optInt("vpnOpenPolicy",0)
      if(openPolicy==1 && isAndroidVpnTransportActive()){
+      val skippedRoute=aiRunEditableRouteName.ifBlank{getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty()}
+      val skippedId=step.optString("diagnosticStepId").ifBlank{"sig:"+listOf(step.optString("type"),step.optString("targetLabel"),step.optString("text"),step.optString("x"),step.optString("y")).joinToString("|").hashCode().toUInt().toString(16)}
+      ClickNoorDiagnostics.log(this,"route_step","step_skipped","executionId=$diagnosticRouteStartedAt; mode=${currentRouteDiagnosticMode()}; route=$skippedRoute; step=${index+1}; stepId=$skippedId; type=${step.optString("type")}; reason=open_already_connected_policy")
       statusLabel?.text="اتصال VPN قائم بالفعل — تم تخطي نقرة Open حسب الوضع الذكي"
       runAiStep(steps,index+1)
      }else{
@@ -4179,9 +4182,9 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
     val dispatchRouteName=aiRunEditableRouteName.ifBlank{getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty()}
     val dispatchStepId=step.optString("diagnosticStepId").ifBlank{"sig:"+listOf(dispatchStepType,step.optString("targetLabel"),step.optString("text"),step.optString("x"),step.optString("y")).joinToString("|").hashCode().toUInt().toString(16)}
     ClickNoorDiagnostics.log(this@ClickAccessibilityService,"route_execution","step_conditions_passed_dispatching",
-     "executionId=$diagnosticRouteStartedAt; mode=$dispatchDiagnosticMode; route=$dispatchRouteName; step=${index+1}; stepId=$dispatchStepId; attempt=${aiCycleRetryAttempts[index]+1}; type=$dispatchStepType; enabled=true")
+     "executionId=$diagnosticRouteStartedAt; mode=$dispatchDiagnosticMode; route=$dispatchRouteName; step=${index+1}; stepId=$dispatchStepId; attempt=${(aiCycleRetryAttempts[index] ?: 0)+1}; type=$dispatchStepType; enabled=true")
     ClickNoorDiagnostics.log(this@ClickAccessibilityService,"route_step","step_started",
-     "executionId=$diagnosticRouteStartedAt; mode=$dispatchDiagnosticMode; route=$dispatchRouteName; step=${index+1}; stepId=$dispatchStepId; attempt=${aiCycleRetryAttempts[index]+1}; type=$dispatchStepType; target=${step.optString("targetLabel").ifBlank{step.optString("text")}.take(100)}; result=dispatch_entered")
+     "executionId=$diagnosticRouteStartedAt; mode=$dispatchDiagnosticMode; route=$dispatchRouteName; step=${index+1}; stepId=$dispatchStepId; attempt=${(aiCycleRetryAttempts[index] ?: 0)+1}; type=$dispatchStepType; target=${step.optString("targetLabel").ifBlank{step.optString("text")}.take(100)}; result=dispatch_entered")
   aiStepEventBaseline=aiStepUiEventCount;aiStepLocalBaselineSignature=aiWindowLocalSignature()
     aiStepLastEventType=""
     aiStepLastEventText=""
@@ -5952,6 +5955,7 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
 
  private var diagnosticRouteStartedAt = 0L
  private var diagnosticRouteFeature = "route_playback"
+ private fun currentRouteDiagnosticMode():String=when{aiVpnQuickRouteTestMode->"quick_test";aiVpnSpeedInspectionMode->"instant_check";aiVpnProfileTestMode->"vpn_profile_test";else->"normal_route"}
 
  private fun executeAiPlan(raw:String,repeatCount:Int,startIndex:Int=0,startCycle:Int=1,preserveActiveRouteSnapshot:Boolean=false){
   diagnosticRouteFeature = if(aiVpnProfileTestMode || aiVpnQuickRouteTestMode || aiVpnSpeedInspectionMode) "vpn_test" else "route_playback"
@@ -8057,7 +8061,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   val diagnosticRouteName=aiRunEditableRouteName.ifBlank{getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("activeSavedPath","").orEmpty()}
   val diagnosticStepSignature=listOf(diagnosticStep?.optString("type").orEmpty(),diagnosticStep?.optString("targetLabel").orEmpty(),diagnosticStep?.optString("text").orEmpty(),diagnosticStep?.optString("x").orEmpty(),diagnosticStep?.optString("y").orEmpty()).joinToString("|")
   val diagnosticStepId=diagnosticStep?.optString("diagnosticStepId").orEmpty().ifBlank{"sig:"+diagnosticStepSignature.hashCode().toUInt().toString(16)}
-  val diagnosticAttempt=aiCycleRetryAttempts[index]+1
+  val diagnosticAttempt=(aiCycleRetryAttempts[index] ?: 0)+1
   ClickNoorDiagnostics.log(this,"route_execution","step_runtime_input_received",
    "executionId=$diagnosticExecutionId; mode=$diagnosticMode; route=$diagnosticRouteName; step=${index+1}; stepId=$diagnosticStepId; attempt=$diagnosticAttempt; type=${diagnosticStep?.optString("type").orEmpty()}; enabled=${diagnosticStep?.optBoolean("enabled",true)}; options=$diagnosticOptions")
   val diagnosticTarget=when{
