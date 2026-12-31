@@ -1762,7 +1762,6 @@ class MainActivity : Activity() {
 
     private fun showDiagnosticsDialog() {
         ClickNoorDiagnostics.log(this, "diagnostics", "report_screen_opened")
-        val report = ClickNoorDiagnostics.export(this)
         val analysis = ClickNoorDiagnostics.analysis(this)
         val recent = ClickNoorDiagnostics.recent(this, 80)
         val panel = android.widget.LinearLayout(this).apply {
@@ -1805,8 +1804,23 @@ class MainActivity : Activity() {
         val startAutoAdComparisonButton = android.widget.Button(this).apply { text = "▶ مقارنة اختيارية قبل/بعد" }
         val recordAutoVisualButton = android.widget.Button(this).apply { text = "◉ تسجيل ظهور الإعلان كما أشاهده الآن" }
         val finishAutoAdComparisonButton = android.widget.Button(this).apply { text = "✓ إنهاء المقارنة وحفظ النتيجة" }
-        val copyButton = android.widget.Button(this).apply { text = "نسخ التقرير الكامل" }
-        val shareButton = android.widget.Button(this).apply { text = "مشاركة التقرير" }
+        val sectionButtons = listOf(
+            "overview" to "نسخ الملخص العام",
+            "route_steps" to "نسخ تشخيص خطوات المسار",
+            "network" to "نسخ تشخيص الشبكة والاتصال",
+            "ads" to "نسخ تشخيص الإعلانات والحجب",
+            "events" to "نسخ آخر ٨٠ حدثًا"
+        ).map { (section, label) ->
+            android.widget.Button(this).apply {
+                text = label
+                setOnClickListener {
+                    val content = ClickNoorDiagnostics.exportSection(this@MainActivity, section)
+                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor - $label", content))
+                    Toast.makeText(this@MainActivity, "تم نسخ: $label", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         val deleteButton = android.widget.Button(this).apply { text = "🗑 حذف السجل بالكامل" }
         val autoMonitorNote = android.widget.TextView(this).apply {
             text = "المراقبة التلقائية تعمل مع تشغيل الحجب: أي إعلان يُرصد أثناء استخدام التطبيقات يُسجَّل في التقرير دون بدء مقارنة. المقارنة اختيارية فقط لإثبات اختفاء إعلان كان ظاهرًا قبل الحجب."
@@ -1818,8 +1832,7 @@ class MainActivity : Activity() {
         actions.addView(startAutoAdComparisonButton)
         actions.addView(recordAutoVisualButton)
         actions.addView(finishAutoAdComparisonButton)
-        actions.addView(copyButton)
-        actions.addView(shareButton)
+        sectionButtons.forEach { actions.addView(it) }
         actions.addView(deleteButton)
         panel.addView(actions)
         recordAutoVisualButton.setOnClickListener { promptAutomaticVisualAdObservation(details) }
@@ -1850,14 +1863,6 @@ class MainActivity : Activity() {
             val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor diagnostics", ClickNoorDiagnostics.export(this)))
             Toast.makeText(this, "تم نسخ تقرير التشخيص الكامل", Toast.LENGTH_LONG).show()
-        }
-        shareButton.setOnClickListener {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "application/json"
-                putExtra(Intent.EXTRA_SUBJECT, "ClickNoor diagnostics")
-                putExtra(Intent.EXTRA_TEXT, ClickNoorDiagnostics.export(this@MainActivity))
-            }
-            startActivity(Intent.createChooser(send, "إرسال تقرير التشخيص"))
         }
         deleteButton.setOnClickListener {
             AlertDialog.Builder(this)
