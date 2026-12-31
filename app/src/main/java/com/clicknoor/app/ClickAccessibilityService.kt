@@ -3746,7 +3746,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    val advanceAfterSuccessfulTap:()->Unit={
     if(openVpnStep){
      // Quick mode waits only for Android's VPN transport state, never internet/IP/speed.
-     verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={markDiagnosticStepCompleted();runAiStep(steps,index+1)})
+     verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={markDiagnosticStepCompleted();continueAfterVerifiedVpnOpen(steps,index)})
     }else if(runtimeOpenTemplate!=null){
      val openPolicy=runtimeOpenTemplate.optInt("vpnOpenPolicy",0)
      if(openPolicy==1 && isAndroidVpnTransportActive()){
@@ -3758,7 +3758,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      }else{
      val runtimeOpen=org.json.JSONObject(runtimeOpenTemplate.toString()).put("tapCount",1).put("_vpnOpenSingleDispatch",true)
      val onRuntimeOpenTapped:(Boolean)->Unit={sent->
-      if(sent)verifyVpnOpenAfterTap(steps,index,runtimeOpen,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
+      if(sent)verifyVpnOpenAfterTap(steps,index,runtimeOpen,openVpnPackage,openVpnWasConnectedBefore,onVerified={continueAfterVerifiedVpnOpen(steps,index)})
       else pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ أمر Open الداخلي بعد اختيار الدولة/السيرفر؛ لم يتم إنشاء خطوة جديدة أو الانتقال للسيرفر التالي.")
      }
      // Keep the full fixed 3-second settling window. If the route is paused
@@ -5306,7 +5306,39 @@ private fun returnToExternalVpnHomeAndContinue(
   return route
  }
 
- private fun prepareNextExternalVpnCycle(base:org.json.JSONArray,afterIndex:Int,baseStartIndex:Int=0):Triple<org.json.JSONArray,String,Int>?{
+ private fun applyVpnCandidateCursor(source:org.json.JSONArray,cursor:Int):Pair<org.json.JSONArray,Int>{
+  val route=org.json.JSONArray(source.toString())
+  val firstSelection=(0 until route.length()).firstOrNull{idx->
+   val step=route.optJSONObject(idx)?:return@firstOrNull false
+   step.optBoolean("vpnServerMenuStep",false)||step.optBoolean("vpnCountrySelectStep",false)||step.optBoolean("vpnServerSelectStep",false)
+  }?:return route to 0
+  var groupStart=firstSelection
+  var candidateOrder=0
+  for(i in firstSelection until route.length()){
+   val candidate=route.optJSONObject(i)?:continue
+   val isServer=candidate.optBoolean("vpnServerSelectStep",false)&&candidate.optBoolean("enabled",true)
+   val isCountryOnly=candidate.optBoolean("vpnCountrySelectStep",false)&&
+    candidate.optBoolean("vpnCountryOnlySelection",false)&&candidate.optBoolean("enabled",true)
+   if(!isServer&&!isCountryOnly)continue
+   if(candidateOrder<cursor){
+    for(j in groupStart..i){
+     val consumed=route.optJSONObject(j)?:continue
+     consumed.put("enabled",false).put("_vpnRotationCandidateConsumed",true)
+     route.put(j,consumed)
+    }
+   }
+   candidateOrder++
+   groupStart=i+1
+  }
+  return route to candidateOrder
+ }
+
+ private fun prepareNextExternalVpnCycle(
+  base:org.json.JSONArray,
+  afterIndex:Int,
+  baseStartIndex:Int=0,
+  skipCurrentProfile:Boolean=false
+ ):Triple<org.json.JSONArray,String,Int>?{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   aiVpnSetupStepsCount=0
   if(!prefs.getBoolean("vpnManagerEnabled",true))return null
@@ -5315,8 +5347,61 @@ private fun returnToExternalVpnHomeAndContinue(
   val assignments=try{org.json.JSONObject(prefs.getString("externalVpnPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val paths=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE).getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-  // Prefer profiles that passed preflight. If all configured exits are
-  // exhausted, restart at profile zero and clear the preflight exclusions.
+  var cursors=try{org.json.JSONObject(prefs.getString("externalVpnProfileCandidateCursors","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
+  fun buildProfile(index:Int):Triple<org.json.JSONArray,String,Int>?{
+   val profile=profiles.optJSONObject(index)?:return null
+   val pkg=profile.optString("package").trim()
+   if(pkg.isBlank())return null
+   if(tested.has(pkg)&&!tested.optBoolean(pkg,false))return null
+   val routeName=assignments.optString(pkg,"").trim()
+   val stored=paths.optJSONArray(routeName)?:return null
+   val savedRoute=sanitizeVpnRouteForStorage(stored)
+   if(savedRoute.length()==0)return null
+   aiRunEditableRouteSnapshot=org.json.JSONArray(savedRoute.toString())
+   aiRunEditableRouteName=routeName
+   val routeWithFreshCountryGroups=org.json.JSONArray(savedRoute.toString())
+   autoMarkVpnCountrySegments(routeWithFreshCountryGroups)
+   autoMarkVpnOpenSteps(routeWithFreshCountryGroups)
+   autoMarkVpnChangeOpenControls(routeWithFreshCountryGroups)
+   // Every repeat selects its own country. This only changes the runtime copy.
+   for(i in 0 until routeWithFreshCountryGroups.length()){
+    val item=routeWithFreshCountryGroups.optJSONObject(i)?:continue
+    if(item.optBoolean("vpnCountrySelectStep",false)||item.optBoolean("vpnServerSelectStep",false)){
+     item.put("vpnCountryOnceForServers",false)
+     routeWithFreshCountryGroups.put(i,item)
+    }
+   }
+   val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups))
+   val eligible=applyVpnPreflightFastSelection(expanded,pkg)
+   val cursor=cursors.optInt(pkg,0).coerceAtLeast(0)
+   val rotated=applyVpnCandidateCursor(eligible,cursor)
+   val candidateCount=rotated.second.coerceAtLeast(1)
+   if(cursor>=candidateCount)return null
+   cursors.put(pkg,cursor+1)
+   prefs.edit().putString("externalVpnProfileCandidateCursors",cursors.toString())
+    .putString("activeReferenceRouteName",routeName).apply()
+   val chosen=(0 until rotated.first.length()).firstNotNullOfOrNull{stepIndex->
+    val step=rotated.first.optJSONObject(stepIndex)?:return@firstNotNullOfOrNull null
+    if(step.optBoolean("vpnServerSelectStep",false)&&step.optBoolean("enabled",true))step
+    else if(step.optBoolean("vpnCountrySelectStep",false)&&step.optBoolean("vpnCountryOnlySelection",false)&&step.optBoolean("enabled",true))step
+    else null
+   }
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_repeat_candidate_selected",
+    "package=$pkg; profileIndex=$index; candidate="+(cursor+1)+"; candidateCount=$candidateCount; country="+chosen?.optString("vpnCountryName").orEmpty()+
+     "; server="+chosen?.optString("vpnServerName").orEmpty()+"; route=$routeName")
+   return Triple(rotated.first,pkg,index)
+  }
+  if(skipCurrentProfile&&afterIndex in 0 until profiles.length()){
+   val pkg=profiles.optJSONObject(afterIndex)?.optString("package").orEmpty()
+   if(pkg.isNotBlank())cursors.put(pkg,Int.MAX_VALUE)
+   prefs.edit().putString("externalVpnProfileCandidateCursors",cursors.toString()).apply()
+  }
+  // Continue with the next candidate in the same VPN app before changing apps.
+  if(!skipCurrentProfile&&afterIndex in 0 until profiles.length()){
+   val current=buildProfile(afterIndex)
+   if(current!=null)return current
+  }
+  val count=profiles.length()
   for(pass in 0..1){
    if(pass==1){
     prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
@@ -5325,44 +5410,24 @@ private fun returnToExternalVpnHomeAndContinue(
      val oldPkg=profiles.optJSONObject(i)?.optString("package").orEmpty()
      if(oldPkg.isNotBlank())refreshed.remove(oldPkg)
     }
-    prefs.edit().putString("externalVpnTestedProfiles",refreshed.toString()).apply()
+    cursors=org.json.JSONObject()
+    prefs.edit().putString("externalVpnTestedProfiles",refreshed.toString())
+     .putString("externalVpnProfileCandidateCursors","{}").apply()
    }
-   val count=profiles.length()
-   for(offset in 0 until count){
-    val index=if(pass==0)((afterIndex+1+offset)%count)else offset
-    val profile=profiles.optJSONObject(index)?:continue
-    val pkg=profile.optString("package").trim()
-    if(pkg.isBlank())continue
-    if(pass==0 && tested.has(pkg) && !tested.optBoolean(pkg,false))continue
-    val routeName=assignments.optString(pkg,"").trim()
-    val savedRoute=sanitizeVpnRouteForStorage(paths.optJSONArray(routeName)?:continue)
-    if(savedRoute.length()==0)continue
-    aiRunEditableRouteSnapshot=org.json.JSONArray(savedRoute.toString())
-    aiRunEditableRouteName=routeName
-    // A normal wrap from the last configured profile back to the first
-    // starts a fresh uniqueness round after every profile was visited.
-    if(pass==0 && index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
-    val routeWithFreshCountryGroups=org.json.JSONArray(savedRoute.toString())
-    // Rebuild country ranges from explicit country-selection markers each run.
-    autoMarkVpnCountrySegments(routeWithFreshCountryGroups)
-    autoMarkVpnOpenSteps(routeWithFreshCountryGroups)
-    autoMarkVpnChangeOpenControls(routeWithFreshCountryGroups)
-    val expandedRoute=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups))
-    // Ordinary repeated playback consumes the saved grades immediately. It does
-    // not run the 30-second per-server preflight gate; that gate is test-mode only.
-    val route=applyVpnPreflightFastSelection(expandedRoute,pkg)
-    prefs.edit().putString("activeReferenceRouteName",routeName).apply()
-    return Triple(route,pkg,index)
+   for(offset in 1..count){
+    val index=if(afterIndex<0)(offset-1)else((afterIndex+offset)%count)
+    if(pass==0&&afterIndex>=0&&index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
+    val next=buildProfile(index)
+    if(next!=null)return next
    }
   }
   return null
  }
 
  private fun composeExternalVpnAndNormalRoute(setup:org.json.JSONArray,normal:org.json.JSONArray):org.json.JSONArray{
-  // External VPN setup is a prelude to the user's normal route, not a replacement for it.
-  // Keep the saved normal route untouched and append a single explicit phone-home boundary.
+  // Keep VPN setup and the normal route as separate phases even if they use
+  // the same saved route.
   val combined=org.json.JSONArray(setup.toString())
-  if(setup.toString()==normal.toString())return combined
   combined.put(org.json.JSONObject()
    .put("type","vpn_return_home")
    .put("targetLabel","العودة إلى الرئيسية للهاتف قبل المسار العادي")
@@ -5373,6 +5438,26 @@ private fun returnToExternalVpnHomeAndContinue(
    combined.put(org.json.JSONObject(step.toString()))
   }
   return combined
+ }
+
+ private fun continueAfterVerifiedVpnOpen(steps:org.json.JSONArray,index:Int){
+  if(!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0){
+   val boundary=(index+1 until steps.length()).firstOrNull{next->
+    steps.optJSONObject(next)?.optBoolean("_vpnReturnHomeBeforeNormalRoute",false)==true
+   }
+   if(boundary!=null){
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_success_skips_remaining_candidates",
+     "repeat="+(aiPlanCyclesDone+1)+"; successfulStep="+(index+1)+"; homeBoundary="+(boundary+1))
+    runAiStep(steps,boundary)
+    return
+   }
+   aiPlanPaused=true;aiPausedAtIndex=index
+   persistAiResumeCheckpoint(index,"اتصال VPN تأكد لكن حد الرجوع للرئيسية قبل المسار العادي غير موجود")
+   statusLabel?.text="اتصال VPN مؤكد لكن لم أجد حد الرجوع للرئيسية — أوقفت المسار بأمان"
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_home_boundary_missing_after_open","step="+(index+1)+"; action=pause_before_normal_route")
+   return
+  }
+  runAiStep(steps,index+1)
  }
 
  private fun stopDnsFilterAfterExternalVpnOpen(onStopped:()->Unit){
@@ -5527,7 +5612,7 @@ private fun returnToExternalVpnHomeAndContinue(
    val launch=packageManager.getLaunchIntentForPackage(pkg)
    if(launch==null){
     statusLabel?.text="تطبيق VPN غير متاح — الانتقال للتطبيق التالي"
-    val next=prepareNextExternalVpnCycle(aiVpnBaseRouteSteps?:steps,aiVpnProfileIndex,aiVpnBaseStartIndex)
+    val next=prepareNextExternalVpnCycle(aiVpnBaseRouteSteps?:steps,aiVpnProfileIndex,aiVpnBaseStartIndex,skipCurrentProfile=true)
     if(next!=null){
      aiVpnProfileIndex=next.third;aiActiveSteps=next.first;aiPlanStartIndex=0;aiCurrentStepIndex=0
      h.postDelayed({if(aiPlanRunning)launchExternalVpnProfile(next.second,next.first)},350L)
