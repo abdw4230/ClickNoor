@@ -1858,11 +1858,6 @@ class MainActivity : Activity() {
                     Toast.LENGTH_LONG).show()
             }
         }
-        copyButton.setOnClickListener {
-            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ClickNoor diagnostics", ClickNoorDiagnostics.export(this)))
-            Toast.makeText(this, "تم نسخ تقرير التشخيص الكامل", Toast.LENGTH_LONG).show()
-        }
         deleteButton.setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("حذف سجل التشخيص بالكامل؟")
