@@ -4163,8 +4163,15 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      }
      return
     }
+    val dispatchDiagnosticMode = when {
+     aiVpnQuickRouteTestMode -> "quick_test"
+     aiVpnSpeedInspectionMode -> "instant_check"
+     aiVpnProfileTestMode -> "vpn_profile_test"
+     else -> "normal_route"
+    }
+    val dispatchStepType = step.optString("type")
     ClickNoorDiagnostics.log(this,"route_execution","step_conditions_passed_dispatching",
-   "executionId=$diagnosticExecutionId; mode=$diagnosticMode; step=${index+1}; type=$type; enabled=true")
+     "executionId=$diagnosticRouteStartedAt; mode=$dispatchDiagnosticMode; step=${index+1}; type=$dispatchStepType; enabled=true")
   aiStepEventBaseline=aiStepUiEventCount;aiStepLocalBaselineSignature=aiWindowLocalSignature()
     aiStepLastEventType=""
     aiStepLastEventText=""
