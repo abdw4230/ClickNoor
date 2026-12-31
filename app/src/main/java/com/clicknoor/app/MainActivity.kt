@@ -492,6 +492,12 @@ class MainActivity : Activity() {
         )
         val chooseServerPolicy = policySpinner("externalVpnChooseServerPolicy", chooseServerPolicyOptions, 2)
         val openPolicy = policySpinner("externalVpnOpenPolicy", openPolicyOptions, 0)
+        val allowWeakVpnServers = CheckBox(this@MainActivity).apply {
+            text = "السماح بترشيح السيرفرات الضعيفة التي نجح اتصالها"
+            setTextColor(white)
+            buttonTintList = android.content.res.ColorStateList.valueOf(cyan)
+            isChecked = prefs.getBoolean("externalVpnAllowWeakServers", false)
+        }
         val allowWeakServerSelection = CheckBox(this@MainActivity).apply {
             text = "السماح بترشيح السيرفرات الضعيفة التي ينجح اتصالها"
             isChecked = prefs.getBoolean("externalVpnAllowWeakServers", false)
@@ -566,6 +572,8 @@ class MainActivity : Activity() {
                 })
                 addView(TextView(this@MainActivity).apply { text = "تكرار خطوة «اختر خادم»"; setTextColor(white); textSize = 15f }, full())
                 addView(chooseServerPolicy, full())
+                addView(allowWeakVpnServers, full())
+                addView(note("عند التفعيل يسمح بترشيح السيرفرات الضعيفة بشرط نجاح اتصالها. السيرفرات الفاشلة مستبعدة دائمًا."))
                 addView(note("يتحكم هذا الاختيار في مواضع إعادة استخدام نقرة «اختر خادم» داخل نسخة التنفيذ فقط."))
                 addView(TextView(this@MainActivity).apply { text = "سياسة زر Open"; setTextColor(white); textSize = 15f }, full())
                 addView(openPolicy, full())
@@ -598,7 +606,8 @@ class MainActivity : Activity() {
                         prefs.edit().putLong("externalVpnServerConnectTimeoutMs", seconds * 1000L).apply()
                         prefs.edit().putBoolean("externalVpnAllowWeakServers", allowWeakServerSelection.isChecked)
                         prefs.edit().putInt("externalVpnChooseServerPolicy", chooseServerPolicy.selectedItemPosition)
-                            .putInt("externalVpnOpenPolicy", openPolicy.selectedItemPosition).apply()
+                            .putInt("externalVpnOpenPolicy", openPolicy.selectedItemPosition)
+                            .putBoolean("externalVpnAllowWeakServers", allowWeakVpnServers.isChecked).apply()
                         Toast.makeText(this, "تم حفظ مهلة VPN وسياسات اختر خادم وOpen", Toast.LENGTH_LONG).show()
                     }
                 }
@@ -713,6 +722,7 @@ class MainActivity : Activity() {
                 .putBoolean("externalVpnAllowWeakServers", allowWeakServerSelection.isChecked)
                 .putInt("externalVpnChooseServerPolicy", chooseServerPolicy.selectedItemPosition)
                 .putInt("externalVpnOpenPolicy", openPolicy.selectedItemPosition)
+                .putBoolean("externalVpnAllowWeakServers", allowWeakVpnServers.isChecked)
                 .putString("externalVpnProfiles", selected.toString())
                 .putString("externalVpnCountries", normalizedCountries)
                 .putString("externalVpnTestedCountries", normalizedCountries)
@@ -728,6 +738,8 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4))
             addView(additionalVpnTapsToggle(), full())
+            addView(allowWeakVpnServers, full())
+            addView(note("عند التفعيل تدخل السيرفرات الضعيفة الناجحة في الاتصال ضمن ترشيحات المسار العادي. السيرفرات التي فشل اتصالها لا تدخل الترشيحات في أي وضع."))
             addView(TextView(this@MainActivity).apply {
                 text = "⚙ تكرار «اختر خادم»"
                 setTextColor(white); textSize = 16f; setTypeface(typeface, android.graphics.Typeface.BOLD)
