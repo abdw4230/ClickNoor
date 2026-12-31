@@ -5498,16 +5498,28 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
         (currentCountryStep!=null &&
          nextCountryKey==normalizeCountry(currentCountryName) &&
          currentCountryStep!!.optBoolean("vpnCountryOnceForServers",false)))
+      val onceForServers=original.optBoolean("vpnCountryOnceForServers",false)
+      val routeForPolicy=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+       .getString("activeSavedPath","").orEmpty()
       if(isRepeatedOnceCountry){
-       // A country configured as "select once" must occur only once in the
-       // execution route. Preserve its first tap and drop later duplicates.
+       // This option controls duplicate country taps across servers; it does
+       // not enable/disable the country-selection step itself.
+       ClickNoorDiagnostics.log(this,"route_condition","country_once_policy_applied",
+        "route=$routeForPolicy; target=$nextCountryName; option=vpnCountryOnceForServers; selected=true; decision=skip_duplicate_country_tap; reason=country_already_selected_for_server_group")
        continue
       }
       // Mark this actual country step; do not insert a duplicate selection.
       original.put("vpnCountryOnlySelection",!countryHasServers)
       currentCountryName=nextCountryName
       currentCountryStep=original
-      if(nextCountryKey.isNotBlank()&&original.optBoolean("vpnCountryOnceForServers",false))onceOnlyCountriesSeen.add(nextCountryKey)
+      if(nextCountryKey.isNotBlank()&&onceForServers){
+       onceOnlyCountriesSeen.add(nextCountryKey)
+       ClickNoorDiagnostics.log(this,"route_condition","country_once_policy_applied",
+        "route=$routeForPolicy; target=$nextCountryName; option=vpnCountryOnceForServers; selected=true; decision=keep_first_country_tap; reason=first_country_occurrence_for_server_group")
+      }else if(nextCountryKey.isNotBlank()){
+       ClickNoorDiagnostics.log(this,"route_condition","country_once_policy_applied",
+        "route=$routeForPolicy; target=$nextCountryName; option=vpnCountryOnceForServers; selected=false; decision=allow_country_reselection; reason=once_only_option_disabled")
+      }
       serverCountInCountry=0
       hasSelectedCountry=true
      }else if(isServer){
