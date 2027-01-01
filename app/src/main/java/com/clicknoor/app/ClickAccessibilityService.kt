@@ -3215,10 +3215,17 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     h.postDelayed({
      if(finished)return@postDelayed
      val transport=isAndroidVpnTransportActive()
+     val dnsStillRunning=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("clickNoorDnsVpnRunning",false)
      val packageOwner=hasAndroidVpnConnectionForPackage(expectedPackage)
+     val foregroundPackage=currentForegroundPackageName()
+     // Before the repeat starts, Android may expose an active VPN transport
+     // while the provider's owner UID/accessibility tree is temporarily absent.
+     // After ClickNoor DNS is fully stopped, the selected VPN app being foreground
+     // together with an active VPN transport is sufficient handoff evidence.
+     val selectedAppHandoff=transport&&!dnsStillRunning&&foregroundPackage==expectedPackage
      ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_external_owner_checked",
-      "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; dnsRunning="+getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("clickNoorDnsVpnRunning",false)+"; vpnTransport=$transport; packageConnection=$packageOwner")
-     if(!transport||!packageOwner){
+      "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; dnsRunning=$dnsStillRunning; vpnTransport=$transport; packageConnection=$packageOwner; foreground=$foregroundPackage; selectedAppHandoff=$selectedAppHandoff")
+     if(!transport||(!packageOwner&&!selectedAppHandoff)){
       handoffPending=false
       retrySameOpen(if(!transport)"external_vpn_not_active_after_dns_handoff" else "vpn_transport_owner_does_not_match_selected_package")
       return@postDelayed
