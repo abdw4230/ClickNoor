@@ -3165,6 +3165,40 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
     .putString("externalVpnOpenVerificationLastResult",result.toString()).apply()
   }
+  fun retrySameOpen(reason:String){
+   if(finished)return
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_connection_failed",
+    "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; reason=$reason; phase=$phase; elapsedMs="+(android.os.SystemClock.elapsedRealtime()-phaseStarted)+"; timeoutMs=$timeout; vpnTransport="+isAndroidVpnTransportActive()+"; packageConnection="+hasAndroidVpnConnectionForPackage(expectedPackage)+"; foreground="+currentForegroundPackageName()+"; currentStep="+aiCurrentStepIndex+"; paused=$aiPlanPaused")
+   // Never send another Open toggle after the bounded verification attempts.
+   // A failed server must be recorded and the next saved server tried in the
+   // same repeat; the ClickNoor DNS tunnel remains suppressed after Open.
+   finished=true
+   vpnAdditionalTapCancellationAvailable=false
+   unregisterNetworkWatcher()
+   releaseVerificationLock()
+   saveResult(false,reason+"_no_extra_open_taps")
+   val failedLabel=step.optString("vpnServerName").trim()
+    .ifBlank{step.optString("targetLabel").trim()}
+    .ifBlank{step.optString("text").trim()}
+    .ifBlank{"خادم VPN في الخطوة "+(index+1)}
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_server_connection_failed",
+    "server=$failedLabel; package=$expectedPackage; reason=$reason; action=try_next_saved_server_in_same_repeat")
+   recordAiCycleIssue(aiPlanCyclesDone+1,index,failedLabel,
+    "فشل اتصال VPN بالخادم «$failedLabel» بعد انتهاء مهلة التحقق: $reason؛ سيتم تجربة الخادم البديل داخل نفس التكرار",
+    step,"vpn_server_connection_failed")
+   statusLabel?.text="فشل الاتصال بالخادم «"+failedLabel+"» — إيقاف الحجب وتجهيز الخادم البديل"
+   stopDnsFilterAfterExternalVpnOpen{
+    if(!aiPlanRunning)return@stopDnsFilterAfterExternalVpnOpen
+    val moved=prepareVpnServerFallbackFromExternalHome(
+     steps,index,failedLabel,"server_connection_failed_after_timeout:$reason")
+    if(moved)return@stopDnsFilterAfterExternalVpnOpen
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_server_no_alternative_available",
+     "server=$failedLabel; package=$expectedPackage; reason=$reason; action=pause_without_claiming_connection")
+    statusLabel?.text="فشل الاتصال بالخادم «"+failedLabel+"» — لا يوجد خادم بديل محفوظ بعده؛ المسار متوقف"
+    pauseAiStepForConfirmation(steps,index,"Open",
+     "فشل الاتصال بالخادم «$failedLabel» بعد انتهاء مهلة التحقق، ولم يوجد خادم بديل محفوظ بعده. لم يتم اعتبار الاتصال ناجحًا ولم يتم الانتقال إلى المسار العادي.")
+   }
+  }
   fun finishVerified(){
    if(finished||handoffPending)return
    // Android exposes a VPN transport for ClickNoor's DNS tunnel too. A generic
@@ -3221,40 +3255,6 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     dispatchCoordinateTapSequence(steps,index,openStep){sent->onComplete(sent)}
    }else{
     onComplete(performAiTapWithHiddenMenu(openStep,stepStrategyKey(openStep,index)))
-   }
-  }
-  fun retrySameOpen(reason:String){
-   if(finished)return
-   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_connection_failed",
-    "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; reason=$reason; phase=$phase; elapsedMs="+(android.os.SystemClock.elapsedRealtime()-phaseStarted)+"; timeoutMs=$timeout; vpnTransport="+isAndroidVpnTransportActive()+"; packageConnection="+hasAndroidVpnConnectionForPackage(expectedPackage)+"; foreground="+currentForegroundPackageName()+"; currentStep="+aiCurrentStepIndex+"; paused=$aiPlanPaused")
-   // Never send another Open toggle after the bounded verification attempts.
-   // A failed server must be recorded and the next saved server tried in the
-   // same repeat; the ClickNoor DNS tunnel remains suppressed after Open.
-   finished=true
-   vpnAdditionalTapCancellationAvailable=false
-   unregisterNetworkWatcher()
-   releaseVerificationLock()
-   saveResult(false,reason+"_no_extra_open_taps")
-   val failedLabel=step.optString("vpnServerName").trim()
-    .ifBlank{step.optString("targetLabel").trim()}
-    .ifBlank{step.optString("text").trim()}
-    .ifBlank{"خادم VPN في الخطوة "+(index+1)}
-   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_server_connection_failed",
-    "server=$failedLabel; package=$expectedPackage; reason=$reason; action=try_next_saved_server_in_same_repeat")
-   recordAiCycleIssue(aiPlanCyclesDone+1,index,failedLabel,
-    "فشل اتصال VPN بالخادم «$failedLabel» بعد انتهاء مهلة التحقق: $reason؛ سيتم تجربة الخادم البديل داخل نفس التكرار",
-    step,"vpn_server_connection_failed")
-   statusLabel?.text="فشل الاتصال بالخادم «"+failedLabel+"» — إيقاف الحجب وتجهيز الخادم البديل"
-   stopDnsFilterAfterExternalVpnOpen{
-    if(!aiPlanRunning)return@stopDnsFilterAfterExternalVpnOpen
-    val moved=prepareVpnServerFallbackFromExternalHome(
-     steps,index,failedLabel,"server_connection_failed_after_timeout:$reason")
-    if(moved)return@stopDnsFilterAfterExternalVpnOpen
-    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_server_no_alternative_available",
-     "server=$failedLabel; package=$expectedPackage; reason=$reason; action=pause_without_claiming_connection")
-    statusLabel?.text="فشل الاتصال بالخادم «"+failedLabel+"» — لا يوجد خادم بديل محفوظ بعده؛ المسار متوقف"
-    pauseAiStepForConfirmation(steps,index,"Open",
-     "فشل الاتصال بالخادم «$failedLabel» بعد انتهاء مهلة التحقق، ولم يوجد خادم بديل محفوظ بعده. لم يتم اعتبار الاتصال ناجحًا ولم يتم الانتقال إلى المسار العادي.")
    }
   }
   fun sendAdditionalReconnectTap(attempt:Int){
@@ -5475,26 +5475,30 @@ private fun returnToExternalVpnHomeAndContinue(
    val stored=paths.optJSONArray(routeName)?:return null
    val savedRoute=sanitizeVpnRouteForStorage(stored)
    if(savedRoute.length()==0)return null
-   aiRunEditableRouteSnapshot=org.json.JSONArray(savedRoute.toString())
-   aiRunEditableRouteName=routeName
+   // Keep the user's ordinary route snapshot/name isolated from this temporary
+   // VPN-profile execution array. The assigned VPN path is runtime-only here.
    val routeWithFreshCountryGroups=org.json.JSONArray(savedRoute.toString())
    autoMarkVpnCountrySegments(routeWithFreshCountryGroups)
    autoMarkVpnOpenSteps(routeWithFreshCountryGroups)
    autoMarkVpnChangeOpenControls(routeWithFreshCountryGroups)
-   // Every repeat selects its own country. This only changes the runtime copy.
+   // A country is selected once for its server group. Later repeats keep the
+   // country context and select only their own server candidate.
    for(i in 0 until routeWithFreshCountryGroups.length()){
     val item=routeWithFreshCountryGroups.optJSONObject(i)?:continue
     if(item.optBoolean("vpnCountrySelectStep",false)||item.optBoolean("vpnServerSelectStep",false)){
-     item.put("vpnCountryOnceForServers",false)
+     item.put("vpnCountryOnceForServers",true)
      routeWithFreshCountryGroups.put(i,item)
     }
    }
    val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups,forceMenuBeforeEachCandidate=true),forceOpenEverySelection=true)
    val eligible=applyVpnPreflightFastSelection(expanded,pkg)
-   val cursor=cursors.optInt(pkg,0).coerceAtLeast(0)
+   // Count candidates independently, then wrap the cursor. With two servers
+   // and five repetitions the sequence is server 1, server 2, server 1, ...
+   val candidateCount=applyVpnCandidateCursor(eligible,0).second
+   if(candidateCount<=0)return null
+   val rawCursor=cursors.optInt(pkg,0).coerceAtLeast(0)
+   val cursor=rawCursor%candidateCount
    val rotated=applyVpnCandidateCursor(eligible,cursor)
-   val candidateCount=rotated.second.coerceAtLeast(1)
-   if(cursor>=candidateCount)return null
    // Advance only after Android confirms this selected candidate connected.
    prefs.edit().putString("activeReferenceRouteName",routeName).apply()
    val chosen=(0 until rotated.first.length()).firstNotNullOfOrNull{stepIndex->
