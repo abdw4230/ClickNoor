@@ -5684,12 +5684,19 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
   if(selections.isEmpty())return 0
   for((selected,country) in selections){
    val countryStep=steps.optJSONObject(selected)?:continue
+   // Keep the editor's once-only choice exactly as saved. The previous
+   // unconditional true silently converted every detected country into a
+   // one-time country, even when the user had explicitly unchecked the option.
+   val onceOnly=if(countryStep.has("vpnCountryOnceForServers"))
+    countryStep.optBoolean("vpnCountryOnceForServers",false) else true
    countryStep.put("vpnCountrySelectStep",true).put("vpnCountryName",country)
-    .put("vpnCountryOnceForServers",true)
+    .put("vpnCountryOnceForServers",onceOnly)
    // Preserve the editor checkbox. Only initialize enabled for legacy steps
    // that never stored this field; never re-enable a deliberately disabled country.
    if(!countryStep.has("enabled"))countryStep.put("enabled",true)
    steps.put(selected,countryStep)
+   ClickNoorDiagnostics.log(this,"vpn_navigation","country_once_policy_preserved",
+    "country=$country; onceOnly=$onceOnly; sourceIndex=$selected; source=route_step_setting")
   }
   if(hasExplicitBoundaries)return 0
   var marked=0
@@ -5765,7 +5772,10 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray):org.json.J
    val openWord=Regex("(^|[^a-z])(open|connect|start)([^a-z]|$)").containsMatchIn(label)
    val arabicOpen=listOf("اتصال","توصيل","تشغيل vpn","فتح الاتصال","ابدأ الاتصال").any{label.contains(it)}
    if(openWord||arabicOpen){
-    step.put("vpnOpenStep",true).put("vpnOpenOncePerEntry",true).put("enabled",true)
+    step.put("vpnOpenStep",true).put("vpnOpenOncePerEntry",true)
+    // Detection may add the VPN role, but must not override a user's disabled
+    // checkbox on this recorded action.
+    if(!step.has("enabled"))step.put("enabled",true)
     steps.put(i,step)
     marked++
    }
