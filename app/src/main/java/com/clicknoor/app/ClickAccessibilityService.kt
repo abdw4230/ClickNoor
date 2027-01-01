@@ -5143,6 +5143,28 @@ private fun returnToExternalVpnHomeAndContinue(
  private fun skipMissingTargetCycle(steps:org.json.JSONArray,stepIndex:Int,description:String,targetName:String){
   val reason="لم يظهر الهدف خلال البحث النصي والتمرير وإعادة فتح الدولة مرة واحدة"
   val missingStep=steps.optJSONObject(stepIndex)
+  if(missingStep?.optBoolean("vpnCountrySelectStep",false)==true){
+   // A country tap is not a completed candidate when its associated server
+   // list never appears. Skip that server candidate and rebuild from the next
+   // saved server, rather than restarting the same first candidate.
+   val failedServerIndex=(stepIndex+1 until steps.length()).firstOrNull{idx->
+    val candidate=steps.optJSONObject(idx)
+    candidate?.optBoolean("vpnServerSelectStep",false)==true && candidate.optBoolean("enabled",true)
+   }
+   if(failedServerIndex!=null){
+    val failedServer=steps.optJSONObject(failedServerIndex)
+    val failedServerName=failedServer?.optString("vpnServerName").orEmpty()
+     .ifBlank{failedServer?.optString("targetLabel").orEmpty()}.ifBlank{"سيرفر VPN"}
+    val failedCountry=missingStep.optString("vpnCountryName")
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_country_server_list_missing_candidate_skipped",
+     "country=$failedCountry; server=$failedServerName; countryStep=$stepIndex; serverStep=$failedServerIndex; nextAction=try_next_saved_server")
+    recordAiCycleIssue(aiPlanCyclesDone+1,failedServerIndex,failedServerName,
+     "تم اختيار الدولة لكن قائمة السيرفر أو السيرفر المطلوب لم يظهر؛ تخطي هذا المرشح والانتقال إلى السيرفر التالي",
+     failedServer,"vpn_server_list_missing")
+    recordAiStepVerification("failed","لم تظهر قائمة سيرفرات الدولة — تم استبعاد المرشح الحالي وتجهيز المرشح التالي")
+    if(prepareVpnServerFallbackFromExternalHome(steps,failedServerIndex,failedServerName,"country_server_list_not_confirmed"))return
+   }
+  }
   if(missingStep?.optBoolean("vpnServerSelectStep",false)==true){
    val label=targetName.ifBlank{description}.ifBlank{"سيرفر VPN"}
    val serverName=missingStep.optString("vpnServerName").ifBlank{label}
