@@ -3233,6 +3233,15 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     return
    }
    handoffPending=true
+   // A previously-connected VPN deliberately has no deadline while the old
+   // tunnel is being disconnected. Start a fresh server-owner verification
+   // budget at the actual DNS-to-external-VPN handoff, otherwise deadline=0
+   // lets owner polling continue forever across repeats.
+   phase="post_dns_handoff"
+   phaseStarted=android.os.SystemClock.elapsedRealtime()
+   connectionDeadlineAt=phaseStarted+timeout
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_owner_handoff_deadline_started",
+    "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; timeoutMs=$timeout; deadlineStartedAt=$phaseStarted; vpnTransport="+isAndroidVpnTransportActive()+"; foreground="+currentForegroundPackageName())
    statusLabel?.text="تم رصد نفق VPN — إيقاف نفق ClickNoor والتحقق من مالك الاتصال الخارجي…"
    stopDnsFilterAfterExternalVpnOpen{
     h.postDelayed({
@@ -3249,11 +3258,15 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
        // Only the normal route's pre-repeat handoff may use foreground + VPN
        // transport after ClickNoor DNS has stopped. Dedicated VPN test modes
        // retain strict package-owner verification unchanged.
-       val normalRouteHandoff=aiPlanRunning&&!aiVpnQuickRouteTestMode&&!aiVpnProfileTestMode&&
-        transport&&!dnsStillRunning&&foregroundPackage==expectedPackage
+       val routeHandoffEligible=aiPlanRunning&&!aiVpnQuickRouteTestMode&&!aiVpnProfileTestMode
+       // Android's active VPN transport plus the selected VPN app actually in
+       // foreground, after ClickNoor DNS has stopped, is the reliable handoff
+       // evidence on devices where VpnService owner attribution is unavailable.
+       val normalRouteHandoff=routeHandoffEligible&&transport&&!dnsStillRunning&&
+        expectedPackage.isNotBlank()&&foregroundPackage==expectedPackage
        val now=android.os.SystemClock.elapsedRealtime()
        ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","vpn_open_external_owner_checked",
-        "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; dnsRunning=$dnsStillRunning; vpnTransport=$transport; packageConnection=$packageOwner; foreground=$foregroundPackage; normalRouteHandoff=$normalRouteHandoff; elapsedMs="+(now-phaseStarted)+"; timeoutMs=$timeout")
+        "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; dnsRunning=$dnsStillRunning; vpnTransport=$transport; packageConnection=$packageOwner; foreground=$foregroundPackage; normalRouteHandoff=$normalRouteHandoff; routeHandoffEligible=$routeHandoffEligible; quickRouteTest=$aiVpnQuickRouteTestMode; profileTest=$aiVpnProfileTestMode; deadlineRemainingMs="+(connectionDeadlineAt-now).coerceAtLeast(0L)+"; elapsedMs="+(now-phaseStarted)+"; timeoutMs=$timeout")
        if(transport&&(packageOwner||normalRouteHandoff)){
         finished=true
         handoffPending=false
