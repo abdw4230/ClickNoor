@@ -3243,11 +3243,18 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       override fun run(){
        if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return
        val transport=isAndroidVpnTransportActive()
+       val dnsStillRunning=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("clickNoorDnsVpnRunning",false)
        val packageOwner=transport&&hasAndroidVpnConnectionForPackage(expectedPackage)
+       val foregroundPackage=currentForegroundPackageName()
+       // Only the normal route's pre-repeat handoff may use foreground + VPN
+       // transport after ClickNoor DNS has stopped. Dedicated VPN test modes
+       // retain strict package-owner verification unchanged.
+       val normalRouteHandoff=aiPlanRunning&&!aiVpnQuickRouteTestMode&&!aiVpnProfileTestMode&&
+        transport&&!dnsStillRunning&&foregroundPackage==expectedPackage
        val now=android.os.SystemClock.elapsedRealtime()
        ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","vpn_open_external_owner_checked",
-        "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; dnsRunning="+getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("clickNoorDnsVpnRunning",false)+"; vpnTransport=$transport; packageConnection=$packageOwner; elapsedMs="+(now-phaseStarted)+"; timeoutMs=$timeout")
-       if(transport&&packageOwner){
+        "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; dnsRunning=$dnsStillRunning; vpnTransport=$transport; packageConnection=$packageOwner; foreground=$foregroundPackage; normalRouteHandoff=$normalRouteHandoff; elapsedMs="+(now-phaseStarted)+"; timeoutMs=$timeout")
+       if(transport&&(packageOwner||normalRouteHandoff)){
         finished=true
         handoffPending=false
         vpnAdditionalTapCancellationAvailable=false
