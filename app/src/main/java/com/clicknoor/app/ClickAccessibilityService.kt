@@ -5614,7 +5614,11 @@ private fun returnToExternalVpnHomeAndContinue(
    // quick/instant checks. The only repeat-specific difference is that the
    // candidate cursor below leaves one server (or one country-only choice)
    // enabled for this cycle; do not force extra menu/Open taps here.
-   val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups))
+   // Every eligible candidate must carry its own Open action. The cursor
+   // enables one candidate per repeat, so Open is dispatched exactly once for
+   // the selected server even when the saved global policy was "first only".
+   val expanded=positionVpnOpenChecksAfterSelections(
+    expandVpnServerNavigationSteps(routeWithFreshCountryGroups),forceOpenEverySelection=true)
    val eligible=applyVpnPreflightFastSelection(expanded,pkg)
    // Count candidates independently, then wrap the cursor. With two servers
    // and five repetitions the sequence is server 1, server 2, server 1, ...
