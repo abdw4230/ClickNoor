@@ -5412,6 +5412,10 @@ private fun returnToExternalVpnHomeAndContinue(
   forceRestartFromFirst:Boolean=false
  ):Triple<org.json.JSONArray,String,Int>?{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  aiVpnSetupStepsCount=0
+  if(!prefs.getBoolean("vpnManagerEnabled",true))return null
+  val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+  if(profiles.length()==0)return null
   val resetRotationNow=forceRestartFromFirst&&prefs.getBoolean("externalVpnResetRotationOnNextCycle",false)
   val rotationAfterIndex=if(resetRotationNow)-1 else afterIndex
   if(resetRotationNow){
@@ -5422,10 +5426,6 @@ private fun returnToExternalVpnHomeAndContinue(
    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_rotation_reset_to_first_requested",
     "nextCycle=true; firstProfile=true; candidateCursor=0")
   }
-  aiVpnSetupStepsCount=0
-  if(!prefs.getBoolean("vpnManagerEnabled",true))return null
-  val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
-  if(profiles.length()==0)return null
   val assignments=try{org.json.JSONObject(prefs.getString("externalVpnPathAssignments","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val tested=try{org.json.JSONObject(prefs.getString("externalVpnTestedProfiles","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val paths=try{org.json.JSONObject(getSharedPreferences("clicknoor_ai_library",MODE_PRIVATE).getString("paths","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
@@ -5502,7 +5502,7 @@ private fun returnToExternalVpnHomeAndContinue(
    }
    for(offset in 1..count){
     val index=if(rotationAfterIndex<0)(offset-1)else((rotationAfterIndex+offset)%count)
-    if(pass==0&&afterIndex>=0&&index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
+    if(pass==0&&rotationAfterIndex>=0&&index<=rotationAfterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
     val next=buildProfile(index,ignoreTested=pass==1)
     if(next!=null)return next
    }
