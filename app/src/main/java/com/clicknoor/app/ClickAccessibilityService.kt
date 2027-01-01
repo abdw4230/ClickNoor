@@ -3128,16 +3128,19 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   val timeout=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_verification_started",
-   "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; wasConnectedBefore=$wasConnectedBefore; vpnTransportBefore="+isAndroidVpnTransportActive()+"; timeoutMs=$timeout; foreground="+currentForegroundPackageName())
+   "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; wasConnectedBefore=$wasConnectedBefore; vpnTransportBefore="+vpnTransportAtVerificationStart+"; packageConnectedBefore="+hasAndroidVpnConnectionForPackage(expectedPackage)+"; timeoutMs=$timeout; foreground="+currentForegroundPackageName())
   // Pause the slower quality monitor while Open intentionally toggles the VPN.
   stopAiVpnBackgroundMonitor()
   aiVpnExternalTunnelVerified=false
   val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+  // Re-sample Android transport after the Open tap. The pre-tap flag can be stale
+  // by the time verification starts (for example, ClickNoor DNS VPN was revoked).
+  val vpnTransportAtVerificationStart=isAndroidVpnTransportActive()
   var phaseStarted=android.os.SystemClock.elapsedRealtime()
   // Each selected server gets exactly the timeout configured in VPN Manager.
   // For an already-connected tunnel, start its connection deadline only after
   // the reconnect tap is sent (the initial Open tap is the disconnect toggle).
-  var connectionDeadlineAt=if(wasConnectedBefore)0L else phaseStarted+timeout
+  var connectionDeadlineAt=if(wasConnectedBefore && vpnTransportAtVerificationStart)0L else phaseStarted+timeout
   var disconnectConfirmedPolls=0
   var reconnectTapSent=false
   var reconnectTapInFlight=false
@@ -3163,6 +3166,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   fun finishVerified(){
    if(finished)return
+   // A package-level/stored connected flag is not proof of a live Android VPN.
+   if(!isAndroidVpnTransportActive()){
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_false_confirmation_blocked",
+     "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=$phase; reason=android_vpn_transport_not_active")
+    return
+   }
    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_connection_confirmed",
     "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=$phase; reconnectTapSent=$reconnectTapSent; vpnTransport="+isAndroidVpnTransportActive()+"; packageConnection="+hasAndroidVpnConnectionForPackage(expectedPackage))
    finished=true
@@ -3236,7 +3245,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     retrySameOpen("new_vpn_tunnel_not_detected")
     return
    }
-   if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
+   if(isAndroidVpnTransportActive()){
     finishVerified()
     return
    }
@@ -3254,7 +3263,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     phaseStarted=android.os.SystemClock.elapsedRealtime()
     postVpnFixedDelay(3000L){
      if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postVpnFixedDelay
-     if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
+     if(isAndroidVpnTransportActive()){
       phase="verify"
       phaseStarted=android.os.SystemClock.elapsedRealtime()
       finishVerified()
@@ -3266,12 +3275,12 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }
    }
   }
-  fun startReconnectImmediately(){
+  fun startReconnectImmediately(alreadyConfirmed:Boolean=false){
    if(finished||phase!="disconnect"||reconnectTapInFlight||reconnectTapSent)return
    if(!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return
    // Android's VPN loss event is the primary trigger. This state check also
    // catches a disconnect that happened just before callback registration.
-   if(isAndroidVpnTransportActive())return
+   if(!alreadyConfirmed && isAndroidVpnTransportActive())return
    // Keep a fixed 3-second gap after confirmed disconnect, independent
    // of route speed or adaptive step timing.
    phase="settling"
@@ -3281,7 +3290,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    statusLabel?.text="تم تأكيد فصل VPN — انتظار 3 ثوانٍ قبل نقرة التشغيل الأساسية"
    postVpnFixedDelay(3000L){
     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postVpnFixedDelay
-    if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
+    if(isAndroidVpnTransportActive()){
      phase="verify"
      phaseStarted=android.os.SystemClock.elapsedRealtime()
      finishVerified()
@@ -3304,7 +3313,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      phase="post_reconnect_settling"
      postVpnFixedDelay(3000L){
       if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@postVpnFixedDelay
-      if(isAndroidVpnTransportActive()||hasAndroidVpnConnectionForPackage(expectedPackage)){
+      if(isAndroidVpnTransportActive()){
        phase="verify"
        phaseStarted=android.os.SystemClock.elapsedRealtime()
        finishVerified()
@@ -3395,7 +3404,16 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   statusLabel?.text=if(wasConnectedBefore)
    "تم الضغط على Open — مراقبة حالة VPN في أندرويد وإعادة التشغيل بعد 100ms من تأكيد الفصل"
    else "تم الضغط على Open — مراقبة اتصال VPN في أندرويد مباشرة"
-  poll?.run()
+  if(phase=="disconnect" && !vpnTransportAtVerificationStart){
+   // Open already caused the old VPN transport to disappear before this
+   // verifier was attached. Treat that as confirmed disconnect and preserve
+   // the normal fixed 3-second settling window instead of waiting the full timeout.
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_disconnect_already_confirmed_at_verification_start",
+    "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; wasConnectedBefore=$wasConnectedBefore; vpnTransportBefore=false; action=reconnect_after_3000ms")
+   startReconnectImmediately(alreadyConfirmed=true)
+  }else{
+   poll?.run()
+  }
  }
 
 private var pendingPlaybackEvent: String? = null
