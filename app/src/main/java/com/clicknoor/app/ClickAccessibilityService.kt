@@ -3127,6 +3127,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   val timeout=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
+  ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_verification_started",
+   "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; wasConnectedBefore=$wasConnectedBefore; vpnTransportBefore="+isAndroidVpnTransportActive()+"; timeoutMs=$timeout; foreground="+currentForegroundPackageName())
   // Pause the slower quality monitor while Open intentionally toggles the VPN.
   stopAiVpnBackgroundMonitor()
   aiVpnExternalTunnelVerified=false
@@ -3161,6 +3163,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   fun finishVerified(){
    if(finished)return
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_connection_confirmed",
+    "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=$phase; reconnectTapSent=$reconnectTapSent; vpnTransport="+isAndroidVpnTransportActive()+"; packageConnection="+hasAndroidVpnConnectionForPackage(expectedPackage))
    finished=true
    vpnAdditionalTapCancellationAvailable=false
    unregisterNetworkWatcher()
@@ -3194,6 +3198,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   fun retrySameOpen(reason:String){
    if(finished)return
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_connection_failed",
+    "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; reason=$reason; phase=$phase; elapsedMs="+(android.os.SystemClock.elapsedRealtime()-phaseStarted)+"; timeoutMs=$timeout; vpnTransport="+isAndroidVpnTransportActive()+"; packageConnection="+hasAndroidVpnConnectionForPackage(expectedPackage)+"; foreground="+currentForegroundPackageName()+"; currentStep="+aiCurrentStepIndex+"; paused=$aiPlanPaused")
    // Never send another Open toggle after the bounded verification attempts.
    // A failed server must be recorded and the next saved server tried in the
    // same repeat; the ClickNoor DNS tunnel remains suppressed after Open.
@@ -3270,6 +3276,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    // of route speed or adaptive step timing.
    phase="settling"
    phaseStarted=android.os.SystemClock.elapsedRealtime()
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_disconnect_confirmed",
+    "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; action=reconnect_after_3000ms")
    statusLabel?.text="تم تأكيد فصل VPN — انتظار 3 ثوانٍ قبل نقرة التشغيل الأساسية"
    postVpnFixedDelay(3000L){
     if(finished||!aiPlanRunning||aiCurrentStepIndex!=index||aiPlanPaused||aiPlanPauseRequested)return@postVpnFixedDelay
@@ -3285,6 +3293,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     tapOpenAgain{sent->
      if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return@tapOpenAgain
      reconnectTapInFlight=false
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_reconnect_tap_result",
+      "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; sent=$sent; phase=$phase")
      if(!sent){retrySameOpen("reconnect_tap_failed");return@tapOpenAgain}
      reconnectTapSent=true
      connectionDeadlineAt=android.os.SystemClock.elapsedRealtime()+timeout
@@ -3362,11 +3372,15 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    val callback=object:ConnectivityManager.NetworkCallback(){
     override fun onLost(network:android.net.Network){
      h.post{
+      ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","vpn_open_android_network_lost",
+       "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=$phase; vpnTransport="+isAndroidVpnTransportActive())
       if(!finished&&phase=="disconnect"&&cm.activeNetwork?.let{cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true}!=true)startReconnectImmediately()
      }
     }
     override fun onAvailable(network:android.net.Network){
      h.post{
+      ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","vpn_open_android_network_available",
+       "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=$phase; vpnTransport="+(cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true))
       if(!finished&&!aiPlanPaused&&!aiPlanPauseRequested&&phase=="verify"&&cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true)finishVerified()
      }
     }
@@ -3785,6 +3799,8 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
      }else{
      val runtimeOpen=org.json.JSONObject(runtimeOpenTemplate.toString()).put("tapCount",1).put("_vpnOpenSingleDispatch",true)
      val onRuntimeOpenTapped:(Boolean)->Unit={sent->
+      ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_tap_dispatch_result",
+       "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$openVpnPackage; sent=$sent; wasConnectedBefore=$openVpnWasConnectedBefore; foreground="+currentForegroundPackageName())
       if(sent)verifyVpnOpenAfterTap(steps,index,runtimeOpen,openVpnPackage,openVpnWasConnectedBefore,onVerified={continueAfterVerifiedVpnOpen(steps,index)})
       else pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ أمر Open الداخلي بعد اختيار الدولة/السيرفر؛ لم يتم إنشاء خطوة جديدة أو الانتقال للسيرفر التالي.")
      }
@@ -5498,6 +5514,8 @@ private fun returnToExternalVpnHomeAndContinue(
  }
 
  private fun continueAfterVerifiedVpnOpen(steps:org.json.JSONArray,index:Int){
+  ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_verified_continuation",
+   "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; packageIndex=$aiVpnProfileIndex; foreground="+currentForegroundPackageName()+"; steps="+steps.length())
   if(!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0){
    val boundary=(index+1 until steps.length()).firstOrNull{next->
     steps.optJSONObject(next)?.optBoolean("_vpnReturnHomeBeforeNormalRoute",false)==true
@@ -5536,6 +5554,8 @@ private fun returnToExternalVpnHomeAndContinue(
    .putBoolean("vpnSwitchAdProtectionActive",false)
    .putBoolean("vpnExternalConnectPending",false).commit()
   ClickNoorDiagnostics.log(this,"vpn_protection","dns_disabled_after_open_for_cycle","repeat="+(aiPlanCyclesDone+1)+"; no_restart_until_next_repeat=true")
+  ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_dns_handoff_started",
+   "repeat="+(aiPlanCyclesDone+1)+"; step="+aiCurrentStepIndex+"; running="+prefs.getBoolean("clickNoorDnsVpnRunning",false))
   val wasRunning=prefs.getBoolean("clickNoorDnsVpnRunning",false)
   if(!wasRunning){
    ClickNoorDiagnostics.log(this,"vpn_protection","dns_stop_after_open_confirmed","running=false; already_stopped=true")
