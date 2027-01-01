@@ -5437,6 +5437,18 @@ private fun returnToExternalVpnHomeAndContinue(
    candidateOrder++
    groupStart=i+1
   }
+  // A country is a one-time selection for the complete server group. Once the
+  // first candidate has been consumed, never tap cloned country rows again.
+  if(cursor>0){
+   for(i in 0 until route.length()){
+    val country=route.optJSONObject(i)?:continue
+    if(country.optBoolean("vpnCountrySelectStep",false) &&
+       country.optBoolean("vpnCountryOnceForServers",false)){
+     country.put("enabled",false).put("_vpnCountryAlreadySelected",true)
+     route.put(i,country)
+    }
+   }
+  }
   return route to candidateOrder
  }
 
@@ -5499,6 +5511,15 @@ private fun returnToExternalVpnHomeAndContinue(
    val rawCursor=cursors.optInt(pkg,0).coerceAtLeast(0)
    val cursor=rawCursor%candidateCount
    val rotated=applyVpnCandidateCursor(eligible,cursor)
+   for(stepIndex in 0 until rotated.first.length()){
+    val candidate=rotated.first.optJSONObject(stepIndex)?:continue
+    if(candidate.has("_vpnRotationCandidateOrdinal")){
+     candidate.put("_vpnRotationCandidateCount",candidateCount)
+     rotated.first.put(stepIndex,candidate)
+    }
+   }
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_candidate_cursor_applied",
+    "package=$pkg; rawCursor=$rawCursor; candidateCursor=$cursor; candidateCount=$candidateCount")
    // Advance only after Android confirms this selected candidate connected.
    prefs.edit().putString("activeReferenceRouteName",routeName).apply()
    val chosen=(0 until rotated.first.length()).firstNotNullOfOrNull{stepIndex->
@@ -5581,10 +5602,12 @@ private fun returnToExternalVpnHomeAndContinue(
     if(pkg.isNotBlank()&&selectedOrdinal>=0){
      val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
      val cursors=try{org.json.JSONObject(prefs.getString("externalVpnProfileCandidateCursors","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-     cursors.put(pkg,maxOf(cursors.optInt(pkg,0),selectedOrdinal+1))
+     val candidateCount=selectedStep?.optInt("_vpnRotationCandidateCount",0)?:0
+     val nextCandidate=if(candidateCount>0)(selectedOrdinal+1)%candidateCount else selectedOrdinal+1
+     cursors.put(pkg,nextCandidate)
      prefs.edit().putString("externalVpnProfileCandidateCursors",cursors.toString()).apply()
      ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_repeat_candidate_consumed",
-      "package=$pkg; candidate="+(selectedOrdinal+1)+"; nextCandidate="+(selectedOrdinal+2))
+      "package=$pkg; candidate="+(selectedOrdinal+1)+"; candidateCount=$candidateCount; nextCandidate="+(nextCandidate+1))
     }
     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_success_skips_remaining_candidates",
      "repeat="+(aiPlanCyclesDone+1)+"; successfulStep="+(index+1)+"; homeBoundary="+(boundary+1))
