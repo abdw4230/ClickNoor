@@ -3222,7 +3222,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      // while the provider's owner UID/accessibility tree is temporarily absent.
      // After ClickNoor DNS is fully stopped, the selected VPN app being foreground
      // together with an active VPN transport is sufficient handoff evidence.
-     val selectedAppHandoff=transport&&!dnsStillRunning&&foregroundPackage==expectedPackage
+     val selectedAppHandoff=!aiVpnQuickRouteTestMode&&!aiVpnProfileTestMode&&transport&&!dnsStillRunning&&foregroundPackage==expectedPackage
      ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_external_owner_checked",
       "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; dnsRunning=$dnsStillRunning; vpnTransport=$transport; packageConnection=$packageOwner; foreground=$foregroundPackage; selectedAppHandoff=$selectedAppHandoff")
      if(!transport||(!packageOwner&&!selectedAppHandoff)){
