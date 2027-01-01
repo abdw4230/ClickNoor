@@ -5228,6 +5228,11 @@ private fun returnToExternalVpnHomeAndContinue(
    recordAiStepVerification("failed","فشل العثور على السيرفر «"+label+"» بعد محاولتي البحث؛ تم تسجيل الفشل النهائي والبحث عن البديل")
    if(prepareVpnServerFallbackFromExternalHome(steps,stepIndex,label))return
    val nextIndex=stepIndex+1
+   // If no saved server candidate remains, return to the VPN app home before continuing.
+   if(aiVpnProfileIndex>=0&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode){
+    returnToExternalVpnHomeAndContinue(steps,nextIndex,"vpn_server_not_found_no_remaining_candidate:"+label)
+    return
+   }
    statusLabel?.text="تعذر العثور على السيرفر «"+label+"» بعد محاولتين — تم تسجيل الفشل والانتقال للبديل التالي"
    h.post{if(aiPlanRunning && aiCurrentStepIndex==stepIndex)runAiStep(steps,nextIndex)}
    return
@@ -5241,6 +5246,34 @@ private fun returnToExternalVpnHomeAndContinue(
     aiPausedAtIndex=stepIndex;aiPlanPaused=true;aiPlanPauseRequested=false;stopAiStepTouchGuard()
     // Preserve the already committed main-route checkpoint; do not replace it with the temporary VPN route.
     statusLabel?.text="تعطلت خطوة إعادة اتصال VPN — تم إيقاف المسار دون تخطيها أو الانتقال لاتصال غير محمي"
+    return
+   }
+   // Recover UI failures in the selected VPN app without invoking Android HOME.
+   val failedStep=steps.optJSONObject(stepIndex)
+   val recoveryProfiles=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+   val selectedVpnPackage=recoveryProfiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty().trim()
+   val foregroundForRecovery=currentForegroundPackageName()
+   val isVpnNavigationStep=failedStep?.let{
+    it.optBoolean("vpnCountrySelectStep",false)||it.optBoolean("vpnServerMenuStep",false)||
+     it.optBoolean("vpnServerSelectStep",false)||it.optBoolean("vpnOpenStep",false)
+   }==true
+   val failedInsideSelectedVpn=selectedVpnPackage.isNotBlank()&&foregroundForRecovery==selectedVpnPackage
+   if(!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0&&(isVpnNavigationStep||failedInsideSelectedVpn)){
+    val recoveryPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    val recoveryKey="vpnUiHomeRecovery_"+(aiPlanCyclesDone+1)+"_"+stepIndex+"_"+selectedVpnPackage
+    val recoveryCount=recoveryPrefs.getInt(recoveryKey,0)
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_ui_failure_recovery_requested",
+     "repeat="+(aiPlanCyclesDone+1)+"; step="+(stepIndex+1)+"; package=$selectedVpnPackage; foreground=$foregroundForRecovery; recoveryCount=$recoveryCount; reason=$reason")
+    if(recoveryCount<1){
+     recoveryPrefs.edit().putInt(recoveryKey,recoveryCount+1).apply()
+     returnToExternalVpnHomeAndContinue(steps,stepIndex,"vpn_ui_step_failure:$reason")
+    }else{
+     aiPausedAtIndex=stepIndex;aiCurrentStepIndex=stepIndex;aiPlanPaused=true;aiPlanPauseRequested=false
+     persistAiResumeCheckpoint(stepIndex,"تكرر تعثر واجهة تطبيق VPN بعد الرجوع إلى صفحته الرئيسية: $reason")
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_ui_failure_recovery_exhausted",
+      "repeat="+(aiPlanCyclesDone+1)+"; step="+(stepIndex+1)+"; package=$selectedVpnPackage; action=pause_inside_vpn_without_android_home")
+     statusLabel?.text="واجهة VPN ما زالت متعثرة بعد محاولة الرجوع لرئيسية التطبيق — أوقفت المسار داخل VPN دون الرجوع لرئيسية الهاتف"
+    }
     return
    }
    val cycleNumber=aiPlanCyclesDone+1
