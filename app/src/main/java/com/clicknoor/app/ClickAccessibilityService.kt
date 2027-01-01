@@ -3127,15 +3127,15 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   val timeout=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getLong("externalVpnServerConnectTimeoutMs",30000L).coerceIn(5000L,120000L)
+  // Re-sample Android transport after the Open tap. The pre-tap flag can be stale
+  // by the time verification starts (for example, ClickNoor DNS VPN was revoked).
+  val vpnTransportAtVerificationStart=isAndroidVpnTransportActive()
   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_verification_started",
    "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; wasConnectedBefore=$wasConnectedBefore; vpnTransportBefore="+vpnTransportAtVerificationStart+"; packageConnectedBefore="+hasAndroidVpnConnectionForPackage(expectedPackage)+"; timeoutMs=$timeout; foreground="+currentForegroundPackageName())
   // Pause the slower quality monitor while Open intentionally toggles the VPN.
   stopAiVpnBackgroundMonitor()
   aiVpnExternalTunnelVerified=false
   val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-  // Re-sample Android transport after the Open tap. The pre-tap flag can be stale
-  // by the time verification starts (for example, ClickNoor DNS VPN was revoked).
-  val vpnTransportAtVerificationStart=isAndroidVpnTransportActive()
   var phaseStarted=android.os.SystemClock.elapsedRealtime()
   // Each selected server gets exactly the timeout configured in VPN Manager.
   // For an already-connected tunnel, start its connection deadline only after
