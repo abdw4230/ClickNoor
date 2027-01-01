@@ -3342,7 +3342,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     }
     // Do not let the normal route poll complete Open early during either fixed 3-second window.
     if(phase=="settling"||phase=="post_reconnect_settling"||phase=="additional_tap"||phase=="additional_settling"){
-     h.postDelayed(this,10L)
+     h.postDelayed(this,250L)
      return
     }
     if(phase=="disconnect"){
@@ -3351,19 +3351,21 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
       if(disconnectConfirmedPolls>=1){startReconnectImmediately();return}
      }else disconnectConfirmedPolls=0
      if(elapsed>=timeout)retrySameOpen("old_vpn_tunnel_did_not_disconnect")
-     else h.postDelayed(this,10L)
+     else h.postDelayed(this,250L)
      return
     }
     if(phase=="reconnect"){
      // The second Open tap is in progress. Never issue another toggle tap.
-     h.postDelayed(this,10L)
+     h.postDelayed(this,250L)
      return
     }
     if(connected){finishVerified();return}
     if(connectionDeadlineAt>0L&&now>=connectionDeadlineAt)retrySameOpen("vpn_manager_connection_timeout_"+timeout+"ms")
-    else h.postDelayed(this,10L)
+    else h.postDelayed(this,250L)
    }
   }
+  // Poll at 250ms instead of 10ms: the network callback below handles immediate state changes,
+  // while bounded polling avoids 100 main-handler checks per second during VPN startup.
   // Android's VPN transport callback runs independently of route delays:
   // onLost triggers the next Open immediately; onAvailable completes early.
   try{
