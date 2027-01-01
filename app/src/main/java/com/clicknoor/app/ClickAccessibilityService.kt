@@ -5889,7 +5889,7 @@ private fun returnToExternalVpnHomeAndContinue(
   val vpnPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
   val appBlockPolicies=try{org.json.JSONObject(vpnPrefs.getString("externalVpnAdBlockByPackage","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
   val appBlockEnabled=appBlockPolicies.optBoolean(pkg,true)
-  if(!appBlockEnabled){
+  if(!appBlockEnabled&&(aiVpnQuickRouteTestMode||aiVpnProfileTestMode)){
    vpnPrefs.edit().putBoolean("vpnDnsSuppressedUntilNextExternalCycle",true)
     .putBoolean("clickNoorDnsVpnEnabled",false).putBoolean("vpnSwitchAdProtectionActive",false)
     .putBoolean("vpnExternalConnectPending",false).commit()
