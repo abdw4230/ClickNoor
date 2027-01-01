@@ -5521,7 +5521,8 @@ private fun returnToExternalVpnHomeAndContinue(
    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_candidate_cursor_applied",
     "package=$pkg; rawCursor=$rawCursor; candidateCursor=$cursor; candidateCount=$candidateCount")
    // Advance only after Android confirms this selected candidate connected.
-   prefs.edit().putString("activeReferenceRouteName",routeName).apply()
+   // Do not replace the active ordinary-route reference with the VPN profile path.
+   // VPN profile navigation uses its own runtime array and explicit country/server labels.
    val chosen=(0 until rotated.first.length()).firstNotNullOfOrNull{stepIndex->
     val step=rotated.first.optJSONObject(stepIndex)?:return@firstNotNullOfOrNull null
     if(step.optBoolean("vpnServerSelectStep",false)&&step.optBoolean("enabled",true))step
