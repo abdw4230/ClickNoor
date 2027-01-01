@@ -2,6 +2,7 @@ name: Build ClickNoor APK
 # Build both complete installable APK variants from the full app source.
 # Rebuild after correcting optional network-probe classification in diagnostics.
 # Pushes to the active feature branch also produce a fresh full APK build.
+# Rebuild the isolated normal-route pre-repeat handoff adjustment; VPN inspection stays unchanged.
 # Trigger rebuild after automatic retry-on-failure handling and per-server VPN Manager timeout updates.
 
 on:
