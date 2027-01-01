@@ -5470,18 +5470,10 @@ private fun returnToExternalVpnHomeAndContinue(
    candidateOrder++
    groupStart=i+1
   }
-  // A country is a one-time selection for the complete server group. Once the
-  // first candidate has been consumed, never tap cloned country rows again.
-  if(cursor>0){
-   for(i in 0 until route.length()){
-    val country=route.optJSONObject(i)?:continue
-    if(country.optBoolean("vpnCountrySelectStep",false) &&
-       country.optBoolean("vpnCountryOnceForServers",false)){
-     country.put("enabled",false).put("_vpnCountryAlreadySelected",true)
-     route.put(i,country)
-    }
-   }
-  }
+  // Country taps are already scoped to their server group by the expansion
+  // pipeline. The consumed range above disables the country only when it
+  // belongs to the candidate being skipped. Do not globally disable every
+  // country: a later candidate may belong to a different country.
   return route to candidateOrder
  }
 
