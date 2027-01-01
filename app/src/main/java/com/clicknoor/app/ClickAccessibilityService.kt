@@ -3201,6 +3201,29 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   }
   fun finishVerified(){
    if(finished||handoffPending)return
+   // Keep the original build-2249 verification path for VPN test and inspection.
+   // The post-DNS external-owner handoff below is exclusive to repeated route execution.
+   if(aiVpnProfileTestMode||aiVpnQuickRouteTestMode||aiVpnSpeedInspectionMode){
+    if(!isAndroidVpnTransportActive()){
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_false_confirmation_blocked",
+      "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=$phase; reason=android_vpn_transport_not_active")
+     return
+    }
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_connection_confirmed",
+     "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=$phase; reconnectTapSent=$reconnectTapSent; vpnTransport="+isAndroidVpnTransportActive()+"; packageConnection="+hasAndroidVpnConnectionForPackage(expectedPackage))
+    finished=true
+    vpnAdditionalTapCancellationAvailable=false
+    unregisterNetworkWatcher()
+    releaseVerificationLock()
+    saveResult(true)
+    if(aiVpnQuickRouteTestMode)aiVpnQuickVerifiedOpenCount++
+    if(aiPlanRunning&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0)aiVpnExternalTunnelVerified=true
+    statusLabel?.text=if(wasConnectedBefore)
+     "تم تأكيد فصل اتصال VPN القديم وإعادة تشغيله — إيقاف حجب ClickNoor لهذا التكرار"
+     else "تم تأكيد نفق VPN بعد Open — إيقاف حجب ClickNoor لهذا التكرار"
+    stopDnsFilterAfterExternalVpnOpen{onVerified()}
+    return
+   }
    // Android exposes a VPN transport for ClickNoor's DNS tunnel too. A generic
    // TRANSPORT_VPN signal while that tunnel is running is not proof of the
    // selected external VPN. Stop the DNS tunnel first, then verify ownership.
