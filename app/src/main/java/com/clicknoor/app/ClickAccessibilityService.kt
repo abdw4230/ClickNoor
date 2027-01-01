@@ -8224,12 +8224,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     if(vpnNetworks.isEmpty())return false
     if(android.os.Build.VERSION.SDK_INT>=31){
      val ownerUids=vpnNetworks.mapNotNull{network->cm.getNetworkCapabilities(network)?.ownerUid?.takeIf{it>=0}}
-     val ownerUidMatches=ownerUids.any{uid->packageManager.getPackagesForUid(uid)?.contains(expectedPackage)==true}
-     // Android's VPN ownerUid can be unavailable or mapped differently by
-     // some VPN providers. A positive connected-state signal in the selected
-     // VPN app UI is an independent confirmation; do not reject it merely
-     // because Android returned a non-matching ownerUid.
-     ownerUidMatches || isVpnAppUiConnected(expectedPackage)
+     if(ownerUids.isNotEmpty())ownerUids.any{uid->packageManager.getPackagesForUid(uid)?.contains(expectedPackage)==true}
+     else isVpnAppUiConnected(expectedPackage)
     }else isVpnAppUiConnected(expectedPackage)
    }catch(e:Exception){
     android.util.Log.w("ClickNoor","Unable to verify VPN owner for $expectedPackage",e);false
