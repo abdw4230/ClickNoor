@@ -5632,7 +5632,8 @@ private fun returnToExternalVpnHomeAndContinue(
    }
    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_candidate_cursor_applied",
     "package=$pkg; rawCursor=$rawCursor; candidateCursor=$cursor; candidateCount=$candidateCount")
-   // Advance only after Android confirms this selected candidate connected.
+   // Advance when this selected candidate reaches its Open dispatch boundary.
+   // Normal repeats deliberately do not wait for or claim connection verification.
    // Do not replace the active ordinary-route reference with the VPN profile path.
    // VPN profile navigation uses its own runtime array and explicit country/server labels.
    val chosen=(0 until rotated.first.length()).firstNotNullOfOrNull{stepIndex->
@@ -9364,7 +9365,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     .ifBlank{aiVpnTestPackage}
    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_return_home_requested",
     "vpnPackage=$vpnPackage; nextStep="+(index+2)+"; destination=android_home_before_normal_route")
-   statusLabel?.text="تم تأكيد اتصال VPN — الرجوع إلى الشاشة الرئيسية قبل بدء المسار العادي"
+   statusLabel?.text="تم إرسال Open للخادم المختار — الرجوع إلى الشاشة الرئيسية لبدء التكرار"
    try{
     val home=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
