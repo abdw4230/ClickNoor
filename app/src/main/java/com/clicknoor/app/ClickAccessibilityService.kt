@@ -5489,7 +5489,10 @@ private fun returnToExternalVpnHomeAndContinue(
   if(!prefs.getBoolean("vpnManagerEnabled",true))return null
   val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   if(profiles.length()==0)return null
-  val resetRotationNow=forceRestartFromFirst&&prefs.getBoolean("externalVpnResetRotationOnNextCycle",false)
+  // Consume the one-shot reset either at the next successful repeat boundary
+  // or when a fresh real run starts after a route test (afterIndex == -1).
+  val resetRotationNow=(forceRestartFromFirst||afterIndex<0)&&
+   prefs.getBoolean("externalVpnResetRotationOnNextCycle",false)
   val rotationAfterIndex=if(resetRotationNow)-1 else afterIndex
   if(resetRotationNow){
    // Apply the user's one-shot reset only at a normal repeat boundary.
