@@ -9237,10 +9237,22 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
    return
   }
-  // Recorded VPN navigation/reconnect actions may run during a tunnel change;
-  // ordinary route actions wait until Android validates Internet over VPN.
+  // Normal repeated playback starts after the selected Open action is
+  // dispatched; it must not wait for Android to confirm the external tunnel.
+  // Dedicated VPN tests and explicit recovery routes keep their strict gate.
+  val normalRepeatSkipsVpnReadyGate=aiVpnProfileIndex>=0 &&
+   !aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&!aiVpnSpeedInspectionMode&&!aiVpnRecoveryActive
+  if(normalRepeatSkipsVpnReadyGate && !isVpnControlStep(currentVpnStep) && !isExternalVpnReady()){
+   val homeBoundary=(0 until steps.length()).firstOrNull{j->
+    steps.optJSONObject(j)?.optBoolean("_vpnReturnHomeBeforeNormalRoute",false)==true
+   }?:-1
+   if(index==homeBoundary+1){
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_repeat_started_without_connection_wait",
+     "repeat="+(aiPlanCyclesDone+1)+"; firstNormalStep="+(index+1)+"; vpnTransport=false; connectionVerification=skipped; action=continue_normal_route")
+   }
+  }
   if(vpnProtectionRequired && index>=aiVpnSetupStepsCount &&
-     !isVpnControlStep(currentVpnStep) && !isExternalVpnReady()){
+     !isVpnControlStep(currentVpnStep) && !normalRepeatSkipsVpnReadyGate && !isExternalVpnReady()){
    waitForExternalVpn(steps,index)
    return
   }
