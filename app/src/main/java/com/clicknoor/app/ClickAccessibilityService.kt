@@ -3710,8 +3710,20 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    val hasSemanticLabel=semanticLabels.isNotEmpty()
    val openVpnStep=step.optBoolean("vpnOpenStep",false)
    val vpnSelectionStep=step.optBoolean("vpnCountrySelectStep",false) || step.optBoolean("vpnServerSelectStep",false)
+   // Older saved routes can contain the server-menu tap without its newer
+   // vpnServerMenuStep flag. Recognize that explicit menu label as well.
+   val vpnServerMenuTarget=semanticLabels.any{raw->
+    val label=normalizeTargetLabel(raw)
+    label.contains("اختر الخادم") || label.contains("اختيار الخادم") ||
+     label.contains("اختر السيرفر") || label.contains("اختيار السيرفر") ||
+     label.contains("choose server") || label.contains("select server") ||
+     label.contains("server menu") || label.contains("server list")
+   }
+   // Do not require aiVpnProfileIndex here: the normal route can be resumed
+   // while the external VPN is foregrounded even when the profile index was
+   // not restored. Test/inspection modes remain explicitly excluded.
    val vpnNavigationDispatchGuard=!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&!aiVpnSpeedInspectionMode&&
-    aiVpnProfileIndex>=0&&hasSemanticLabel&&(vpnSelectionStep||step.optBoolean("vpnServerMenuStep",false))
+    hasSemanticLabel&&(vpnSelectionStep||step.optBoolean("vpnServerMenuStep",false)||vpnServerMenuTarget)
    val vpnNavigationDispatchStepId=step.optString("diagnosticStepId").ifBlank{
     "sig:"+listOf(step.optString("type"),step.optString("targetLabel"),step.optString("text"),step.optString("x"),step.optString("y")).joinToString("|").hashCode().toUInt().toString(16)
    }
