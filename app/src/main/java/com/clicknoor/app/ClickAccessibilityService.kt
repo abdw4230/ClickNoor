@@ -3218,9 +3218,26 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
      val packageOwner=hasAndroidVpnConnectionForPackage(expectedPackage)
      ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_external_owner_checked",
       "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; dnsRunning="+getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("clickNoorDnsVpnRunning",false)+"; vpnTransport=$transport; packageConnection=$packageOwner")
-     if(!transport||!packageOwner){
+     if(!transport){
       handoffPending=false
-      retrySameOpen(if(!transport)"external_vpn_not_active_after_dns_handoff" else "vpn_transport_owner_does_not_match_selected_package")
+      retrySameOpen("external_vpn_not_active_after_dns_handoff")
+      return@postDelayed
+     }
+     if(!packageOwner){
+      // A VPN transport can appear before Android publishes its owner UID or
+      // before the provider UI exposes its connected state. Keep verifying
+      // within the user-configured connection window instead of failing at
+      // the first 300 ms post-handoff sample.
+      val now=android.os.SystemClock.elapsedRealtime()
+      val ownerDeadline=if(connectionDeadlineAt>0L)connectionDeadlineAt else phaseStarted+timeout
+      if(now<ownerDeadline){
+       handoffPending=false
+       statusLabel?.text="نفق VPN ظاهر — انتظار تأكيد ملكية الاتصال حتى انتهاء المهلة المحددة…"
+       postVpnFixedDelay(350L){if(!finished&&!handoffPending)finishVerified()}
+       return@postDelayed
+      }
+      handoffPending=false
+      retrySameOpen("vpn_transport_owner_unverified_after_timeout")
       return@postDelayed
      }
      finished=true
@@ -8224,8 +8241,11 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
     if(vpnNetworks.isEmpty())return false
     if(android.os.Build.VERSION.SDK_INT>=31){
      val ownerUids=vpnNetworks.mapNotNull{network->cm.getNetworkCapabilities(network)?.ownerUid?.takeIf{it>=0}}
-     if(ownerUids.isNotEmpty())ownerUids.any{uid->packageManager.getPackagesForUid(uid)?.contains(expectedPackage)==true}
-     else isVpnAppUiConnected(expectedPackage)
+     val ownerUidMatches=ownerUids.any{uid->packageManager.getPackagesForUid(uid)?.contains(expectedPackage)==true}
+     // Android 12+ may expose an ownerUid that does not map cleanly to the
+     // selected VPN package. A positive connected state in that app's
+     // accessibility UI is an independent confirmation, not a reason to fail.
+     ownerUidMatches || isVpnAppUiConnected(expectedPackage)
     }else isVpnAppUiConnected(expectedPackage)
    }catch(e:Exception){
     android.util.Log.w("ClickNoor","Unable to verify VPN owner for $expectedPackage",e);false
