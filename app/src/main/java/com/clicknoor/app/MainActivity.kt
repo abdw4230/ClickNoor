@@ -729,6 +729,20 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4))
             addView(additionalVpnTapsToggle(), full())
+            addView(Button(this@MainActivity).apply {
+                text = if (prefs.getBoolean("externalVpnResetRotationOnNextCycle", false))
+                    "↺ إعادة البداية مفعّلة للتكرار القادم"
+                else "↺ ابدأ التكرار القادم من أول تطبيق ودولة وسيرفر"
+                isAllCaps = false
+                setOnClickListener {
+                    prefs.edit().putBoolean("externalVpnResetRotationOnNextCycle", true).apply()
+                    text = "↺ إعادة البداية مفعّلة للتكرار القادم"
+                    Toast.makeText(this@MainActivity,
+                        "سيبدأ التكرار القادم — بعد اكتمال التكرار الحالي — من أول تطبيق VPN وأول دولة وأول سيرفر. لن تتغير الخطوات الحالية.",
+                        Toast.LENGTH_LONG).show()
+                }
+            }, full())
+            addView(note("هذا اختيار لمرة واحدة: يُطبّق عند بداية التكرار التالي فقط، ويعيد ترتيب التطبيقات والدول والسيرفرات إلى أول عنصر محفوظ."), full())
             addView(allowWeakServerSelection, full())
             addView(note("عند التفعيل تدخل السيرفرات الضعيفة الناجحة في الاتصال ضمن ترشيحات المسار العادي. السيرفرات التي فشل اتصالها لا تدخل الترشيحات في أي وضع."))
             addView(TextView(this@MainActivity).apply {
