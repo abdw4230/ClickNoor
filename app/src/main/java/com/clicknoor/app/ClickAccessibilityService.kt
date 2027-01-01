@@ -5535,7 +5535,11 @@ private fun returnToExternalVpnHomeAndContinue(
      routeWithFreshCountryGroups.put(i,item)
     }
    }
-   val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups,forceMenuBeforeEachCandidate=true),forceOpenEverySelection=true)
+   // Match the exact navigation expansion used by the VPN profile test and
+   // quick/instant checks. The only repeat-specific difference is that the
+   // candidate cursor below leaves one server (or one country-only choice)
+   // enabled for this cycle; do not force extra menu/Open taps here.
+   val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups))
    val eligible=applyVpnPreflightFastSelection(expanded,pkg)
    // Count candidates independently, then wrap the cursor. With two servers
    // and five repetitions the sequence is server 1, server 2, server 1, ...
