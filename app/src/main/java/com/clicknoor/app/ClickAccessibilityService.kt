@@ -3144,6 +3144,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   var disconnectConfirmedPolls=0
   var reconnectTapSent=false
   var reconnectTapInFlight=false
+  var handoffPending=false
   var finished=false
   vpnAdditionalTapsCancelled=!getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("vpnAdditionalReconnectTapsEnabled",true)
   vpnAdditionalTapCancellationAvailable=true
@@ -3163,47 +3164,6 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    if(failure.isNotBlank())result.put("failure",failure)
    getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).edit()
     .putString("externalVpnOpenVerificationLastResult",result.toString()).apply()
-  }
-  fun finishVerified(){
-   if(finished)return
-   // A package-level/stored connected flag is not proof of a live Android VPN.
-   if(!isAndroidVpnTransportActive()){
-    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_false_confirmation_blocked",
-     "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=$phase; reason=android_vpn_transport_not_active")
-    return
-   }
-   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_connection_confirmed",
-    "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=$phase; reconnectTapSent=$reconnectTapSent; vpnTransport="+isAndroidVpnTransportActive()+"; packageConnection="+hasAndroidVpnConnectionForPackage(expectedPackage))
-   finished=true
-   vpnAdditionalTapCancellationAvailable=false
-   unregisterNetworkWatcher()
-   releaseVerificationLock()
-   saveResult(true)
-   if(aiVpnQuickRouteTestMode)aiVpnQuickVerifiedOpenCount++
-   if(aiPlanRunning&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0)aiVpnExternalTunnelVerified=true
-   // Open is the permanent DNS handoff point for this repeat. Stop ClickNoor's
-   // tunnel now and latch it off until the next external-VPN repeat begins.
-   statusLabel?.text=if(wasConnectedBefore)
-    "تم تأكيد فصل اتصال VPN القديم وإعادة تشغيله — إيقاف حجب ClickNoor لهذا التكرار"
-    else "تم تأكيد نفق VPN بعد Open — إيقاف حجب ClickNoor لهذا التكرار"
-   stopDnsFilterAfterExternalVpnOpen{onVerified()}
-  }
-  fun tapOpenAgain(onComplete:(Boolean)->Unit){
-   // Replay the same dispatch mode as the saved Open step. Coordinate-only
-   // Open steps must go through the guarded coordinate dispatcher; routing
-   // them through semantic matching loses their recorded tap and can search
-   // for an unrelated label (for example, the selected country "Berlin").
-   // VPN Open is a toggle and must always be one physical tap per attempt,
-   // regardless of a multi-tap count accidentally saved on the route step.
-   val openStep=org.json.JSONObject(step.toString()).put("tapCount",1).put("_vpnOpenSingleDispatch",true)
-   val labels=targetLabelsForStep(openStep)
-   val coordinateDispatch=openStep.optBoolean("coordinateOnly",false) ||
-    !openStep.optBoolean("monitor",true) || labels.isEmpty()
-   if(coordinateDispatch){
-    dispatchCoordinateTapSequence(steps,index,openStep){sent->onComplete(sent)}
-   }else{
-    onComplete(performAiTapWithHiddenMenu(openStep,stepStrategyKey(openStep,index)))
-   }
   }
   fun retrySameOpen(reason:String){
    if(finished)return
@@ -3237,6 +3197,64 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     statusLabel?.text="فشل الاتصال بالخادم «"+failedLabel+"» — لا يوجد خادم بديل محفوظ بعده؛ المسار متوقف"
     pauseAiStepForConfirmation(steps,index,"Open",
      "فشل الاتصال بالخادم «$failedLabel» بعد انتهاء مهلة التحقق، ولم يوجد خادم بديل محفوظ بعده. لم يتم اعتبار الاتصال ناجحًا ولم يتم الانتقال إلى المسار العادي.")
+   }
+  }
+  fun finishVerified(){
+   if(finished||handoffPending)return
+   // Android exposes a VPN transport for ClickNoor's DNS tunnel too. A generic
+   // TRANSPORT_VPN signal while that tunnel is running is not proof of the
+   // selected external VPN. Stop the DNS tunnel first, then verify ownership.
+   if(!isAndroidVpnTransportActive()){
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_false_confirmation_blocked",
+     "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=$phase; reason=android_vpn_transport_not_active")
+    return
+   }
+   handoffPending=true
+   statusLabel?.text="تم رصد نفق VPN — إيقاف نفق ClickNoor والتحقق من مالك الاتصال الخارجي…"
+   stopDnsFilterAfterExternalVpnOpen{
+    h.postDelayed({
+     if(finished)return@postDelayed
+     val transport=isAndroidVpnTransportActive()
+     val packageOwner=hasAndroidVpnConnectionForPackage(expectedPackage)
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_external_owner_checked",
+      "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; dnsRunning="+getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("clickNoorDnsVpnRunning",false)+"; vpnTransport=$transport; packageConnection=$packageOwner")
+     if(!transport||!packageOwner){
+      handoffPending=false
+      retrySameOpen(if(!transport)"external_vpn_not_active_after_dns_handoff" else "vpn_transport_owner_does_not_match_selected_package")
+      return@postDelayed
+     }
+     finished=true
+     handoffPending=false
+     vpnAdditionalTapCancellationAvailable=false
+     unregisterNetworkWatcher()
+     releaseVerificationLock()
+     saveResult(true)
+     if(aiVpnQuickRouteTestMode)aiVpnQuickVerifiedOpenCount++
+     if(aiPlanRunning&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0)aiVpnExternalTunnelVerified=true
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_connection_confirmed",
+      "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=post_dns_handoff; reconnectTapSent=$reconnectTapSent; vpnTransport=$transport; packageConnection=$packageOwner")
+     statusLabel?.text=if(wasConnectedBefore)
+      "تم تأكيد اتصال VPN الخارجي بعد فصل حجب ClickNoor"
+      else "تم تأكيد نفق VPN الخارجي بعد فصل حجب ClickNoor"
+     onVerified()
+    },300L)
+   }
+  }
+  fun tapOpenAgain(onComplete:(Boolean)->Unit){
+   // Replay the same dispatch mode as the saved Open step. Coordinate-only
+   // Open steps must go through the guarded coordinate dispatcher; routing
+   // them through semantic matching loses their recorded tap and can search
+   // for an unrelated label (for example, the selected country "Berlin").
+   // VPN Open is a toggle and must always be one physical tap per attempt,
+   // regardless of a multi-tap count accidentally saved on the route step.
+   val openStep=org.json.JSONObject(step.toString()).put("tapCount",1).put("_vpnOpenSingleDispatch",true)
+   val labels=targetLabelsForStep(openStep)
+   val coordinateDispatch=openStep.optBoolean("coordinateOnly",false) ||
+    !openStep.optBoolean("monitor",true) || labels.isEmpty()
+   if(coordinateDispatch){
+    dispatchCoordinateTapSequence(steps,index,openStep){sent->onComplete(sent)}
+   }else{
+    onComplete(performAiTapWithHiddenMenu(openStep,stepStrategyKey(openStep,index)))
    }
   }
   fun sendAdditionalReconnectTap(attempt:Int){
@@ -5210,6 +5228,11 @@ private fun returnToExternalVpnHomeAndContinue(
    recordAiStepVerification("failed","فشل العثور على السيرفر «"+label+"» بعد محاولتي البحث؛ تم تسجيل الفشل النهائي والبحث عن البديل")
    if(prepareVpnServerFallbackFromExternalHome(steps,stepIndex,label))return
    val nextIndex=stepIndex+1
+   // If no saved server candidate remains, return to the VPN app home before continuing.
+   if(aiVpnProfileIndex>=0&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode){
+    returnToExternalVpnHomeAndContinue(steps,nextIndex,"vpn_server_not_found_no_remaining_candidate:"+label)
+    return
+   }
    statusLabel?.text="تعذر العثور على السيرفر «"+label+"» بعد محاولتين — تم تسجيل الفشل والانتقال للبديل التالي"
    h.post{if(aiPlanRunning && aiCurrentStepIndex==stepIndex)runAiStep(steps,nextIndex)}
    return
@@ -5223,6 +5246,34 @@ private fun returnToExternalVpnHomeAndContinue(
     aiPausedAtIndex=stepIndex;aiPlanPaused=true;aiPlanPauseRequested=false;stopAiStepTouchGuard()
     // Preserve the already committed main-route checkpoint; do not replace it with the temporary VPN route.
     statusLabel?.text="تعطلت خطوة إعادة اتصال VPN — تم إيقاف المسار دون تخطيها أو الانتقال لاتصال غير محمي"
+    return
+   }
+   // Recover UI failures in the selected VPN app without invoking Android HOME.
+   val failedStep=steps.optJSONObject(stepIndex)
+   val recoveryProfiles=try{org.json.JSONArray(getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
+   val selectedVpnPackage=recoveryProfiles.optJSONObject(aiVpnProfileIndex)?.optString("package").orEmpty().trim()
+   val foregroundForRecovery=currentForegroundPackageName()
+   val isVpnNavigationStep=failedStep?.let{
+    it.optBoolean("vpnCountrySelectStep",false)||it.optBoolean("vpnServerMenuStep",false)||
+     it.optBoolean("vpnServerSelectStep",false)||it.optBoolean("vpnOpenStep",false)
+   }==true
+   val failedInsideSelectedVpn=selectedVpnPackage.isNotBlank()&&foregroundForRecovery==selectedVpnPackage
+   if(!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0&&(isVpnNavigationStep||failedInsideSelectedVpn)){
+    val recoveryPrefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+    val recoveryKey="vpnUiHomeRecovery_"+(aiPlanCyclesDone+1)+"_"+stepIndex+"_"+selectedVpnPackage
+    val recoveryCount=recoveryPrefs.getInt(recoveryKey,0)
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_ui_failure_recovery_requested",
+     "repeat="+(aiPlanCyclesDone+1)+"; step="+(stepIndex+1)+"; package=$selectedVpnPackage; foreground=$foregroundForRecovery; recoveryCount=$recoveryCount; reason=$reason")
+    if(recoveryCount<1){
+     recoveryPrefs.edit().putInt(recoveryKey,recoveryCount+1).apply()
+     returnToExternalVpnHomeAndContinue(steps,stepIndex,"vpn_ui_step_failure:$reason")
+    }else{
+     aiPausedAtIndex=stepIndex;aiCurrentStepIndex=stepIndex;aiPlanPaused=true;aiPlanPauseRequested=false
+     persistAiResumeCheckpoint(stepIndex,"تكرر تعثر واجهة تطبيق VPN بعد الرجوع إلى صفحته الرئيسية: $reason")
+     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_ui_failure_recovery_exhausted",
+      "repeat="+(aiPlanCyclesDone+1)+"; step="+(stepIndex+1)+"; package=$selectedVpnPackage; action=pause_inside_vpn_without_android_home")
+     statusLabel?.text="واجهة VPN ما زالت متعثرة بعد محاولة الرجوع لرئيسية التطبيق — أوقفت المسار داخل VPN دون الرجوع لرئيسية الهاتف"
+    }
     return
    }
    val cycleNumber=aiPlanCyclesDone+1
@@ -5419,6 +5470,10 @@ private fun returnToExternalVpnHomeAndContinue(
    candidateOrder++
    groupStart=i+1
   }
+  // Country taps are already scoped to their server group by the expansion
+  // pipeline. The consumed range above disables the country only when it
+  // belongs to the candidate being skipped. Do not globally disable every
+  // country: a later candidate may belong to a different country.
   return route to candidateOrder
  }
 
@@ -5434,7 +5489,10 @@ private fun returnToExternalVpnHomeAndContinue(
   if(!prefs.getBoolean("vpnManagerEnabled",true))return null
   val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
   if(profiles.length()==0)return null
-  val resetRotationNow=forceRestartFromFirst&&prefs.getBoolean("externalVpnResetRotationOnNextCycle",false)
+  // Consume the one-shot reset either at the next successful repeat boundary
+  // or when a fresh real run starts after a route test (afterIndex == -1).
+  val resetRotationNow=(forceRestartFromFirst||afterIndex<0)&&
+   prefs.getBoolean("externalVpnResetRotationOnNextCycle",false)
   val rotationAfterIndex=if(resetRotationNow)-1 else afterIndex
   if(resetRotationNow){
    // Apply the user's one-shot reset only at a normal repeat boundary.
@@ -5457,28 +5515,46 @@ private fun returnToExternalVpnHomeAndContinue(
    val stored=paths.optJSONArray(routeName)?:return null
    val savedRoute=sanitizeVpnRouteForStorage(stored)
    if(savedRoute.length()==0)return null
-   aiRunEditableRouteSnapshot=org.json.JSONArray(savedRoute.toString())
-   aiRunEditableRouteName=routeName
+   // Keep the user's ordinary route snapshot/name isolated from this temporary
+   // VPN-profile execution array. The assigned VPN path is runtime-only here.
    val routeWithFreshCountryGroups=org.json.JSONArray(savedRoute.toString())
    autoMarkVpnCountrySegments(routeWithFreshCountryGroups)
    autoMarkVpnOpenSteps(routeWithFreshCountryGroups)
    autoMarkVpnChangeOpenControls(routeWithFreshCountryGroups)
-   // Every repeat selects its own country. This only changes the runtime copy.
+   // A country is selected once for its server group. Later repeats keep the
+   // country context and select only their own server candidate.
    for(i in 0 until routeWithFreshCountryGroups.length()){
     val item=routeWithFreshCountryGroups.optJSONObject(i)?:continue
     if(item.optBoolean("vpnCountrySelectStep",false)||item.optBoolean("vpnServerSelectStep",false)){
-     item.put("vpnCountryOnceForServers",false)
+     item.put("vpnCountryOnceForServers",true)
      routeWithFreshCountryGroups.put(i,item)
     }
    }
-   val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups,forceMenuBeforeEachCandidate=true),forceOpenEverySelection=true)
+   // Match the exact navigation expansion used by the VPN profile test and
+   // quick/instant checks. The only repeat-specific difference is that the
+   // candidate cursor below leaves one server (or one country-only choice)
+   // enabled for this cycle; do not force extra menu/Open taps here.
+   val expanded=positionVpnOpenChecksAfterSelections(expandVpnServerNavigationSteps(routeWithFreshCountryGroups))
    val eligible=applyVpnPreflightFastSelection(expanded,pkg)
-   val cursor=cursors.optInt(pkg,0).coerceAtLeast(0)
+   // Count candidates independently, then wrap the cursor. With two servers
+   // and five repetitions the sequence is server 1, server 2, server 1, ...
+   val candidateCount=applyVpnCandidateCursor(eligible,0).second
+   if(candidateCount<=0)return null
+   val rawCursor=cursors.optInt(pkg,0).coerceAtLeast(0)
+   val cursor=rawCursor%candidateCount
    val rotated=applyVpnCandidateCursor(eligible,cursor)
-   val candidateCount=rotated.second.coerceAtLeast(1)
-   if(cursor>=candidateCount)return null
+   for(stepIndex in 0 until rotated.first.length()){
+    val candidate=rotated.first.optJSONObject(stepIndex)?:continue
+    if(candidate.has("_vpnRotationCandidateOrdinal")){
+     candidate.put("_vpnRotationCandidateCount",candidateCount)
+     rotated.first.put(stepIndex,candidate)
+    }
+   }
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_candidate_cursor_applied",
+    "package=$pkg; rawCursor=$rawCursor; candidateCursor=$cursor; candidateCount=$candidateCount")
    // Advance only after Android confirms this selected candidate connected.
-   prefs.edit().putString("activeReferenceRouteName",routeName).apply()
+   // Do not replace the active ordinary-route reference with the VPN profile path.
+   // VPN profile navigation uses its own runtime array and explicit country/server labels.
    val chosen=(0 until rotated.first.length()).firstNotNullOfOrNull{stepIndex->
     val step=rotated.first.optJSONObject(stepIndex)?:return@firstNotNullOfOrNull null
     if(step.optBoolean("vpnServerSelectStep",false)&&step.optBoolean("enabled",true))step
@@ -5559,10 +5635,12 @@ private fun returnToExternalVpnHomeAndContinue(
     if(pkg.isNotBlank()&&selectedOrdinal>=0){
      val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
      val cursors=try{org.json.JSONObject(prefs.getString("externalVpnProfileCandidateCursors","{}").orEmpty())}catch(_:Exception){org.json.JSONObject()}
-     cursors.put(pkg,maxOf(cursors.optInt(pkg,0),selectedOrdinal+1))
+     val candidateCount=selectedStep?.optInt("_vpnRotationCandidateCount",0)?:0
+     val nextCandidate=if(candidateCount>0)(selectedOrdinal+1)%candidateCount else selectedOrdinal+1
+     cursors.put(pkg,nextCandidate)
      prefs.edit().putString("externalVpnProfileCandidateCursors",cursors.toString()).apply()
      ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_repeat_candidate_consumed",
-      "package=$pkg; candidate="+(selectedOrdinal+1)+"; nextCandidate="+(selectedOrdinal+2))
+      "package=$pkg; candidate="+(selectedOrdinal+1)+"; candidateCount=$candidateCount; nextCandidate="+(nextCandidate+1))
     }
     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_success_skips_remaining_candidates",
      "repeat="+(aiPlanCyclesDone+1)+"; successfulStep="+(index+1)+"; homeBoundary="+(boundary+1))
