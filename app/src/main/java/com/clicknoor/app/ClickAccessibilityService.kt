@@ -3233,6 +3233,16 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     return
    }
    handoffPending=true
+   // Start a fresh, bounded deadline for the external-owner handoff.
+   // A previously connected VPN may leave connectionDeadlineAt at zero while
+   // its initial Open tap disconnects the old tunnel. Once Android reports a
+   // VPN transport and ClickNoor DNS is stopped, owner verification must never
+   // poll indefinitely; measure this timeout from the handoff itself.
+   phase="post_dns_handoff"
+   phaseStarted=android.os.SystemClock.elapsedRealtime()
+   connectionDeadlineAt=phaseStarted+timeout
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_owner_handoff_deadline_started",
+    "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; timeoutMs=$timeout; deadlineStartedAt=$phaseStarted")
    statusLabel?.text="تم رصد نفق VPN — إيقاف نفق ClickNoor والتحقق من مالك الاتصال الخارجي…"
    stopDnsFilterAfterExternalVpnOpen{
     h.postDelayed({
