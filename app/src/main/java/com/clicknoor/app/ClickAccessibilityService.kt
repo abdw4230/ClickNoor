@@ -8230,17 +8230,22 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    if(expectedPackage.isBlank())return false
    return try{
     val cm=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-    val vpnNetworks=cm.allNetworks.filter{network->
-     cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true
-    }
-    if(vpnNetworks.isEmpty())return false
+    // Verify the VPN currently owning Android's default route. allNetworks
+    // can retain stale ClickNoor DNS VPN entries during the handoff.
+    val active=cm.activeNetwork ?: return false
+    val caps=cm.getNetworkCapabilities(active) ?: return false
+    if(!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))return false
     if(android.os.Build.VERSION.SDK_INT>=31){
-     val ownerUids=vpnNetworks.mapNotNull{network->cm.getNetworkCapabilities(network)?.ownerUid?.takeIf{it>=0}}
-     if(ownerUids.isNotEmpty())ownerUids.any{uid->packageManager.getPackagesForUid(uid)?.contains(expectedPackage)==true}
-     else isVpnAppUiConnected(expectedPackage)
+     val ownerUid=caps.ownerUid
+     if(ownerUid>=0){
+      packageManager.getPackagesForUid(ownerUid)?.contains(expectedPackage)==true
+     }else{
+      // If Android does not expose ownerUid, require positive connected UI evidence.
+      isVpnAppUiConnected(expectedPackage)
+     }
     }else isVpnAppUiConnected(expectedPackage)
    }catch(e:Exception){
-    android.util.Log.w("ClickNoor","Unable to verify VPN owner for $expectedPackage",e);false
+    android.util.Log.w("ClickNoor","Unable to verify active VPN owner for $expectedPackage",e);false
    }
   }
   private fun isExternalVpnReady():Boolean=isAndroidVpnTransportActive()
