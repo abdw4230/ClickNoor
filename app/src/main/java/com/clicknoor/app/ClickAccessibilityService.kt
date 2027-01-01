@@ -5521,12 +5521,23 @@ private fun returnToExternalVpnHomeAndContinue(
    autoMarkVpnCountrySegments(routeWithFreshCountryGroups)
    autoMarkVpnOpenSteps(routeWithFreshCountryGroups)
    autoMarkVpnChangeOpenControls(routeWithFreshCountryGroups)
-   // A country is selected once for its server group. Later repeats keep the
-   // country context and select only their own server candidate.
+   // Preserve the user's saved once-only checkbox. Legacy country steps
+   // without this field keep the historical default (true), but an explicit
+   // false must remain false so the country is reselected for each server.
+   // Do not stamp the country policy onto server steps: the expansion logic
+   // combines the country-level setting with an explicitly enabled server flag.
    for(i in 0 until routeWithFreshCountryGroups.length()){
     val item=routeWithFreshCountryGroups.optJSONObject(i)?:continue
-    if(item.optBoolean("vpnCountrySelectStep",false)||item.optBoolean("vpnServerSelectStep",false)){
-     item.put("vpnCountryOnceForServers",true)
+    if(item.optBoolean("vpnCountrySelectStep",false)){
+     if(!item.has("vpnCountryOnceForServers")){
+      item.put("vpnCountryOnceForServers",true)
+      ClickNoorDiagnostics.log(this,"vpn_navigation","country_once_legacy_default_applied",
+       "country="+item.optString("vpnCountryName").ifBlank{item.optString("targetLabel")}+"; onceOnly=true; reason=legacy_field_missing")
+     }else{
+      ClickNoorDiagnostics.log(this,"vpn_navigation","country_once_saved_policy_preserved",
+       "country="+item.optString("vpnCountryName").ifBlank{item.optString("targetLabel")}+
+        "; onceOnly="+item.optBoolean("vpnCountryOnceForServers",false)+"; source=saved_country_step")
+     }
      routeWithFreshCountryGroups.put(i,item)
     }
    }
