@@ -5408,9 +5408,20 @@ private fun returnToExternalVpnHomeAndContinue(
   base:org.json.JSONArray,
   afterIndex:Int,
   baseStartIndex:Int=0,
-  skipCurrentProfile:Boolean=false
+  skipCurrentProfile:Boolean=false,
+  forceRestartFromFirst:Boolean=false
  ):Triple<org.json.JSONArray,String,Int>?{
   val prefs=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+  val resetRotationNow=forceRestartFromFirst&&prefs.getBoolean("externalVpnResetRotationOnNextCycle",false)
+  val rotationAfterIndex=if(resetRotationNow)-1 else afterIndex
+  if(resetRotationNow){
+   // Apply the user's one-shot reset only at a normal repeat boundary.
+   // Reset every selected app's country/server candidate cursor together.
+   prefs.edit().putString("externalVpnProfileCandidateCursors","{}")
+    .remove("externalVpnResetRotationOnNextCycle").apply()
+   ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_rotation_reset_to_first_requested",
+    "nextCycle=true; firstProfile=true; candidateCursor=0")
+  }
   aiVpnSetupStepsCount=0
   if(!prefs.getBoolean("vpnManagerEnabled",true))return null
   val profiles=try{org.json.JSONArray(prefs.getString("externalVpnProfiles","[]").orEmpty())}catch(_:Exception){org.json.JSONArray()}
@@ -5466,14 +5477,14 @@ private fun returnToExternalVpnHomeAndContinue(
      "; server="+chosen?.optString("vpnServerName").orEmpty()+"; route=$routeName")
    return Triple(rotated.first,pkg,index)
   }
-  if(skipCurrentProfile&&afterIndex in 0 until profiles.length()){
-   val pkg=profiles.optJSONObject(afterIndex)?.optString("package").orEmpty()
+  if(skipCurrentProfile&&rotationAfterIndex in 0 until profiles.length()){
+   val pkg=profiles.optJSONObject(rotationAfterIndex)?.optString("package").orEmpty()
    if(pkg.isNotBlank())cursors.put(pkg,Int.MAX_VALUE)
    prefs.edit().putString("externalVpnProfileCandidateCursors",cursors.toString()).apply()
   }
   // Continue with the next candidate in the same VPN app before changing apps.
-  if(!skipCurrentProfile&&afterIndex in 0 until profiles.length()){
-   val current=buildProfile(afterIndex)
+  if(!skipCurrentProfile&&rotationAfterIndex in 0 until profiles.length()){
+   val current=buildProfile(rotationAfterIndex)
    if(current!=null)return current
   }
   val count=profiles.length()
@@ -5490,7 +5501,7 @@ private fun returnToExternalVpnHomeAndContinue(
      .putString("externalVpnProfileCandidateCursors","{}").apply()
    }
    for(offset in 1..count){
-    val index=if(afterIndex<0)(offset-1)else((afterIndex+offset)%count)
+    val index=if(rotationAfterIndex<0)(offset-1)else((rotationAfterIndex+offset)%count)
     if(pass==0&&afterIndex>=0&&index<=afterIndex)prefs.edit().remove("externalVpnLastAcceptedExitIp").apply()
     val next=buildProfile(index,ignoreTested=pass==1)
     if(next!=null)return next
@@ -9305,7 +9316,7 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
      val baseForNext=aiVpnBaseRouteSteps
      // Successful repetition boundary: continue normal rotation across apps/countries/servers.
      // Same-cycle recovery does not enter this branch and keeps its current VPN profile.
-     val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex)else null
+     val nextVpn=if(!aiVpnProfileTestMode && baseForNext!=null)prepareNextExternalVpnCycle(baseForNext,aiVpnProfileIndex,aiVpnBaseStartIndex,forceRestartFromFirst=true)else null
      if(nextVpn!=null){
       val normalRoute=aiVpnBaseRouteSteps?:steps
       val nextPlayback=composeExternalVpnAndNormalRoute(nextVpn.first,normalRoute)
