@@ -3237,29 +3237,43 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    stopDnsFilterAfterExternalVpnOpen{
     h.postDelayed({
      if(finished)return@postDelayed
-     val transport=isAndroidVpnTransportActive()
-     val packageOwner=hasAndroidVpnConnectionForPackage(expectedPackage)
-     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_external_owner_checked",
-      "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; dnsRunning="+getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("clickNoorDnsVpnRunning",false)+"; vpnTransport=$transport; packageConnection=$packageOwner")
-     if(!transport||!packageOwner){
-      handoffPending=false
-      retrySameOpen(if(!transport)"external_vpn_not_active_after_dns_handoff" else "vpn_transport_owner_does_not_match_selected_package")
-      return@postDelayed
+     // Owner attribution can lag behind Android's VPN transport handoff.
+     // Wait for the configured timeout before declaring the connection failed.
+     val ownerCheck=object:Runnable{
+      override fun run(){
+       if(finished||!aiPlanRunning||aiCurrentStepIndex!=index)return
+       val transport=isAndroidVpnTransportActive()
+       val packageOwner=transport&&hasAndroidVpnConnectionForPackage(expectedPackage)
+       val now=android.os.SystemClock.elapsedRealtime()
+       ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","vpn_open_external_owner_checked",
+        "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; dnsRunning="+getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE).getBoolean("clickNoorDnsVpnRunning",false)+"; vpnTransport=$transport; packageConnection=$packageOwner; elapsedMs="+(now-phaseStarted)+"; timeoutMs=$timeout")
+       if(transport&&packageOwner){
+        finished=true
+        handoffPending=false
+        vpnAdditionalTapCancellationAvailable=false
+        unregisterNetworkWatcher()
+        releaseVerificationLock()
+        saveResult(true)
+        if(aiVpnQuickRouteTestMode)aiVpnQuickVerifiedOpenCount++
+        if(aiPlanRunning&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0)aiVpnExternalTunnelVerified=true
+        ClickNoorDiagnostics.log(this@ClickAccessibilityService,"vpn_navigation","vpn_open_connection_confirmed",
+         "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=post_dns_handoff; reconnectTapSent=$reconnectTapSent; vpnTransport=$transport; packageConnection=$packageOwner; waitedMs="+(now-phaseStarted))
+        statusLabel?.text=if(wasConnectedBefore)
+         "تم تأكيد اتصال VPN الخارجي بعد فصل حجب ClickNoor"
+         else "تم تأكيد نفق VPN الخارجي بعد Open"
+        onVerified()
+        return
+       }
+       if(connectionDeadlineAt>0L&&now>=connectionDeadlineAt){
+        handoffPending=false
+        retrySameOpen(if(!transport)"external_vpn_not_active_after_timeout_"+timeout+"ms" else "vpn_owner_unverified_after_timeout_"+timeout+"ms")
+        return
+       }
+       statusLabel?.text="تم رصد نفق VPN — جارٍ انتظار تأكيد التطبيق المالك ضمن المهلة المحددة…"
+       h.postDelayed(this,250L)
+      }
      }
-     finished=true
-     handoffPending=false
-     vpnAdditionalTapCancellationAvailable=false
-     unregisterNetworkWatcher()
-     releaseVerificationLock()
-     saveResult(true)
-     if(aiVpnQuickRouteTestMode)aiVpnQuickVerifiedOpenCount++
-     if(aiPlanRunning&&!aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&aiVpnProfileIndex>=0)aiVpnExternalTunnelVerified=true
-     ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_open_connection_confirmed",
-      "repeat="+(aiPlanCyclesDone+1)+"; step="+(index+1)+"; package=$expectedPackage; phase=post_dns_handoff; reconnectTapSent=$reconnectTapSent; vpnTransport=$transport; packageConnection=$packageOwner")
-     statusLabel?.text=if(wasConnectedBefore)
-      "تم تأكيد اتصال VPN الخارجي بعد فصل حجب ClickNoor"
-      else "تم تأكيد نفق VPN الخارجي بعد فصل حجب ClickNoor"
-     onVerified()
+     ownerCheck.run()
     },300L)
    }
   }
