@@ -8994,6 +8994,35 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    if(done?.optBoolean("_vpnTestUnitBoundary",false)==true){val key=done.optString("_vpnTestUnitKey")
     if(key.isNotBlank()&&aiVpnCountryCheckKeys.add("unit:"+key)){waitAndMeasureVpnTestUnit(steps,index,key,done.optString("_vpnTestUnitName").ifBlank{"وحدة VPN"},done.optString("_vpnTestUnitCountry").trim(),!aiVpnQuickRouteTestMode);return}}
   }
+  // Runtime fallback: when a country selector is followed by ordinary navigation
+  // taps and then another country selector, verify the preceding country before
+  // dispatching the next selector. This protects Instant Check if a positional
+  // boundary marker was lost while composing the VPN setup and route arrays.
+  if(index>0 && (aiVpnProfileTestMode || aiVpnSpeedInspectionMode || aiVpnQuickRouteTestMode)){
+   val current=steps.optJSONObject(index)
+   if(current?.optBoolean("vpnCountrySelectStep",false)==true){
+    val previousCountryIndex=(index-1 downTo 0).firstOrNull{j->
+     steps.optJSONObject(j)?.optBoolean("vpnCountrySelectStep",false)==true
+    }?:-1
+    if(previousCountryIndex>=0){
+     val hasServer=(previousCountryIndex+1 until index).any{j->
+      steps.optJSONObject(j)?.optBoolean("vpnServerSelectStep",false)==true
+     }
+     val previousCountry=steps.optJSONObject(previousCountryIndex)
+     val countryName=previousCountry?.optString("vpnCountryName").orEmpty()
+      .ifBlank{previousCountry?.optString("targetLabel").orEmpty()}
+      .ifBlank{previousCountry?.optString("text").orEmpty()}.trim()
+     val key="$aiVpnTestPackage|$countryName|country-only|runtime-before:$index"
+     if(!hasServer && countryName.isNotBlank() && aiVpnCountryCheckKeys.add("unit:"+key)){
+      ClickNoorDiagnostics.log(this,"vpn_test","country_unit_runtime_fallback_triggered",
+       "country=$countryName; nextCountry="+current.optString("vpnCountryName").ifBlank{current.optString("targetLabel")}+
+       "; boundaryStep="+(index+1)+"; reason=missing_or_lost_positional_boundary")
+      waitAndMeasureVpnTestUnit(steps,index,key,countryName,countryName,!aiVpnQuickRouteTestMode)
+      return
+     }
+    }
+   }
+  }
   if(false){ // Do not inspect VPN during normal route repeats; use preflight cache only.
    val endStep=steps.optJSONObject(index-1)
    val countryName=endStep?.optString("vpnCountryName").orEmpty().trim()
