@@ -9266,10 +9266,17 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
    }
    return
   }
-  // Normal repeated playback starts after the selected Open action is
-  // dispatched; it must not wait for Android to confirm the external tunnel.
-  // Dedicated VPN tests and explicit recovery routes keep their strict gate.
+  // If the recorded route has an explicit Open step, keep the existing
+  // repeat behavior: that step owns connection initiation and its normal flow.
+  // If Open is absent, country/server selection is the connection trigger.
+  // Wait for Android's external VPN tunnel at the first step after the VPN
+  // navigation segment (aiVpnSetupStepsCount), without adding or replaying Open.
+  // Dedicated VPN tests and explicit recovery routes retain their existing gate.
+  val routeHasExplicitVpnOpen=(0 until steps.length()).any{stepIndex->
+   steps.optJSONObject(stepIndex)?.optBoolean("vpnOpenStep",false)==true
+  }
   val normalRepeatSkipsVpnReadyGate=aiVpnProfileIndex>=0 &&
+   routeHasExplicitVpnOpen &&
    !aiVpnProfileTestMode&&!aiVpnQuickRouteTestMode&&!aiVpnSpeedInspectionMode&&!aiVpnRecoveryActive
   if(normalRepeatSkipsVpnReadyGate && !isVpnControlStep(currentVpnStep) && !isExternalVpnReady()){
    val homeBoundary=(0 until steps.length()).firstOrNull{j->
