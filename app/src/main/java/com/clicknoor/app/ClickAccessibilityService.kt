@@ -3003,8 +3003,9 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   return expectedPackage.isNotBlank()&&isExternalVpnConnectedForPackage(expectedPackage)
  }
  // After Android reports a VPN tunnel, verify usable internet and measure
- // throughput on that exact VPN Network off the route/UI thread. This runs
- // for each Open after a server selection and also for country-only selections.
+ // throughput on that exact VPN Network off the route/UI thread. When a country has
+ // a server step, measure only the selected server; test the country itself only
+ // when that country has no server step.
  private fun startVpnBackgroundPostOpenCheck(steps:org.json.JSONArray,index:Int,expectedPackage:String,onComplete:()->Unit){
   var country=""
   var server=""
@@ -3018,9 +3019,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     server=listOf("vpnServerName","targetLabel","text","contentDescription","label")
      .map{item.optString(it).trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
   }
-  val unitName=if(server.isNotBlank())listOf(country,server).filter{it.isNotBlank()}.joinToString(" / ")
+  val unitName=if(server.isNotBlank())server
    else country.ifBlank{"دولة بدون سيرفر"}
-  val unitKey=if(server.isNotBlank())"$expectedPackage|$country|server:$server|step:$index"
+  // A country with a server is navigation metadata only, not a separate test unit.
+  // Keep its name in the result for context, but key/display the measurement by server.
+  val unitKey=if(server.isNotBlank())"$expectedPackage|server:$server|step:$index"
    else "$expectedPackage|$country|country-only|step:$index"
   Thread{
    val checkedAt=System.currentTimeMillis()
