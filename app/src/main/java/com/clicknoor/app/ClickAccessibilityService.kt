@@ -6390,7 +6390,26 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray,forceMenuBe
   val route=org.json.JSONArray(source.toString())
   val openTemplateIndex=(0 until route.length()).firstOrNull{i->
    route.optJSONObject(i)?.optBoolean("vpnOpenStep",false)==true
-  }?:return route
+  }
+  if(openTemplateIndex==null){
+   // No recorded Open action means selection-only navigation: keep the
+   // explicitly selected country/server steps, and never synthesize a connect
+   // action or wait for a connection that the user did not record.
+   var selectionOnlyCount=0
+   for(i in 0 until route.length()){
+    val step=route.optJSONObject(i)?:continue
+    if(step.optBoolean("vpnCountrySelectStep",false)||step.optBoolean("vpnServerSelectStep",false)){
+     step.put("_vpnSelectionOnlyNoOpen",true)
+     route.put(i,step)
+     selectionOnlyCount++
+    }
+   }
+   if(selectionOnlyCount>0){
+    ClickNoorDiagnostics.log(this,"vpn_navigation","vpn_selection_only_no_open",
+     "selectionSteps=$selectionOnlyCount; openTemplate=false; action=select_country_or_server_only; no_synthetic_open=true")
+   }
+   return route
+  }
   val template=org.json.JSONObject(route.optJSONObject(openTemplateIndex)!!.toString())
   val openPolicy=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
    .getInt("externalVpnOpenPolicy",0).coerceIn(0,4)
