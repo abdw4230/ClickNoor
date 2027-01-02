@@ -6858,9 +6858,10 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray,forceMenuBe
    autoMarkVpnOpenSteps(detectedSource)
    autoMarkVpnChangeOpenControls(detectedSource)
    val expandedNavigation=expandVpnServerNavigationSteps(detectedSource)
-   // Quick test uses the same full navigation and Open steps; it only skips speed measurement.
+   // Quick, instant speed-inspection, and full profile tests share per-country/server
+   // boundaries. Instant Check must verify the first selected country before advancing.
    val baseSteps=positionVpnOpenChecksAfterSelections(expandedNavigation)
-   if(aiVpnProfileTestMode){
+   if(aiVpnProfileTestMode || aiVpnSpeedInspectionMode || aiVpnQuickRouteTestMode){
     var country=""
     for(i in 0 until baseSteps.length()){
      val st=baseSteps.optJSONObject(i)?:continue
@@ -8985,8 +8986,10 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   // androidPermissionStep is metadata only: replay this recorded tap/gesture
   // through the ordinary route engine at its exact position. It does not grant
   // or bypass Android consent; the user-recorded action is the consent action.
-  // Evaluate a marked country segment after its end step has completed.
-  if(index>0 && aiVpnProfileTestMode){
+  // Evaluate each marked country/server unit after its final navigation step.
+  // Include Instant Check as well as profile and quick tests; otherwise the route
+  // completes globally without ever waiting for the first selected country's VPN.
+  if(index>0 && (aiVpnProfileTestMode || aiVpnSpeedInspectionMode || aiVpnQuickRouteTestMode)){
    val done=steps.optJSONObject(index-1)
    if(done?.optBoolean("_vpnTestUnitBoundary",false)==true){val key=done.optString("_vpnTestUnitKey")
     if(key.isNotBlank()&&aiVpnCountryCheckKeys.add("unit:"+key)){waitAndMeasureVpnTestUnit(steps,index,key,done.optString("_vpnTestUnitName").ifBlank{"وحدة VPN"},done.optString("_vpnTestUnitCountry").trim(),!aiVpnQuickRouteTestMode);return}}
