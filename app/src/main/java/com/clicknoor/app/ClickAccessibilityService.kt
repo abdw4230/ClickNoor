@@ -3005,7 +3005,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
  // After Android reports a VPN tunnel, verify usable internet and measure
  // throughput on that exact VPN Network off the route/UI thread. This runs
  // for each Open after a server selection and also for country-only selections.
- private fun startVpnBackgroundPostOpenCheck(steps:org.json.JSONArray,index:Int,expectedPackage:String){
+ private fun startVpnBackgroundPostOpenCheck(steps:org.json.JSONArray,index:Int,expectedPackage:String,onComplete:()->Unit){
   var country=""
   var server=""
   for(i in 0..index.coerceAtMost(steps.length()-1)){
@@ -3029,14 +3029,21 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    var speed=org.json.JSONObject().put("speedStatus","skipped_no_verified_vpn")
    try{
     val cm=getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    val deadline=android.os.SystemClock.elapsedRealtime()+2500L
+    // Wait for this selected VPN to become usable before advancing to
+    // another country/server. Never treat a short transport delay as a failed test.
+    val timeout=getSharedPreferences("clicknoor_ai_learning",MODE_PRIVATE)
+     .getLong("externalVpnServerConnectTimeoutMs",60000L).coerceIn(10000L,120000L)
+    val deadline=android.os.SystemClock.elapsedRealtime()+timeout
     while(android.os.SystemClock.elapsedRealtime()<deadline&&network==null){
-     network=cm.allNetworks.firstOrNull{n->
-      val caps=cm.getNetworkCapabilities(n)
-      caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&
-       caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+     val packageConnected=hasAndroidVpnConnectionForPackage(expectedPackage)
+     if(packageConnected){
+      network=cm.allNetworks.firstOrNull{n->
+       val caps=cm.getNetworkCapabilities(n)
+       caps!=null&&caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)&&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+      }
      }
-     if(network==null)try{Thread.sleep(60L)}catch(_:InterruptedException){Thread.currentThread().interrupt();break}
+     if(network==null)try{Thread.sleep(250L)}catch(_:InterruptedException){Thread.currentThread().interrupt();break}
     }
     if(network!=null){
      proof=inspectVpnExit(network!!,fast=true)
@@ -3079,9 +3086,11 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
    h.post{
     if(aiPlanRunning&&aiVpnProfileIndex>=0&&aiCurrentStepIndex==index){
      statusLabel?.text=if(passed)
-      "$unitName: تم تأكيد الإنترنت عبر VPN — فحص السرعة في الخلفية"
-      else "$unitName: لم يثبت اتصال الإنترنت عبر VPN؛ لم يبدأ قياس السرعة"
+      "$unitName: تم تأكيد الإنترنت عبر VPN — اكتمل فحص هذه الدولة"
+      else "$unitName: لم يثبت اتصال الإنترنت عبر VPN بعد مهلة الانتظار"
     }
+    // Complete this country/server check before the route can select the next one.
+    onComplete()
    }
   }.start()
  }
@@ -3719,7 +3728,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
    val advanceAfterSuccessfulTap:()->Unit={
     if(openVpnStep){
      // Quick mode waits only for Android's VPN transport state, never internet/IP/speed.
-     verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
+     verifyVpnOpenAfterTap(steps,index,step,openVpnPackage,openVpnWasConnectedBefore,onVerified={startVpnBackgroundPostOpenCheck(steps,index,openVpnPackage){runAiStep(steps,index+1)}})
     }else if(runtimeOpenTemplate!=null){
      // Use the exact saved Open toggle after EVERY selected server/country,
      // including quick tests: if VPN is active, tap Open to disconnect, wait
@@ -3730,7 +3739,7 @@ private fun waitForAiTapTarget(steps:org.json.JSONArray,index:Int,step:org.json.
       "index=$index; quickTest=$aiVpnQuickRouteTestMode; vpnActiveBefore=$openVpnWasConnectedBefore")
      val runtimeOpen=org.json.JSONObject(runtimeOpenTemplate.toString()).put("tapCount",1).put("_vpnOpenSingleDispatch",true)
      val onRuntimeOpenTapped:(Boolean)->Unit={sent->
-      if(sent)verifyVpnOpenAfterTap(steps,index,runtimeOpen,openVpnPackage,openVpnWasConnectedBefore,onVerified={runAiStep(steps,index+1)})
+      if(sent)verifyVpnOpenAfterTap(steps,index,runtimeOpen,openVpnPackage,openVpnWasConnectedBefore,onVerified={startVpnBackgroundPostOpenCheck(steps,index,openVpnPackage){runAiStep(steps,index+1)}})
       else pauseAiStepForConfirmation(steps,index,"Open","تعذر تنفيذ أمر Open الداخلي بعد اختيار الدولة/السيرفر؛ لم يتم إنشاء خطوة جديدة أو الانتقال للسيرفر التالي.")
      }
      // Keep the full fixed 3-second settling window. If the route is paused
