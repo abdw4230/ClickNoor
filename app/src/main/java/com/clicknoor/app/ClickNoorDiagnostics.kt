@@ -1914,13 +1914,13 @@ object ClickNoorDiagnostics {
             "network" -> copyKeys("dnsPipelineDiagnosis", "diagnosis", "runtimeHealthAtExport")
             "ads" -> copyKeys("adBlockingVerification", "visualAdTestEvidence", "automaticAdUiEvidence",
                 "automaticPostFilterAdMonitoring", "adSourceTraceEvidence", "automaticAdComparison")
-            "events" -> out.put("recentEvents", JSONArray(recent(context, 200)))
+            "events" -> out.put("recentEvents", JSONArray(recent(context, 100)))
             else -> out.put("error", "Unknown diagnostic section")
         }
         return out.toString(2)
     }
 
-    fun recent(context: Context, count: Int = 200): String {
+    fun recent(context: Context, count: Int = 100): String {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val events = try { JSONArray(prefs.getString(KEY_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
         val start = (events.length() - count.coerceIn(1, MAX_EVENTS)).coerceAtLeast(0)
