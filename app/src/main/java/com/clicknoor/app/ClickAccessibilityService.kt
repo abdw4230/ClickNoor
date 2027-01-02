@@ -6398,8 +6398,14 @@ private fun expandVpnServerNavigationSteps(source:org.json.JSONArray,forceMenuBe
    var selectionOnlyCount=0
    for(i in 0 until route.length()){
     val step=route.optJSONObject(i)?:continue
-    if(step.optBoolean("vpnCountrySelectStep",false)||step.optBoolean("vpnServerSelectStep",false)){
+    if(step.optBoolean("vpnServerMenuStep",false) ||
+       step.optBoolean("vpnCountrySelectStep",false) ||
+       step.optBoolean("vpnServerSelectStep",false)){
+     // A designated menu-opening step is navigation only when there is no
+     // recorded Open action. Keep its tap, then select the requested country
+     // or server; never synthesize Open or wait for VPN connection.
      step.put("_vpnSelectionOnlyNoOpen",true)
+     step.put("_vpnNoOpenSelectionOnly",true)
      route.put(i,step)
      selectionOnlyCount++
     }
