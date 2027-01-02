@@ -2014,7 +2014,8 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
     savedPackage==currentPackage
    val checkpointStep=steps.optJSONObject(safeCheckpoint)
    val isVpnNavigationStep=checkpointStep?.let{
-    it.optBoolean("vpnServerSelectStep",false) ||
+    it.optBoolean("vpnServerMenuStep",false) ||
+     it.optBoolean("vpnServerSelectStep",false) ||
      it.optBoolean("vpnCountrySelectStep",false) ||
      it.optBoolean("vpnOpenStep",false)
    }==true
@@ -2044,6 +2045,7 @@ delay=p.getLong("delay",1000L).coerceIn(100,60000);tapDuration=p.getLong("tapDur
   for(i in 0 until steps.length()){
    val step=steps.optJSONObject(i)?:continue
    if(step.optBoolean("vpnOpenStep",false) ||
+      step.optBoolean("vpnServerMenuStep",false) ||
       step.optBoolean("vpnServerSelectStep",false) ||
       step.optBoolean("vpnCountrySelectStep",false)) return true
   }
@@ -8387,6 +8389,8 @@ private fun currentBoundsCenter(label:String,preferredViewId:String="",preferred
   private fun isExternalVpnReady():Boolean=isAndroidVpnTransportActive()
  private fun isVpnControlStep(step:org.json.JSONObject?):Boolean{
   if(step==null)return false
+  // The user's semantic designation is authoritative even when the captured
+  // label, text, resource id, or target name differs between VPN apps.
   return step.optBoolean("vpnServerMenuStep",false) ||
    step.optBoolean("vpnServerSelectStep",false) ||
    step.optBoolean("vpnCountrySelectStep",false) ||
